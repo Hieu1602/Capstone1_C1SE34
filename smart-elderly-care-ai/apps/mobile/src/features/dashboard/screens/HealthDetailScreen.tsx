@@ -142,7 +142,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
       let vitals: any[] = [];
       if (effectiveDevId) {
         try {
-          const res = await vitalsApi.getHistory(effectiveDevId, 300, dateStr);
+          const res = await vitalsApi.getHistory(effectiveDevId, 5000, dateStr);
           if (res.data && Array.isArray(res.data) && res.data.length > 0) vitals = res.data;
         } catch (err) {
           console.warn('Lỗi vitalsApi.getHistory, fallback patientApi:', err);
@@ -204,7 +204,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
           const lastTime = new Date(last.time || last.recorded_at).getTime();
           if (now.getTime() - lastTime < 3000) return [...prev.slice(0, -1), newRecord];
         }
-        return [...prev, newRecord].slice(-100);
+        return [...prev, newRecord].slice(-5000);
       });
     }
   }, [currentVitals?.heart_rate, currentVitals?.spo2, currentVitals?.timestamp, selectedDate, assignedBand]);

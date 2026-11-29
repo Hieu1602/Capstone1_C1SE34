@@ -476,7 +476,7 @@ async def update_patient_medical_record(
 async def get_patient_vitals(
     patient_id: str,
     target_date: Optional[str] = Query(None, description="Ngày lọc (YYYY-MM-DD)"),
-    limit: int = Query(100, ge=1, le=500),
+    limit: int = Query(100, ge=1, le=5000),
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: AsyncSession = Depends(get_db),
 ):

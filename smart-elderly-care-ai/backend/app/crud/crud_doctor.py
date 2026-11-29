@@ -562,8 +562,13 @@ class CRUDDoctor:
                     last_updated_str = latest_dt.isoformat()
 
         if is_smartband_online and band_device and cached_vs:
-            live_steps = cached_vs.get("steps")
-            live_activity = cached_vs.get("activity_state") or cached_vs.get("activity")
+            raw_p = cached_vs.get("raw_payload") if isinstance(cached_vs.get("raw_payload"), dict) else {}
+            live_steps = cached_vs.get("steps") if cached_vs.get("steps") is not None else raw_p.get("steps")
+            live_activity = (
+                cached_vs.get("activity_state")
+                or cached_vs.get("activity")
+                or raw_p.get("activity_state")
+            )
 
         if is_smartband_online:
             if (spo2 is not None and spo2 < 90) or (hr is not None and (hr > 120 or hr < 50)):

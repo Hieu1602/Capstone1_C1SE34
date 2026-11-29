@@ -25,6 +25,7 @@ import {
   Keyboard,
   StatusBar,
   Image,
+  Modal,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -251,6 +252,8 @@ export default function AIAssistantScreen({ navigation }: any) {
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [quickSuggestions, setQuickSuggestions] = useState<string[]>([]);
+  const [deleteConfirmChat, setDeleteConfirmChat] = useState<{ id: string; title: string } | null>(null);
+  const [isDeletingChat, setIsDeletingChat] = useState(false);
 
   // Giọng đọc AI (TTS)
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
@@ -538,34 +541,24 @@ export default function AIAssistantScreen({ navigation }: any) {
     [setSessionId]
   );
 
-  // Xoá cuộc trò chuyện khỏi DB và danh sách hiển thị có xác nhận (Hỗ trợ cả Native và Web)
-  const handleDeleteHistoryChat = useCallback(
-    (sessionId: string, sessionTitle?: string) => {
-      const confirmMsg = `Bạn có chắc chắn muốn xoá "${sessionTitle || 'cuộc trò chuyện này'}"?`;
+  // Mở hộp thoại xác nhận xóa cuộc trò chuyện (UI đồng bộ cả Native & Web)
+  const handleDeleteHistoryChat = useCallback((sessionId: string, sessionTitle?: string) => {
+    setDeleteConfirmChat({
+      id: sessionId,
+      title: (sessionTitle || '').trim() || 'cuộc trò chuyện này',
+    });
+  }, []);
 
-      if (Platform.OS === 'web') {
-        const confirmed = typeof window !== 'undefined' ? window.confirm(confirmMsg) : true;
-        if (confirmed) {
-          executeDeleteHistoryChat(sessionId);
-        }
-        return;
-      }
-
-      Alert.alert(
-        'Xoá cuộc trò chuyện',
-        confirmMsg,
-        [
-          { text: 'Huỷ', style: 'cancel' },
-          {
-            text: 'Xoá',
-            style: 'destructive',
-            onPress: () => executeDeleteHistoryChat(sessionId),
-          },
-        ]
-      );
-    },
-    [executeDeleteHistoryChat]
-  );
+  const confirmDeleteHistoryChat = useCallback(async () => {
+    if (!deleteConfirmChat || isDeletingChat) return;
+    setIsDeletingChat(true);
+    try {
+      await executeDeleteHistoryChat(deleteConfirmChat.id);
+      setDeleteConfirmChat(null);
+    } finally {
+      setIsDeletingChat(false);
+    }
+  }, [deleteConfirmChat, isDeletingChat, executeDeleteHistoryChat]);
 
   // Gửi tin nhắn đến Chatbot RAG API
   const handleSend = useCallback(
@@ -1244,6 +1237,84 @@ export default function AIAssistantScreen({ navigation }: any) {
           </View>
         </SafeAreaView>
       </Animated.View>
+
+      <Modal
+        visible={Boolean(deleteConfirmChat)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!isDeletingChat) setDeleteConfirmChat(null);
+        }}
+      >
+        {deleteConfirmChat && (
+          <View style={styles.deleteDialogOverlay}>
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              onPress={() => {
+                if (!isDeletingChat) setDeleteConfirmChat(null);
+              }}
+            />
+            <View
+              style={[
+                styles.deleteDialogCard,
+                isDarkMode && { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <View
+                style={[
+                  styles.deleteDialogIconWrap,
+                  isDarkMode && { backgroundColor: 'rgba(239, 68, 68, 0.16)' },
+                ]}
+              >
+                <Ionicons name="trash-outline" size={24} color="#EF4444" />
+              </View>
+              <Text style={[styles.deleteDialogTitle, isDarkMode && { color: colors.textPrimary }]}>
+                Xóa cuộc trò chuyện
+              </Text>
+              <Text style={[styles.deleteDialogMessage, isDarkMode && { color: colors.textSecondary }]}>
+                Bạn có chắc chắn muốn xóa{' '}
+                <Text style={{ fontWeight: '700', color: isDarkMode ? colors.textPrimary : '#0F172A' }}>
+                  "{deleteConfirmChat.title}"
+                </Text>
+                ?
+              </Text>
+              <Text style={[styles.deleteDialogSub, isDarkMode && { color: colors.textSecondary }]}>
+                Lịch sử tin nhắn trong cuộc trò chuyện này sẽ bị xóa vĩnh viễn.
+              </Text>
+
+              <View style={styles.deleteDialogActions}>
+                <TouchableOpacity
+                  style={[
+                    styles.deleteDialogCancelBtn,
+                    isDarkMode && { backgroundColor: '#1E293B', borderColor: colors.border },
+                  ]}
+                  onPress={() => setDeleteConfirmChat(null)}
+                  disabled={isDeletingChat}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[styles.deleteDialogCancelText, isDarkMode && { color: colors.textPrimary }]}>
+                    Hủy
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.deleteDialogConfirmBtn, isDeletingChat && { opacity: 0.7 }]}
+                  onPress={confirmDeleteHistoryChat}
+                  disabled={isDeletingChat}
+                  activeOpacity={0.8}
+                >
+                  {isDeletingChat ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.deleteDialogConfirmText}>Xóa</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1741,5 +1812,96 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  deleteDialogOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 50,
+    elevation: 30,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  deleteDialogCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  deleteDialogIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  deleteDialogTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  deleteDialogMessage: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#475569',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  deleteDialogSub: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+  deleteDialogActions: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+  },
+  deleteDialogCancelBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteDialogCancelText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  deleteDialogConfirmBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteDialogConfirmText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

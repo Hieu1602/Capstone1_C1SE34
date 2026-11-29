@@ -167,8 +167,8 @@ class CRUDVital:
         else:
             query = query.order_by(VitalSign.time.desc())
 
-        # Nếu lọc theo ngày, lấy tối đa 300 mốc đo để vẽ biểu đồ chi tiết trọn vẹn cả ngày
-        fetch_limit = max(limit, 300) if target_date and not has_window else limit
+        # Nếu lọc theo ngày, lấy tối đa 1000+ mốc đo để vẽ biểu đồ chi tiết trọn vẹn cả ngày
+        fetch_limit = max(limit, 1000) if target_date and not has_window else limit
         query = query.offset(offset).limit(fetch_limit)
         result = await db.execute(query)
         records = list(result.scalars().all())
