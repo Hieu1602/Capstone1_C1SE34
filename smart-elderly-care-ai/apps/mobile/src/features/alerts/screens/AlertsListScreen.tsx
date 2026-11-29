@@ -18,8 +18,14 @@ import { useVitalStore } from '../../../store/useVitalStore';
 import { FamilyAppointmentsModal } from '../../dashboard/components/FamilyAppointmentsModal';
 import { AlertDetailModal } from '../components/AlertDetailModal';
 import { DoseSlotDetailModal } from '../components/DoseSlotDetailModal';
+import { PrescriptionOrderDetailModal } from '../components/PrescriptionOrderDetailModal';
 import { MedicationAlertCard } from '../components/MedicationAlertCard';
-import { groupMedicationsByDoseSlot, type DoseSlotGroup } from '../../doctor/utils/prescriptionUtils';
+import {
+  groupMedicationsByDoseSlot,
+  groupPrescriptionsByOrder,
+  type DoseSlotGroup,
+  type PrescriptionGroup,
+} from '../../doctor/utils/prescriptionUtils';
 import { IncidentAlertCard } from '../components/IncidentAlertCard';
 import { HouseActionModal, HouseModalMode } from '../components/HouseActionModal';
 import { AlertsEmptyState } from '../components/AlertsEmptyState';
@@ -86,6 +92,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
   const [houseActionModal, setHouseActionModal] = useState<{ item: any; mode: HouseModalMode } | null>(null);
   const [selectedAlertDetailItem, setSelectedAlertDetailItem] = useState<any>(null);
   const [selectedDoseSlot, setSelectedDoseSlot] = useState<DoseSlotGroup<ReminderItem> | null>(null);
+  const [selectedPrescriptionGroup, setSelectedPrescriptionGroup] = useState<PrescriptionGroup<any> | null>(null);
   const [isResponding, setIsResponding] = useState(false);
 
   useEffect(() => {
@@ -344,7 +351,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
     }
   };
 
-  const handlePressCard = (item: any) => {
+  const handlePressCard = async (item: any) => {
     if (item.alert_type === 'HOUSE_INVITE_PENDING') {
       if (!item.is_acknowledged) setHouseActionModal({ item, mode: 'invite' });
       return;
@@ -369,12 +376,26 @@ export default function AlertsListScreen({ navigation, route }: any) {
       return;
     }
     if (item.alert_type === 'PRESCRIPTION_CREATED' || item.alert_type === 'PRESCRIPTION_UPDATED') {
-      const diagMatch = item.message?.match(/điều trị\s+'([^']+)'/i)?.[1]?.trim();
-      navigation.navigate('MedicationReminder', {
-        openPrescription: true,
-        prescriptionDiagnosis: diagMatch,
-        patientId: item.elderly_id ? String(item.elderly_id) : undefined,
-      });
+      const targetPatientId = item.elderly_id ? String(item.elderly_id) : undefined;
+      let rxList = todayReminders?.doctor_prescriptions || [];
+      if (
+        rxList.length === 0 ||
+        (targetPatientId && rxList.some((rx: any) => rx.patient_id && String(rx.patient_id) !== targetPatientId))
+      ) {
+        const fetched = await fetchReminders(targetPatientId);
+        if (fetched?.doctor_prescriptions) {
+          rxList = fetched.doctor_prescriptions;
+        }
+      }
+      const groups = groupPrescriptionsByOrder(rxList);
+      const diagMatch = item.message?.match(/điều trị\s+'([^']+)'/i)?.[1]?.trim().toLowerCase();
+      const matched =
+        (diagMatch && groups.find((g) => g.title.trim().toLowerCase() === diagMatch)) || groups[0] || null;
+      if (matched) {
+        setSelectedPrescriptionGroup(matched);
+      } else {
+        setSelectedAlertDetailItem(item);
+      }
       return;
     }
     if (item.alert_type === 'MEDICATION_REMINDER') {
@@ -500,6 +521,14 @@ export default function AlertsListScreen({ navigation, route }: any) {
         colors={colors}
         onClose={() => setSelectedDoseSlot(null)}
         onConfirmTaken={handleConfirmMedication}
+      />
+
+      <PrescriptionOrderDetailModal
+        visible={Boolean(selectedPrescriptionGroup)}
+        group={selectedPrescriptionGroup}
+        isDarkMode={isDarkMode}
+        colors={colors}
+        onClose={() => setSelectedPrescriptionGroup(null)}
       />
 
       <AlertDetailModal
