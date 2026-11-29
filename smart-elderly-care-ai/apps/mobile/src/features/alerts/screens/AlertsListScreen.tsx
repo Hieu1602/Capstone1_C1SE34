@@ -28,7 +28,9 @@ import { useVitalStore } from '../../../store/useVitalStore';
 import { FamilyAppointmentsModal } from '../../dashboard/components/FamilyAppointmentsModal';
 import { incidentsApi, householdApi } from '../../../services/api';
 import { AlertDetailModal } from '../components/AlertDetailModal';
+import { DoseSlotDetailModal } from '../components/DoseSlotDetailModal';
 import { MedicationAlertCard } from '../components/MedicationAlertCard';
+import { groupMedicationsByDoseSlot, type DoseSlotGroup } from '../../doctor/utils/prescriptionUtils';
 import { IncidentAlertCard } from '../components/IncidentAlertCard';
 import { HouseActionModal, HouseModalMode } from '../components/HouseActionModal';
 import { AlertsEmptyState } from '../components/AlertsEmptyState';
@@ -78,6 +80,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
   );
   const [houseActionModal, setHouseActionModal] = useState<{ item: any; mode: HouseModalMode } | null>(null);
   const [selectedAlertDetailItem, setSelectedAlertDetailItem] = useState<any>(null);
+  const [selectedDoseSlot, setSelectedDoseSlot] = useState<DoseSlotGroup<ReminderItem> | null>(null);
   const [isResponding, setIsResponding] = useState(false);
 
   useEffect(() => {
@@ -186,33 +189,42 @@ export default function AlertsListScreen({ navigation, route }: any) {
     });
   }, [isUnassignedAccount, isOwnerOrAdmin, currentUid, incidents, myDeviceIds]);
 
+  const medDoseSlots = useMemo(() => groupMedicationsByDoseSlot(medications), [medications]);
+  const unreadMedIncidentCount = validIncidents.filter(
+    (item) =>
+      !item.is_acknowledged &&
+      ['MEDICATION_REMINDER', 'PRESCRIPTION_CREATED', 'PRESCRIPTION_UPDATED'].includes(item.alert_type)
+  ).length;
   const unreadIncidentsCount = validIncidents.filter((item) => !item.is_acknowledged).length;
-  const unreadCount = unreadIncidentsCount + pendingMedCount;
+  const unreadCount = unreadIncidentsCount;
 
-  const handleConfirmMedication = async (med: ReminderItem) => {
+  const handleConfirmMedication = async (slot: DoseSlotGroup<ReminderItem>) => {
     const d = new Date();
     const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     const targetPatientId = activePatientId || patientsList?.[0]?.id || patientsList?.[0]?.elderly_id || undefined;
     try {
-      await markMedicationTaken(med.id, true, timeStr, targetPatientId);
+      await Promise.all(
+        slot.items.map((med) => markMedicationTaken(med.id, true, timeStr, targetPatientId))
+      );
       Alert.alert(
         'Xác nhận thành công',
-        `Đã ghi nhận người cao tuổi đã uống thuốc "${med.name}" lúc ${timeStr}. Trạng thái đã được đồng bộ toàn hệ thống.`
+        `Đã ghi nhận người cao tuổi đã uống cữ ${slot.sessionName} (${slot.time}) lúc ${timeStr}.`
       );
     } catch {
       Alert.alert('Lỗi', 'Không thể đồng bộ trạng thái đã uống lên máy chủ. Vui lòng thử lại.');
     }
   };
 
-  const handleSnoozeMedication = (med: ReminderItem) => {
-    snoozeMedication(med.id, 15);
-    Alert.alert('Đã hoãn nhắc nhở', `Hệ thống sẽ phát loa Hub và nhắc lại cữ "${med.name}" sau 15 phút nữa.`);
+  const handleSnoozeMedication = (slot: DoseSlotGroup<ReminderItem>) => {
+    slot.items.forEach((med) => snoozeMedication(med.id, 15));
+    Alert.alert('Đã hoãn nhắc nhở', `Hệ thống sẽ phát loa Hub và nhắc lại cữ ${slot.time} sau 15 phút nữa.`);
   };
 
-  const handleReplaySpeakerMedication = (med: ReminderItem) => {
+  const handleReplaySpeakerMedication = (slot: DoseSlotGroup<ReminderItem>) => {
+    const summary = slot.items.map((m) => `${m.name} (${m.dose})`).join(', ');
     Alert.alert(
       'Loa Hub đã phát lời nhắc',
-      `📢 "Đã đến giờ uống thuốc: ${med.name}. Liều dùng: ${med.dose}. Cụ nhớ uống thuốc cùng một cốc nước ấm nhé!"`
+      `📢 "Đã đến giờ uống thuốc cữ ${slot.time}: ${summary}. Cụ nhớ uống thuốc cùng một cốc nước ấm nhé!"`
     );
   };
 
@@ -239,6 +251,9 @@ export default function AlertsListScreen({ navigation, route }: any) {
         item.alert_type.includes('ARRHYTHMIA')
       );
     }
+    if (filterType === 'MEDICATION') {
+      return ['MEDICATION_REMINDER', 'PRESCRIPTION_CREATED', 'PRESCRIPTION_UPDATED'].includes(item.alert_type);
+    }
     if (filterType === 'APPOINTMENT') {
       return ['APPOINTMENT_SCHEDULED', 'APPOINTMENT_REQUESTED', 'APPOINTMENT_CONFIRMED', 'APPOINTMENT_CANCELLED', 'APPOINTMENT_RESCHEDULED', 'APPOINTMENT_COMPLETED'].includes(item.alert_type);
     }
@@ -246,16 +261,12 @@ export default function AlertsListScreen({ navigation, route }: any) {
   });
 
   type ListItem =
-    | { itemType: 'MEDICATION'; id: string; data: ReminderItem }
+    | { itemType: 'MEDICATION'; id: string; data: DoseSlotGroup<ReminderItem> }
     | { itemType: 'INCIDENT'; id: string; data: any };
 
   const listData: ListItem[] = useMemo(() => {
-    const medItems: ListItem[] = medications.map((med) => ({ itemType: 'MEDICATION', id: `med-${med.id}`, data: med }));
-    const incItems: ListItem[] = filteredIncidents.map((inc) => ({ itemType: 'INCIDENT', id: `inc-${inc.id}`, data: inc }));
-    if (filterType === 'MEDICATION') return medItems;
-    if (filterType !== 'ALL') return incItems;
-    return [...medItems, ...incItems];
-  }, [filterType, medications, filteredIncidents]);
+    return filteredIncidents.map((inc) => ({ itemType: 'INCIDENT', id: `inc-${inc.id}`, data: inc }));
+  }, [filteredIncidents]);
 
   const applyOptimisticAck = (itemId: string, handler: string, notes?: string) => {
     const nowIso = new Date().toISOString();
@@ -474,8 +485,27 @@ export default function AlertsListScreen({ navigation, route }: any) {
       setFamilyAppointmentsModalVisible(true);
       return;
     }
-    if (item.alert_type === 'PRESCRIPTION_CREATED' || item.alert_type === 'PRESCRIPTION_UPDATED' || item.alert_type === 'MEDICATION_REMINDER') {
-      navigation.navigate('MedicationReminder');
+    if (item.alert_type === 'PRESCRIPTION_CREATED' || item.alert_type === 'PRESCRIPTION_UPDATED') {
+      const diagMatch = item.message?.match(/điều trị\s+'([^']+)'/i)?.[1]?.trim();
+      navigation.navigate('MedicationReminder', {
+        openPrescription: true,
+        prescriptionDiagnosis: diagMatch,
+        patientId: item.elderly_id ? String(item.elderly_id) : undefined,
+      });
+      return;
+    }
+    if (item.alert_type === 'MEDICATION_REMINDER') {
+      const noteStr = String(item.notes || item.note || '');
+      const timeFromNote = noteStr.match(/TIME:(\d{1,2}:\d{2})/)?.[1];
+      const timeFromMsg = String(item.message || '').match(/\((\d{1,2}:\d{2})\)/)?.[1];
+      const targetTime = timeFromNote || timeFromMsg || '';
+      const matchedSlot =
+        (targetTime && medDoseSlots.find((s) => s.time === targetTime)) || medDoseSlots[0] || null;
+      if (matchedSlot) {
+        setSelectedDoseSlot(matchedSlot);
+      } else {
+        navigation.navigate('MedicationReminder');
+      }
       return;
     }
     setSelectedAlertDetailItem(item);
@@ -537,7 +567,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterBarScroll}>
             {[
               { key: 'ALL', label: t('Tất cả ({{count}})', { count: incidents.length + medications.length }), activePill: styles.filterPillActive, darkBg: 'rgba(255, 107, 0, 0.15)', darkBorder: '#FF6B00', activeColor: undefined },
-              { key: 'MEDICATION', label: `💊 ${t('Uống thuốc')}${pendingMedCount > 0 ? ` (${pendingMedCount})` : ''}`, activePill: styles.filterPillActiveMed, darkBg: 'rgba(16, 185, 129, 0.15)', darkBorder: '#10B981', activeColor: '#059669' },
+              { key: 'MEDICATION', label: `💊 ${t('Uống thuốc')}${unreadMedIncidentCount > 0 ? ` (${unreadMedIncidentCount})` : ''}`, activePill: styles.filterPillActiveMed, darkBg: 'rgba(16, 185, 129, 0.15)', darkBorder: '#10B981', activeColor: '#059669' },
               { key: 'CRITICAL', label: `🚨 ${t('Nguy kịch')}`, activePill: styles.filterPillActive, darkBg: 'rgba(255, 107, 0, 0.15)', darkBorder: '#FF6B00', activeColor: undefined },
               { key: 'VITAL', label: t('Sức khoẻ'), activePill: styles.filterPillActive, darkBg: 'rgba(255, 107, 0, 0.15)', darkBorder: '#FF6B00', activeColor: undefined },
               { key: 'APPOINTMENT', label: `🗓️ ${t('Lịch khám')}`, activePill: styles.filterPillActive, darkBg: 'rgba(217, 119, 6, 0.15)', darkBorder: '#D97706', activeColor: '#D97706' },
@@ -591,7 +621,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
               item={item.data}
               isDarkMode={isDarkMode}
               colors={colors}
-              onPress={() => navigation.navigate('MedicationReminder')}
+              onPress={() => setSelectedDoseSlot(item.data)}
               onConfirm={handleConfirmMedication}
               onSnooze={handleSnoozeMedication}
               onReplaySpeaker={handleReplaySpeakerMedication}
@@ -634,6 +664,15 @@ export default function AlertsListScreen({ navigation, route }: any) {
             ? handleRespondJoinRequest(item, action)
             : handleRespondInvite(item, action)
         }
+      />
+
+      <DoseSlotDetailModal
+        visible={Boolean(selectedDoseSlot)}
+        slot={selectedDoseSlot}
+        isDarkMode={isDarkMode}
+        colors={colors}
+        onClose={() => setSelectedDoseSlot(null)}
+        onConfirmTaken={handleConfirmMedication}
       />
 
       <AlertDetailModal

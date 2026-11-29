@@ -4,8 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../theme/colors';
 import type { ReminderItem } from '../../../store/usePatientStore';
+import type { DoseSlotGroup } from '../../doctor/utils/prescriptionUtils';
 
-export const getMedicationStatus = (item: ReminderItem) => {
+export const getMedicationStatus = (item: Pick<DoseSlotGroup<ReminderItem>, 'time' | 'taken' | 'takenAt'>) => {
   if (item.taken) {
     return {
       state: 'TAKEN' as const,
@@ -52,13 +53,13 @@ export const getMedicationStatus = (item: ReminderItem) => {
 };
 
 interface MedicationAlertCardProps {
-  item: ReminderItem;
+  item: DoseSlotGroup<ReminderItem>;
   isDarkMode: boolean;
   colors: any;
   onPress: () => void;
-  onConfirm: (med: ReminderItem) => void;
-  onSnooze: (med: ReminderItem) => void;
-  onReplaySpeaker: (med: ReminderItem) => void;
+  onConfirm: (slot: DoseSlotGroup<ReminderItem>) => void;
+  onSnooze: (slot: DoseSlotGroup<ReminderItem>) => void;
+  onReplaySpeaker: (slot: DoseSlotGroup<ReminderItem>) => void;
 }
 
 export const MedicationAlertCard: React.FC<MedicationAlertCardProps> = ({
@@ -120,11 +121,11 @@ export const MedicationAlertCard: React.FC<MedicationAlertCardProps> = ({
             style={[styles.cardTitle, isDarkMode && { color: colors.textPrimary }, isOverdue && { color: '#DC2626' }]}
             numberOfLines={2}
           >
-            {item.name}
+            Cữ {item.sessionName} • {item.time} ({item.items.length} thuốc)
           </Text>
 
           <Text style={[styles.cardMsg, isDarkMode && { color: colors.textSecondary }]} numberOfLines={2}>
-            Liều dùng: {item.dose} {item.purpose ? `• ${item.purpose}` : ''}
+            {item.items.map((m) => `${m.name} (${m.dose})`).join(', ')}
           </Text>
 
           <View style={styles.timeRow}>

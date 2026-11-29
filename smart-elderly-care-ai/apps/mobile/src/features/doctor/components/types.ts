@@ -23,6 +23,11 @@ export interface PrescriptionItem {
   schedule_times: string[];
   instructions: string;
   doctor_name: string;
+  diagnosis?: string | null;
+  general_notes?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  status?: string;
   enable_speaker_reminder: boolean;
   created_at?: string;
   /** Đơn do người nhà tự nhập (dữ liệu cũ) – không phải chỉ định của bác sĩ */

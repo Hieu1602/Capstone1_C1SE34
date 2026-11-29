@@ -1,7 +1,7 @@
 // DoctorPatientDetailScreen.tsx
 // Chi tiết hồ sơ bệnh nhân, quản lý phác đồ điều trị, danh mục bệnh lý, dị ứng, dinh dưỡng & kê đơn thuốc cho Bác sĩ
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  Modal,
   ActivityIndicator,
   StatusBar,
   RefreshControl,
@@ -64,10 +65,11 @@ import {
   PrescriptionFormModal,
   ThresholdsConfigModal,
 } from '../components';
+import { calculateTotalQuantity, extractUnitFromText, groupPrescriptionsByOrder } from '../utils/prescriptionUtils';
 
 const DEFAULT_MED_ROW: MedicationFormItem = {
   medication_name: '',
-  quantity: '30 viên',
+  quantity: '5 viên',
   dosage: '1 viên/lần',
   frequency: 'Hàng ngày',
   schedule_times: '08:00',
@@ -111,6 +113,15 @@ export default function DoctorPatientDetailScreen() {
   const [prescriptions, setPrescriptions] = useState<PrescriptionItem[]>(cachedRx || []);
   const [rxLoaded, setRxLoaded] = useState<boolean>(Boolean(cachedRx));
   const [rxLoading, setRxLoading] = useState(false);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<{ ids: string[]; name: string } | null>(null);
+  const [isDeletingRx, setIsDeletingRx] = useState(false);
+
+  const detailRef = useRef(detail);
+  const rxLoadedRef = useRef(rxLoaded);
+  const activeTabRef = useRef(activeTab);
+  detailRef.current = detail;
+  rxLoadedRef.current = rxLoaded;
+  activeTabRef.current = activeTab;
 
   // 1. Modal ghi chú bác sĩ & lịch tái khám
   const [modalNotesVisible, setModalNotesVisible] = useState(false);
@@ -146,6 +157,8 @@ export default function DoctorPatientDetailScreen() {
   const [isSubmittingRx, setIsSubmittingRx] = useState(false);
   const [rxDiagnosis, setRxDiagnosis] = useState('Đơn thuốc điều trị');
   const [rxGeneralNotes, setRxGeneralNotes] = useState('');
+  const [rxDurationDays, setRxDurationDays] = useState('5');
+  const [rxPrefillDates, setRxPrefillDates] = useState<{ start?: string | null; end?: string | null } | null>(null);
   const [batchMedications, setBatchMedications] = useState<MedicationFormItem[]>([{ ...DEFAULT_MED_ROW }]);
 
   // 5. Modal ngưỡng y tế
@@ -157,11 +170,11 @@ export default function DoctorPatientDetailScreen() {
 
   const fetchDetail = useCallback(async (opts?: { includePrescriptions?: boolean; forceRefresh?: boolean }) => {
     if (!patientId) return;
-    const shouldFetchRx = Boolean(opts?.includePrescriptions || activeTab === 'PRESCRIPTIONS');
+    const shouldFetchRx = Boolean(opts?.includePrescriptions || activeTabRef.current === 'PRESCRIPTIONS');
     try {
       setFetchError(null);
-      if (!detail && !opts?.forceRefresh) setLoading(true);
-      if (shouldFetchRx && !rxLoaded) setRxLoading(true);
+      if (!detailRef.current && !opts?.forceRefresh) setLoading(true);
+      if (shouldFetchRx && !rxLoadedRef.current) setRxLoading(true);
 
       const tasks: Promise<any>[] = [withTimeout(doctorApi.getPatientDetail(patientId), 8000)];
       if (shouldFetchRx) {
@@ -200,7 +213,7 @@ export default function DoctorPatientDetailScreen() {
       setRefreshing(false);
       setRxLoading(false);
     }
-  }, [patientId, activeTab, rxLoaded, detail, setPatientDetailCache, setPrescriptionsCache]);
+  }, [patientId, setPatientDetailCache, setPrescriptionsCache]);
 
   const fetchPrescriptionsOnly = useCallback(async () => {
     if (!patientId) return;
@@ -233,21 +246,19 @@ export default function DoctorPatientDetailScreen() {
           (pid && String(pid) === patientId) ||
           (targetDevId && (devId === targetDevId || devUuid === targetDevId));
 
-        if (matched) {
+        if (matched && detailRef.current) {
           const liveHr = event?.heart_rate != null ? Number(event.heart_rate) : undefined;
           const liveSpo2 = event?.spo2 != null ? Number(event.spo2) : undefined;
           const liveTemp = event?.skin_temp_max != null ? Number(event.skin_temp_max) : undefined;
-          setDetail((prev) => {
-            if (!prev) return prev;
-            const next: PatientDetail = {
-              ...prev,
-              heart_rate: liveHr !== undefined && liveHr > 0 ? liveHr : prev.heart_rate,
-              spo2: liveSpo2 !== undefined && liveSpo2 > 0 ? liveSpo2 : prev.spo2,
-              skin_temp_max: liveTemp !== undefined && liveTemp > 0 ? liveTemp : prev.skin_temp_max,
-            };
-            setPatientDetailCache(patientId, next);
-            return next;
-          });
+          const prev = detailRef.current;
+          const next: PatientDetail = {
+            ...prev,
+            heart_rate: liveHr !== undefined && liveHr > 0 ? liveHr : prev.heart_rate,
+            spo2: liveSpo2 !== undefined && liveSpo2 > 0 ? liveSpo2 : prev.spo2,
+            skin_temp_max: liveTemp !== undefined && liveTemp > 0 ? liveTemp : prev.skin_temp_max,
+          };
+          setDetail(next);
+          setPatientDetailCache(patientId, next);
         }
         return;
       }
@@ -387,10 +398,25 @@ export default function DoctorPatientDetailScreen() {
   };
 
   // Kê đơn / Sửa / Xóa / Loa đơn thuốc
-  const handleOpenCreatePrescription = () => {
+  const handleOpenCreatePrescription = (prefill?: {
+    diagnosis?: string;
+    generalNotes?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+  }) => {
     setEditingRxId(null);
-    setRxDiagnosis('Đơn thuốc điều trị');
-    setRxGeneralNotes('');
+    setRxDiagnosis(prefill?.diagnosis || 'Đơn thuốc điều trị');
+    setRxGeneralNotes(prefill?.generalNotes || '');
+    if (prefill?.startDate && prefill?.endDate) {
+      const s = new Date(prefill.startDate).getTime();
+      const e = new Date(prefill.endDate).getTime();
+      const d = Number.isFinite(s) && Number.isFinite(e) && e >= s ? Math.max(1, Math.round((e - s) / 86400_000) + 1) : 5;
+      setRxDurationDays(String(d));
+      setRxPrefillDates({ start: prefill.startDate, end: prefill.endDate });
+    } else {
+      setRxDurationDays('5');
+      setRxPrefillDates(null);
+    }
     setBatchMedications([{ ...DEFAULT_MED_ROW }]);
     setEnableSpeaker(true);
     setModalPrescribeVisible(true);
@@ -444,10 +470,17 @@ export default function DoctorPatientDetailScreen() {
       }
       try {
         setIsSubmittingRx(true);
+        const days = Math.max(1, parseInt(rxDurationDays || '5', 10) || 5);
+        const startDt = rxPrefillDates?.start ? new Date(rxPrefillDates.start) : new Date();
+        const endDt = rxPrefillDates?.end
+          ? new Date(rxPrefillDates.end)
+          : new Date(startDt.getTime() + (days - 1) * 86400_000);
         const batchPayload = {
           diagnosis: rxDiagnosis.trim() || 'Đơn thuốc điều trị',
           general_notes: rxGeneralNotes.trim() || undefined,
           enable_speaker_reminder: enableSpeaker,
+          start_date: startDt.toISOString(),
+          end_date: endDt.toISOString(),
           medications: batchMedications.map((m) => {
             const parsedTimes = m.schedule_times.split(',').map((t) => t.trim()).filter(Boolean);
             return {
@@ -473,22 +506,42 @@ export default function DoctorPatientDetailScreen() {
   };
 
   const handleDeletePrescription = (rxId: string, name: string) => {
-    Alert.alert('Ngừng dùng thuốc', `Bác sĩ có chắc chắn muốn ngừng kê đơn thuốc "${name}"?`, [
-      { text: 'Hủy', style: 'cancel' },
-      {
-        text: 'Ngừng thuốc',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await doctorApi.deletePrescription(patientId, rxId);
-            setPrescriptions((prev) => prev.filter((r) => r.id !== rxId));
-            Alert.alert('Đã ngừng thuốc', `Đã loại bỏ "${name}" khỏi phác đồ.`);
-          } catch {
-            Alert.alert('Lỗi', 'Không thể ngừng thuốc.');
-          }
-        },
-      },
-    ]);
+    setDeleteConfirmTarget({ ids: [rxId], name });
+  };
+
+  const handleDeletePrescriptionGroup = (rxIds: string[], name: string) => {
+    setDeleteConfirmTarget({ ids: rxIds, name });
+  };
+
+  const handleUpdatePrescriptionGroup = async (
+    rxIds: string[],
+    updates: { diagnosis: string; general_notes: string; start_date: string; end_date: string }
+  ) => {
+    const results = await Promise.all(
+      rxIds.map((id) => doctorApi.updatePrescription(patientId, id, updates))
+    );
+    const updatedMap = new Map<string, PrescriptionItem>();
+    for (const r of results) {
+      if (r?.data?.id) updatedMap.set(r.data.id, r.data);
+    }
+    setPrescriptions((prev) => prev.map((rx) => updatedMap.get(rx.id) || rx));
+  };
+
+  const confirmDeletePrescription = async () => {
+    if (!deleteConfirmTarget) return;
+    const { ids, name } = deleteConfirmTarget;
+    try {
+      setIsDeletingRx(true);
+      await Promise.all(ids.map((id) => doctorApi.deletePrescription(patientId, id)));
+      const idSet = new Set(ids);
+      setPrescriptions((prev) => prev.filter((r) => !idSet.has(r.id)));
+      setDeleteConfirmTarget(null);
+      showPlatformAlert('Đã ngừng thuốc', `Đã loại bỏ "${name}" khỏi phác đồ.`);
+    } catch {
+      showPlatformAlert('Lỗi', 'Không thể ngừng thuốc.');
+    } finally {
+      setIsDeletingRx(false);
+    }
   };
 
   const handleToggleSpeakerReminder = async (rxId: string) => {
@@ -580,7 +633,7 @@ export default function DoctorPatientDetailScreen() {
         <View style={[styles.segmentContainer, { backgroundColor: isDarkMode ? '#1E293B' : '#EEF2F6' }]}>
           {[
             { key: 'RECORD', label: 'Bệnh án' },
-            { key: 'PRESCRIPTIONS', label: rxLoaded ? `Đơn thuốc (${prescriptions.length})` : 'Đơn thuốc' },
+            { key: 'PRESCRIPTIONS', label: rxLoaded ? `Đơn thuốc (${groupPrescriptionsByOrder(prescriptions).length})` : 'Đơn thuốc' },
             { key: 'VITALS', label: 'Sinh hiệu & Ngưỡng' },
           ].map((tab) => {
             const active = activeTab === tab.key;
@@ -623,6 +676,8 @@ export default function DoctorPatientDetailScreen() {
               onOpenCreatePrescription={handleOpenCreatePrescription}
               onOpenEditPrescription={handleOpenEditPrescription}
               onDeletePrescription={handleDeletePrescription}
+              onDeletePrescriptionGroup={handleDeletePrescriptionGroup}
+              onUpdatePrescriptionGroup={handleUpdatePrescriptionGroup}
               onToggleSpeakerReminder={handleToggleSpeakerReminder}
             />
           )
@@ -693,10 +748,44 @@ export default function DoctorPatientDetailScreen() {
         onChangeDiagnosis={setRxDiagnosis}
         generalNotes={rxGeneralNotes}
         onChangeGeneralNotes={setRxGeneralNotes}
+        durationDays={rxDurationDays}
+        onChangeDurationDays={(val) => {
+          setRxDurationDays(val);
+          setBatchMedications((prev) =>
+            prev.map((m) => ({
+              ...m,
+              quantity: calculateTotalQuantity(val, m.schedule_times, m.dosage, extractUnitFromText(m.quantity || m.dosage)),
+            }))
+          );
+        }}
         medications={batchMedications}
-        onAddMedication={() => setBatchMedications((prev) => [...prev, { ...DEFAULT_MED_ROW }])}
+        onAddMedication={() =>
+          setBatchMedications((prev) => [
+            ...prev,
+            {
+              ...DEFAULT_MED_ROW,
+              quantity: calculateTotalQuantity(rxDurationDays, DEFAULT_MED_ROW.schedule_times, DEFAULT_MED_ROW.dosage, 'viên'),
+            },
+          ])
+        }
         onRemoveMedication={(idx) => batchMedications.length > 1 && setBatchMedications((prev) => prev.filter((_, i) => i !== idx))}
-        onUpdateMedication={(idx, field, val) => setBatchMedications((prev) => prev.map((item, i) => (i === idx ? { ...item, [field]: val } : item)))}
+        onUpdateMedication={(idx, field, val) =>
+          setBatchMedications((prev) =>
+            prev.map((item, i) => {
+              if (i !== idx) return item;
+              const updated = { ...item, [field]: val };
+              if (field === 'dosage' || field === 'schedule_times') {
+                updated.quantity = calculateTotalQuantity(
+                  rxDurationDays,
+                  updated.schedule_times,
+                  updated.dosage,
+                  extractUnitFromText(updated.dosage || updated.quantity)
+                );
+              }
+              return updated;
+            })
+          )
+        }
         medName={medName}
         quantity={rxQuantity}
         dosage={dosage}
@@ -732,6 +821,71 @@ export default function DoctorPatientDetailScreen() {
         isDarkMode={isDarkMode}
         colors={colors}
       />
+
+      <Modal
+        visible={Boolean(deleteConfirmTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDeletingRx) setDeleteConfirmTarget(null);
+        }}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', padding: 20 }}>
+          <View
+            style={{
+              backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+              borderRadius: 16,
+              padding: 18,
+              borderWidth: 1,
+              borderColor: colors.border,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="trash-outline" size={20} color="#DC2626" />
+              </View>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: colors.textPrimary, flex: 1 }}>
+                Ngừng dùng đơn thuốc
+              </Text>
+            </View>
+            <Text style={{ fontSize: 13.5, color: isDarkMode ? '#CBD5E1' : '#475569', lineHeight: 20, marginBottom: 16 }}>
+              Bác sĩ có chắc chắn muốn ngừng kê đơn thuốc <Text style={{ fontWeight: '700', color: colors.textPrimary }}>"{deleteConfirmTarget?.name}"</Text>?
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+              <TouchableOpacity
+                disabled={isDeletingRx}
+                onPress={() => setDeleteConfirmTarget(null)}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  backgroundColor: isDarkMode ? '#334155' : '#F1F5F9',
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: isDarkMode ? '#E2E8F0' : '#475569' }}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={isDeletingRx}
+                onPress={confirmDeletePrescription}
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  backgroundColor: '#DC2626',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                {isDeletingRx && <ActivityIndicator size="small" color="#FFFFFF" />}
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
+                  {isDeletingRx ? 'Đang xóa...' : 'Ngừng thuốc'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
