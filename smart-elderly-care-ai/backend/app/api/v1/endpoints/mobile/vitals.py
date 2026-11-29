@@ -91,11 +91,19 @@ async def get_vital_history_query(
     limit: int = Query(default=100, le=5000),
     offset: int = Query(default=0),
     target_date: Optional[str] = Query(default=None, description="Ngày cần lấy (YYYY-MM-DD)"),
+    start_time: Optional[datetime] = Query(default=None, description="Thời điểm bắt đầu (ISO 8601)"),
+    end_time: Optional[datetime] = Query(default=None, description="Thời điểm kết thúc (ISO 8601)"),
     db: AsyncSession = Depends(get_db),
 ):
     """Lấy lịch sử chỉ số sinh hiệu qua Query parameter (tương thích trực tiếp với mobile client)."""
     return await crud_vital.get_history(
-        db, device_id=device_id, limit=limit, offset=offset, target_date=target_date
+        db,
+        device_id=device_id,
+        limit=limit,
+        offset=offset,
+        target_date=target_date,
+        start_time=start_time,
+        end_time=end_time,
     )
 
 
@@ -105,11 +113,19 @@ async def get_vital_history(
     limit: int = Query(default=100, le=1000),
     offset: int = Query(default=0),
     target_date: Optional[str] = Query(default=None, description="Ngày cần lấy (YYYY-MM-DD)"),
+    start_time: Optional[datetime] = Query(default=None, description="Thời điểm bắt đầu (ISO 8601)"),
+    end_time: Optional[datetime] = Query(default=None, description="Thời điểm kết thúc (ISO 8601)"),
     db: AsyncSession = Depends(get_db),
 ):
     """Lấy lịch sử chỉ số sinh hiệu theo chuỗi thời gian (phân trang)."""
     return await crud_vital.get_history(
-        db, device_id=device_identifier, limit=limit, offset=offset, target_date=target_date
+        db,
+        device_id=device_identifier,
+        limit=limit,
+        offset=offset,
+        target_date=target_date,
+        start_time=start_time,
+        end_time=end_time,
     )
 
 
