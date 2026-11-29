@@ -1266,10 +1266,22 @@ class CameraAudioDetector:
 
                 waveform = np.frombuffer(raw, dtype=np.float32)
                 rms = float(np.sqrt(np.mean(waveform ** 2)))
-                if rms > 0.002:
-                    results = await asyncio.to_thread(self.classifier.classify, waveform)
-                    LOG.info("[YAMNet] rms=%.4f top2=%s", rms, [(n, round(s, 2)) for n, s in results[:2]])
-                event = await asyncio.to_thread(self.classifier.classify_emergency, waveform)
+                if rms <= 0.002:
+                    continue
+                results = await asyncio.to_thread(self.classifier.classify, waveform)
+                LOG.info("[YAMNet] rms=%.4f top2=%s", rms, [(n, round(s, 2)) for n, s in results[:2]])
+                event = None
+                from src.ai.audio.sound_classifier import AudioAlertEvent, IMPACT_CLASSES
+                for class_name, score in results[:10]:
+                    if class_name in self.classifier.alert_classes and score >= self.classifier.alert_threshold:
+                        event = AudioAlertEvent(
+                            timestamp=time.time(),
+                            class_name=class_name,
+                            confidence=score,
+                            category="IMPACT" if class_name in IMPACT_CLASSES else "DISTRESS",
+                            audio_snapshot=waveform,
+                        )
+                        break
                 if event is not None:
                     await self._handle_audio_event(event, CLASS_VI_LABELS)
             except asyncio.CancelledError:
@@ -1305,23 +1317,6 @@ class CameraAudioDetector:
         LOG.warning("[YAMNet] %s", msg)
 
         event_id = str(uuid.uuid4())
-        clip_name = None
-        clip_path = None
-        thumb_name = None
-        thumb_path = None
-        if self.fall_detector is not None:
-            frames = list(self.fall_detector.frame_buffer)
-            if frames:
-                clip_name = f"{event_id}.mp4"
-                clip_path = self.fall_detector.recorder.directory / clip_name
-                await asyncio.to_thread(self.fall_detector._save_clip, frames, clip_path)
-                thumb_name = f"{event_id}.jpg"
-                thumb_path = self.fall_detector.recorder.directory / thumb_name
-                try:
-                    cv2.imwrite(str(thumb_path), frames[-1], [cv2.IMWRITE_JPEG_QUALITY, 90])
-                except Exception:
-                    thumb_path = None
-
         mqtt = getattr(self.fall_detector, "mqtt", None)
         if mqtt:
             payload = {
@@ -1339,16 +1334,25 @@ class CameraAudioDetector:
                     "vi_label": vi_desc,
                 }, ensure_ascii=False),
             }
-            if clip_name and clip_path:
-                payload["video_clip_url"] = f"/recordings/{clip_name}"
-                payload["clip_path"] = str(clip_path)
-            if thumb_name and thumb_path:
-                payload["thumbnail_url"] = f"/recordings/{thumb_name}"
-                payload["thumbnail_path"] = str(thumb_path)
             try:
                 mqtt.publish_alert(payload)
             except Exception as e:
                 LOG.error("[YAMNet] Lỗi gửi MQTT alert: %s", e)
+
+        if self.fall_detector is not None:
+            frames = list(self.fall_detector.frame_buffer)
+            if frames:
+                clip_name = f"{event_id}.mp4"
+                clip_path = self.fall_detector.recorder.directory / clip_name
+                thumb_name = f"{event_id}.jpg"
+                thumb_path = self.fall_detector.recorder.directory / thumb_name
+                async def _save_evidence():
+                    await asyncio.to_thread(self.fall_detector._save_clip, frames, clip_path)
+                    try:
+                        cv2.imwrite(str(thumb_path), frames[-1], [cv2.IMWRITE_JPEG_QUALITY, 90])
+                    except Exception:
+                        pass
+                asyncio.create_task(_save_evidence())
 
     async def close(self):
         if self.task and not self.task.done():

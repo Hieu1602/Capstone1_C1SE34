@@ -172,8 +172,10 @@ class CameraDriver:
                     self._fps_win_count = 0
 
     def pop_audio_chunk(self) -> Optional[bytes]:
-        """Lấy 1 chunk audio 16kHz float32 mono (1 giây) nếu có."""
+        """Lấy chunk audio 16kHz float32 mono (1 giây), bỏ qua chunk cũ nếu hàng đợi dồn > 2 giây."""
         with self._audio_lock:
+            while len(self._audio_chunks) > 2:
+                self._audio_chunks.popleft()
             return self._audio_chunks.popleft() if self._audio_chunks else None
 
     def _capture_loop(self) -> None:
