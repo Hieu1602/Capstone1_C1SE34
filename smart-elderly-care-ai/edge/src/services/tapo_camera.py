@@ -2389,6 +2389,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             return web.json_response({"success": False, "reachable": False, "message": f"Không thể kết nối đến {host}:{port}: {e}"})
 
     speaker_clips: dict[str, tuple[float, bytes]] = {}
+    _speaker_lock = asyncio.Lock()
 
     async def speaker_clip(request):
         """Phục vụ file audio tạm thời cho go2rtc (tapo-audio) kéo về phát ra loa camera."""
@@ -2401,7 +2402,13 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             raise web.HTTPNotFound(text="Audio clip không tồn tại hoặc đã hết hạn")
         return web.Response(body=entry[1], content_type="audio/mpeg")
 
-    async def _dispatch_speaker_audio(audio_bytes: bytes, dst: str = "tapo_intercom", tapo_src: str | None = None, volume: int = 100):
+    async def _dispatch_speaker_audio(
+        audio_bytes: bytes,
+        dst: str = "tapo_intercom",
+        tapo_src: str | None = None,
+        volume: int = 100,
+        hold: bool = False,
+    ):
         """Phát MP3 bytes ra loa camera qua go2rtc (tapo-audio)."""
         import uuid
         import aiohttp
@@ -2437,66 +2444,79 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         clip_url = f"http://tapo-camera:8090/speaker/clip/{clip_id}.mp3"
         src_expr = f"ffmpeg:{clip_url}#audio=pcma#input=file"
 
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
-            if isinstance(tapo_src, str) and tapo_src.startswith("tapo://"):
-                await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": tapo_src})
+        async with _speaker_lock:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+                if isinstance(tapo_src, str) and tapo_src.startswith("tapo://"):
+                    await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": tapo_src})
 
-            async def _post_go2rtc(target_dst: str):
-                async with session.post(
-                    "http://tapo-audio:1984/api/streams",
-                    params={"dst": target_dst, "src": src_expr},
-                ) as resp:
-                    if resp.status >= 400:
-                        err = await resp.text()
-                        raise web.HTTPBadGateway(text=f"go2rtc lỗi {resp.status}: {err[:200]}")
+                async def _post_go2rtc(target_dst: str):
+                    async with session.post(
+                        "http://tapo-audio:1984/api/streams",
+                        params={"dst": target_dst, "src": src_expr},
+                    ) as resp:
+                        if resp.status >= 400:
+                            err = await resp.text()
+                            raise web.HTTPBadGateway(text=f"go2rtc lỗi {resp.status}: {err[:200]}")
 
-            try:
-                await _post_go2rtc(dst)
-            except Exception as first_err:
-                LOG.warning("[Speaker] %s lỗi (%s); tự động đồng bộ IP camera mới...", dst, first_err)
-                live_host = None
+                dispatched_host = None
                 try:
-                    src_val = getattr(camera, "source", None)
-                    if isinstance(src_val, str) and "://" in src_val:
-                        live_host = urlparse(src_val).hostname
-                except Exception:
-                    pass
-                if not live_host:
-                    try:
-                        from src.drivers.tapo import discover_tapo_host
-                        live_host = await asyncio.to_thread(discover_tapo_host)
-                    except Exception:
-                        live_host = None
-
-                if live_host:
-                    new_src = None
-                    if isinstance(tapo_src, str) and "@" in tapo_src:
-                        new_src = f"{tapo_src.rsplit('@', 1)[0]}@{live_host}"
-                    else:
-                        cpwd = os.getenv("TAPO_CONTROL_PASSWORD") or os.getenv("TAPO_CLOUD_PASSWORD") or os.getenv("TAPO_PASSWORD", "")
-                        if cpwd:
-                            import hashlib
-                            ph = hashlib.sha256(cpwd.encode("utf-8")).hexdigest().upper()
-                            new_src = f"tapo://admin:{ph}@{live_host}"
-                    if new_src:
-                        await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": new_src})
-                        await session.put("http://tapo-audio:1984/api/streams", params={"name": "tapo_intercom", "src": new_src})
-                        await _post_go2rtc(dst)
-                        return web.json_response({"ok": True, "dst": dst, "clip_id": clip_id, "bytes": len(audio_bytes), "volume": volume, "host": live_host})
-
-                if dst != "tapo_intercom":
-                    dst = "tapo_intercom"
                     await _post_go2rtc(dst)
-                else:
-                    raise
+                except Exception as first_err:
+                    LOG.warning("[Speaker] %s lỗi (%s); tự động đồng bộ IP camera mới...", dst, first_err)
+                    live_host = None
+                    try:
+                        src_val = getattr(camera, "source", None)
+                        if isinstance(src_val, str) and "://" in src_val:
+                            live_host = urlparse(src_val).hostname
+                    except Exception:
+                        pass
+                    if not live_host:
+                        try:
+                            from src.drivers.tapo import discover_tapo_host
+                            live_host = await asyncio.to_thread(discover_tapo_host)
+                        except Exception:
+                            live_host = None
 
-        return web.json_response({"ok": True, "dst": dst, "clip_id": clip_id, "bytes": len(audio_bytes), "volume": volume})
+                    if live_host:
+                        new_src = None
+                        if isinstance(tapo_src, str) and "@" in tapo_src:
+                            new_src = f"{tapo_src.rsplit('@', 1)[0]}@{live_host}"
+                        else:
+                            cpwd = os.getenv("TAPO_CONTROL_PASSWORD") or os.getenv("TAPO_CLOUD_PASSWORD") or os.getenv("TAPO_PASSWORD", "")
+                            if cpwd:
+                                import hashlib
+                                ph = hashlib.sha256(cpwd.encode("utf-8")).hexdigest().upper()
+                                new_src = f"tapo://admin:{ph}@{live_host}"
+                        if new_src:
+                            await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": new_src})
+                            await session.put("http://tapo-audio:1984/api/streams", params={"name": "tapo_intercom", "src": new_src})
+                            await _post_go2rtc(dst)
+                            dispatched_host = live_host
+
+                    if not dispatched_host:
+                        if dst != "tapo_intercom":
+                            dst = "tapo_intercom"
+                            await _post_go2rtc(dst)
+                        else:
+                            raise
+
+            if hold:
+                # Ước lượng thời lượng MP3 (~32kbps = 4KB/s) để câu nhắc sau không ngắt ngang câu trước.
+                await asyncio.sleep(max(1.0, min(15.0, len(audio_bytes) / 4000.0)))
+
+        res_payload = {"ok": True, "dst": dst, "clip_id": clip_id, "bytes": len(audio_bytes), "volume": volume}
+        if dispatched_host:
+            res_payload["host"] = dispatched_host
+        return web.json_response(res_payload)
 
     async def speaker_play(request):
         """Nhận audio base64 (MP3) và phát qua loa camera thông qua go2rtc (tapo-audio)."""
         import base64
 
         payload = await request.json()
+        siren_task = alarm_state.get("task")
+        if siren_task and not siren_task.done() and not payload.get("force"):
+            return web.json_response({"ok": False, "skipped": True, "reason": "Camera đang phát còi báo động khẩn cấp"})
         audio_b64 = payload.get("audio_b64")
         if not isinstance(audio_b64, str) or not audio_b64:
             raise web.HTTPBadRequest(text="Thiếu audio_b64")
@@ -2513,7 +2533,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             volume = max(0, min(100, int(payload.get("volume", 100))))
         except (TypeError, ValueError):
             volume = 100
-        return await _dispatch_speaker_audio(audio_bytes, dst=dst, tapo_src=tapo_src, volume=volume)
+        return await _dispatch_speaker_audio(audio_bytes, dst=dst, tapo_src=tapo_src, volume=volume, hold=True)
 
     async def speaker_test(request):
         """Tạo âm chuông MP3 bằng ffmpeg và phát thử ra loa camera."""

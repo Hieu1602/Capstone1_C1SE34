@@ -156,9 +156,14 @@ class VoiceReminderSchedulerService:
             # Nhóm theo patient_id -> time_hhmm -> list[med_dict]
             patient_ids: set[uuid.UUID] = {rx.patient_id for rx in active_rxs}
             extra_target_ids: set[str] = set()
-            if redis and hasattr(redis, "keys"):
+            if redis and (hasattr(redis, "scan_iter") or hasattr(redis, "keys")):
                 try:
-                    for raw_k in await redis.keys(f"reminders:*:{today_str}"):
+                    raw_keys = (
+                        [k async for k in redis.scan_iter(match=f"reminders:*:{today_str}")]
+                        if hasattr(redis, "scan_iter")
+                        else await redis.keys(f"reminders:*:{today_str}")
+                    )
+                    for raw_k in raw_keys:
                         k_str = raw_k.decode() if isinstance(raw_k, bytes) else str(raw_k)
                         parts = k_str.split(":")
                         if len(parts) == 3:
@@ -204,7 +209,7 @@ class VoiceReminderSchedulerService:
                         "dose": rx.dosage,
                         "instructions": rx.instructions or "",
                         "time": t,
-                        "enable_speaker_reminder": bool(rx.enable_speaker_reminder),
+                        "enable_speaker_reminder": bool(getattr(rx, "enable_speaker_reminder", True)),
                     })
 
             # Nạp thông tin ElderlyProfile cho từng patient
