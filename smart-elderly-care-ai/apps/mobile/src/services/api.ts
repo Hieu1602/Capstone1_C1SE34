@@ -407,7 +407,7 @@ export const patientApi = {
 
 // 5. Notifications & Incidents API
 export const incidentsApi = {
-  list: (deviceId?: string, limit = 20) =>
+  list: (deviceId?: string, limit = 100) =>
     api.get('/notifications', { params: { device_id: deviceId, limit } }),
   get: (id: string) => api.get(`/incidents/${id}`),
   acknowledge: (id: string, notes?: string) =>
@@ -427,6 +427,10 @@ export interface BusySlotItem {
   scheduled_at: string;
   duration_minutes: number;
   visit_type: string;
+  /** BUSY = bác sĩ đã nhận lịch; PENDING = gia đình yêu cầu, chờ bác sĩ xác nhận (vẫn giữ chỗ) */
+  kind?: 'BUSY' | 'PENDING' | string;
+  /** Lịch của chính bệnh nhân đang đặt */
+  is_own?: boolean;
 }
 
 export interface AppointmentItem {

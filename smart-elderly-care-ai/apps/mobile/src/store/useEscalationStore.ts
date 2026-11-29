@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isDoctorSession } from '../services/emergency';
 
 const AUTO_ESCALATION_KEY = '@seca_auto_escalation_enabled';
 const AUTO_ESCALATION_DELAY_KEY = '@seca_auto_escalation_delay';
@@ -31,7 +32,7 @@ interface EscalationStoreState {
 
 export const useEscalationStore = create<EscalationStoreState>((set, get) => ({
   autoCallEnabled: true,
-  autoCallDelaySec: 15,
+  autoCallDelaySec: 30,
   activeEscalation: null,
   isLoaded: false,
 
@@ -43,7 +44,7 @@ export const useEscalationStore = create<EscalationStoreState>((set, get) => ({
       ]);
       set({
         autoCallEnabled: enabledStr === null ? true : enabledStr === 'true',
-        autoCallDelaySec: delayStr ? Math.max(10, Number(delayStr) || 15) : 15,
+        autoCallDelaySec: delayStr ? Math.max(10, Number(delayStr) || 30) : 30,
         isLoaded: true,
       });
     } catch {
@@ -67,6 +68,8 @@ export const useEscalationStore = create<EscalationStoreState>((set, get) => ({
   },
 
   triggerEscalation: (payload) => {
+    // Máy bác sĩ không hiện đếm ngược tự gọi 115 (bác sĩ không gọi SOS thay gia đình)
+    if (isDoctorSession()) return;
     const { autoCallDelaySec, activeEscalation } = get();
     // Tránh mở đè nếu đang hiển thị đúng incidentId này
     if (activeEscalation && activeEscalation.incidentId === payload.incidentId) {
