@@ -283,7 +283,7 @@ export default function PatientsListScreen({ navigation }: any) {
                 activeOpacity={0.8}
               >
                 <Ionicons name="add-circle" size={18} color="#FFFFFF" />
-                <Text style={styles.emptyAddBtnText}>+ Thêm hồ sơ người cao tuổi</Text>
+                <Text style={styles.emptyAddBtnText}>Thêm hồ sơ người cao tuổi</Text>
               </TouchableOpacity>
             )}
           </View>

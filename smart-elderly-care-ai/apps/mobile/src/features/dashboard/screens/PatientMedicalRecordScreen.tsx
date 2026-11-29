@@ -486,7 +486,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
             <Text style={[styles.emptyPatientTitle, { color: textTitle }]}>Chưa có hồ sơ người cao tuổi</Text>
             <Text style={[styles.emptyPatientDesc, { color: textSub }]}>Vui lòng thêm thông tin để theo dõi sức khoẻ và lịch uống thuốc</Text>
             <TouchableOpacity style={styles.addPatientPrimaryBtn} onPress={() => setCreatePatientVisible(true)} activeOpacity={0.8}>
-              <Ionicons name="add-circle" size={18} color="#FFFFFF" /><Text style={styles.addPatientPrimaryBtnText}>+ Thêm hồ sơ người cao tuổi</Text>
+              <Ionicons name="add-circle" size={18} color="#FFFFFF" /><Text style={styles.addPatientPrimaryBtnText}>Thêm hồ sơ người cao tuổi</Text>
             </TouchableOpacity>
           </View>
         ) : (
