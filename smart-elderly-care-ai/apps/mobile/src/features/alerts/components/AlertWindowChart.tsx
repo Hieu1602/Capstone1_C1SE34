@@ -103,18 +103,22 @@ export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
 
         rawPoints.sort((a, b) => a.ts - b.ts);
 
-        // Downsample to at most 8 points while preserving extreme value
+        // Downsample while always preserving the consecutive points around the extreme value
         let sampled = rawPoints;
-        if (rawPoints.length > 8) {
+        if (rawPoints.length > 10) {
           let extremeIdx = 0;
           for (let i = 1; i < rawPoints.length; i++) {
             if (isSpo2 || isLowHr ? rawPoints[i].value < rawPoints[extremeIdx].value : rawPoints[i].value > rawPoints[extremeIdx].value) {
               extremeIdx = i;
             }
           }
-          const picked = new Set<number>([0, rawPoints.length - 1, extremeIdx]);
-          const step = (rawPoints.length - 1) / 6;
-          for (let k = 1; k < 6; k++) picked.add(Math.round(k * step));
+          const picked = new Set<number>([0, rawPoints.length - 1]);
+          for (let offset = -2; offset <= 1; offset++) {
+            const idx = extremeIdx + offset;
+            if (idx >= 0 && idx < rawPoints.length) picked.add(idx);
+          }
+          const step = (rawPoints.length - 1) / 5;
+          for (let k = 1; k < 5; k++) picked.add(Math.round(k * step));
           sampled = Array.from(picked)
             .sort((a, b) => a - b)
             .map((idx) => rawPoints[idx]);

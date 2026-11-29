@@ -511,7 +511,10 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   } else if (type === 'HIGH_HEART_RATE' || type === 'TACHYCARDIA') {
     const hrMeasuredText = hrVal !== null ? ` (${hrVal} bpm)` : '';
     const hrLimitText = hrThreshold !== null ? ` (> ${hrThreshold} bpm)` : '';
-    rootCause = `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng an toàn${hrLimitText} trong lúc người cao tuổi không vận động thể lực. Nguyên nhân có thể do sốt, lo âu căng thẳng, mất nước hoặc rối loạn dẫn truyền tim.`;
+    const isMild = hrVal !== null && hrVal < 125 && level !== 'CRITICAL';
+    rootCause = isMild
+      ? `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng an toàn${hrLimitText}. Có thể do yếu tố sinh lý tạm thời (vừa ăn uống đồ nóng, vận động nhẹ, thay đổi tư thế đột ngột, lo âu) hoặc sốt, mất nước.`
+      : `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng an toàn${hrLimitText} trong lúc người cao tuổi không vận động thể lực. Nguyên nhân có thể do sốt, lo âu căng thẳng, mất nước hoặc rối loạn dẫn truyền tim.`;
     doctorAdvice = 'Cho cụ ngồi nghỉ tĩnh tại nơi thoáng khí, uống một ly nước ấm từng ngụm nhỏ, hướng dẫn hít thở sâu chậm. Nếu nhịp tim không giảm sau 15 phút, liên hệ bác sĩ tim mạch.';
   } else if (type === 'BRADYCARDIA' || type === 'LOW_HEART_RATE') {
     const hrMeasuredText = hrVal !== null ? ` (${hrVal} bpm)` : '';

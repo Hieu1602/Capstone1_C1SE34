@@ -444,10 +444,34 @@ class CRUDVital:
                                         5
                                     ))
                                 else:
-                                    # Mức HIGH nhẹ: yêu cầu duy trì >= 3 mẫu liên tiếp vượt ngưỡng & cooldown 15 phút
-                                    prev_hrs = [r[0] for r in prev_rows if r[0] is not None and r[0] > 0]
-                                    sustained_high = len(prev_hrs) >= 2 and all(h > hr_high_limit for h in prev_hrs[:2])
-                                    if sustained_high:
+                                    # Mức HIGH nhẹ (< 125 bpm): yêu cầu duy trì >= 3 mẫu liên tiếp vượt ngưỡng trong ít nhất 45 giây (chống nhiễu ăn đồ nóng, thay đổi tư thế)
+                                    t_now = obj.time if (obj.time and obj.time.tzinfo) else (obj.time.replace(tzinfo=timezone.utc) if obj.time else datetime.now(timezone.utc))
+                                    window_start = t_now - timedelta(seconds=75)
+                                    win_res = await db.execute(
+                                        select(VitalSign.heart_rate, VitalSign.time)
+                                        .where(
+                                            VitalSign.device_id == uuid_val,
+                                            VitalSign.id != obj.id,
+                                            VitalSign.time >= window_start,
+                                            VitalSign.time < t_now,
+                                            VitalSign.heart_rate.isnot(None),
+                                            VitalSign.heart_rate > 0,
+                                        )
+                                        .order_by(VitalSign.time.asc())
+                                    )
+                                    win_rows = win_res.fetchall()
+                                    high_streak = []
+                                    for hr_prev, t_prev in reversed(win_rows):
+                                        if hr_prev > hr_high_limit:
+                                            high_streak.append(t_prev if t_prev.tzinfo else t_prev.replace(tzinfo=timezone.utc))
+                                        else:
+                                            break
+                                    sustained_duration = (
+                                        (t_now - high_streak[-1]).total_seconds()
+                                        if len(high_streak) >= 2
+                                        else 0.0
+                                    )
+                                    if sustained_duration >= 45:
                                         alerts_to_create.append((
                                             "HIGH_HEART_RATE",
                                             "HIGH",
@@ -455,7 +479,7 @@ class CRUDVital:
                                             15
                                         ))
                                     else:
-                                        logger.info(f"[CRUDVital] Nhịp tim {hr} bpm vượt {hr_high_limit} nhưng chưa duy trì đủ 3 mẫu liên tiếp -> Chưa bắn thông báo.")
+                                        logger.info(f"[CRUDVital] Nhịp tim {hr} bpm vượt {hr_high_limit} nhưng chưa duy trì liên tục >= 45s ({int(sustained_duration)}s) -> Chưa bắn thông báo.")
                             elif hr < hr_low_limit:
                                 alerts_to_create.append((
                                     "LOW_HEART_RATE",
