@@ -12,13 +12,15 @@ export interface VitalFilterState {
   days?: number;
 }
 
-export const getTodayYMD = (): string => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+/** Ngày theo giờ địa phương dạng YYYY-MM-DD; trả về '' nếu giá trị không hợp lệ */
+export const toLocalYMD = (value?: Date | string | null): string => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+
+export const getTodayYMD = (): string => toLocalYMD(new Date());
 
 export const parseYMD = (s?: string | null): Date => {
   if (!s || typeof s !== 'string') return new Date(NaN);

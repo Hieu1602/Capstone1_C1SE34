@@ -156,9 +156,14 @@ class VoiceReminderSchedulerService:
             # Nhóm theo patient_id -> time_hhmm -> list[med_dict]
             patient_ids: set[uuid.UUID] = {rx.patient_id for rx in active_rxs}
             extra_target_ids: set[str] = set()
-            if redis and hasattr(redis, "keys"):
+            if redis and (hasattr(redis, "scan_iter") or hasattr(redis, "keys")):
                 try:
-                    for raw_k in await redis.keys(f"reminders:*:{today_str}"):
+                    raw_keys = (
+                        [k async for k in redis.scan_iter(match=f"reminders:*:{today_str}")]
+                        if hasattr(redis, "scan_iter")
+                        else await redis.keys(f"reminders:*:{today_str}")
+                    )
+                    for raw_k in raw_keys:
                         k_str = raw_k.decode() if isinstance(raw_k, bytes) else str(raw_k)
                         parts = k_str.split(":")
                         if len(parts) == 3:
@@ -204,7 +209,7 @@ class VoiceReminderSchedulerService:
                         "dose": rx.dosage,
                         "instructions": rx.instructions or "",
                         "time": t,
-                        "enable_speaker_reminder": bool(rx.enable_speaker_reminder),
+                        "enable_speaker_reminder": bool(getattr(rx, "enable_speaker_reminder", True)),
                     })
 
             # Nạp thông tin ElderlyProfile cho từng patient
@@ -248,13 +253,21 @@ class VoiceReminderSchedulerService:
                             if len(meds) > 3:
                                 med_names += f" và {len(meds) - 3} thuốc khác"
                             who = patient_name or "Người cao tuổi"
-                            msg = f"Còn 15 phút nữa đến giờ uống thuốc ({time_hhmm}) cho {who}: {med_names}. Gia đình vui lòng chuẩn bị ăn uống và thuốc sẵn sàng nhé!"
+                            hour_int = int((time_hhmm.split(":")[0] or "8")) if ":" in time_hhmm else 8
+                            session_lbl = (
+                                "buổi sáng" if hour_int < 11
+                                else ("buổi trưa" if hour_int < 14 else ("buổi chiều" if hour_int < 18 else "buổi tối"))
+                            )
+                            msg = (
+                                f"Sắp đến giờ uống thuốc {session_lbl} ({time_hhmm}) cho {who}: {med_names}. "
+                                f"Vui lòng thực hiện theo chú ý và chuẩn bị thuốc."
+                            )
                             await self._dispatch_mobile_reminder(
                                 db=db,
                                 house_id=house_id,
                                 patient_id=pid_str,
                                 alert_type="MEDICATION_REMINDER",
-                                title=f"⏰ Chuẩn bị uống thuốc ({time_hhmm})",
+                                title=f"⏰ Sắp đến giờ uống thuốc {session_lbl} ({time_hhmm})",
                                 message=msg,
                                 fallback_device_id=camera_dev.id if camera_dev else None,
                                 extra_note=f"TIME:{time_hhmm}|PRE15",

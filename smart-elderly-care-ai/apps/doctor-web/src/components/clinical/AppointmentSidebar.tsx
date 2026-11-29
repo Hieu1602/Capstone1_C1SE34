@@ -20,7 +20,6 @@ export const AppointmentSidebar: React.FC<AppointmentSidebarProps> = ({
   counts,
   completionRate,
   hubEnabledCount,
-  onTestHubSpeaker,
 }) => {
   const statTiles = [
     {

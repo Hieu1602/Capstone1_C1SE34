@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../theme/colors';
 import { resolveIncidentMediaUrl } from '../../../services/camera';
-import { getAlertConfig, formatFriendlyTime } from '../utils/alertConfig';
+import { usePatientStore } from '../../../store/usePatientStore';
+import { useDeviceStore } from '../../../store/useDeviceStore';
+import { getAlertConfig, resolveAlertPatientName, formatFriendlyTime } from '../utils/alertConfig';
 
 interface IncidentAlertCardProps {
   inc: any;
@@ -28,6 +30,9 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
 }) => {
   const { t } = useTranslation();
   const [thumbUri, setThumbUri] = useState<string | null>(null);
+  const patientsList = usePatientStore((s) => s.patientsList);
+  const devices = useDeviceStore((s) => s.iotDevices);
+  const patientName = resolveAlertPatientName(inc, patientsList, devices);
 
   useEffect(() => {
     let active = true;
@@ -133,6 +138,12 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
               <Text style={styles.handledBadgeText}>{t('ĐÃ XỬ LÝ')}</Text>
             </View>
           )}
+          {patientName ? (
+            <View style={styles.patientBadge}>
+              <Ionicons name="person" size={10} color="#0F766E" />
+              <Text style={styles.patientBadgeText} numberOfLines={1}>{patientName}</Text>
+            </View>
+          ) : null}
         </View>
 
         <Text
@@ -222,7 +233,9 @@ const styles = StyleSheet.create({
   cardUnread: { borderLeftWidth: 3.5, borderLeftColor: '#FF6B00' },
   categoryIconCircle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   cardCenter: { flex: 1 },
-  cardMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  cardMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 4 },
+  patientBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#CCFBF1', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1.5, maxWidth: '100%' },
+  patientBadgeText: { color: '#0F766E', fontSize: 9.5, fontWeight: '700' },
   typeBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
   typeBadgeText: { fontSize: 9.5, fontWeight: '800' },
   newBadge: { backgroundColor: '#EF4444', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1.5 },

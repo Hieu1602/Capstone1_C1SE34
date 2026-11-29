@@ -13,10 +13,7 @@ import {
   parseTitleAndBody,
 } from '../../utils/notificationBuilder';
 import { appointmentDeepLink, extractAppointmentId, isAppointmentOverdue } from '../../utils/appointmentHelpers';
-
-function toLocalYMD(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+import { toLocalYMD } from '../../utils/dateFilter';
 
 function formatNavbarDate(dateStr?: string): string {
   if (!dateStr) return 'Vừa xong';

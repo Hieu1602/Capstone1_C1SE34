@@ -1,13 +1,13 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, X, Volume2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import {
-  isBrowserNotificationSupported,
   getBrowserNotificationPermission,
   requestBrowserNotificationPermission,
   showBrowserNotification,
   playEmergencyAlarmSound,
 } from '../../utils/browserNotification';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 export interface DoctorNotificationModalProps {
   notifyEmergency: boolean;
@@ -29,12 +29,7 @@ export const DoctorNotificationModal: React.FC<DoctorNotificationModalProps> = (
   const [browserPerm, setBrowserPerm] = useState(() => getBrowserNotificationPermission());
   const [testSent, setTestSent] = useState(false);
 
-  useEffect(() => {
-    document.body.classList.add('overflow-hidden');
-    return () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-  }, []);
+  useBodyScrollLock();
 
   const handleRequestBrowserPerm = useCallback(async () => {
     const granted = await requestBrowserNotificationPermission();

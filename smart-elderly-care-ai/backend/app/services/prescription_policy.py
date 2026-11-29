@@ -20,12 +20,12 @@ def is_prescriber_role(role) -> bool:
     return str(role or "").lower() == "doctor"
 
 
-async def ensure_can_edit_prescriptions(db: AsyncSession, user, elderly_id: str) -> uuid.UUID:
-    """Trả về UUID bệnh nhân nếu người dùng là bác sĩ thuộc nhà của bệnh nhân; ngược lại 403/404."""
+async def _get_patient_and_membership(
+    db: AsyncSession, user, elderly_id: str
+) -> tuple[uuid.UUID, ElderlyProfile, object, object]:
+    """Kiểm tra UUID bệnh nhân, tìm hồ sơ và tư cách thành viên trong căn nhà."""
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Chưa xác thực.")
-    if not is_prescriber_role(getattr(user, "role", None)):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FAMILY_VIEW_ONLY_DETAIL)
     try:
         patient_uuid = uuid.UUID(str(elderly_id))
     except (ValueError, TypeError):
@@ -33,18 +33,99 @@ async def ensure_can_edit_prescriptions(db: AsyncSession, user, elderly_id: str)
     profile = await db.get(ElderlyProfile, patient_uuid)
     if not profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
+    from app.models.house import House
+
+    house = await db.get(House, profile.house_id) if getattr(profile, "house_id", None) else None
     member = (
         await db.execute(
-            select(HouseMember.id).where(
+            select(HouseMember).where(
                 HouseMember.house_id == profile.house_id,
                 HouseMember.user_id == user.id,
                 HouseMember.status == "ACTIVE",
             )
         )
-    ).first()
-    if not member:
+    ).scalar_one_or_none()
+    return patient_uuid, profile, house, member
+
+
+async def ensure_can_edit_prescriptions(db: AsyncSession, user, elderly_id: str) -> uuid.UUID:
+    """Trả về UUID bệnh nhân nếu người dùng là bác sĩ thuộc nhà của bệnh nhân; ngược lại 403/404."""
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Chưa xác thực.")
+    if not is_prescriber_role(getattr(user, "role", None)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FAMILY_VIEW_ONLY_DETAIL)
+    patient_uuid, _, _, member = await _get_patient_and_membership(db, user, elderly_id)
+    if (getattr(user, "role", "") or "").lower() != "admin" and not member:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NOT_ASSIGNED_DETAIL)
     return patient_uuid
+
+
+async def ensure_can_access_patient(
+    db: AsyncSession,
+    user,
+    elderly_id: str,
+    require_manage_records: bool = False,
+) -> uuid.UUID:
+    """Cho phép admin, chủ nhà hoặc thành viên ACTIVE trong nhà truy cập hồ sơ bệnh nhân."""
+    patient_uuid, _, house, member = await _get_patient_and_membership(db, user, elderly_id)
+    if (getattr(user, "role", "") or "").lower() == "admin":
+        return patient_uuid
+    if house is not None and getattr(house, "owner_id", None) == user.id:
+        return patient_uuid
+    if not member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền truy cập hồ sơ bệnh nhân này.",
+        )
+    if require_manage_records:
+        role_in_house = (getattr(member, "role_in_house", "") or "").upper()
+        if not (getattr(member, "can_manage_records", False) or role_in_house in ("OWNER", "CAREGIVER", "DOCTOR")):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài khoản Thành viên chưa được cấp quyền quản lý lịch.",
+            )
+    return patient_uuid
+
+
+async def resolve_accessible_patient_id(
+    db: AsyncSession,
+    user,
+    patient_id: str | None,
+    require_manage_records: bool = False,
+) -> uuid.UUID | None:
+    """Xác thực patient_id được truyền hoặc chọn hồ sơ đầu tiên trong nhà của user."""
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Chưa xác thực.")
+    raw = str(patient_id).strip() if patient_id is not None else ""
+    if raw:
+        return await ensure_can_access_patient(db, user, raw, require_manage_records=require_manage_records)
+
+    from sqlalchemy import or_
+    from app.models.house import House
+
+    member_filter = (
+        (HouseMember.user_id == user.id)
+        & (HouseMember.status == "ACTIVE")
+    )
+    house_ids_res = await db.execute(
+        select(House.id)
+        .outerjoin(HouseMember, HouseMember.house_id == House.id)
+        .where(or_(House.owner_id == user.id, member_filter))
+    )
+    house_ids = list({hid for hid in house_ids_res.scalars().all() if hid is not None})
+    if not house_ids:
+        return None
+    first_pid = (
+        await db.execute(
+            select(ElderlyProfile.id)
+            .where(ElderlyProfile.house_id.in_(house_ids))
+            .order_by(ElderlyProfile.created_at.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if first_pid and require_manage_records:
+        return await ensure_can_access_patient(db, user, str(first_pid), require_manage_records=True)
+    return first_pid
 
 
 async def family_added_map(db: AsyncSession, prescriptions) -> dict:

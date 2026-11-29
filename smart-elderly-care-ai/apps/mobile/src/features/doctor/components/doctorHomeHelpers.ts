@@ -1,0 +1,61 @@
+import { PatientCardData } from './types';
+
+const STALE_THRESHOLD_MS = 45 * 1000;
+
+export const withTimeout = <T,>(promise: Promise<T>, ms = 5000): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('API Timeout')), ms)),
+  ]);
+
+export const isPatientOnline = (p: PatientCardData | null | undefined, nowMs: number): boolean => {
+  if (!p) return false;
+  if (p.is_online === false) return false;
+  const tsRaw = (p as any).last_updated || (p as any).recorded_at || (p as any).last_seen;
+  if (tsRaw) {
+    const ts = new Date(tsRaw).getTime();
+    if (!isNaN(ts) && nowMs - ts > STALE_THRESHOLD_MS) return false;
+  }
+  return Boolean(p.is_online);
+};
+
+export const formatAptTime = (dateStr?: string) => {
+  if (!dateStr) return '--:--';
+  try {
+    const d = new Date(dateStr);
+    return isNaN(d.getTime()) ? '--:--' : d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  } catch {
+    return '--:--';
+  }
+};
+
+export const getPatientInitial = (name: string) => {
+  if (!name) return 'B';
+  const parts = name.replace(/^(cụ|bác|ông|bà)\s+/i, '').trim().split(/\s+/);
+  return parts[parts.length - 1]?.[0]?.toUpperCase() || 'B';
+};
+
+export const getPatientAddress = (p: PatientCardData) =>
+  p.house_address?.trim() || (p.house_name?.trim() && p.house_name !== 'Nhà của tôi' ? p.house_name.trim() : 'Nhà riêng bệnh nhân');
+
+export const getSafetyScore = (p: PatientCardData | null, activeOnline = true): string | number => {
+  if (!p || !activeOnline || (p.heart_rate == null && p.spo2 == null)) return '--';
+  let score = 100;
+  if (p.heart_rate != null) {
+    if (p.heart_rate < 50 || p.heart_rate > 120) score -= 35;
+    else if (p.heart_rate < 55 || p.heart_rate > 100) score -= 15;
+    else if (p.heart_rate < 60 || p.heart_rate > 95) score -= 5;
+  }
+  if (p.spo2 != null) {
+    if (p.spo2 < 90) score -= 40;
+    else if (p.spo2 < 95) score -= 20;
+    else if (p.spo2 < 97) score -= 5;
+  }
+  if (p.skin_temp_max != null) {
+    if (p.skin_temp_max >= 38.0 || p.skin_temp_max <= 35.0) score -= 20;
+    else if (p.skin_temp_max >= 37.5) score -= 8;
+  }
+  if (p.health_status === 'DANGER') score = Math.min(score, 48);
+  else if (p.health_status === 'WARNING') score = Math.min(score, 74);
+  return Math.max(0, Math.min(100, score));
+};

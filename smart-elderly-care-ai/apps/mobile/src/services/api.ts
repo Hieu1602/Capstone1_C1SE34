@@ -318,8 +318,16 @@ export const systemApi = {
 export const vitalsApi = {
   getCurrent: () => api.get('/vitals/current'),
   getLatest: (deviceId: string) => api.get(`/vitals/${deviceId}/latest`),
-  getHistory: (deviceId: string = 'BLE_BAND_001', limit = 100, target_date?: string) =>
-    api.get('/vitals/history', { params: { device_id: deviceId, limit, target_date } }),
+  getHistory: (
+    deviceId: string = 'BLE_BAND_001',
+    limit = 100,
+    target_date?: string,
+    start_time?: string,
+    end_time?: string
+  ) =>
+    api.get('/vitals/history', {
+      params: { device_id: deviceId, limit, target_date, start_time, end_time },
+    }),
   getDailySummary: (days = 30, deviceId?: string) =>
     api.get('/vitals/daily-summary', { params: { days, device_id: deviceId } }),
   getStats: (deviceId: string, hours = 24) =>
@@ -500,6 +508,10 @@ export const doctorApi = {
       frequency?: string;
       schedule_times?: string[];
       instructions?: string;
+      diagnosis?: string;
+      general_notes?: string;
+      start_date?: string;
+      end_date?: string;
       enable_speaker_reminder?: boolean;
     }
   ) => api.post(`/doctor/patients/${id}/prescriptions`, data),
@@ -529,6 +541,10 @@ export const doctorApi = {
       frequency?: string;
       schedule_times?: string[];
       instructions?: string;
+      diagnosis?: string;
+      general_notes?: string;
+      start_date?: string;
+      end_date?: string;
       enable_speaker_reminder?: boolean;
     }
   ) => api.put(`/doctor/patients/${patientId}/prescriptions/${rxId}`, data),

@@ -37,7 +37,7 @@ class ElderlyProfile(Base):
 
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     birth_year: Mapped[int | None] = mapped_column(Integer, nullable=True)  # ví dụ: 1948
-    gender: Mapped[str | None] = mapped_column(String(20), nullable=True)   # MALE, FEMALE, OTHER
+    gender: Mapped[str | None] = mapped_column(String(20), nullable=True)   # MALE, FEMALE
     
     # Tiền sử bệnh lý (tăng huyết áp, tim mạch, tai biến, loãng xương, rối loạn tiền đình...)
     medical_history: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -283,7 +283,7 @@ export default function PatientsListScreen({ navigation }: any) {
                 activeOpacity={0.8}
               >
                 <Ionicons name="add-circle" size={18} color="#FFFFFF" />
-                <Text style={styles.emptyAddBtnText}>+ Thêm hồ sơ người cao tuổi</Text>
+                <Text style={styles.emptyAddBtnText}>Thêm hồ sơ người cao tuổi</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -409,7 +409,7 @@ export default function PatientsListScreen({ navigation }: any) {
 
               <Text style={[styles.inputLabel, { color: textSub, marginTop: 12 }]}>Giới tính:</Text>
               <View style={styles.genderRow}>
-                {['Nam', 'Nữ', 'Khác'].map((g) => {
+                {['Nam', 'Nữ'].map((g) => {
                   const isSel = createDraft.gender === g;
                   return (
                     <TouchableOpacity
@@ -422,7 +422,7 @@ export default function PatientsListScreen({ navigation }: any) {
                       onPress={() => setCreateDraft((p) => ({ ...p, gender: g }))}
                       activeOpacity={0.7}
                     >
-                      <Ionicons name={g === 'Nam' ? 'male' : g === 'Nữ' ? 'female' : 'person-outline'} size={15} color={isSel ? '#2563EB' : textSub} />
+                      <Ionicons name={g === 'Nam' ? 'male' : 'female'} size={15} color={isSel ? '#2563EB' : textSub} />
                       <Text style={[styles.genderBtnText, { color: isSel ? '#2563EB' : textTitle, fontWeight: isSel ? '700' : '500' }]}>{g}</Text>
                     </TouchableOpacity>
                   );

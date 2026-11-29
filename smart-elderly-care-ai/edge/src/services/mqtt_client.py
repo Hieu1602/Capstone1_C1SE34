@@ -64,7 +64,7 @@ class MQTTClient:
             self._client.on_message    = self._on_message
 
             port = self.tls_port if self.use_tls else self.broker_port
-            self._client.connect(self.broker_host, port, self.keepalive)
+            self._client.connect_async(self.broker_host, port, self.keepalive)
             self._client.loop_start()
             logger.info("[MQTT] Đang kết nối đến %s:%d", self.broker_host, port)
 

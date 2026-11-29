@@ -23,12 +23,14 @@ from redis.asyncio import Redis
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.prescription_policy import ensure_can_edit_prescriptions
-from app.api.deps import get_current_user_optional
+from app.api.deps import get_current_user
+from app.services.prescription_policy import (
+    ensure_can_edit_prescriptions,
+    resolve_accessible_patient_id,
+)
 from app.core.database import get_redis, get_db
 from app.models.user import User
 from app.models.prescription import Prescription
-from app.crud.crud_doctor import _resolve_elderly_id
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +86,7 @@ def _get_redis_key(target_id: Optional[str], date_str: str) -> str:
 @router.get("/today", summary="Lấy danh sách nhắc nhở hôm nay của cụ")
 async def get_today_reminders(
     patient_id: Optional[str] = Query(None, description="Lọc theo ID người cao tuổi"),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
@@ -98,8 +100,20 @@ async def get_today_reminders(
     today_start = datetime.combine(today_now.date(), datetime.min.time(), tzinfo=VN_TZ)
     today_end = datetime.combine(today_now.date(), datetime.max.time(), tzinfo=VN_TZ)
 
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = patient_id or user_id_str
+    patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id)
+    if patient_uuid is None:
+        return {
+            "date": today_str,
+            "total_medications": 0,
+            "completed_medications": 0,
+            "hub_voice_reminder_enabled": True,
+            "medications": [],
+            "meals": [],
+            "hydrations": [],
+            "doctor_prescriptions": [],
+        }
+
+    target_id = str(patient_uuid)
     redis_key = _get_redis_key(target_id, today_str)
 
     medications_raw: List[Dict[str, Any]] = []
@@ -132,43 +146,27 @@ async def get_today_reminders(
             if not m_id.startswith("rx-med-"):
                 custom_meds.append(m)
 
-    # Truy vấn đơn thuốc còn hiệu lực từ PostgreSQL (tránh query thừa nếu target_id đã là UUID)
-    patient_uuid = None
-    if target_id:
-        try:
-            patient_uuid = uuid.UUID(target_id)
-        except (ValueError, TypeError):
-            patient_uuid = await _resolve_elderly_id(db, target_id, create_if_missing=False)
-
-    db_prescriptions: List[Prescription] = []
-    if patient_uuid:
-        stmt = (
-            select(Prescription)
-            .where(
-                Prescription.patient_id == patient_uuid,
-                Prescription.status == "ACTIVE",
-                Prescription.start_date <= today_end,
-                or_(Prescription.end_date.is_(None), Prescription.end_date >= today_start),
-            )
-            .order_by(Prescription.created_at.asc())
+    stmt = (
+        select(Prescription)
+        .where(
+            Prescription.patient_id == patient_uuid,
+            Prescription.status == "ACTIVE",
+            Prescription.start_date <= today_end,
+            or_(Prescription.end_date.is_(None), Prescription.end_date >= today_start),
         )
-        res = await db.execute(stmt)
-        db_prescriptions = list(res.scalars().all())
-
-    # Fallback kiểm tra in-memory store nếu DB chưa có
-    from app.crud.crud_doctor import crud_doctor
-    mem_rxs = crud_doctor.get_prescriptions(target_id or "") if target_id else []
+        .order_by(Prescription.created_at.asc())
+    )
+    res = await db.execute(stmt)
+    db_prescriptions = list(res.scalars().all())
 
     doctor_prescriptions: List[Dict[str, Any]] = []
     synced_doses: List[Dict[str, Any]] = []
-    seen_rx_ids = set()
 
     from app.services.prescription_policy import family_added_map
 
     family_added = await family_added_map(db, db_prescriptions)
     for rx in db_prescriptions:
         rx_id_str = str(rx.id)
-        seen_rx_ids.add(rx_id_str)
         is_family_added = family_added.get(rx_id_str, False)
         doctor_prescriptions.append({
             "is_family_added": is_family_added,
@@ -216,36 +214,6 @@ async def get_today_reminders(
                 "created_at": rx.created_at.strftime("%Y-%m-%d %H:%M:%S") if rx.created_at else today_str,
             })
 
-    if not db_prescriptions and mem_rxs:
-        for rx in mem_rxs:
-            if rx.id not in seen_rx_ids:
-                doctor_prescriptions.append(rx.model_dump())
-                times = rx.schedule_times or ["08:00"]
-                for t in times:
-                    session = "MORNING" if t < "11:00" else ("NOON" if t < "14:00" else "EVENING")
-                    dose_id = f"rx-med-{rx.id}-{t.replace(':', '')}"
-                    prior_state = existing_status_map.get(dose_id, {})
-                    is_taken = bool(prior_state.get("taken", False))
-                    taken_at = prior_state.get("takenAt")
-
-                    synced_doses.append({
-                        "id": dose_id,
-                        "name": rx.medication_name,
-                        "time": t,
-                        "session": session,
-                        "dose": rx.dosage,
-                        "quantity": rx.quantity,
-                        "instructions": rx.instructions or "",
-                        "purpose": getattr(rx, "diagnosis", None) or f"Chỉ định bởi {rx.doctor_name or 'Bác sĩ'}",
-                        "category": "MEDICATION",
-                        "taken": is_taken,
-                        "takenAt": taken_at,
-                        "from_doctor": True,
-                        "doctor_name": rx.doctor_name,
-                        "enable_speaker_reminder": rx.enable_speaker_reminder,
-                        "created_at": rx.created_at or today_str,
-                    })
-
     synced_keys = {(d.get("name"), d.get("time")) for d in synced_doses}
     deduped_custom = [m for m in custom_meds if (m.get("name"), m.get("time")) not in synced_keys]
     consolidated_medications = synced_doses + deduped_custom
@@ -279,7 +247,7 @@ async def get_today_reminders(
 @router.post("", summary="Tạo cữ thuốc hoặc nhắc nhở mới")
 async def create_reminder(
     item_in: ReminderItemIn,
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
@@ -287,11 +255,9 @@ async def create_reminder(
     # Cữ thuốc thuộc đơn thuốc -> chỉ bác sĩ phụ trách được thêm
     if not item_in.patient_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Thiếu ID người cao tuổi.")
-    await ensure_can_edit_prescriptions(db, current_user, item_in.patient_id)
+    patient_uuid = await ensure_can_edit_prescriptions(db, current_user, item_in.patient_id)
     today_str = _now_vn().strftime("%Y-%m-%d")
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = item_in.patient_id or user_id_str
-    redis_key = _get_redis_key(target_id, today_str)
+    redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     medications: List[Dict[str, Any]] = []
     meals: List[Dict[str, Any]] = []
@@ -339,7 +305,7 @@ async def create_reminder(
 async def create_prescription(
     prescription_in: PrescriptionCreateIn,
     background_tasks: BackgroundTasks,
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
@@ -353,28 +319,17 @@ async def create_prescription(
     # Đơn thuốc là chỉ định y khoa: chỉ bác sĩ phụ trách được kê; người nhà chỉ xem
     if not prescription_in.patient_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Thiếu ID người cao tuổi.")
-    await ensure_can_edit_prescriptions(db, current_user, prescription_in.patient_id)
-    today_now = _now_vn()
-    today_str = today_now.strftime("%Y-%m-%d")
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = prescription_in.patient_id or user_id_str
-    redis_key = _get_redis_key(target_id, today_str)
-
-    # 1. Lưu vào PostgreSQL để bác sĩ và hệ thống dùng chung
-    patient_uuid = await _resolve_elderly_id(db, target_id or "", create_if_missing=True)
-    if patient_uuid is None and not prescription_in.patient_id:
-        patient_uuid = await _resolve_elderly_id(db, "", create_if_missing=False)
-    if patient_uuid is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy hồ sơ người cao tuổi để lưu đơn thuốc.",
-        )
+    patient_uuid = await ensure_can_edit_prescriptions(db, current_user, prescription_in.patient_id)
     try:
-        s_date = datetime.strptime(prescription_in.start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        s_vn = datetime.strptime(prescription_in.start_date, "%Y-%m-%d").replace(tzinfo=VN_TZ)
+        s_date = s_vn.astimezone(timezone.utc)
     except Exception:
         s_date = datetime.now(timezone.utc)
     try:
-        e_date = datetime.strptime(prescription_in.end_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        e_vn = datetime.strptime(prescription_in.end_date, "%Y-%m-%d").replace(
+            hour=23, minute=59, second=59, microsecond=999999, tzinfo=VN_TZ
+        )
+        e_date = e_vn.astimezone(timezone.utc)
     except Exception:
         e_date = None
 
@@ -419,8 +374,6 @@ async def create_prescription(
 
     await db.commit()
 
-    # Lưu đơn thuốc theo tài khoản hoặc người cao tuổi
-    rx_key = f"prescriptions:{target_id or 'default_user'}"
     rx_entry = {
         "id": f"rx-{uuid.uuid4().hex[:8]}",
         "patient_id": str(patient_uuid),
@@ -431,13 +384,6 @@ async def create_prescription(
         "medications": [m.model_dump() for m in prescription_in.medications],
         "created_at": _now_vn().isoformat(),
     }
-    try:
-        raw_rxs = await redis.get(rx_key)
-        rxs_list = json.loads(raw_rxs) if raw_rxs else []
-        rxs_list.append(rx_entry)
-        await redis.set(rx_key, json.dumps(rxs_list), ex=30 * 86400)
-    except Exception:
-        pass
 
     # Thông báo cho gia đình chạy nền để không làm timeout request lưu đơn thuốc
     creator_name = (
@@ -479,39 +425,20 @@ async def create_prescription(
 async def delete_prescription_reminder(
     rx_id: str,
     patient_id: Optional[str] = Query(None, description="ID người cao tuổi"),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Xóa một đơn thuốc khỏi PostgreSQL, in-memory store và dọn cữ thuốc liên quan trong Redis."""
+    """Xóa một đơn thuốc khỏi PostgreSQL và dọn cữ thuốc liên quan trong Redis."""
     from app.crud.crud_doctor import crud_doctor
 
     if not patient_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Thiếu ID người cao tuổi.")
-    await ensure_can_edit_prescriptions(db, current_user, patient_id)
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = patient_id or user_id_str or ""
+    patient_uuid = await ensure_can_edit_prescriptions(db, current_user, patient_id)
 
-    deleted = await crud_doctor.delete_prescription_db(db, target_id, rx_id)
-    if not deleted:
-        deleted = crud_doctor.delete_prescription(target_id, rx_id)
+    deleted = await crud_doctor.delete_prescription_db(db, str(patient_uuid), rx_id, redis=redis)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy đơn thuốc cần xóa")
-
-    today_str = _now_vn().strftime("%Y-%m-%d")
-    redis_key = _get_redis_key(target_id or None, today_str)
-    try:
-        raw_data = await redis.get(redis_key)
-        if raw_data:
-            parsed = json.loads(raw_data)
-            if isinstance(parsed, dict) and isinstance(parsed.get("medications"), list):
-                prefix = f"rx-med-{rx_id}-"
-                parsed["medications"] = [
-                    m for m in parsed["medications"] if not str(m.get("id", "")).startswith(prefix)
-                ]
-                await redis.set(redis_key, json.dumps(parsed), ex=7 * 86400)
-    except Exception as exc:
-        logger.warning("[Reminders] Không thể dọn cache Redis sau khi xóa đơn thuốc: %s", exc)
 
     return {"status": "success", "message": "Đã xóa đơn thuốc thành công"}
 
@@ -521,15 +448,17 @@ async def toggle_reminder(
     reminder_id: str,
     patient_id: Optional[str] = Query(None, description="Lọc theo ID người cao tuổi"),
     taken: Optional[bool] = Query(None, description="Trạng thái đã uống mong muốn"),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
+    db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """Cập nhật trạng thái đã uống thuốc / hoàn thành một cữ nhắc nhở."""
+    patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id)
+    if patient_uuid is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_now = _now_vn()
     today_str = today_now.strftime("%Y-%m-%d")
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = patient_id or user_id_str
-    redis_key = _get_redis_key(target_id, today_str)
+    redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     try:
         raw_data = None
@@ -607,7 +536,7 @@ async def toggle_reminder(
 async def delete_reminder(
     reminder_id: str,
     patient_id: Optional[str] = Query(None, description="Lọc theo ID người cao tuổi"),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
@@ -615,11 +544,9 @@ async def delete_reminder(
     # Cữ thuốc thuộc đơn thuốc -> chỉ bác sĩ phụ trách được xóa (người nhà chỉ xem / đánh dấu đã uống)
     if not patient_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Thiếu ID người cao tuổi.")
-    await ensure_can_edit_prescriptions(db, current_user, patient_id)
+    patient_uuid = await ensure_can_edit_prescriptions(db, current_user, patient_id)
     today_str = _now_vn().strftime("%Y-%m-%d")
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = patient_id or user_id_str
-    redis_key = _get_redis_key(target_id, today_str)
+    redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     try:
         raw_data = await redis.get(redis_key)
@@ -657,14 +584,16 @@ async def delete_reminder(
 @router.post("/hydration", summary="Thêm mốc nhắc uống nước mới")
 async def create_hydration_reminder(
     item_in: HydrationItemIn,
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
+    db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """Thêm một mốc nhắc nhở uống nước trong ngày cho người cao tuổi."""
+    patient_uuid = await resolve_accessible_patient_id(db, current_user, item_in.patient_id, require_manage_records=True)
+    if patient_uuid is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_str = _now_vn().strftime("%Y-%m-%d")
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = item_in.patient_id or user_id_str
-    redis_key = _get_redis_key(target_id, today_str)
+    redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     data: Dict[str, Any] = {"medications": [], "meals": [], "hydrations": []}
     try:
@@ -694,14 +623,16 @@ async def create_hydration_reminder(
 @router.post("/hydration/template", summary="Tạo lịch uống nước chuẩn y tế cho người cao tuổi")
 async def create_standard_hydration_template(
     patient_id: Optional[str] = Query(None, description="Lọc theo ID người cao tuổi"),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
+    db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """Tự động tạo lịch uống nước 4 cữ chuẩn y tế lão khoa (1.5 - 2L/ngày)."""
+    patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id, require_manage_records=True)
+    if patient_uuid is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_str = _now_vn().strftime("%Y-%m-%d")
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = patient_id or user_id_str
-    redis_key = _get_redis_key(target_id, today_str)
+    redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     data: Dict[str, Any] = {"medications": [], "meals": [], "hydrations": []}
     try:
@@ -728,14 +659,16 @@ async def create_standard_hydration_template(
 async def toggle_hydration(
     hydration_id: str,
     patient_id: Optional[str] = Query(None, description="Lọc theo ID người cao tuổi"),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
+    db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """Cập nhật trạng thái đã bổ sung nước cho một mốc giờ."""
+    patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id)
+    if patient_uuid is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_str = _now_vn().strftime("%Y-%m-%d")
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = patient_id or user_id_str
-    redis_key = _get_redis_key(target_id, today_str)
+    redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     try:
         raw_data = await redis.get(redis_key)
@@ -766,14 +699,16 @@ async def toggle_hydration(
 async def delete_hydration(
     hydration_id: str,
     patient_id: Optional[str] = Query(None, description="Lọc theo ID người cao tuổi"),
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     redis: Redis = Depends(get_redis),
+    db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """Xóa một mốc nhắc nhở uống nước."""
+    patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id, require_manage_records=True)
+    if patient_uuid is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_str = _now_vn().strftime("%Y-%m-%d")
-    user_id_str = str(current_user.id) if current_user else None
-    target_id = patient_id or user_id_str
-    redis_key = _get_redis_key(target_id, today_str)
+    redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     try:
         raw_data = await redis.get(redis_key)

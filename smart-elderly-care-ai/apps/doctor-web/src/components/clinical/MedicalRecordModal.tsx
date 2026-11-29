@@ -1,11 +1,12 @@
 // src/components/clinical/MedicalRecordModal.tsx
 // Modal Cập nhật Hồ sơ Bệnh án, Thể trạng, Dị ứng & Dặn dò y khoa
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DoctorPatientDetail } from '../../types';
 import { doctorApi } from '../../services/api';
 import { FileText, X, AlertCircle, Loader2, Save } from 'lucide-react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface MedicalRecordModalProps {
   patient: DoctorPatientDetail;
@@ -50,12 +51,7 @@ export const MedicalRecordModal: React.FC<MedicalRecordModalProps> = ({ patient,
     }
   };
 
-  useEffect(() => {
-    document.body.classList.add('overflow-hidden');
-    return () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-  }, []);
+  useBodyScrollLock();
 
   return createPortal(
     <div className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen z-[100] !mt-0 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm animate-in fade-in duration-150">

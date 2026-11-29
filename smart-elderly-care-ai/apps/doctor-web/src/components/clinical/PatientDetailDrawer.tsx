@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Edit } from 'lucide-react';
 import {
@@ -18,6 +18,7 @@ import {
   PatientDrawerPrescriptionsTab,
   PatientDrawerAppointmentsTab,
 } from './PatientDrawerTabs';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 export type { DrawerTabKey };
 
@@ -91,12 +92,7 @@ export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
             (selectedPatientCard?.spo2 && selectedPatientCard.spo2 < 95))
       );
 
-  useEffect(() => {
-    document.body.classList.add('overflow-hidden');
-    return () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-  }, []);
+  useBodyScrollLock();
 
   const handleSelectTab = (tab: DrawerTabKey) => {
     setActiveTab(tab);

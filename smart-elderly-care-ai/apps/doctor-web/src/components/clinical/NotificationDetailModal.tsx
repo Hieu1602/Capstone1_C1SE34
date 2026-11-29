@@ -24,6 +24,7 @@ import {
 import type { Incident, SystemNotification } from '../../types';
 import { getReadAt, NOTIFS_SYNC_EVENT } from '../../utils/notificationSync';
 import { formatEventTime } from '../../utils/appointmentHistory';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 export interface UnifiedNotification {
   id: string;
@@ -89,13 +90,7 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.classList.add('overflow-hidden');
-    return () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-  }, [isOpen]);
+  useBodyScrollLock(isOpen);
 
   if (!isOpen || !notif) return null;
 

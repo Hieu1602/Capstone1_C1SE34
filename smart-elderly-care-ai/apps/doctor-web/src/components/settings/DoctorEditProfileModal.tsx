@@ -17,6 +17,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { DoctorProfileInfo } from '../../types';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 export const GENDER_OPTIONS = [
   {
@@ -38,19 +39,6 @@ export const GENDER_OPTIONS = [
         <circle cx="12" cy="9" r="5" />
         <path d="M12 14v7" />
         <path d="M9 18h6" />
-      </>
-    ),
-  },
-  {
-    value: 'Khác',
-    label: 'Khác',
-    path: (
-      <>
-        <circle cx="12" cy="12" r="5" />
-        <path d="M12 2v5" />
-        <path d="M12 17v5" />
-        <path d="M2 12h5" />
-        <path d="M17 12h5" />
       </>
     ),
   },
@@ -79,12 +67,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
   const [customModeKeys, setCustomModeKeys] = useState<Record<string, boolean>>({});
   const dropdownContainerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    document.body.classList.add('overflow-hidden');
-    return () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-  }, []);
+  useBodyScrollLock();
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -222,7 +205,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                       Giới tính
                     </label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       {GENDER_OPTIONS.map((g) => {
                         const isSelected = (editForm.gender || 'Nam') === g.value;
                         return (

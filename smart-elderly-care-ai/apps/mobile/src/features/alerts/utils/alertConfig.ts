@@ -400,10 +400,14 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
     severityBg = '#FEF3C7';
   }
 
-  // 2. Trích xuất chỉ số sinh tồn từ message / item
+  // 2. Trích xuất chỉ số sinh tồn & ngưỡng cảnh báo từ message / item
   const hrMatch = msg.match(/(\d{2,3})\s*(?:bpm|nhịp\/phút)/i);
   const spo2Match = msg.match(/(\d{2,3})\s*%(?:\s*(?:SpO2|oxy))?/i);
   const tempMatch = msg.match(/(\d{2}(?:\.\d)?)\s*°?C/i);
+  const hrThresholdMatch = msg.match(/(?:vượt|dưới|trên|ngưỡng(?:\s+an\s+toàn)?)\s*\(?\s*(\d{2,3})\s*(?:bpm|nhịp\/phút)/i);
+  const spo2ThresholdMatch = msg.match(/(?:vượt|dưới|ngưỡng(?:\s+an\s+toàn)?)\s*\(?\s*(\d{2,3})\s*%/i);
+  const hrThreshold = hrThresholdMatch ? parseInt(hrThresholdMatch[1], 10) : null;
+  const spo2Threshold = spo2ThresholdMatch ? parseInt(spo2ThresholdMatch[1], 10) : null;
 
   const isFall = type === 'FALL_DETECTED' || type === 'AI_FALL_DETECTED';
   const vitals = isFall ? currentVitals : null;
@@ -505,13 +509,22 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
     rootCause = 'Hội chứng tam chứng nguy kịch: Thân nhiệt sốt cao kết hợp nhịp tim nhanh và độ bão hòa oxy máu SpO2 tụt thấp dưới 90%. Đây là dấu hiệu nghi ngờ nhiễm trùng cấp hoặc suy hô hấp tuần hoàn cấp.';
     doctorAdvice = 'GỌI CẤP CỨU 115 NGAY LẬP TỨC. Cho cụ nằm đầu cao 30-45 độ, nới rộng khuy áo, cho thở oxy nếu có sẵn tại nhà và chườm khăn ấm vào trán/nách/bẹn.';
   } else if (type === 'HIGH_HEART_RATE' || type === 'TACHYCARDIA') {
-    rootCause = 'Nhịp tim đo được vượt ngưỡng bình thường (> 120 bpm) trong lúc người cao tuổi không vận động thể lực. Nguyên nhân có thể do sốt, lo âu căng thẳng, mất nước hoặc rối loạn dẫn truyền tim.';
+    const hrMeasuredText = hrVal !== null ? ` (${hrVal} bpm)` : '';
+    const hrLimitText = hrThreshold !== null ? ` (> ${hrThreshold} bpm)` : '';
+    const isMild = hrVal !== null && hrVal < 125 && level !== 'CRITICAL';
+    rootCause = isMild
+      ? `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng an toàn${hrLimitText}. Có thể do yếu tố sinh lý tạm thời (vừa ăn uống đồ nóng, vận động nhẹ, thay đổi tư thế đột ngột, lo âu) hoặc sốt, mất nước.`
+      : `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng an toàn${hrLimitText} trong lúc người cao tuổi không vận động thể lực. Nguyên nhân có thể do sốt, lo âu căng thẳng, mất nước hoặc rối loạn dẫn truyền tim.`;
     doctorAdvice = 'Cho cụ ngồi nghỉ tĩnh tại nơi thoáng khí, uống một ly nước ấm từng ngụm nhỏ, hướng dẫn hít thở sâu chậm. Nếu nhịp tim không giảm sau 15 phút, liên hệ bác sĩ tim mạch.';
-  } else if (type === 'BRADYCARDIA') {
-    rootCause = 'Nhịp tim giảm xuống dưới 50 bpm, làm giảm cung lượng tim và lưu lượng máu lên não. Nguy cơ choáng váng, ngất xỉu hoặc ngừng tim.';
+  } else if (type === 'BRADYCARDIA' || type === 'LOW_HEART_RATE') {
+    const hrMeasuredText = hrVal !== null ? ` (${hrVal} bpm)` : '';
+    const hrLimitText = hrThreshold ?? 50;
+    rootCause = `Nhịp tim đo được${hrMeasuredText} giảm xuống dưới ngưỡng an toàn (< ${hrLimitText} bpm), làm giảm cung lượng tim và lưu lượng máu lên não. Nguy cơ choáng váng, ngất xỉu hoặc ngừng tim.`;
     doctorAdvice = 'Đỡ cụ nằm nghỉ trên giường, kê cao chân nhẹ nhàng. Hỏi thăm tri giác, nếu cụ lơ mơ, khó thở hoặc tái nhợt thì cần gọi hỗ trợ y tế khẩn cấp.';
   } else if (type === 'LOW_SPO2' || type === 'HYPOXIA') {
-    rootCause = 'Nồng độ oxy trong máu SpO2 dưới ngưỡng 90%. Thường do tắc nghẽn đường thở, co thắt phế quản, viêm phổi hoặc suy giảm thông khí.';
+    const spo2MeasuredText = spo2Val !== null ? ` (${spo2Val}%)` : '';
+    const spo2LimitText = spo2Threshold ?? 90;
+    rootCause = `Nồng độ oxy trong máu SpO2${spo2MeasuredText} dưới ngưỡng an toàn (< ${spo2LimitText}%). Thường do tắc nghẽn đường thở, co thắt phế quản, viêm phổi hoặc suy giảm thông khí.`;
     doctorAdvice = 'Đỡ cụ ngồi thẳng lưng, kiểm tra đường thở xem có đờm nhớt hoặc dị vật không. Mở cửa sổ đón không khí sạch, cho thở oxy lưu lượng 2-3 lít/phút nếu có chỉ định.';
   } else if (type === 'EXERTION_HYPOXIA') {
     rootCause = 'Hiện tượng thiếu oxy khi gắng sức: Tim đập nhanh gắng sức (>100 bpm) kèm SpO2 giảm nhanh (<92%), chứng tỏ tim phổi không đáp ứng kịp nhu cầu oxy.';
@@ -564,6 +577,38 @@ export function getAlertConfig(alertType: string, notes?: string, message?: stri
       isCritical: false,
     }
   );
+}
+
+export function resolveAlertPatientName(
+  item: any,
+  patientsList: any[] = [],
+  devices: any[] = []
+): string | null {
+  if (!item) return null;
+  if (item.patient_name && String(item.patient_name).trim()) {
+    return String(item.patient_name).trim();
+  }
+  const notes = item.notes || item.note || '';
+  if (typeof notes === 'string' && notes.includes('NAME:')) {
+    const fromNotes = notes.split('NAME:')[1]?.split('|')[0]?.trim();
+    if (fromNotes) return fromNotes;
+  }
+  let elderlyId = item.elderly_id;
+  if (!elderlyId && item.device_id && devices.length > 0) {
+    const dev = devices.find(
+      (d: any) => String(d.id) === String(item.device_id) || String(d.device_id) === String(item.device_id)
+    );
+    elderlyId = dev?.elderly_id;
+    if (dev?.wearer_name) return String(dev.wearer_name).trim();
+  }
+  if (elderlyId && patientsList.length > 0) {
+    const patient = patientsList.find(
+      (p: any) => String(p.id) === String(elderlyId) || String(p.elderly_id) === String(elderlyId)
+    );
+    const name = patient?.name || patient?.full_name;
+    if (name) return String(name).trim();
+  }
+  return null;
 }
 
 export function formatFriendlyTime(dateStr: string, translate: (key: string, count?: number) => string) {

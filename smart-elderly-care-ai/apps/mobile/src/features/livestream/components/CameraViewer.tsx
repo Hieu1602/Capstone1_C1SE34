@@ -570,6 +570,15 @@ export default function CameraViewer({
                         }}
                     >
                         {feeds}
+                        {connection.active &&
+                            connection.status?.connected &&
+                            typeof connection.status?.fps === "number" && (
+                                <View style={styles.fpsBadge}>
+                                    <Text style={styles.fpsText}>
+                                        {`${connection.status.fps.toFixed(1)} FPS`}
+                                    </Text>
+                                </View>
+                            )}
                         {connection.isRecording && (
                             <View style={styles.recordingBadge}>
                                 <View style={styles.recordingDot} />
@@ -748,6 +757,21 @@ const styles = StyleSheet.create({
         paddingHorizontal: 10,
         paddingVertical: 5,
         borderRadius: 12,
+    },
+    fpsBadge: {
+        position: "absolute",
+        top: 10,
+        left: 10,
+        zIndex: 15,
+        backgroundColor: "rgba(0, 0, 0, 0.65)",
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 10,
+    },
+    fpsText: {
+        color: "#4ADE80",
+        fontSize: 11,
+        fontWeight: "700",
     },
     recordingDot: {
         width: 8,

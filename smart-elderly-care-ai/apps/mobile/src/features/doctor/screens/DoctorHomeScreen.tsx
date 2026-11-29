@@ -23,7 +23,7 @@ import { useAuthStore } from '../../../store/useAuthStore';
 import { useAlertStore } from '../../../store/useAlertStore';
 import { useDoctorAppointmentsStore } from '../../../store/useDoctorAppointmentsStore';
 import { useDoctorPatientsStore } from '../../../store/useDoctorPatientsStore';
-import { doctorApi, householdApi, usersApi } from '../../../services/api';
+import { householdApi, usersApi } from '../../../services/api';
 import { toLocalYMD, getLocalTodayYMD } from '../utils/dateUtils';
 import { alertsWS } from '../../../services/websocket';
 import { resolveAvatarUrl } from '../../auth/hooks/useProfileManager';
@@ -45,13 +45,13 @@ import { buildUnifiedNotifications } from '../components/notifications/notificat
 import {
   withTimeout,
   formatAptTime,
-  getDoctorInitial,
   DoctorInviteCard,
   TodayScheduleBanner,
   ClinicalWarningsSection,
   PatientQuickStrip,
   HeroHealthCard,
 } from '../components/DoctorHomeComponents';
+import { getDoctorInitial } from '../utils/text';
 
 export { STANDARD_PATIENT_NAMES, normalizePatientsList };
 

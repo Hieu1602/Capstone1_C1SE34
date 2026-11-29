@@ -29,6 +29,7 @@ import {
   AppointmentFormModal,
 } from '../components';
 import { normalizePatientsList } from './DoctorHomeScreen';
+import { removeVietnameseTones } from '../utils/text';
 
 export type { PatientCardData };
 
@@ -105,17 +106,6 @@ const PatientSkeletonCard = ({ isDarkMode }: { isDarkMode: boolean }) => {
     </Animated.View>
   );
 };
-
-function removeVietnameseTones(str?: string): string {
-  if (!str) return '';
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
 
 export default function DoctorPatientsScreen() {
   const insets = useSafeAreaInsets();

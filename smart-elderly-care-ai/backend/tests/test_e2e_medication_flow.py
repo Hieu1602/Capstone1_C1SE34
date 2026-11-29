@@ -19,8 +19,10 @@ from httpx import ASGITransport, AsyncClient
 from app.api.deps import get_current_user, get_current_user_optional
 from app.core.database import get_db, get_redis
 from app.core.security import create_access_token
-from app.crud.crud_doctor import _CLINICAL_STORE, _PRESCRIPTION_STORE, crud_doctor
+from app.crud.crud_doctor import _CLINICAL_STORE, crud_doctor
 from app.main import app
+from app.models.elderly_profile import ElderlyProfile
+from app.models.house import House, HouseMember
 from app.models.prescription import Prescription
 from app.models.user import User
 
@@ -75,6 +77,14 @@ class FakeDB:
 
     def __init__(self):
         self.prescriptions: Dict[str, Prescription] = {}
+        self.default_house_id = uuid.uuid4()
+
+    async def get(self, model: Any, key: Any) -> Optional[Any]:
+        if model is ElderlyProfile and key is not None:
+            return ElderlyProfile(id=key, house_id=self.default_house_id, full_name="Cụ Test")
+        if model is House and key is not None:
+            return House(id=key, owner_id=uuid.uuid4())
+        return None
 
     def add(self, obj: Any):
         if isinstance(obj, Prescription):
@@ -122,16 +132,32 @@ class FakeDB:
                 return MockResult([target_id])
             return MockResult([uuid.uuid4()])
 
-        # 2. House queries
+        # 2. House / HouseMember queries
+        if "from house_members" in stmt_str:
+            hid = params.get("house_id_1") or self.default_house_id
+            uid = params.get("user_id_1") or uuid.uuid4()
+            return MockResult([
+                HouseMember(
+                    id=uuid.uuid4(),
+                    house_id=hid,
+                    user_id=uid,
+                    role_in_house="DOCTOR",
+                    status="ACTIVE",
+                    can_manage_records=True,
+                )
+            ])
         if "from houses" in stmt_str:
-            return MockResult([None])
+            return MockResult([])
 
         # 3. Prescription queries
         if "from prescriptions" in stmt_str:
-            # By single prescription ID
+            # By single prescription ID (with optional patient_id scoping)
             if "prescriptions.id = " in stmt_str:
                 rx_id = params.get("id_1") or params.get("id")
+                pat_id = params.get("patient_id_1") or params.get("patient_id")
                 rx = self.prescriptions.get(str(rx_id)) if rx_id else None
+                if rx and pat_id and str(rx.patient_id) != str(pat_id):
+                    rx = None
                 return MockResult([rx] if rx else [])
 
             # Filtered by patient_id, status, start_date, end_date
@@ -219,12 +245,7 @@ async def client(
     fake_redis: FakeRedis, fake_db: FakeDB, doctor_user: User
 ) -> AsyncGenerator[AsyncClient, None]:
     # Reset internal memory stores before test
-    _PRESCRIPTION_STORE.clear()
     _CLINICAL_STORE.clear()
-
-    # Ensure database persistence is authoritative by disabling fallback store during tests
-    orig_get_prescriptions = crud_doctor.get_prescriptions
-    crud_doctor.get_prescriptions = lambda eid: []
 
     # Set FastAPI dependency overrides
     app.dependency_overrides[get_redis] = lambda: fake_redis
@@ -240,8 +261,6 @@ async def client(
 
     # Clean up overrides and restore functions
     app.dependency_overrides.clear()
-    crud_doctor.get_prescriptions = orig_get_prescriptions
-    _PRESCRIPTION_STORE.clear()
     _CLINICAL_STORE.clear()
 
 

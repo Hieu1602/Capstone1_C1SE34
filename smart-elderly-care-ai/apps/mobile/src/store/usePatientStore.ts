@@ -190,8 +190,12 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
       const res = await patientApi.delete(patientId);
       if (res.data?.success) {
         const updatedList = await get().fetchPatientsList();
-        const nextId = updatedList[0]?.id || updatedList[0]?.elderly_id || 1;
-        get().setActivePatientId(nextId);
+        const nextId = updatedList[0]?.id || updatedList[0]?.elderly_id || null;
+        if (nextId) {
+          get().setActivePatientId(nextId);
+        } else {
+          set({ activePatientId: null, patientRecord: null });
+        }
         return true;
       }
     } catch (e) {

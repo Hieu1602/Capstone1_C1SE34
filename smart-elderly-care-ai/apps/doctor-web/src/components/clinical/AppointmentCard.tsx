@@ -54,7 +54,6 @@ interface AppointmentCardProps {
 
 export const AppointmentCard: React.FC<AppointmentCardProps> = ({
   apt,
-  onBroadcastReminder,
   onConfirm,
   onReschedule,
   onCancel,

@@ -90,15 +90,24 @@ def extract_face_roi(
         return None
 
     h_img, w_img = frame.shape[:2]
-    head_pts = []
+    # Chỉ nhận diện khi thấy rõ mặt chính diện: mũi + 2 mắt đều có confidence > 0.50.
+    nose_c = keypoints[0][2] if len(keypoints[0]) > 2 else 1.0
+    leye_c = keypoints[1][2] if len(keypoints[1]) > 2 else 1.0
+    reye_c = keypoints[2][2] if len(keypoints[2]) > 2 else 1.0
+    if nose_c < 0.50 or leye_c < 0.50 or reye_c < 0.50:
+        return None
+    eye_dist = math.hypot(keypoints[1][0] - keypoints[2][0], keypoints[1][1] - keypoints[2][1])
+    if eye_dist < 12.0:
+        return None
 
+    head_pts = []
     for i in range(min(5, len(keypoints))):
         pt = keypoints[i]
         conf = pt[2] if len(pt) > 2 else 1.0
-        if conf > 0.25:
+        if conf > 0.35:
             head_pts.append((pt[0], pt[1]))
 
-    if len(head_pts) < 2:
+    if len(head_pts) < 3:
         return None
 
     xs = [p[0] for p in head_pts]
@@ -122,7 +131,7 @@ def extract_face_roi(
     x2 = min(w_img, int(center_x + half_w))
     y2 = min(h_img, int(center_y + half_h * 1.15)) # cằm và hàm dưới
 
-    if x2 <= x1 + 20 or y2 <= y1 + 20:
+    if x2 <= x1 + 36 or y2 <= y1 + 36:
         return None
 
     crop = frame[y1:y2, x1:x2]
@@ -208,7 +217,7 @@ class FaceReIDManager:
     def __init__(
         self,
         cache_file: Optional[str] = None,
-        similarity_threshold: float = 0.65,
+        similarity_threshold: float = 0.82,
     ):
         self.similarity_threshold = similarity_threshold
         self.cache_file = Path(cache_file) if cache_file else Path("config/enrolled_faces.json")
@@ -273,15 +282,20 @@ class FaceReIDManager:
         best_id: Optional[str] = None
         best_name = "Khách / Người nhà"
         best_sim = 0.0
+        second_sim = 0.0
 
         for e_id, info in self.enrolled_elderly.items():
             sim = cosine_similarity(target_emb, info["embedding"])
             if sim > best_sim:
+                second_sim = best_sim
                 best_sim = sim
                 best_id = e_id
                 best_name = info["name"]
+            elif sim > second_sim:
+                second_sim = sim
 
-        if best_sim >= self.similarity_threshold:
+        margin_ok = len(self.enrolled_elderly) < 2 or (best_sim - second_sim) >= 0.04
+        if best_sim >= self.similarity_threshold and margin_ok:
             return best_id, best_name, best_sim
 
         return None, "Khách / Người nhà", best_sim

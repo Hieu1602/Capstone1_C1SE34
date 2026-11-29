@@ -19,13 +19,7 @@ import {
   type SettingsMenuAction,
 } from '../components/settings';
 import { KeyRound, FileCheck2, Monitor, CheckCircle2 } from 'lucide-react';
-
-const getDoctorInitial = (name?: string) => {
-  if (!name) return 'M';
-  const clean = name.replace(/^(bs\.|bác sĩ|dr\.)\s+/i, '').trim();
-  const parts = clean.split(/\s+/);
-  return parts[parts.length - 1]?.[0]?.toUpperCase() || 'M';
-};
+import { getDoctorInitial } from '../utils/text';
 
 export const SettingsPage: React.FC = () => {
   const { user, logout } = useDoctorAuthStore();

@@ -62,10 +62,25 @@ async def cleanup_db_connections():
 
 @pytest.fixture
 def test_app(fake_redis):
-    """Clean FastAPI application instance without background MQTT threads."""
+    """Clean FastAPI application instance with isolated FakeDB/FakeRedis and doctor auth."""
+    from app.api.deps import get_current_user
+    from app.core.database import get_db
+    from app.models.user import User
+    from tests.test_e2e_medication_flow import FakeDB
+
+    fake_db = FakeDB()
+    doctor_user = User(
+        id=uuid.uuid4(),
+        full_name="BS. Test",
+        phone="0900000001",
+        role="doctor",
+        is_active=True,
+    )
     app = FastAPI(title="Test SECA Backend")
     app.include_router(api_router, prefix="/api/v1")
     app.dependency_overrides[get_redis] = lambda: fake_redis
+    app.dependency_overrides[get_db] = lambda: fake_db
+    app.dependency_overrides[get_current_user] = lambda: doctor_user
     yield app
     app.dependency_overrides.clear()
 

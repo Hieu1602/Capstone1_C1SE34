@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { MonthYearPopover } from './MonthYearPopover';
+import { toLocalYMD } from '../../utils/dateFilter';
 
 export interface MiniCalendarCell {
   day: number | null;
@@ -77,9 +78,8 @@ export const DoctorMiniCalendar: React.FC<DoctorMiniCalendarProps> = ({
                 }}
                 onSelectCurrent={() => {
                   const now = new Date();
-                  const todayYMD = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
                   onMonthChange(new Date(now.getFullYear(), now.getMonth(), 1));
-                  onSelectDate?.(todayYMD);
+                  onSelectDate?.(toLocalYMD(now));
                 }}
                 currentLabel="Hôm nay / Tháng hiện tại"
                 disableFuture={false}

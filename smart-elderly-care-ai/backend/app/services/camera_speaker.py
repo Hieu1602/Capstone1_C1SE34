@@ -209,14 +209,25 @@ async def synthesize_vietnamese_tts(text: str) -> bytes:
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(15, connect=5), headers=headers) as client:
         for chunk in chunks:
-            resp = await client.get(
-                "https://translate.google.com/translate_tts",
-                params={"ie": "UTF-8", "q": chunk, "tl": "vi", "client": "tw-ob"},
-            )
-            resp.raise_for_status()
-            if not resp.content:
+            content = b""
+            last_exc: Optional[Exception] = None
+            for tts_client in ("tw-ob", "gtx"):
+                try:
+                    resp = await client.get(
+                        "https://translate.google.com/translate_tts",
+                        params={"ie": "UTF-8", "q": chunk, "tl": "vi", "client": tts_client},
+                    )
+                    resp.raise_for_status()
+                    if resp.content:
+                        content = resp.content
+                        break
+                except Exception as exc:
+                    last_exc = exc
+            if not content:
+                if last_exc:
+                    raise last_exc
                 raise RuntimeError("TTS trả về audio rỗng")
-            audio_parts.append(resp.content)
+            audio_parts.append(content)
 
     audio_bytes = b"".join(audio_parts)
     _TTS_CACHE[cache_key] = audio_bytes
@@ -339,7 +350,7 @@ async def speak_to_camera(
     async with httpx.AsyncClient(
         base_url=base_url,
         auth=auth,
-        timeout=httpx.Timeout(20, connect=5),
+        timeout=httpx.Timeout(45, connect=5),
         trust_env=False,
     ) as client:
         # Kiểm tra chế độ riêng tư trực tiếp trên camera nếu có thể
@@ -357,10 +368,13 @@ async def speak_to_camera(
                 "audio_b64": audio_b64,
                 "dst": dst_stream,
                 "volume": resolved_vol,
+                "force": force,
                 **({"tapo_src": tapo_src} if tapo_src else {}),
             },
         )
         resp.raise_for_status()
         data = resp.json()
+        if data.get("skipped") and not data.get("ok"):
+            return data
         logger.info("[CameraSpeaker] Đã phát nhắc nhở qua loa %s (%d bytes): %s", dst_stream, len(audio_bytes), text[:80])
         return {"ok": True, "dst": dst_stream, "bytes": len(audio_bytes), "upstream": data}

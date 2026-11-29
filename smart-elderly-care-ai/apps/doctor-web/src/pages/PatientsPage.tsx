@@ -4,6 +4,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { doctorApi } from '../services/api';
+import { doctorWebSocket } from '../services/websocket';
 import { useDoctorDataStore } from '../store/useDoctorDataStore';
 import { removeVietnameseTones } from '../utils/text';
 import {
@@ -23,6 +24,7 @@ import {
   getTodayYMD,
 } from '../utils/dateFilter';
 import { Search, RefreshCw, X, Users, AlertTriangle, Watch } from 'lucide-react';
+import { isAtRisk } from '../utils/patientStatus';
 
 interface PatientDrawerCacheEntry {
   detail: DoctorPatientDetail;
@@ -104,6 +106,19 @@ export const PatientsPage: React.FC = () => {
       cached.appointments = synced;
     }
   }, [selectedPatientId, storeAppointments]);
+
+  useEffect(() => {
+    return doctorWebSocket.subscribe((event: any) => {
+      const aType = String(event?.alert_type || event?.type || event?.data?.alert_type || '');
+      if (!['PRESCRIPTION_CREATED', 'PRESCRIPTION_UPDATED', 'PRESCRIPTION_DELETED'].includes(aType)) return;
+      const pid = event?.data?.patient_id;
+      if (!pid) return;
+      patientDrawerCache.delete(pid);
+      if (pid === selectedPatientId) {
+        doctorApi.getPrescriptions(pid).then((list) => setPrescriptions(list)).catch(() => {});
+      }
+    });
+  }, [selectedPatientId]);
 
   const handleSelectPatient = async (patientId: string, forceRefresh = false) => {
     // 1. Mở Drawer tức thì (0ms) với dữ liệu có sẵn hoặc từ Cache
@@ -203,22 +218,16 @@ export const PatientsPage: React.FC = () => {
   };
 
   // Dùng cache nếu đã prefetch trước; chỉ gọi API khi chưa có trong cache cho bộ lọc hiện tại
-  const handleDrawerTabChange = async (tab: DrawerTabKey) => {
-    if (tab !== 'VITALS' || !selectedPatientId) return;
-    const key = getAnalyticsCacheKey(vitalFilter);
-    const cached = patientDrawerCache.get(selectedPatientId);
+  const loadAnalytics = async (patientId: string, filter: VitalFilterState) => {
+    const key = getAnalyticsCacheKey(filter);
+    const cached = patientDrawerCache.get(patientId);
     if (cached?.analyticsByKey[key]) {
       setAnalytics(cached.analyticsByKey[key]);
       return;
     }
     setIsLoadingAnalytics(true);
     try {
-      const data = await doctorApi.getAnalytics(
-        selectedPatientId,
-        vitalFilter.days,
-        vitalFilter.startDate,
-        vitalFilter.endDate
-      );
+      const data = await doctorApi.getAnalytics(patientId, filter.days, filter.startDate, filter.endDate);
       setAnalytics(data);
       if (cached) cached.analyticsByKey[key] = data;
     } catch {
@@ -228,30 +237,13 @@ export const PatientsPage: React.FC = () => {
     }
   };
 
+  const handleDrawerTabChange = async (tab: DrawerTabKey) => {
+    if (tab === 'VITALS' && selectedPatientId) await loadAnalytics(selectedPatientId, vitalFilter);
+  };
+
   const handleVitalFilterChange = async (newFilter: VitalFilterState) => {
     setVitalFilter(newFilter);
-    if (!selectedPatientId) return;
-    const key = getAnalyticsCacheKey(newFilter);
-    const cached = patientDrawerCache.get(selectedPatientId);
-    if (cached?.analyticsByKey[key]) {
-      setAnalytics(cached.analyticsByKey[key]);
-      return;
-    }
-    setIsLoadingAnalytics(true);
-    try {
-      const data = await doctorApi.getAnalytics(
-        selectedPatientId,
-        newFilter.days,
-        newFilter.startDate,
-        newFilter.endDate
-      );
-      setAnalytics(data);
-      if (cached) cached.analyticsByKey[key] = data;
-    } catch {
-      // ignore
-    } finally {
-      setIsLoadingAnalytics(false);
-    }
+    if (selectedPatientId) await loadAnalytics(selectedPatientId, newFilter);
   };
 
   const handleRefreshDetail = async () => {
@@ -264,15 +256,9 @@ export const PatientsPage: React.FC = () => {
 
   const stats = useMemo(() => {
     const total = patients.length;
-    const warning = patients.filter(
-      (p) => Boolean(p.is_online) && (p.health_status === 'WARNING' || p.health_status === 'DANGER')
-    ).length;
     const online = patients.filter((p) => p.is_online).length;
-    const normal = patients.filter(
-      (p) => Boolean(p.is_online) && p.health_status !== 'WARNING' && p.health_status !== 'DANGER'
-    ).length;
-    const offline = patients.filter((p) => !p.is_online).length;
-    return { total, warning, online, normal, offline };
+    const warning = patients.filter(isAtRisk).length;
+    return { total, warning, online, normal: online - warning, offline: total - online };
   }, [patients]);
 
   const filteredPatients = useMemo(() => {
@@ -300,7 +286,7 @@ export const PatientsPage: React.FC = () => {
           (cleanPhoneQ.length > 0 && phone.includes(cleanPhoneQ));
       }
 
-      const isWarn = Boolean(p.is_online) && (p.health_status === 'WARNING' || p.health_status === 'DANGER');
+      const isWarn = isAtRisk(p);
       if (statusFilter === 'NORMAL') return matchesSearch && Boolean(p.is_online) && !isWarn;
       if (statusFilter === 'WARNING') return matchesSearch && isWarn;
       if (statusFilter === 'OFFLINE') return matchesSearch && !p.is_online;

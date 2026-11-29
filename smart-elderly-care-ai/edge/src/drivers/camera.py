@@ -40,11 +40,16 @@ class CameraDriver:
         # Frame mới nhất và mốc monotonic để loại ảnh cũ khi mất kết nối.
         self._frame: Optional[np.ndarray] = None
         self._frame_id: int = 0
+        self._frame_ring: deque[tuple[int, np.ndarray]] = deque(maxlen=10)
         self._updated = 0.0
+        self._fps_actual: float = 0.0
+        self._fps_win_start: float = 0.0
+        self._fps_win_count: int = 0
         self._audio_chunks: deque[bytes] = deque(maxlen=10)
         self._audio_lock = threading.Lock()
         # Đồng bộ frame giữa worker và luồng phục vụ HTTP/AI.
         self._lock = threading.Lock()
+        self._frame_cond = threading.Condition(self._lock)
         # Event báo dừng và ngắt thời gian chờ kết nối lại.
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -91,6 +96,10 @@ class CameraDriver:
                 return None
             return self._frame.copy()
 
+    def get_frame_id(self) -> int:
+        """Trả về ID frame hiện tại mà không copy ảnh."""
+        return self._frame_id
+
     def get_latest_frame_with_id(self) -> tuple[Optional[np.ndarray], int]:
         """Lấy bản sao ảnh gần nhất cùng ID tuần tự để phát hiện frame mới.
 
@@ -102,6 +111,31 @@ class CameraDriver:
                 return None, 0
             return self._frame.copy(), self._frame_id
 
+    def wait_for_frame(self, last_id: int, timeout: float = 0.5) -> tuple[Optional[np.ndarray], int]:
+        """Chờ tối đa timeout giây đến khi có frame_id mới hơn last_id."""
+        with self._frame_cond:
+            if self._frame_id == last_id or self._frame is None:
+                self._frame_cond.wait(timeout=timeout)
+            if self._frame is None or time.monotonic() - self._updated > 5:
+                return None, last_id
+            return self._frame.copy(), self._frame_id
+
+    def wait_next_frame(self, last_id: int, timeout: float = 0.5) -> tuple[Optional[np.ndarray], int, int]:
+        """Lấy tuần tự frame kế tiếp sau last_id từ ring buffer để phát đều, kèm số frame còn tồn."""
+        with self._frame_cond:
+            if self._frame_id <= last_id or not self._frame_ring:
+                self._frame_cond.wait(timeout=timeout)
+            if not self._frame_ring or time.monotonic() - self._updated > 5:
+                return None, last_id, 0
+            if last_id < 0:
+                fid, frame = self._frame_ring[-1]
+                return frame.copy(), fid, 0
+            for idx, (fid, frame) in enumerate(self._frame_ring):
+                if fid > last_id:
+                    remaining = len(self._frame_ring) - idx - 1
+                    return frame.copy(), fid, remaining
+            return None, last_id, 0
+
     def is_connected(self) -> bool:
         """Đánh giá kết nối theo tuổi của frame gần nhất.
 
@@ -111,9 +145,37 @@ class CameraDriver:
         with self._lock:
             return self._frame is not None and time.monotonic() - self._updated <= 5
 
+    def get_actual_fps(self) -> float:
+        """Trả về FPS đọc thực tế đo trong cửa sổ 1 giây gần nhất."""
+        with self._lock:
+            if self._frame is None or time.monotonic() - self._updated > 5:
+                return 0.0
+            return self._fps_actual
+
+    def _record_frame(self, frame: np.ndarray) -> None:
+        now = time.monotonic()
+        with self._lock:
+            self._frame = frame
+            self._frame_id += 1
+            self._frame_ring.append((self._frame_id, frame))
+            self._updated = now
+            self._frame_cond.notify_all()
+            if self._fps_win_start == 0.0:
+                self._fps_win_start = now
+                self._fps_win_count = 0
+            else:
+                self._fps_win_count += 1
+                dt = now - self._fps_win_start
+                if dt >= 1.0:
+                    self._fps_actual = self._fps_win_count / dt
+                    self._fps_win_start = now
+                    self._fps_win_count = 0
+
     def pop_audio_chunk(self) -> Optional[bytes]:
-        """Lấy 1 chunk audio 16kHz float32 mono (1 giây) nếu có."""
+        """Lấy chunk audio 16kHz float32 mono (1 giây), bỏ qua chunk cũ nếu hàng đợi dồn > 2 giây."""
         with self._audio_lock:
+            while len(self._audio_chunks) > 2:
+                self._audio_chunks.popleft()
             return self._audio_chunks.popleft() if self._audio_chunks else None
 
     def _capture_loop(self) -> None:
@@ -151,8 +213,10 @@ class CameraDriver:
                             proc = subprocess.Popen(
                                 [
                                     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostdin",
+                                    "-fflags", "nobuffer", "-flags", "low_delay",
+                                    "-probesize", "32768", "-analyzeduration", "500000",
                                     "-rtsp_transport", "tcp", "-i", src,
-                                    "-map", "0:v", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w_out}x{h_out}", "pipe:1",
+                                    "-map", "0:v", "-f", "rawvideo", "-pix_fmt", "bgr24", "-sws_flags", "fast_bilinear", "-s", f"{w_out}x{h_out}", "pipe:1",
                                     "-map", "0:a?", "-ac", "1", "-ar", "16000", "-f", "f32le", f"pipe:{w_fd}",
                                 ],
                                 stdout=subprocess.PIPE,
@@ -183,10 +247,7 @@ class CameraDriver:
 
                                 frame = np.frombuffer(first, dtype=np.uint8).reshape((h_out, w_out, 3)).copy()
                                 fail_count = 0
-                                with self._lock:
-                                    self._frame = frame
-                                    self._frame_id += 1
-                                    self._updated = time.monotonic()
+                                self._record_frame(frame)
                                 if self.archive and self._archive_continuous:
                                     self.archive.submit(frame)
 
@@ -196,10 +257,7 @@ class CameraDriver:
                                         break
                                     frame = np.frombuffer(raw, dtype=np.uint8).reshape((h_out, w_out, 3)).copy()
                                     fail_count = 0
-                                    with self._lock:
-                                        self._frame = frame
-                                        self._frame_id += 1
-                                        self._updated = time.monotonic()
+                                    self._record_frame(frame)
                                     if self.archive and self._archive_continuous:
                                         self.archive.submit(frame)
                                 break
@@ -219,10 +277,7 @@ class CameraDriver:
                             if not ok:
                                 break
                             fail_count = 0
-                            with self._lock:
-                                self._frame = frame
-                                self._frame_id += 1
-                                self._updated = time.monotonic()
+                            self._record_frame(frame)
                             if self.archive and self._archive_continuous:
                                 self.archive.submit(frame)
                             self._stop.wait(1 / self.fps)

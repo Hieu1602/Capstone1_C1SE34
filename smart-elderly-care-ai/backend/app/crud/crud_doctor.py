@@ -133,9 +133,6 @@ from app.schemas.doctor import (
 from app.schemas.patient import MedicalCondition, PatientMedicalRecordUpdate
 
 
-# In-memory store cho đơn thuốc y khoa của Bác sĩ (chỉ lưu các đơn do Bác sĩ tạo)
-_PRESCRIPTION_STORE: Dict[str, List[PrescriptionItem]] = {}
-
 # In-memory store cho hồ sơ lâm sàng có thể chỉnh sửa của Bác sĩ
 _CLINICAL_STORE: Dict[str, Dict[str, Any]] = {}
 
@@ -190,12 +187,6 @@ async def _resolve_elderly_id(
         if res.scalar_one_or_none():
             return target_uuid
         return None
-
-    # If elderly_id is not a valid UUID (e.g. "1" or "default_user"), find any existing profile
-    res_any = await db.execute(select(ElderlyProfile.id).order_by(ElderlyProfile.created_at.asc()).limit(1))
-    first_id = res_any.scalar_one_or_none()
-    if first_id:
-        return first_id
 
     return None
 
@@ -480,8 +471,6 @@ class CRUDDoctor:
         """Lấy chi tiết hồ sơ bệnh nhân cho Bác sĩ."""
         med_record = await crud_elderly.get_medical_record(db, elderly_id_or_serial)
         prescriptions = await self.get_prescriptions_db(db, elderly_id_or_serial)
-        if not prescriptions:
-            prescriptions = self.get_prescriptions(elderly_id_or_serial)
 
         # Khởi tạo dữ liệu lâm sàng riêng của bác sĩ nếu chưa có
         if elderly_id_or_serial not in _CLINICAL_STORE:
@@ -733,9 +722,6 @@ class CRUDDoctor:
         await db.refresh(new_rx)
 
         item = _prescription_model_to_item(new_rx)
-        if elderly_id not in _PRESCRIPTION_STORE:
-            _PRESCRIPTION_STORE[elderly_id] = []
-        _PRESCRIPTION_STORE[elderly_id].insert(0, item)
 
         await self._notify_family_prescription(
             db=db,
@@ -844,7 +830,9 @@ class CRUDDoctor:
         doctor_id: Optional[uuid.UUID] = None,
     ) -> List[PrescriptionItem]:
         """Bác sĩ kê một đơn gồm nhiều loại thuốc và lưu vào PostgreSQL."""
-        patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=True)
+        patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=False)
+        if not patient_uuid:
+            return []
         start_dt = batch.start_date or datetime.now(timezone.utc)
         end_dt = batch.end_date
         created_items: List[PrescriptionItem] = []
@@ -878,11 +866,6 @@ class CRUDDoctor:
 
         await db.commit()
 
-        if elderly_id not in _PRESCRIPTION_STORE:
-            _PRESCRIPTION_STORE[elderly_id] = []
-        for it in reversed(created_items):
-            _PRESCRIPTION_STORE[elderly_id].insert(0, it)
-
         med_names = ", ".join(f"{m.medication_name} ({m.dosage})" for m in batch.medications[:3])
         if len(batch.medications) > 3:
             med_names += f" và {len(batch.medications) - 3} thuốc khác"
@@ -895,26 +878,94 @@ class CRUDDoctor:
         )
         return created_items
 
+    async def _sync_prescription_change(
+        self,
+        patient_uuid: uuid.UUID,
+        rx_uuid: uuid.UUID,
+        event_type: str,
+        updated_rx: Optional[Prescription] = None,
+        redis: Any = None,
+    ) -> None:
+        """Dọn/cập nhật cache nhắc uống thuốc hôm nay trong Redis và phát WebSocket đồng bộ."""
+        from datetime import timedelta
+        from app.api.websockets.vitals_ws import alert_clients
+        from app.services.redis import redis_service
+
+        try:
+            r = redis or await redis_service._client()
+            if r is not None:
+                vn_today = (datetime.now(timezone.utc) + timedelta(hours=7)).strftime("%Y-%m-%d")
+                redis_key = f"reminders:{patient_uuid}:{vn_today}"
+                raw_data = await r.get(redis_key)
+                if raw_data:
+                    parsed = json.loads(raw_data)
+                    if isinstance(parsed, dict) and isinstance(parsed.get("medications"), list):
+                        prefix = f"rx-med-{rx_uuid}-"
+                        if event_type == "PRESCRIPTION_DELETED" or (updated_rx and updated_rx.status != "ACTIVE"):
+                            parsed["medications"] = [
+                                m for m in parsed["medications"] if not str(m.get("id", "")).startswith(prefix)
+                            ]
+                        elif updated_rx is not None:
+                            valid_times = updated_rx.schedule_times or ["08:00"]
+                            valid_ids = {f"{prefix}{t.replace(':', '')}" for t in valid_times}
+                            next_meds = []
+                            for m in parsed["medications"]:
+                                m_id = str(m.get("id", ""))
+                                if not m_id.startswith(prefix):
+                                    next_meds.append(m)
+                                elif m_id in valid_ids:
+                                    m["name"] = updated_rx.medication_name
+                                    m["dose"] = updated_rx.dosage
+                                    m["instructions"] = updated_rx.instructions or ""
+                                    m["enable_speaker_reminder"] = updated_rx.enable_speaker_reminder
+                                    next_meds.append(m)
+                            parsed["medications"] = next_meds
+                        await r.set(redis_key, json.dumps(parsed), ex=7 * 86400)
+        except Exception:
+            pass
+
+        ws_payload = json.dumps({
+            "type": event_type,
+            "alert_type": event_type,
+            "data": {
+                "patient_id": str(patient_uuid),
+                "rx_id": str(rx_uuid),
+                "alert_type": event_type,
+            },
+        })
+        for client_ws in list(alert_clients):
+            try:
+                await client_ws.send_text(ws_payload)
+            except Exception:
+                if client_ws in alert_clients:
+                    alert_clients.remove(client_ws)
+
     async def update_prescription_db(
         self,
         db: AsyncSession,
         elderly_id: str,
         rx_id: str,
         obj_in: PrescriptionUpdate,
+        redis: Any = None,
     ) -> Optional[PrescriptionItem]:
         """Cập nhật đơn thuốc hiện có trong PostgreSQL."""
-        rx_uuid = None
+        patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=False)
+        if not patient_uuid:
+            return None
         try:
             rx_uuid = uuid.UUID(rx_id)
         except (ValueError, TypeError):
-            pass
+            return None
 
-        rx = None
-        if rx_uuid:
-            res = await db.execute(select(Prescription).where(Prescription.id == rx_uuid))
-            rx = res.scalar_one_or_none()
+        res = await db.execute(
+            select(Prescription).where(
+                Prescription.id == rx_uuid,
+                Prescription.patient_id == patient_uuid,
+            )
+        )
+        rx = res.scalar_one_or_none()
 
-        if rx:
+        if rx and rx.patient_id == patient_uuid:
             if obj_in.medication_name is not None:
                 rx.medication_name = obj_in.medication_name
             if obj_in.dosage is not None:
@@ -941,152 +992,69 @@ class CRUDDoctor:
                 rx.enable_speaker_reminder = obj_in.enable_speaker_reminder
             await db.commit()
             await db.refresh(rx)
-            item = _prescription_model_to_item(rx)
-            self.update_prescription(elderly_id, rx_id, obj_in)
-            return item
+            await self._sync_prescription_change(
+                patient_uuid, rx.id, "PRESCRIPTION_UPDATED", updated_rx=rx, redis=redis
+            )
+            return _prescription_model_to_item(rx)
 
         return None
 
-    async def delete_prescription_db(self, db: AsyncSession, elderly_id: str, rx_id: str) -> bool:
+    async def delete_prescription_db(
+        self, db: AsyncSession, elderly_id: str, rx_id: str, redis: Any = None
+    ) -> bool:
         """Xóa hoặc ngừng đơn thuốc trong PostgreSQL."""
-        rx_uuid = None
+        patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=False)
+        if not patient_uuid:
+            return False
         try:
             rx_uuid = uuid.UUID(rx_id)
         except (ValueError, TypeError):
-            pass
+            return False
 
-        deleted = False
-        if rx_uuid:
-            res = await db.execute(select(Prescription).where(Prescription.id == rx_uuid))
-            rx = res.scalar_one_or_none()
-            if rx:
-                await db.delete(rx)
-                await db.commit()
-                deleted = True
-
-        mem_del = self.delete_prescription(elderly_id, rx_id)
-        return deleted or mem_del
+        res = await db.execute(
+            select(Prescription).where(
+                Prescription.id == rx_uuid,
+                Prescription.patient_id == patient_uuid,
+            )
+        )
+        rx = res.scalar_one_or_none()
+        if rx and rx.patient_id == patient_uuid:
+            await db.delete(rx)
+            await db.commit()
+            await self._sync_prescription_change(
+                patient_uuid, rx_uuid, "PRESCRIPTION_DELETED", redis=redis
+            )
+            return True
+        return False
 
     async def toggle_prescription_reminder_db(
-        self, db: AsyncSession, elderly_id: str, rx_id: str
+        self, db: AsyncSession, elderly_id: str, rx_id: str, redis: Any = None
     ) -> Optional[PrescriptionItem]:
         """Bật/tắt phát loa thông minh cho đơn thuốc trong PostgreSQL."""
-        rx_uuid = None
+        patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=False)
+        if not patient_uuid:
+            return None
         try:
             rx_uuid = uuid.UUID(rx_id)
         except (ValueError, TypeError):
-            pass
+            return None
 
-        if rx_uuid:
-            res = await db.execute(select(Prescription).where(Prescription.id == rx_uuid))
-            rx = res.scalar_one_or_none()
-            if rx:
-                rx.enable_speaker_reminder = not rx.enable_speaker_reminder
-                await db.commit()
-                await db.refresh(rx)
-                item = _prescription_model_to_item(rx)
-                self.toggle_prescription_reminder(elderly_id, rx_id)
-                return item
-
-        return None
-
-    def get_prescriptions(self, elderly_id: str) -> List[PrescriptionItem]:
-        """Lấy danh sách thuốc đang kê đơn."""
-        return _PRESCRIPTION_STORE.get(elderly_id, [])
-
-    def add_prescription(
-        self, elderly_id: str, obj_in: PrescriptionCreate, doctor_name: Optional[str] = None
-    ) -> PrescriptionItem:
-        """Bác sĩ kê đơn thuốc mới."""
-        if elderly_id not in _PRESCRIPTION_STORE:
-            _PRESCRIPTION_STORE[elderly_id] = []
-
-        new_item = PrescriptionItem(
-            id=f"rx-{uuid.uuid4().hex[:6]}",
-            patient_id=elderly_id,
-            medication_name=obj_in.medication_name,
-            dosage=obj_in.dosage,
-            quantity=obj_in.quantity,
-            frequency=obj_in.frequency or "",
-            schedule_times=obj_in.schedule_times or [],
-            instructions=obj_in.instructions or "",
-            doctor_name=doctor_name,
-            enable_speaker_reminder=obj_in.enable_speaker_reminder,
-            created_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        )
-        _PRESCRIPTION_STORE[elderly_id].insert(0, new_item)
-        return new_item
-
-    def add_batch_prescriptions(
-        self, elderly_id: str, batch: BatchPrescriptionCreate, doctor_name: Optional[str] = None
-    ) -> List[PrescriptionItem]:
-        """Bác sĩ kê một đơn gồm nhiều loại thuốc và số lượng khác nhau."""
-        if elderly_id not in _PRESCRIPTION_STORE:
-            _PRESCRIPTION_STORE[elderly_id] = []
-
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        created_items: List[PrescriptionItem] = []
-        for med in batch.medications:
-            note = med.instructions or ""
-            if batch.general_notes:
-                note = f"{note} (Dặn dò: {batch.general_notes})".strip()
-            item = PrescriptionItem(
-                id=f"rx-{uuid.uuid4().hex[:6]}",
-                patient_id=elderly_id,
-                medication_name=med.medication_name,
-                dosage=med.dosage,
-                quantity=med.quantity,
-                frequency=med.frequency or "Hàng ngày",
-                schedule_times=med.schedule_times or [],
-                instructions=note,
-                doctor_name=doctor_name,
-                enable_speaker_reminder=batch.enable_speaker_reminder,
-                created_at=now_str,
+        res = await db.execute(
+            select(Prescription).where(
+                Prescription.id == rx_uuid,
+                Prescription.patient_id == patient_uuid,
             )
-            _PRESCRIPTION_STORE[elderly_id].insert(0, item)
-            created_items.append(item)
-        return created_items
+        )
+        rx = res.scalar_one_or_none()
+        if rx and rx.patient_id == patient_uuid:
+            rx.enable_speaker_reminder = not rx.enable_speaker_reminder
+            await db.commit()
+            await db.refresh(rx)
+            await self._sync_prescription_change(
+                patient_uuid, rx.id, "PRESCRIPTION_UPDATED", updated_rx=rx, redis=redis
+            )
+            return _prescription_model_to_item(rx)
 
-    def update_prescription(
-        self, elderly_id: str, rx_id: str, obj_in: PrescriptionUpdate
-    ) -> Optional[PrescriptionItem]:
-        """Cập nhật đơn thuốc hiện có."""
-        rx_list = self.get_prescriptions(elderly_id)
-        for rx in rx_list:
-            if rx.id == rx_id:
-                if obj_in.medication_name is not None:
-                    rx.medication_name = obj_in.medication_name
-                if obj_in.dosage is not None:
-                    rx.dosage = obj_in.dosage
-                if obj_in.quantity is not None:
-                    rx.quantity = obj_in.quantity
-                if obj_in.frequency is not None:
-                    rx.frequency = obj_in.frequency
-                if obj_in.schedule_times is not None:
-                    rx.schedule_times = obj_in.schedule_times
-                if obj_in.instructions is not None:
-                    rx.instructions = obj_in.instructions
-                if obj_in.enable_speaker_reminder is not None:
-                    rx.enable_speaker_reminder = obj_in.enable_speaker_reminder
-                return rx
-        return None
-
-    def delete_prescription(self, elderly_id: str, rx_id: str) -> bool:
-        """Ngừng dùng hoặc xóa một đơn thuốc."""
-        rx_list = self.get_prescriptions(elderly_id)
-        initial_len = len(rx_list)
-        _PRESCRIPTION_STORE[elderly_id] = [rx for rx in rx_list if rx.id != rx_id]
-        return len(_PRESCRIPTION_STORE[elderly_id]) < initial_len
-
-    def toggle_prescription_reminder(
-        self, elderly_id: str, rx_id: str
-    ) -> Optional[PrescriptionItem]:
-        """Bật/tắt nhanh thông báo giọng nói qua loa Hub."""
-        rx_list = self.get_prescriptions(elderly_id)
-        for rx in rx_list:
-            if rx.id == rx_id:
-                rx.enable_speaker_reminder = not rx.enable_speaker_reminder
-                return rx
         return None
 
     async def update_clinical_record(

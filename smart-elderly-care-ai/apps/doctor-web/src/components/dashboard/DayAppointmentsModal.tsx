@@ -7,12 +7,10 @@ import {
   Calendar,
   CalendarX2,
   Clock,
-  User,
   MapPin,
   FileText,
   Plus,
   X,
-  ExternalLink,
   ChevronRight,
   CheckCircle2,
   AlertCircle,
@@ -20,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { AppointmentItem } from '../../types';
 import { getAppointmentConfirmationBadge, isAppointmentOverdue, parseAppointmentNotes } from '../../utils/appointmentHelpers';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface DayAppointmentsModalProps {
   isOpen: boolean;
@@ -50,14 +49,7 @@ export const DayAppointmentsModal: React.FC<DayAppointmentsModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Khóa scroll khi mở modal
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.classList.add('overflow-hidden');
-    return () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-  }, [isOpen]);
+  useBodyScrollLock(isOpen);
 
   if (!isOpen) return null;
 

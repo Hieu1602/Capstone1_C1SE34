@@ -18,7 +18,7 @@ import DoctorProfileScreen from '../features/doctor/screens/DoctorProfileScreen'
 const Tab = createBottomTabNavigator();
 
 export default function DoctorTabNavigator() {
-  const { isDarkMode, colors } = useTheme();
+  const { isDarkMode } = useTheme();
   const insets = useSafeAreaInsets();
 
   const tabLabels: Record<string, string> = {
