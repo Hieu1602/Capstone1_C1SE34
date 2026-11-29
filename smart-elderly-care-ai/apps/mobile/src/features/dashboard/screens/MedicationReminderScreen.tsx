@@ -25,14 +25,6 @@ import { remindersApi } from '../../../services/api';
 import { cameraApi } from '../../../services/camera';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 
-// Cấu trúc dữ liệu một mốc nhắc uống nước / sinh hoạt
-interface HydrationSchedule {
-  time: string;
-  amount: string;
-  note: string;
-  done: boolean;
-}
-
 export default function MedicationReminderScreen({ navigation, route }: any) {
   const { isDarkMode } = useTheme();
 
@@ -118,29 +110,6 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   // Danh sách cữ thuốc thực tế đồng bộ từ Store
   const medications: ReminderItem[] = todayReminders?.medications || [];
 
-  // Danh sách lịch uống nước trong ngày (đồng bộ từ backend)
-  const hydrationList: Array<HydrationSchedule & { id?: string }> = todayReminders?.hydrations || [];
-  const [isAddHydrationVisible, setAddHydrationVisible] = useState(false);
-  const [hydrationDraft, setHydrationDraft] = useState({ time: '08:00', amount: '250ml', note: 'Uống 1 ly nước ấm' });
-
-  const handleAddHydrationSlot = async () => {
-    const t = hydrationDraft.time.trim() || '08:00';
-    const amt = hydrationDraft.amount.trim() || '250ml';
-    const nt = hydrationDraft.note.trim() || 'Nhắc uống nước qua loa Hub';
-    try {
-      await remindersApi.createHydration({
-        time: t,
-        amount: amt,
-        note: nt,
-        patient_id: effectivePatientId ? String(effectivePatientId) : undefined,
-      });
-      await fetchReminders(effectivePatientId);
-      setAddHydrationVisible(false);
-    } catch {
-      LocalizedAlert.alert('Lỗi', 'Không thể thêm mốc uống nước. Vui lòng thử lại.');
-    }
-  };
-
   // State quản lý Kê đơn thuốc mới (Chuẩn nghiệp vụ lâm sàng)
   interface PrescriptionMedDraft {
     id: string;
@@ -155,14 +124,16 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const [isAddMedModalVisible, setAddMedModalVisible] = useState(false);
   const [timePickerTarget, setTimePickerTarget] = useState<{ medId: string; session: 'MORNING' | 'NOON' | 'EVENING' } | null>(null);
   const [diagnosis, setDiagnosis] = useState('');
-  const [startDate, setStartDate] = useState(() => {
-    const d = new Date();
-    return d.toISOString().split('T')[0];
-  });
+  const toLocalYMD = (d: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  const [startDate, setStartDate] = useState(() => toLocalYMD(new Date()));
   const [endDate, setEndDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14);
-    return d.toISOString().split('T')[0];
+    return toLocalYMD(d);
   });
   const [datePickerTarget, setDatePickerTarget] = useState<'START' | 'END' | null>(null);
   const [datePickerMonth, setDatePickerMonth] = useState<Date>(() => new Date());
@@ -246,10 +217,11 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   };
 
   const handleSetDurationDays = (days: number) => {
-    const start = new Date(startDate || Date.now());
+    const [y, m, d] = (startDate || '').split('-').map(Number);
+    const start = y && m && d ? new Date(y, m - 1, d) : new Date();
     const end = new Date(start);
     end.setDate(end.getDate() + days);
-    setEndDate(end.toISOString().split('T')[0]);
+    setEndDate(toLocalYMD(end));
   };
 
   const handleSavePrescription = async () => {
@@ -338,16 +310,6 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
             setDeletingRxId(rxIdStr);
             try {
               await remindersApi.deletePrescription(rxIdStr, effectivePatientId);
-              const rxTimes = new Set(Array.isArray(rx.schedule_times) ? rx.schedule_times : []);
-              const orphaned = medications.filter(
-                (m) =>
-                  !String(m.id).startsWith('rx-med-') &&
-                  m.name === rx.medication_name &&
-                  (rxTimes.size === 0 || rxTimes.has(m.time))
-              );
-              await Promise.all(
-                orphaned.map((m) => remindersApi.delete(m.id, effectivePatientId).catch(() => {}))
-              );
               await fetchReminders(effectivePatientId);
             } catch {
               LocalizedAlert.alert('Lỗi', 'Không thể xóa đơn thuốc. Vui lòng thử lại.');
@@ -398,26 +360,6 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
       LocalizedAlert.alert('Đã xác nhận', `Đã đánh dấu uống thuốc "${med.name}" lúc ${timeStr} cho ${patientDisplayName}.`);
     } else {
       LocalizedAlert.alert('Hoàn tác', `Đã chuyển "${med.name}" về trạng thái chưa uống.`);
-    }
-  };
-
-  const toggleHydrationDone = async (hydrationId?: string) => {
-    if (!hydrationId) return;
-    try {
-      await remindersApi.toggleHydration(hydrationId, effectivePatientId);
-      await fetchReminders(effectivePatientId);
-    } catch {
-      LocalizedAlert.alert('Lỗi', 'Không thể cập nhật trạng thái uống nước.');
-    }
-  };
-
-  const handleDeleteHydrationSlot = async (hydrationId?: string) => {
-    if (!hydrationId || !canManageRecords) return;
-    try {
-      await remindersApi.deleteHydration(hydrationId, effectivePatientId);
-      await fetchReminders(effectivePatientId);
-    } catch {
-      LocalizedAlert.alert('Lỗi', 'Không thể xóa mốc uống nước.');
     }
   };
 
@@ -661,7 +603,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                 </View>
                 <View>
                   <LocalizedText style={[styles.sectionTitle, { color: textTitle }]}>
-                    Đơn thuốc điều trị ({todayReminders.doctor_prescriptions.length})
+                    Đơn thuốc
                   </LocalizedText>
                   <LocalizedText style={[styles.sectionSubtitle, { color: textSub }]}>
                     Chỉ định y tế chính thức dành cho {patientDisplayName}
@@ -982,76 +924,6 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
               ))
             )}
           </View>
-        </View>
-
-        {/* Bổ sung nước định kỳ */}
-        <View style={[styles.sectionCard, { backgroundColor: bgCard, borderColor: borderCol }]}>
-          <View style={styles.sectionHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-              <View style={[styles.sectionIconBox, { backgroundColor: isDarkMode ? '#082F49' : '#E0F2FE' }]}>
-                <Ionicons name="water-outline" size={20} color="#0284C7" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <LocalizedText style={[styles.sectionTitle, { color: textTitle }]}>Bổ sung nước định kỳ</LocalizedText>
-                <LocalizedText style={[styles.sectionSubtitle, { color: textSub }]}>Khuyến nghị: 1.5 - 2L nước mỗi ngày</LocalizedText>
-              </View>
-            </View>
-            <TouchableOpacity
-              onPress={() => {
-                if (!canManageRecords) {
-                  LocalizedAlert.alert('Không có quyền thao tác', 'Tài khoản Thành viên chưa được cấp quyền quản lý lịch.');
-                  return;
-                }
-                setAddHydrationVisible(true);
-              }}
-              activeOpacity={0.75}
-            >
-              <LocalizedText style={styles.addMedLink}>+ Thêm mốc</LocalizedText>
-            </TouchableOpacity>
-          </View>
-
-          {hydrationList.length === 0 ? (
-            <View style={styles.emptyBox}>
-              <Ionicons name="water-outline" size={36} color={isDarkMode ? '#64748B' : '#94A3B8'} />
-              <LocalizedText style={[styles.emptyBoxTitle, { color: textTitle }]}>Chưa có mốc nhắc nhở uống nước</LocalizedText>
-              <LocalizedText style={[styles.emptyBoxSub, { color: textSub }]}>
-                Hệ thống sẽ đồng bộ lịch uống nước theo khuyến nghị y tế của bác sĩ điều trị.
-              </LocalizedText>
-            </View>
-          ) : (
-            <View style={styles.hydrationGrid}>
-              {hydrationList.map((h, idx) => (
-                <TouchableOpacity
-                  key={h.id || idx}
-                  style={[styles.hydrationCard, { backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC', borderColor: h.done ? '#0284C7' : borderCol }]}
-                  onPress={() => toggleHydrationDone(h.id)}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.hydrationCardTop}>
-                    <LocalizedText style={styles.hydrationTimeText}>{h.time}</LocalizedText>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons name={h.done ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={h.done ? '#0284C7' : '#94A3B8'} />
-                      {canManageRecords && h.id && (
-                        <TouchableOpacity
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            handleDeleteHydrationSlot(h.id);
-                          }}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <Ionicons name="close-circle-outline" size={16} color="#94A3B8" />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </View>
-                  <LocalizedText style={[styles.hydrationAmountText, { color: textTitle }]}>{h.amount}</LocalizedText>
-                  <LocalizedText style={[styles.hydrationNoteText, { color: textSub }]} numberOfLines={2}>
-                    {h.note}
-                  </LocalizedText>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
         </View>
       </ScrollView>
 
@@ -1453,97 +1325,6 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
         </Pressable>
       </Modal>
 
-      {/* Modal Thêm mốc uống nước */}
-      <Modal transparent visible={isAddHydrationVisible} animationType="fade" onRequestClose={() => setAddHydrationVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setAddHydrationVisible(false)}>
-          <Pressable style={[styles.modalCard, { backgroundColor: bgCard, borderColor: borderCol }]} onPress={() => {}}>
-            <LocalizedText style={[styles.modalTitleLarge, { color: textTitle, marginBottom: 12 }]}>
-              Thêm mốc nhắc uống nước
-            </LocalizedText>
-
-            <LocalizedText style={[styles.inputLabel, { color: textSub }]}>Khung giờ nhắc qua loa:</LocalizedText>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-              {['08:00', '10:30', '14:30', '16:30', '20:00'].map((slot) => {
-                const active = hydrationDraft.time === slot;
-                return (
-                  <TouchableOpacity
-                    key={slot}
-                    activeOpacity={0.75}
-                    onPress={() => setHydrationDraft((p) => ({ ...p, time: slot }))}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: active ? '#0284C7' : borderCol,
-                      backgroundColor: active ? '#E0F2FE' : (isDarkMode ? '#0F172A' : '#F8FAFC'),
-                    }}
-                  >
-                    <LocalizedText style={{ fontSize: 12, fontWeight: active ? '700' : '500', color: active ? '#0284C7' : textTitle }}>
-                      {slot}
-                    </LocalizedText>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <LocalizedTextInput
-              style={[styles.textInput, { backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC', color: textTitle, borderColor: borderCol, marginBottom: 10 }]}
-              placeholder="Hoặc nhập giờ (VD: 09:15)"
-              placeholderTextColor="#94A3B8"
-              value={hydrationDraft.time}
-              onChangeText={(time) => setHydrationDraft((p) => ({ ...p, time }))}
-            />
-
-            <LocalizedText style={[styles.inputLabel, { color: textSub }]}>Lượng nước:</LocalizedText>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-              {['150ml', '200ml', '250ml', '300ml'].map((amt) => {
-                const active = hydrationDraft.amount === amt;
-                return (
-                  <TouchableOpacity
-                    key={amt}
-                    activeOpacity={0.75}
-                    onPress={() => setHydrationDraft((p) => ({ ...p, amount: amt }))}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 7,
-                      borderRadius: 10,
-                      alignItems: 'center',
-                      borderWidth: 1,
-                      borderColor: active ? '#0284C7' : borderCol,
-                      backgroundColor: active ? '#E0F2FE' : (isDarkMode ? '#0F172A' : '#F8FAFC'),
-                    }}
-                  >
-                    <LocalizedText style={{ fontSize: 12, fontWeight: active ? '700' : '500', color: active ? '#0284C7' : textTitle }}>
-                      {amt}
-                    </LocalizedText>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <LocalizedText style={[styles.inputLabel, { color: textSub }]}>Ghi chú lời nhắc:</LocalizedText>
-            <LocalizedTextInput
-              style={[styles.textInput, { backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC', color: textTitle, borderColor: borderCol }]}
-              placeholder="VD: Uống 1 ly nước ấm"
-              placeholderTextColor="#94A3B8"
-              value={hydrationDraft.note}
-              onChangeText={(note) => setHydrationDraft((p) => ({ ...p, note }))}
-            />
-
-            <View style={styles.modalBtnRow}>
-              <TouchableOpacity
-                style={[styles.modalCancelBtn, { backgroundColor: isDarkMode ? '#0F172A' : '#F1F5F9', borderColor: borderCol }]}
-                onPress={() => setAddHydrationVisible(false)}
-              >
-                <LocalizedText style={[styles.modalCancelText, { color: textSub }]}>Hủy</LocalizedText>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalSaveBtn} onPress={handleAddHydrationSlot}>
-                <LocalizedText style={styles.modalSaveText}>Thêm mốc</LocalizedText>
-              </TouchableOpacity>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
       {/* Modal chọn giờ nhanh cho từng cữ uống */}
       <Modal transparent visible={Boolean(timePickerTarget)} animationType="fade" onRequestClose={() => setTimePickerTarget(null)}>
         <Pressable style={styles.modalOverlay} onPress={() => setTimePickerTarget(null)}>
@@ -1685,13 +1466,6 @@ const styles = StyleSheet.create({
   emptyBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 24, paddingHorizontal: 16 },
   emptyBoxTitle: { fontSize: 14, fontWeight: '700', marginTop: 10 },
   emptyBoxSub: { fontSize: 12, textAlign: 'center', marginTop: 4, lineHeight: 17 },
-
-  hydrationGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  hydrationCard: { width: '48.5%', padding: 10, borderRadius: 10, borderWidth: 1 },
-  hydrationCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  hydrationTimeText: { fontSize: 11, fontWeight: '700', color: '#0284C7' },
-  hydrationAmountText: { fontSize: 14, fontWeight: '800', marginTop: 4 },
-  hydrationNoteText: { fontSize: 11, marginTop: 2 },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   modalCard: { width: '100%', maxWidth: 420, borderRadius: 18, padding: 20, borderWidth: 1 },

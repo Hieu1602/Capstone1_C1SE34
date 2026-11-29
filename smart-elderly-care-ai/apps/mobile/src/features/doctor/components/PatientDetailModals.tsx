@@ -61,6 +61,10 @@ const SubmitBtn: React.FC<{ title: string; onPress: () => void; loading?: boolea
   </TouchableOpacity>
 );
 
+const QUANTITY_OPTIONS = ['10 viên', '15 viên', '20 viên', '30 viên', '60 viên', '90 viên', '1 hộp', '1 vỉ', '2 vỉ', '1 chai', '1 tuýp'];
+const DOSAGE_OPTIONS = ['1/2 viên/lần', '1 viên/lần', '2 viên/lần', '1 gói/lần', '5 ml/lần', '10 ml/lần', '1 ống/lần', '1 giọt/lần'];
+const FREQUENCY_OPTIONS = ['Hàng ngày', 'Sáng & Tối', 'Sáng - Trưa - Tối', 'Cách ngày', '2 ngày/lần', 'Mỗi tuần 1 lần', 'Khi cần'];
+
 const LabeledField: React.FC<{
   label: string;
   value: string;
@@ -86,6 +90,107 @@ const LabeledField: React.FC<{
     />
   </>
 );
+
+const ComboField: React.FC<{
+  label: string;
+  value: string;
+  options: readonly string[];
+  onChangeText?: (val: string) => void;
+  placeholder?: string;
+  isDarkMode: boolean;
+  colors: any;
+  small?: boolean;
+}> = ({ label, value, options, onChangeText, placeholder, isDarkMode, colors, small }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ minWidth: 0 }}>
+      <Text style={small ? styles.subFieldLabel : styles.fieldLabel}>{label}</Text>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          borderWidth: 1,
+          borderRadius: small ? 8 : 9,
+          borderColor: colors.border,
+          backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+          minHeight: small ? 38 : 42,
+          overflow: 'hidden',
+        }}
+      >
+        <TextInput
+          style={{
+            flex: 1,
+            minWidth: 0,
+            width: '100%',
+            fontSize: small ? 12.5 : 13,
+            color: colors.textPrimary,
+            paddingHorizontal: 10,
+            paddingVertical: small ? 6 : 8,
+          }}
+          placeholder={placeholder}
+          placeholderTextColor="#94A3B8"
+          value={value}
+          onChangeText={onChangeText}
+        />
+        <TouchableOpacity
+          onPress={() => setOpen(true)}
+          hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+          style={{
+            flexShrink: 0,
+            width: 34,
+            minHeight: small ? 36 : 40,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderLeftWidth: StyleSheet.hairlineWidth,
+            borderLeftColor: colors.border,
+            backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC',
+          }}
+        >
+          <Ionicons name="chevron-down" size={16} color="#64748B" />
+        </TouchableOpacity>
+      </View>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setOpen(false)}>
+          <View
+            style={[styles.comboSheet, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF', borderColor: colors.border }]}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { fontSize: 14, color: colors.textPrimary }]}>{label.replace(' (*)', '')}</Text>
+              <TouchableOpacity onPress={() => setOpen(false)}>
+                <Ionicons name="close" size={20} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 280 }}>
+              {options.map((opt) => {
+                const selected = value.trim() === opt;
+                return (
+                  <TouchableOpacity
+                    key={opt}
+                    style={[
+                      styles.comboOption,
+                      { borderColor: colors.border },
+                      selected && { backgroundColor: isDarkMode ? '#1E3A8A' : '#EFF6FF' },
+                    ]}
+                    onPress={() => {
+                      onChangeText?.(opt);
+                      setOpen(false);
+                    }}
+                  >
+                    <Text style={{ fontSize: 13.5, fontWeight: selected ? '700' : '500', color: selected ? '#0284C7' : colors.textPrimary }}>
+                      {opt}
+                    </Text>
+                    {selected && <Ionicons name="checkmark" size={16} color="#0284C7" />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+};
 
 // =============================================================
 // MODAL KÊ ĐƠN THUỐC / SỬA ĐƠN THUỐC
@@ -147,7 +252,7 @@ export const ScheduleTimesSelector: React.FC<ScheduleTimesSelectorProps> = ({
   colors,
   label = 'Giờ uống thuốc',
 }) => {
-  const [customInput, setCustomInput] = useState('');
+  const [customInput, setCustomInput] = useState('09:00');
   const [showCustomInput, setShowCustomInput] = useState(false);
 
   const selectedTimes: string[] = useMemo(
@@ -164,11 +269,22 @@ export const ScheduleTimesSelector: React.FC<ScheduleTimesSelectorProps> = ({
 
   const removeTime = (timeStr: string) => onChange(selectedTimes.filter((t) => t !== timeStr).join(', '));
 
+  const parseHourMin = (t: string) => {
+    const m = /^(\d{1,2}):(\d{1,2})$/.exec(t.trim());
+    if (!m) return { h: 9, m: 0 };
+    return { h: Math.min(23, Math.max(0, Number(m[1]))), m: Math.min(59, Math.max(0, Number(m[2]))) };
+  };
+
+  const formatHM = (h: number, m: number) => `${String((h + 24) % 24).padStart(2, '0')}:${String((m + 60) % 60).padStart(2, '0')}`;
+
   const addCustomTime = () => {
-    const trimmed = customInput.trim();
-    if (!trimmed) return;
-    if (!selectedTimes.includes(trimmed)) onChange([...selectedTimes, trimmed].sort().join(', '));
-    setCustomInput('');
+    const match = /^(\d{1,2}):(\d{1,2})$/.exec(customInput.trim());
+    if (!match) return;
+    const h = Number(match[1]);
+    const m = Number(match[2]);
+    if (h > 23 || m > 59) return;
+    const formatted = formatHM(h, m);
+    if (!selectedTimes.includes(formatted)) onChange([...selectedTimes, formatted].sort().join(', '));
     setShowCustomInput(false);
   };
 
@@ -215,31 +331,111 @@ export const ScheduleTimesSelector: React.FC<ScheduleTimesSelectorProps> = ({
             styles.timePresetChip,
             { backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC', borderColor: '#0284C7', borderStyle: 'dashed' },
           ]}
-          onPress={() => setShowCustomInput(!showCustomInput)}
+          onPress={() => {
+            if (!showCustomInput) setCustomInput('09:00');
+            setShowCustomInput(!showCustomInput);
+          }}
           activeOpacity={0.7}
         >
-          <Ionicons name="add" size={14} color="#0284C7" style={{ marginRight: 2 }} />
-          <Text style={[styles.timePresetChipText, { color: '#0284C7', fontWeight: '700' }]}>+ Giờ khác</Text>
+          <Ionicons name="time-outline" size={14} color="#0284C7" style={{ marginRight: 4 }} />
+          <Text style={[styles.timePresetChipText, { color: '#0284C7', fontWeight: '700' }]}>Giờ khác</Text>
         </TouchableOpacity>
       </View>
 
       {showCustomInput && (
-        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-          <TextInput
-            style={[styles.inputFieldSmall, { flex: 1, color: colors.textPrimary, borderColor: '#0284C7', height: 36 }]}
-            placeholder="VD: 06:30 hoặc 14:00"
-            placeholderTextColor="#94A3B8"
-            value={customInput}
-            onChangeText={setCustomInput}
-            keyboardType="numbers-and-punctuation"
-            autoFocus
-          />
-          <TouchableOpacity
-            style={{ backgroundColor: '#0284C7', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }}
-            onPress={addCustomTime}
-          >
-            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Thêm</Text>
-          </TouchableOpacity>
+        <View
+          style={{
+            borderWidth: 1,
+            borderColor: '#BAE6FD',
+            backgroundColor: isDarkMode ? '#0F172A' : '#F0F9FF',
+            borderRadius: 10,
+            padding: 10,
+            marginBottom: 8,
+            gap: 8,
+          }}
+        >
+          {Platform.OS === 'web' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {React.createElement('input', {
+                type: 'time',
+                value: customInput,
+                onChange: (e: any) => setCustomInput(e.target.value || '09:00'),
+                style: {
+                  flex: 1,
+                  minWidth: 110,
+                  height: 38,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  border: `1px solid ${isDarkMode ? '#334155' : '#CBD5E1'}`,
+                  backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+                  color: isDarkMode ? '#F8FAFC' : '#0F172A',
+                  fontSize: 13,
+                  fontWeight: 600,
+                },
+              })}
+              <TouchableOpacity
+                style={{ backgroundColor: '#0284C7', paddingHorizontal: 14, height: 38, justifyContent: 'center', borderRadius: 8 }}
+                onPress={addCustomTime}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>Thêm giờ</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 10, height: 38, justifyContent: 'center', borderRadius: 8 }}
+                onPress={() => setShowCustomInput(false)}
+              >
+                <Text style={{ color: '#64748B', fontSize: 12.5, fontWeight: '600' }}>Hủy</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            (() => {
+              const { h, m } = parseHourMin(customInput);
+              return (
+                <View style={{ gap: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TouchableOpacity
+                        style={[styles.miniTimeBtn, { borderColor: colors.border, backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]}
+                        onPress={() => setCustomInput(formatHM(h - 1, m))}
+                      >
+                        <Text style={{ fontWeight: '700', color: colors.textPrimary }}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={{ fontSize: 15, fontWeight: '800', minWidth: 26, textAlign: 'center', color: colors.textPrimary }}>
+                        {String(h).padStart(2, '0')}
+                      </Text>
+                      <TouchableOpacity
+                        style={[styles.miniTimeBtn, { borderColor: colors.border, backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]}
+                        onPress={() => setCustomInput(formatHM(h + 1, m))}
+                      >
+                        <Text style={{ fontWeight: '700', color: colors.textPrimary }}>+</Text>
+                      </TouchableOpacity>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: '#0284C7' }}>:</Text>
+                      <TouchableOpacity
+                        style={[styles.miniTimeBtn, { borderColor: colors.border, backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]}
+                        onPress={() => setCustomInput(formatHM(h, m - 5))}
+                      >
+                        <Text style={{ fontWeight: '700', color: colors.textPrimary }}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={{ fontSize: 15, fontWeight: '800', minWidth: 26, textAlign: 'center', color: colors.textPrimary }}>
+                        {String(m).padStart(2, '0')}
+                      </Text>
+                      <TouchableOpacity
+                        style={[styles.miniTimeBtn, { borderColor: colors.border, backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]}
+                        onPress={() => setCustomInput(formatHM(h, m + 5))}
+                      >
+                        <Text style={{ fontWeight: '700', color: colors.textPrimary }}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <TouchableOpacity
+                      style={{ backgroundColor: '#0284C7', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
+                      onPress={addCustomTime}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>Thêm</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })()
+          )}
         </View>
       )}
 
@@ -331,15 +527,15 @@ export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
           <View style={{ marginTop: 4 }}>
             <LabeledField label="Tên thuốc (*)" value={medName} onChangeText={onChangeMedName} placeholder="VD: Amlodipine 5mg..." colors={colors} />
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-              <View style={{ flex: 1 }}>
-                <LabeledField label="Số lượng & Đơn vị (*)" value={quantity} onChangeText={onChangeQuantity} placeholder="VD: 30 viên" colors={colors} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <ComboField label="Số lượng & Đơn vị (*)" value={quantity} options={QUANTITY_OPTIONS} onChangeText={onChangeQuantity} placeholder="VD: 30 viên" isDarkMode={isDarkMode} colors={colors} />
               </View>
-              <View style={{ flex: 1 }}>
-                <LabeledField label="Liều dùng (*)" value={dosage} onChangeText={onChangeDosage} placeholder="VD: 1 viên/lần" colors={colors} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <ComboField label="Liều dùng (*)" value={dosage} options={DOSAGE_OPTIONS} onChangeText={onChangeDosage} placeholder="VD: 1 viên/lần" isDarkMode={isDarkMode} colors={colors} />
               </View>
             </View>
             <View style={{ marginTop: 4 }}>
-              <LabeledField label="Tần suất" value={frequency} onChangeText={onChangeFrequency} placeholder="VD: Hàng ngày" colors={colors} />
+              <ComboField label="Tần suất" value={frequency} options={FREQUENCY_OPTIONS} onChangeText={onChangeFrequency} placeholder="VD: Hàng ngày" isDarkMode={isDarkMode} colors={colors} />
             </View>
             <ScheduleTimesSelector label="Giờ uống thuốc" value={scheduleTimes} onChange={onChangeScheduleTimes || (() => {})} isDarkMode={isDarkMode} colors={colors} />
             <LabeledField label="Dặn dò cách uống" value={instructions} onChangeText={onChangeInstructions} placeholder="VD: Uống sau ăn 15 phút..." colors={colors} />
@@ -380,50 +576,53 @@ export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
                   ) : null}
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <View style={{ flex: 1.6 }}>
-                    <LabeledField
-                      small
-                      label="Tên thuốc (*)"
-                      value={item.medication_name}
-                      onChangeText={(val) => onUpdateMedication?.(idx, 'medication_name', val)}
-                      placeholder="VD: Amlodipine 5mg"
-                      colors={colors}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <LabeledField
+                <LabeledField
+                  small
+                  label="Tên thuốc (*)"
+                  value={item.medication_name}
+                  onChangeText={(val) => onUpdateMedication?.(idx, 'medication_name', val)}
+                  placeholder="VD: Amlodipine 5mg"
+                  colors={colors}
+                />
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <ComboField
                       small
                       label="Số lượng (*)"
                       value={item.quantity}
+                      options={QUANTITY_OPTIONS}
                       onChangeText={(val) => onUpdateMedication?.(idx, 'quantity', val)}
                       placeholder="VD: 30 viên"
+                      isDarkMode={isDarkMode}
+                      colors={colors}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <ComboField
+                      small
+                      label="Liều dùng (*)"
+                      value={item.dosage}
+                      options={DOSAGE_OPTIONS}
+                      onChangeText={(val) => onUpdateMedication?.(idx, 'dosage', val)}
+                      placeholder="VD: 1 viên/lần"
+                      isDarkMode={isDarkMode}
                       colors={colors}
                     />
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                  <View style={{ flex: 1 }}>
-                    <LabeledField
-                      small
-                      label="Liều dùng (*)"
-                      value={item.dosage}
-                      onChangeText={(val) => onUpdateMedication?.(idx, 'dosage', val)}
-                      placeholder="VD: 1 viên/lần"
-                      colors={colors}
-                    />
-                  </View>
-                  <View style={{ flex: 1.2 }}>
-                    <LabeledField
-                      small
-                      label="Tần suất"
-                      value={item.frequency}
-                      onChangeText={(val) => onUpdateMedication?.(idx, 'frequency', val)}
-                      placeholder="VD: Hàng ngày"
-                      colors={colors}
-                    />
-                  </View>
+                <View style={{ marginTop: 6 }}>
+                  <ComboField
+                    small
+                    label="Tần suất"
+                    value={item.frequency}
+                    options={FREQUENCY_OPTIONS}
+                    onChangeText={(val) => onUpdateMedication?.(idx, 'frequency', val)}
+                    placeholder="VD: Hàng ngày"
+                    isDarkMode={isDarkMode}
+                    colors={colors}
+                  />
                 </View>
 
                 <ScheduleTimesSelector
@@ -454,7 +653,7 @@ export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
                 activeOpacity={0.8}
               >
                 <Ionicons name="add-circle" size={17} color="#0284C7" style={{ marginRight: 6 }} />
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0284C7' }}>+ Thêm loại thuốc vào đơn</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0284C7' }}>Thêm loại thuốc vào đơn</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -522,4 +721,7 @@ const styles = StyleSheet.create({
   timePresetChip: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 6, borderRadius: 7, borderWidth: 1 },
   timePresetChipText: { fontSize: 12, fontWeight: '600' },
   selectedTimeBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1 },
+  comboSheet: { borderRadius: 14, borderWidth: 1, padding: 14, maxHeight: '70%' },
+  comboOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
+  miniTimeBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 });

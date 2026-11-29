@@ -4,6 +4,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { doctorApi } from '../services/api';
+import { doctorWebSocket } from '../services/websocket';
 import { useDoctorDataStore } from '../store/useDoctorDataStore';
 import { removeVietnameseTones } from '../utils/text';
 import {
@@ -104,6 +105,19 @@ export const PatientsPage: React.FC = () => {
       cached.appointments = synced;
     }
   }, [selectedPatientId, storeAppointments]);
+
+  useEffect(() => {
+    return doctorWebSocket.subscribe((event: any) => {
+      const aType = String(event?.alert_type || event?.type || event?.data?.alert_type || '');
+      if (!['PRESCRIPTION_CREATED', 'PRESCRIPTION_UPDATED', 'PRESCRIPTION_DELETED'].includes(aType)) return;
+      const pid = event?.data?.patient_id;
+      if (!pid) return;
+      patientDrawerCache.delete(pid);
+      if (pid === selectedPatientId) {
+        doctorApi.getPrescriptions(pid).then((list) => setPrescriptions(list)).catch(() => {});
+      }
+    });
+  }, [selectedPatientId]);
 
   const handleSelectPatient = async (patientId: string, forceRefresh = false) => {
     // 1. Mở Drawer tức thì (0ms) với dữ liệu có sẵn hoặc từ Cache

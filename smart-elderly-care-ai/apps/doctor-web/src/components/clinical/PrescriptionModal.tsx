@@ -70,8 +70,58 @@ const addDays = (baseDateStr: string, days: number): string => {
   }
 };
 
+const QUANTITY_OPTIONS = ['10 viên', '15 viên', '20 viên', '30 viên', '60 viên', '90 viên', '1 hộp', '1 vỉ', '2 vỉ', '1 chai', '1 tuýp'];
+const DOSAGE_OPTIONS = ['1/2 viên/lần', '1 viên/lần', '2 viên/lần', '1 gói/lần', '5 ml/lần', '10 ml/lần', '1 ống/lần', '1 giọt/lần'];
+const FREQUENCY_OPTIONS = ['Hàng ngày', 'Sáng & Tối', 'Sáng - Trưa - Tối', 'Cách ngày', '2 ngày/lần', 'Mỗi tuần 1 lần', 'Khi cần'];
+
 const inputCls =
   'w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-hidden bg-white dark:border-slate-700/60 dark:bg-[#0F172A] dark:text-slate-100 dark:placeholder-slate-500';
+
+const ComboSelect: React.FC<{
+  value: string;
+  options: readonly string[];
+  onChange: (val: string) => void;
+  placeholder: string;
+  required?: boolean;
+}> = ({ value, options, onChange, placeholder, required }) => {
+  const isPreset = options.includes(value);
+  const [customMode, setCustomMode] = useState(() => Boolean(value && !isPreset));
+  const selectVal = customMode || (value && !isPreset) ? '__custom__' : value;
+
+  return (
+    <div className="space-y-1.5">
+      <select
+        required={required && !customMode}
+        value={selectVal}
+        onChange={(e) => {
+          if (e.target.value === '__custom__') {
+            setCustomMode(true);
+            if (isPreset) onChange('');
+          } else {
+            setCustomMode(false);
+            onChange(e.target.value);
+          }
+        }}
+        className={inputCls}
+      >
+        {options.map((opt) => (
+          <option key={opt} value={opt}>{opt}</option>
+        ))}
+        <option value="__custom__">Khác (tự nhập)...</option>
+      </select>
+      {(customMode || (value && !isPreset)) && (
+        <input
+          type="text"
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={inputCls}
+        />
+      )}
+    </div>
+  );
+};
 
 export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
   patientId,
@@ -468,38 +518,35 @@ export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                           Số lượng (*)
                         </label>
-                        <input
-                          type="text"
+                        <ComboSelect
                           required
                           value={med.quantity}
-                          onChange={(e) => updateMed(med.id, { quantity: e.target.value })}
+                          options={QUANTITY_OPTIONS}
+                          onChange={(val) => updateMed(med.id, { quantity: val })}
                           placeholder="VD: 30 viên"
-                          className={inputCls}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                           Liều dùng (*)
                         </label>
-                        <input
-                          type="text"
+                        <ComboSelect
                           required
                           value={med.dosage}
-                          onChange={(e) => updateMed(med.id, { dosage: e.target.value })}
+                          options={DOSAGE_OPTIONS}
+                          onChange={(val) => updateMed(med.id, { dosage: val })}
                           placeholder="VD: 1 viên/lần"
-                          className={inputCls}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                           Tần suất
                         </label>
-                        <input
-                          type="text"
+                        <ComboSelect
                           value={med.frequency}
-                          onChange={(e) => updateMed(med.id, { frequency: e.target.value })}
+                          options={FREQUENCY_OPTIONS}
+                          onChange={(val) => updateMed(med.id, { frequency: val })}
                           placeholder="VD: Hàng ngày"
-                          className={inputCls}
                         />
                       </div>
                     </div>
@@ -539,7 +586,7 @@ export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
                           type="button"
                           onClick={() => {
                             setCustomTimeTargetId(customTimeTargetId === med.id ? null : med.id);
-                            setCustomTimeInput('');
+                            setCustomTimeInput('09:00');
                           }}
                           className="inline-flex items-center gap-1 rounded-xl border border-dashed border-sky-400 bg-sky-50/50 px-3 py-1.5 text-xs font-bold text-sky-600 hover:bg-sky-50 dark:bg-sky-950/30 dark:text-sky-400 cursor-pointer"
                         >
@@ -549,20 +596,32 @@ export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
                       </div>
 
                       {customTimeTargetId === med.id && (
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-200/80 bg-sky-50/40 p-2 dark:border-sky-900/60 dark:bg-sky-950/20">
                           <input
-                            type="text"
+                            type="time"
                             value={customTimeInput}
                             onChange={(e) => setCustomTimeInput(e.target.value)}
-                            placeholder="HH:mm (VD: 14:30)"
-                            className="w-40 rounded-xl border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-[#0F172A] dark:text-white"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddCustomTime(med.id);
+                              }
+                            }}
+                            className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-hidden dark:border-slate-700 dark:bg-[#0F172A] dark:text-white"
                           />
                           <button
                             type="button"
                             onClick={() => handleAddCustomTime(med.id)}
-                            className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700 cursor-pointer"
+                            className="h-8 rounded-lg bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-700 cursor-pointer"
                           >
-                            Thêm
+                            Thêm giờ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCustomTimeTargetId(null)}
+                            className="h-8 rounded-lg px-2.5 text-xs font-semibold text-slate-500 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            Hủy
                           </button>
                         </div>
                       )}

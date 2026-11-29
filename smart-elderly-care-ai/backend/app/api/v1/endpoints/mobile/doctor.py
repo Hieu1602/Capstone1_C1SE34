@@ -15,7 +15,8 @@ from sqlalchemy.orm import selectinload
 logger = logging.getLogger("doctor")
 
 from app.api.deps import get_current_user, get_current_user_optional
-from app.core.database import get_db
+from redis.asyncio import Redis
+from app.core.database import get_db, get_redis
 from app.crud.crud_doctor import crud_doctor
 from app.crud.crud_elderly import crud_elderly
 from app.crud.crud_appointment import (
@@ -54,7 +55,10 @@ from app.schemas.patient import (
     PatientMedicalRecordUpdate,
 )
 from app.services import appointment_history
-from app.services.prescription_policy import ensure_can_edit_prescriptions
+from app.services.prescription_policy import (
+    ensure_can_access_patient,
+    ensure_can_edit_prescriptions,
+)
 from app.services.notification.appointment_notify import (
     broadcast_alert_ws,
     format_vn_dt,
@@ -111,12 +115,11 @@ async def get_patient_detail(
 async def get_patient_prescriptions(
     elderly_id: str,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Trả về danh sách đơn thuốc điều trị của bệnh nhân."""
-    items = await crud_doctor.get_prescriptions_db(db, elderly_id)
-    if not items:
-        items = crud_doctor.get_prescriptions(elderly_id)
-    return items
+    patient_uuid = await ensure_can_access_patient(db, current_user, elderly_id)
+    return await crud_doctor.get_prescriptions_db(db, str(patient_uuid))
 
 
 @router.post(
@@ -182,13 +185,12 @@ async def update_prescription(
     rx_id: str,
     prescription_in: PrescriptionUpdate,
     db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ):
     """Chỉnh sửa liều lượng, giờ uống hoặc hướng dẫn của đơn thuốc."""
     await ensure_can_edit_prescriptions(db, current_user, elderly_id)
-    updated = await crud_doctor.update_prescription_db(db, elderly_id, rx_id, prescription_in)
-    if not updated:
-        updated = crud_doctor.update_prescription(elderly_id, rx_id, prescription_in)
+    updated = await crud_doctor.update_prescription_db(db, elderly_id, rx_id, prescription_in, redis=redis)
     if not updated:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn thuốc.")
     return updated
@@ -202,13 +204,12 @@ async def delete_prescription(
     elderly_id: str,
     rx_id: str,
     db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ):
     """Ngừng dùng hoặc loại bỏ đơn thuốc khỏi phác đồ."""
     await ensure_can_edit_prescriptions(db, current_user, elderly_id)
-    success = await crud_doctor.delete_prescription_db(db, elderly_id, rx_id)
-    if not success:
-        success = crud_doctor.delete_prescription(elderly_id, rx_id)
+    success = await crud_doctor.delete_prescription_db(db, elderly_id, rx_id, redis=redis)
     if not success:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn thuốc cần xóa.")
     return {"success": True, "message": "Đã ngừng đơn thuốc thành công."}
@@ -223,13 +224,12 @@ async def toggle_prescription_reminder(
     elderly_id: str,
     rx_id: str,
     db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ):
     """Bật/tắt tính năng loa thông minh Hub nhắc giờ uống thuốc."""
     await ensure_can_edit_prescriptions(db, current_user, elderly_id)
-    updated = await crud_doctor.toggle_prescription_reminder_db(db, elderly_id, rx_id)
-    if not updated:
-        updated = crud_doctor.toggle_prescription_reminder(elderly_id, rx_id)
+    updated = await crud_doctor.toggle_prescription_reminder_db(db, elderly_id, rx_id, redis=redis)
     if not updated:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn thuốc.")
     return updated
