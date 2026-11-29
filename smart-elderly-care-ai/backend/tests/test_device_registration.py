@@ -51,7 +51,7 @@ def test_member_without_permission_cannot_claim_another_house():
     create_device.assert_not_awaited()
 
 
-def test_rescan_device_in_same_house_updates_or_returns_device():
+def test_rescan_device_in_same_house_raises_conflict():
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
     existing_dev = SimpleNamespace(
@@ -71,17 +71,17 @@ def test_rescan_device_in_same_house_updates_or_returns_device():
         name="Tapo New Name",
         house_id=house.id,
     )
-    updated_device = SimpleNamespace(id=existing_dev.id, name="Tapo New Name")
 
     with (
         patch.object(crud_house, "get_by_id", AsyncMock(return_value=house)),
         patch.object(crud_device, "get_by_device_id_or_mac", AsyncMock(return_value=existing_dev)),
-        patch.object(crud_device, "update", AsyncMock(return_value=updated_device)) as update_device,
+        patch.object(crud_device, "update", AsyncMock()) as update_device,
     ):
-        result = asyncio.run(register_device(payload, user, AsyncMock()))
+        with pytest.raises(HTTPException) as exc_info:
+            asyncio.run(register_device(payload, user, AsyncMock()))
 
-    assert result is updated_device
-    update_device.assert_awaited_once()
+    assert exc_info.value.status_code == 409
+    update_device.assert_not_awaited()
 
 
 def test_scan_device_belonging_to_another_house_raises_conflict():
@@ -148,8 +148,8 @@ def test_scan_device_by_mac_matches_existing_sn_device_and_raises_conflict():
     assert "Nhà Cụ An" in exc_info.value.detail
 
 
-def test_rescan_device_in_same_house_with_config_calls_update_config():
-    """Kiểm tra quét lại thiết bị cùng nhà kèm config (DeviceConfigBase) gọi update_config đúng."""
+def test_rescan_device_in_same_house_with_config_raises_conflict():
+    """Kiểm tra quét lại thiết bị cùng nhà kèm config cũng bị chặn 409, không ghi đè."""
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
     existing_dev = SimpleNamespace(
@@ -172,19 +172,19 @@ def test_rescan_device_in_same_house_with_config_calls_update_config():
         ip_address="192.168.1.51",
         config=config_in,
     )
-    updated_device = SimpleNamespace(id=existing_dev.id, name="Tapo New Name")
 
     with (
         patch.object(crud_house, "get_by_id", AsyncMock(return_value=house)),
         patch.object(crud_device, "get_by_device_id_or_mac", AsyncMock(return_value=existing_dev)),
         patch.object(crud_device, "update_config", AsyncMock()) as update_config,
-        patch.object(crud_device, "update", AsyncMock(return_value=updated_device)) as update_device,
+        patch.object(crud_device, "update", AsyncMock()) as update_device,
     ):
-        result = asyncio.run(register_device(payload, user, AsyncMock()))
+        with pytest.raises(HTTPException) as exc_info:
+            asyncio.run(register_device(payload, user, AsyncMock()))
 
-    assert result is updated_device
-    update_config.assert_awaited_once_with(mock_db := update_config.await_args.args[0], device=existing_dev, config_in=config_in)
-    update_device.assert_awaited_once()
+    assert exc_info.value.status_code == 409
+    update_config.assert_not_awaited()
+    update_device.assert_not_awaited()
 
 
 def test_move_device_from_old_house_owned_by_user_with_config():

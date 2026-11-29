@@ -903,9 +903,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                                 void connection.togglePrivacy();
                                             }}
                                             onReconnect={connection.refresh}
-                                            onMotion={() => {
-                                                void connection.toggleMotion();
-                                            }}
+                                            onMotion={() => connection.toggleMotion()}
                                             onConfigureSource={isOwnerOrAdmin ? () => {
                                                 setSheet(null);
                                                 setShowRtspConfigModal(true);

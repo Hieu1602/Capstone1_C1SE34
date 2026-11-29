@@ -98,24 +98,12 @@ async def register_device(
         db, device_id=device_in.device_id, mac_address=device_in.mac_address
     )
     if existing:
-        # Trường hợp 1: Thiết bị đã thuộc chính căn nhà này
+        # Trường hợp 1: Thiết bị đã thuộc chính căn nhà này -> chặn thêm trùng lần 2
         if existing.house_id == house.id:
-            if device_in.mac_address and not existing.mac_address:
-                existing.mac_address = device_in.mac_address
-            if can_manage:
-                update_data = DeviceUpdate(
-                    name=device_in.name or existing.name,
-                    sub_title=device_in.sub_title or existing.sub_title,
-                    location=device_in.location or existing.location,
-                    ip_address=device_in.ip_address or existing.ip_address,
-                    is_online=True,
-                    status_text="Trực tuyến",
-                )
-                if device_in.config:
-                    await crud_device.update_config(db, device=existing, config_in=device_in.config)
-                return await crud_device.update(db, device=existing, obj_in=update_data)
-            # Thành viên có quyền xem camera trong nhà: trả về thiết bị để app đồng bộ và xem được ngay
-            return existing
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Thiết bị '{existing.name}' đã được thêm vào căn nhà này rồi.",
+            )
 
         # Trường hợp 2: Thiết bị đang thuộc căn nhà khác
         old_house = await crud_house.get_by_id(db, id=existing.house_id) if existing.house_id else None
