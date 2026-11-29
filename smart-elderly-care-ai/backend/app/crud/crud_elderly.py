@@ -293,10 +293,6 @@ class CRUDElderly:
 
                 gender_str = "Nữ"
 
-            else:
-
-                gender_str = "Khác"
-
         # 1. Tìm Bác sĩ phụ trách người cao tuổi (từ HouseMember của ngôi nhà, hoặc Lịch hẹn)
         doc_user = None
         if profile.house_id:
@@ -501,17 +497,14 @@ class CRUDElderly:
 
             if update_in.gender is not None:
 
-                if update_in.gender in ["Nam", "MALE"]:
+                g_norm = update_in.gender.strip().upper()
+                if g_norm in ("NAM", "MALE", "M"):
 
                     profile.gender = "MALE"
 
-                elif update_in.gender in ["Nữ", "FEMALE"]:
+                elif g_norm in ("NỮ", "NU", "FEMALE", "F"):
 
                     profile.gender = "FEMALE"
-
-                else:
-
-                    profile.gender = "OTHER"
 
             if update_in.blood_type is not None:
 

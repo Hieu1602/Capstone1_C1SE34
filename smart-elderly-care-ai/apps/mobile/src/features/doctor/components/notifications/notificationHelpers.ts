@@ -3,6 +3,7 @@ import type { Incident } from '../../../../store/useAlertStore';
 import type { SystemAnnouncement } from '../../../../services/api';
 import type { AppointmentItem, PatientCardData } from '../types';
 import { toLocalYMD, getLocalTodayYMD, isAppointmentOverdue } from '../../utils/dateUtils';
+import { removeVietnameseTones } from '../../utils/text';
 
 export type TabType = 'ALL' | 'UNREAD' | 'ADMIN' | 'ALERTS' | 'APPOINTMENTS';
 
@@ -88,17 +89,6 @@ export function getMedicalRecommendation(type: UnifiedNotification['type']): str
   }
 }
 
-export function normalizeMatchText(str?: string | null): string {
-  if (!str) return '';
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
-
 export function extractIncidentVitals(inc: Incident): { heartRate?: number; spo2?: number } {
   const hrFromField = typeof inc.heart_rate === 'number' && inc.heart_rate > 0 ? Math.round(inc.heart_rate) : undefined;
   const spo2FromField = typeof inc.spo2 === 'number' && inc.spo2 > 0 ? Math.round(inc.spo2) : undefined;
@@ -126,11 +116,11 @@ export function matchPatientForIncident(
     const byDev = candidates.find((p) => p.device_id && String(p.device_id) === String(inc.device_id));
     if (byDev) return byDev;
   }
-  const haystack = normalizeMatchText(`${inc?.patient_name || ''} ${inc?.message || ''} ${fallbackTitle || ''}`);
+  const haystack = removeVietnameseTones(`${inc?.patient_name || ''} ${inc?.message || ''} ${fallbackTitle || ''}`);
   if (!haystack) return undefined;
   const sorted = [...candidates].sort((a, b) => (b.name?.length || 0) - (a.name?.length || 0));
   return sorted.find((p) => {
-    const pName = normalizeMatchText(p.name);
+    const pName = removeVietnameseTones(p.name);
     return pName.length >= 3 && haystack.includes(pName);
   });
 }

@@ -4,12 +4,9 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { AppointmentItem } from '../../types';
+import { toLocalYMD } from '../../utils/dateFilter';
 
 export const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-
-export function toLocalIsoDate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 function getMonday(d: Date): Date {
   const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -19,12 +16,12 @@ function getMonday(d: Date): Date {
 }
 
 function getDayAppointmentFlags(appointments: AppointmentItem[], targetDate: Date) {
-  const targetStr = toLocalIsoDate(targetDate);
+  const targetStr = toLocalYMD(targetDate);
   const dayApts = appointments.filter((apt) => {
     if (apt.status === 'CANCELLED') return false;
     try {
       const dt = new Date(apt.scheduled_at);
-      return !isNaN(dt.getTime()) && toLocalIsoDate(dt) === targetStr;
+      return !isNaN(dt.getTime()) && toLocalYMD(dt) === targetStr;
     } catch {
       return false;
     }
@@ -93,7 +90,7 @@ export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
     const firstDay = new Date(year, month, 1);
     const startOffset = firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const todayIso = toLocalIsoDate(new Date());
+    const todayIso = toLocalYMD(new Date());
 
     const cells: Array<{
       day: number | null;
@@ -106,7 +103,7 @@ export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
 
     for (let day = 1; day <= daysInMonth; day++) {
       const d = new Date(year, month, day);
-      const isoDate = toLocalIsoDate(d);
+      const isoDate = toLocalYMD(d);
       const flags = getDayAppointmentFlags(appointments, d);
       cells.push({
         day,
@@ -134,7 +131,7 @@ export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
         label: WEEKDAY_LABELS[idx],
         dayNum: String(d.getDate()).padStart(2, '0'),
         monthNum: String(d.getMonth() + 1).padStart(2, '0'),
-        isoDate: toLocalIsoDate(d),
+        isoDate: toLocalYMD(d),
         isToday: d.toDateString() === now.toDateString(),
         ...flags,
       };

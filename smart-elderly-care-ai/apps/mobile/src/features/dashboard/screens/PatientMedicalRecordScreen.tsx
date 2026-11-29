@@ -1162,11 +1162,11 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
 
               <Text style={[styles.inputLabel, { color: textSub, marginTop: 12 }]}>Giới tính:</Text>
               <View style={styles.genderRow}>
-                {(['Nam', 'Nữ', 'Khác'] as const).map((g) => {
+                {(['Nam', 'Nữ'] as const).map((g) => {
                   const isSel = patientDraft.gender === g;
                   return (
                     <TouchableOpacity key={g} style={[styles.genderBtn, isDarkMode && { backgroundColor: bgSubtle, borderColor: borderCol }, isSel && { backgroundColor: isDarkMode ? '#1E3A8A' : '#EFF6FF', borderColor: '#2563EB', borderWidth: 1.5 }]} onPress={() => setPatientDraft(p => ({ ...p, gender: g }))} activeOpacity={0.7}>
-                      <Ionicons name={g === 'Nam' ? 'male' : g === 'Nữ' ? 'female' : 'person-outline'} size={15} color={isSel ? '#2563EB' : textSub} />
+                      <Ionicons name={g === 'Nam' ? 'male' : 'female'} size={15} color={isSel ? '#2563EB' : textSub} />
                       <Text style={[styles.genderBtnText, { color: isSel ? '#2563EB' : textTitle, fontWeight: isSel ? '700' : '500' }]}>{g}</Text>
                     </TouchableOpacity>
                   );
@@ -1335,7 +1335,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
 
               <Text style={[styles.inputLabel, { color: textSub, marginTop: 12 }]}>Giới tính:</Text>
               <View style={styles.genderRow}>
-                {['Nam', 'Nữ', 'Khác'].map((g) => {
+                {['Nam', 'Nữ'].map((g) => {
                   const isSel = createDraft.gender === g;
                   return (
                     <TouchableOpacity
@@ -1348,7 +1348,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
                       onPress={() => setCreateDraft((p) => ({ ...p, gender: g }))}
                       activeOpacity={0.7}
                     >
-                      <Ionicons name={g === 'Nam' ? 'male' : g === 'Nữ' ? 'female' : 'person-outline'} size={15} color={isSel ? '#2563EB' : textSub} />
+                      <Ionicons name={g === 'Nam' ? 'male' : 'female'} size={15} color={isSel ? '#2563EB' : textSub} />
                       <Text style={[styles.genderBtnText, { color: isSel ? '#2563EB' : textTitle, fontWeight: isSel ? '700' : '500' }]}>{g}</Text>
                     </TouchableOpacity>
                   );

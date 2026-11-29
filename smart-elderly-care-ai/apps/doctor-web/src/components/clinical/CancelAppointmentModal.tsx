@@ -14,6 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { AppointmentItem } from '../../types';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface CancelAppointmentModalProps {
   isOpen: boolean;
@@ -63,13 +64,7 @@ export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
     }
   }, [isOpen, appointment]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.classList.add('overflow-hidden');
-    return () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-  }, [isOpen]);
+  useBodyScrollLock(isOpen);
 
   if (!isOpen || !appointment) return null;
 

@@ -4,8 +4,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Moon, Sun, X } from 'lucide-react';
-import { useDoctorAuthStore, getDoctorAvatarUri } from '../../store/useDoctorAuthStore';
-import { householdApi, incidentsApi, authApi } from '../../services/api';
+import { useDoctorAuthStore } from '../../store/useDoctorAuthStore';
+import { householdApi, incidentsApi } from '../../services/api';
 import { doctorWebSocket } from '../../services/websocket';
 import type { Incident } from '../../types';
 import { NotificationDetailModal, UnifiedNotification } from '../clinical/NotificationDetailModal';
@@ -24,14 +24,16 @@ import { isNotificationReadInSet, applyAcknowledgeToItem } from '../../utils/not
 import { fetchDoctorNavbarNotifications } from './navbarNotifications';
 import { NotificationBellPopover } from './NotificationBellPopover';
 import { DoctorProfileMenu } from './DoctorProfileMenu';
+import { useDoctorAvatar } from '../../hooks/useDoctorAvatar';
+import { getDoctorInitial } from '../../utils/text';
 
-// Chữ cái viết tắt chuẩn xác: "M" (trong "Minh") thay vì "B" (trong "BS.")
-function getDoctorInitial(name?: string): string {
-  if (!name) return 'M';
-  const clean = name.replace(/^(bs\.|bác sĩ|dr\.)\s+/i, '').trim();
-  const parts = clean.split(/\s+/);
-  return parts[parts.length - 1]?.[0]?.toUpperCase() || 'M';
-}
+const NOTIF_REFRESH_EVENTS = [
+  'ALERT_NEW',
+  'INITIAL_ALERTS',
+  'INCIDENT_RESOLVED',
+  'INCIDENT_ESCALATED',
+  'INCIDENTS_ACKNOWLEDGED',
+];
 
 export const DoctorNavbar: React.FC = () => {
   const navigate = useNavigate();
@@ -52,53 +54,14 @@ export const DoctorNavbar: React.FC = () => {
   const doctorName = user?.full_name || 'BS. Trần Văn Minh';
   const doctorInitial = getDoctorInitial(doctorName);
 
-  // Avatar Bác sĩ lấy từ tài khoản hoặc localStorage đồng bộ với Mobile App
-  const [doctorAvatar, setDoctorAvatar] = useState<string | null>(() => {
-    return getDoctorAvatarUri(user?.avatar_url);
-  });
+  const doctorAvatar = useDoctorAvatar();
 
   const toggleTheme = () => {
     const next = !isDark;
     setIsDark(next);
-    if (next) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('@doctor_theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('@doctor_theme', 'light');
-    }
+    document.documentElement.classList.toggle('dark', next);
+    localStorage.setItem('@doctor_theme', next ? 'dark' : 'light');
   };
-
-  useEffect(() => {
-    // Tự động đồng bộ thông tin hồ sơ và avatar mới nhất từ CSDL Backend
-    authApi
-      .getMe()
-      .then((me) => {
-        if (me) {
-          useDoctorAuthStore.getState().updateUser(me);
-          setDoctorAvatar(getDoctorAvatarUri(me.avatar_url));
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    setDoctorAvatar(getDoctorAvatarUri(user?.avatar_url));
-  }, [user?.avatar_url]);
-
-  useEffect(() => {
-    const handleProfileUpdate = () => {
-      const latestUser = useDoctorAuthStore.getState().user;
-      setDoctorAvatar(getDoctorAvatarUri(latestUser?.avatar_url));
-    };
-
-    window.addEventListener('doctor-profile-updated', handleProfileUpdate);
-    window.addEventListener('storage', handleProfileUpdate);
-    return () => {
-      window.removeEventListener('doctor-profile-updated', handleProfileUpdate);
-      window.removeEventListener('storage', handleProfileUpdate);
-    };
-  }, []);
 
   // Lắng nghe sự kiện đồng bộ trạng thái đọc/chưa đọc toàn cục từ bất kỳ component nào (0ms)
   useEffect(() => {
@@ -135,14 +98,7 @@ export const DoctorNavbar: React.FC = () => {
     const unsubscribe = doctorWebSocket.subscribe((data) => {
       // Thiết bị khác (App bác sĩ) của chính tài khoản này vừa đọc thông báo
       if (handleReadsWsMessage(data)) return;
-      if (
-        data?.type === 'ALERT_NEW' ||
-        data?.type === 'INITIAL_ALERTS' ||
-        data?.type === 'INCIDENT_RESOLVED' ||
-        data?.type === 'INCIDENT_ESCALATED' ||
-        data?.type === 'INCIDENTS_ACKNOWLEDGED' ||
-        data?.alert_type
-      ) {
+      if (NOTIF_REFRESH_EVENTS.includes(data?.type) || data?.alert_type) {
         fetchNotifData();
       }
     });

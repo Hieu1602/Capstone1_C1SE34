@@ -10,7 +10,7 @@ import { getAppointmentTabCounts, isUpcomingAppointmentStatus } from '../utils/a
 import { AppointmentItem } from '../types';
 import { NewAppointmentModal } from '../components/clinical/NewAppointmentModal';
 import { CancelAppointmentModal } from '../components/clinical/CancelAppointmentModal';
-import { AppointmentWeekStrip, toLocalIsoDate } from '../components/clinical/AppointmentWeekStrip';
+import { AppointmentWeekStrip } from '../components/clinical/AppointmentWeekStrip';
 import { AppointmentCard } from '../components/clinical/AppointmentCard';
 import { AppointmentSidebar } from '../components/clinical/AppointmentSidebar';
 import {
@@ -24,6 +24,7 @@ import {
   Layers,
   Stethoscope,
 } from 'lucide-react';
+import { toLocalYMD } from '../utils/dateFilter';
 
 export const AppointmentsPage: React.FC = () => {
   const {
@@ -68,7 +69,7 @@ export const AppointmentsPage: React.FC = () => {
       );
       setSearchQuery('');
       const dt = new Date(target.scheduled_at);
-      setSelectedDateStr(isNaN(dt.getTime()) ? null : toLocalIsoDate(dt));
+      setSelectedDateStr(isNaN(dt.getTime()) ? null : toLocalYMD(dt));
       setHighlightAptId(target.id);
     }
     // Xóa tham số để bấm lại cùng thông báo vẫn hoạt động và không khóa bộ lọc
@@ -184,7 +185,7 @@ export const AppointmentsPage: React.FC = () => {
         : (() => {
             try {
               const dt = new Date(apt.scheduled_at);
-              return !isNaN(dt.getTime()) && toLocalIsoDate(dt) === selectedDateStr;
+              return !isNaN(dt.getTime()) && toLocalYMD(dt) === selectedDateStr;
             } catch {
               return false;
             }

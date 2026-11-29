@@ -3,15 +3,15 @@
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useDoctorAuthStore, getDoctorAvatarUri } from '../store/useDoctorAuthStore';
+import { useDoctorAuthStore } from '../store/useDoctorAuthStore';
 import { useDoctorDataStore } from '../store/useDoctorDataStore';
-import { householdApi, authApi } from '../services/api';
+import { householdApi } from '../services/api';
 import { doctorWebSocket } from '../services/websocket';
-import { removeVietnameseTones } from '../utils/text';
+import { removeVietnameseTones, getDoctorInitial } from '../utils/text';
 import { filterIncidentsByPatient } from '../utils/incidentFilter';
 import { computeAlertStats, useAlertChartPeriod } from '../utils/alertStats';
 import { isAppointmentOverdue, isUpcomingAppointmentStatus } from '../utils/appointmentHelpers';
-import { DoctorPatientCard, AppointmentItem, HouseInvite } from '../types';
+import { AppointmentItem } from '../types';
 import { HouseInviteCard } from '../components/dashboard/HouseInviteCard';
 import { NewAppointmentModal } from '../components/clinical/NewAppointmentModal';
 import { DoctorHeroBanner } from '../components/dashboard/DoctorHeroBanner';
@@ -22,6 +22,17 @@ import { DoctorAlertsAreaChart } from '../components/dashboard/DoctorAlertsAreaC
 import { DoctorPatientTable } from '../components/dashboard/DoctorPatientTable';
 import { EscalationStatusBanner } from '../components/dashboard/EscalationStatusBanner';
 import { Sparkles } from 'lucide-react';
+import { useDoctorAvatar } from '../hooks/useDoctorAvatar';
+import { getTodayYMD, toLocalYMD } from '../utils/dateFilter';
+import { isAtRisk } from '../utils/patientStatus';
+
+const DATA_REFRESH_EVENTS = [
+  'ALERT_NEW',
+  'INITIAL_ALERTS',
+  'DEVICE_STATUS',
+  'INCIDENT_RESOLVED',
+  'INCIDENT_ESCALATED',
+];
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -78,10 +89,7 @@ export const DashboardPage: React.FC = () => {
   const [tableFilter, setTableFilter] = useState<'ALL' | 'ALERT' | 'STABLE' | 'OFFLINE'>('ALL');
 
   // Mini Calendar month state & selected date (Local YYYY-MM-DD)
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  });
+  const [selectedDate, setSelectedDate] = useState(getTodayYMD);
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -111,43 +119,8 @@ export const DashboardPage: React.FC = () => {
     setShowCreateModal(true);
   }, []);
 
-  // Chữ cái viết tắt chuẩn xác: "M" (trong "Minh") thay vì "B" (trong "BS.")
-  const doctorInitial = useMemo(() => {
-    if (!doctorName) return 'M';
-    const clean = doctorName.replace(/^(bs\.|bác sĩ|dr\.)\s+/i, '').trim();
-    const parts = clean.split(/\s+/);
-    return parts[parts.length - 1]?.[0]?.toUpperCase() || 'M';
-  }, [doctorName]);
-
-  const [doctorAvatar, setDoctorAvatar] = useState<string | null>(() => {
-    return getDoctorAvatarUri(user?.avatar_url);
-  });
-
-  useEffect(() => {
-    authApi.getMe().then((me) => {
-      if (me) {
-        useDoctorAuthStore.getState().updateUser(me);
-        setDoctorAvatar(getDoctorAvatarUri(me.avatar_url));
-      }
-    }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    setDoctorAvatar(getDoctorAvatarUri(user?.avatar_url));
-  }, [user?.avatar_url]);
-
-  useEffect(() => {
-    const handleProfileUpdate = () => {
-      const latestUser = useDoctorAuthStore.getState().user;
-      setDoctorAvatar(getDoctorAvatarUri(latestUser?.avatar_url));
-    };
-    window.addEventListener('doctor-profile-updated', handleProfileUpdate);
-    window.addEventListener('storage', handleProfileUpdate);
-    return () => {
-      window.removeEventListener('doctor-profile-updated', handleProfileUpdate);
-      window.removeEventListener('storage', handleProfileUpdate);
-    };
-  }, []);
+  const doctorInitial = getDoctorInitial(doctorName);
+  const doctorAvatar = useDoctorAvatar();
 
   useEffect(() => {
     // Tải trước / revalidate dữ liệu trong nền không chặn UI
@@ -156,14 +129,7 @@ export const DashboardPage: React.FC = () => {
     // Lắng nghe WebSocket thông qua kết nối toàn cục sẵn có từ Root Layout
     const unsub = doctorWebSocket.subscribe((data) => {
       const evtType = String(data?.type || '').toLowerCase();
-      if (
-        data?.type === 'ALERT_NEW' ||
-        data?.type === 'INITIAL_ALERTS' ||
-        data?.type === 'DEVICE_STATUS' ||
-        data?.type === 'INCIDENT_RESOLVED' ||
-        data?.type === 'INCIDENT_ESCALATED' ||
-        data?.alert_type
-      ) {
+      if (DATA_REFRESH_EVENTS.includes(data?.type) || data?.alert_type) {
         fetchAllData(true);
       }
 
@@ -219,16 +185,8 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const warningPatients = patients.filter(
-    (p) => Boolean(p.is_online) && (p.health_status === 'WARNING' || p.health_status === 'DANGER')
-  );
-  const toLocalYMD = (iso?: string): string => {
-    if (!iso) return '';
-    const dt = new Date(iso);
-    if (isNaN(dt.getTime())) return '';
-    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-  };
-  const todayStr = toLocalYMD(new Date().toISOString());
+  const warningPatients = patients.filter(isAtRisk);
+  const todayStr = toLocalYMD(new Date());
   const todayAppointments = appointments.filter(
     (a) => toLocalYMD(a.scheduled_at) === todayStr && a.status !== 'CANCELLED'
   );

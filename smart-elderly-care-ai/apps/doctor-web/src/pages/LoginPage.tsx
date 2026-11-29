@@ -6,7 +6,6 @@ import { useNavigate } from 'react-router-dom';
 import { useDoctorAuthStore } from '../store/useDoctorAuthStore';
 import { authApi } from '../services/api';
 import {
-  Stethoscope,
   Lock,
   Phone,
   AlertCircle,

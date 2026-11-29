@@ -11,3 +11,10 @@ export function removeVietnameseTones(str?: string): string {
     .toLowerCase()
     .trim();
 }
+
+/** Chữ cái viết tắt của Bác sĩ: "M" (trong "Minh") thay vì "B" (trong "BS.") */
+export function getDoctorInitial(name?: string): string {
+  if (!name) return 'M';
+  const parts = name.replace(/^(bs\.|bác sĩ|dr\.)\s+/i, '').trim().split(/\s+/);
+  return parts[parts.length - 1]?.[0]?.toUpperCase() || 'M';
+}
