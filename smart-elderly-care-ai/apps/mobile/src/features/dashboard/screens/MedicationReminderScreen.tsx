@@ -20,6 +20,17 @@ import { useTheme } from '../../../store/useThemeStore';
 import { Colors } from '../../../theme/colors';
 import { LocalizedAlert, LocalizedText, LocalizedTextInput } from '../../../i18n/LocalizedComponents';
 import { usePatientStore, ReminderItem } from '../../../store/usePatientStore';
+import {
+  buildDailyDoseSchedule,
+  formatPrescriptionCode,
+  formatRxDateRange,
+  formatSessionTimeLabel,
+  groupMedicationsByDoseSlot,
+  groupPrescriptionsByOrder,
+  isPrescriptionActive,
+  type DoseSlotGroup,
+} from '../../doctor/utils/prescriptionUtils';
+import { DoseSlotDetailModal } from '../../alerts/components/DoseSlotDetailModal';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { remindersApi } from '../../../services/api';
 import { cameraApi } from '../../../services/camera';
@@ -104,8 +115,31 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const [hubVoiceReminderEnabled, setHubVoiceReminderEnabled] = useState(true);
   const [isPlayingTestVoice, setIsPlayingTestVoice] = useState(false);
 
-  // Bộ lọc hiển thị theo buổi: Tất cả | Buổi sáng | Buổi trưa | Buổi tối
-  const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'MORNING' | 'NOON' | 'EVENING'>('ALL');
+  // Bộ lọc hiển thị theo buổi: Buổi sáng | Buổi trưa | Buổi chiều | Buổi tối
+  const [selectedFilter, setSelectedFilter] = useState<'MORNING' | 'NOON' | 'AFTERNOON' | 'EVENING'>(() => {
+    const h = new Date().getHours();
+    return h < 11 ? 'MORNING' : h < 14 ? 'NOON' : h < 18 ? 'AFTERNOON' : 'EVENING';
+  });
+  const [selectedDoctorRxGroupKey, setSelectedDoctorRxGroupKey] = useState<string | null>(null);
+  const [selectedDoseSlot, setSelectedDoseSlot] = useState<DoseSlotGroup<ReminderItem> | null>(null);
+  const autoOpenedRxRef = useRef(false);
+
+  useEffect(() => {
+    if (!route?.params?.openPrescription) {
+      autoOpenedRxRef.current = false;
+      return;
+    }
+    const list = todayReminders?.doctor_prescriptions;
+    if (autoOpenedRxRef.current || !Array.isArray(list) || list.length === 0) return;
+    const groups = groupPrescriptionsByOrder(list);
+    if (groups.length === 0) return;
+    const targetDiag = String(route?.params?.prescriptionDiagnosis || '').trim().toLowerCase();
+    const matched = (targetDiag && groups.find((g) => g.title.trim().toLowerCase() === targetDiag)) || groups[0];
+    if (matched) {
+      autoOpenedRxRef.current = true;
+      setSelectedDoctorRxGroupKey(matched.key);
+    }
+  }, [route?.params?.openPrescription, route?.params?.prescriptionDiagnosis, todayReminders?.doctor_prescriptions]);
 
   // Danh sách cữ thuốc thực tế đồng bộ từ Store
   const medications: ReminderItem[] = todayReminders?.medications || [];
@@ -429,17 +463,29 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }
   };
 
-  const filteredMeds = medications.filter((m) => {
-    if (selectedFilter === 'ALL') return true;
-    return m.session === selectedFilter;
-  });
+  const getMedSessionKey = (timeStr?: string): 'MORNING' | 'NOON' | 'AFTERNOON' | 'EVENING' => {
+    const h = parseInt(String(timeStr || '8').split(':')[0] || '8', 10);
+    if (Number.isNaN(h) || h < 11) return 'MORNING';
+    if (h < 14) return 'NOON';
+    if (h < 18) return 'AFTERNOON';
+    return 'EVENING';
+  };
 
-  const morningCount = medications.filter((m) => m.session === 'MORNING').length;
-  const morningDone = medications.filter((m) => m.session === 'MORNING' && m.taken).length;
-  const noonCount = medications.filter((m) => m.session === 'NOON').length;
-  const noonDone = medications.filter((m) => m.session === 'NOON' && m.taken).length;
-  const eveningCount = medications.filter((m) => m.session === 'EVENING').length;
-  const eveningDone = medications.filter((m) => m.session === 'EVENING' && m.taken).length;
+  const filteredMeds = medications.filter((m) => getMedSessionKey(m.time) === selectedFilter);
+  const filteredSlots = groupMedicationsByDoseSlot(filteredMeds);
+
+  const morningSlots = groupMedicationsByDoseSlot(medications.filter((m) => getMedSessionKey(m.time) === 'MORNING'));
+  const morningCount = morningSlots.length;
+  const morningDone = morningSlots.filter((s) => s.taken).length;
+  const noonSlots = groupMedicationsByDoseSlot(medications.filter((m) => getMedSessionKey(m.time) === 'NOON'));
+  const noonCount = noonSlots.length;
+  const noonDone = noonSlots.filter((s) => s.taken).length;
+  const afternoonSlots = groupMedicationsByDoseSlot(medications.filter((m) => getMedSessionKey(m.time) === 'AFTERNOON'));
+  const afternoonCount = afternoonSlots.length;
+  const afternoonDone = afternoonSlots.filter((s) => s.taken).length;
+  const eveningSlots = groupMedicationsByDoseSlot(medications.filter((m) => getMedSessionKey(m.time) === 'EVENING'));
+  const eveningCount = eveningSlots.length;
+  const eveningDone = eveningSlots.filter((s) => s.taken).length;
 
   const bgScreen = isDarkMode ? '#0B0F19' : '#F8FAFC';
   const bgCard = isDarkMode ? '#1E293B' : '#FFFFFF';
@@ -612,96 +658,280 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
               </View>
             </View>
 
-            {todayReminders.doctor_prescriptions.map((rx: any) => {
-              const isDeleting = deletingRxId === String(rx.id);
+            {(() => {
+              const rxGroups = groupPrescriptionsByOrder(todayReminders.doctor_prescriptions);
+              const selectedGroup = rxGroups.find((g) => g.key === selectedDoctorRxGroupKey) || null;
               return (
-              <View
-                key={rx.id}
-                style={[
-                  styles.doctorRxCard,
-                  {
-                    backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
-                    borderColor: borderCol,
-                    opacity: isDeleting ? 0.55 : 1,
-                  },
-                ]}
-              >
-                <View style={styles.doctorRxHeader}>
-                  {rx.is_family_added ? (
-                    // Dữ liệu cũ: người nhà tự nhập, KHÔNG phải chỉ định của bác sĩ
-                    <View style={[styles.doctorRxBadge, { backgroundColor: isDarkMode ? '#33415588' : '#F1F5F9', borderColor: '#CBD5E1' }]}>
-                      <Ionicons name="people-outline" size={11} color="#64748B" />
-                      <LocalizedText style={[styles.doctorRxBadgeText, { color: '#64748B' }]}>
-                        {`Người nhà tự thêm${rx.doctor_name ? ` · ${rx.doctor_name}` : ''}`}
-                      </LocalizedText>
-                    </View>
-                  ) : (
-                    <View style={styles.doctorRxBadge}>
-                      <Ionicons name="shield-checkmark" size={11} color="#2563EB" />
-                      <LocalizedText style={styles.doctorRxBadgeText}>
-                        {rx.doctor_name ? `BS. ${String(rx.doctor_name).replace(/^(BS\.?|Bác sĩ)\s*/i, '')}` : 'Bác sĩ phụ trách'}
-                      </LocalizedText>
-                    </View>
-                  )}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    {rx.created_at ? (
-                      <LocalizedText style={{ fontSize: 10.5, color: textSub }}>
-                        {rx.created_at.split(' ')[0]}
-                      </LocalizedText>
-                    ) : null}
-                    {canEditPrescriptions && (
+                <>
+                  {rxGroups.map((group) => {
+                    const dateRangeText = formatRxDateRange(group.startDate, group.endDate, group.createdAt);
+                    const rxCode = formatPrescriptionCode(group.items[0]?.id);
+                    const isActive = isPrescriptionActive(group.items[0]?.status, group.endDate);
+                    return (
                       <TouchableOpacity
-                        onPress={() => handleDeletePrescription(rx)}
-                        disabled={Boolean(deletingRxId)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                        key={group.key}
+                        activeOpacity={0.8}
+                        onPress={() => setSelectedDoctorRxGroupKey(group.key)}
+                        style={[
+                          styles.doctorRxCard,
+                          {
+                            backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
+                            borderColor: borderCol,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 10,
+                          },
+                        ]}
                       >
-                        {isDeleting ? (
-                          <>
-                            <ActivityIndicator size="small" color="#EF4444" />
-                            <LocalizedText style={{ fontSize: 11, color: '#EF4444', fontWeight: '600' }}>
-                              Đang xóa...
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <View
+                              style={{
+                                backgroundColor: isDarkMode ? '#334155' : '#E2E8F0',
+                                paddingHorizontal: 7,
+                                paddingVertical: 2,
+                                borderRadius: 6,
+                                flexShrink: 0,
+                              }}
+                            >
+                              <LocalizedText style={{ fontSize: 10.5, fontWeight: '700', color: isDarkMode ? '#CBD5E1' : '#475569' }}>
+                                {rxCode}
+                              </LocalizedText>
+                            </View>
+                            <LocalizedText
+                              style={{ fontSize: 14.5, fontWeight: '800', color: '#0284C7', flex: 1, minWidth: 0 }}
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                            >
+                              {group.title}
                             </LocalizedText>
-                          </>
-                        ) : (
-                          <Ionicons name="trash-outline" size={16} color="#EF4444" />
-                        )}
+                            <View
+                              style={{
+                                backgroundColor: isActive ? (isDarkMode ? '#064E3B' : '#DCFCE7') : (isDarkMode ? '#334155' : '#F1F5F9'),
+                                borderWidth: 1,
+                                borderColor: isActive ? '#86EFAC' : '#CBD5E1',
+                                paddingHorizontal: 8,
+                                paddingVertical: 2,
+                                borderRadius: 999,
+                                flexShrink: 0,
+                              }}
+                            >
+                              <LocalizedText style={{ fontSize: 10.5, fontWeight: '700', color: isActive ? '#047857' : '#64748B' }}>
+                                {isActive ? 'Đang dùng' : 'Đã hoàn thành'}
+                              </LocalizedText>
+                            </View>
+                          </View>
+                          <LocalizedText style={{ fontSize: 11.5, color: textSub, marginTop: 5 }} numberOfLines={1}>
+                            {group.items.length} thuốc • {group.doctorName ? `BS. ${String(group.doctorName).replace(/^(BS\.?|Bác sĩ)\s*/i, '')}` : 'Bác sĩ phụ trách'}
+                            {dateRangeText ? ` • ${dateRangeText}` : ''}
+                          </LocalizedText>
+                        </View>
+                        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
                       </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
+                    );
+                  })}
 
-                <LocalizedText style={[styles.doctorRxName, { color: textTitle }]}>
-                  {rx.medication_name}
-                </LocalizedText>
-                <LocalizedText style={styles.doctorRxMeta}>
-                  Liều lượng: {rx.dosage} {rx.quantity ? `• Số lượng: ${rx.quantity}` : ''}
-                </LocalizedText>
+                  <Modal
+                    visible={Boolean(selectedGroup)}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setSelectedDoctorRxGroupKey(null)}
+                  >
+                    <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', padding: 16 }}>
+                      <View
+                        style={{
+                          backgroundColor: bgCard,
+                          borderRadius: 16,
+                          padding: 16,
+                          maxHeight: '86%',
+                          borderWidth: 1,
+                          borderColor: borderCol,
+                        }}
+                      >
+                        {selectedGroup && (() => {
+                          const dateRangeText = formatRxDateRange(selectedGroup.startDate, selectedGroup.endDate, selectedGroup.createdAt);
+                          const rxCode = formatPrescriptionCode(selectedGroup.items[0]?.id);
+                          const isActive = isPrescriptionActive(selectedGroup.items[0]?.status, selectedGroup.endDate);
+                          const dailySchedule = buildDailyDoseSchedule(selectedGroup.items);
+                          return (
+                            <>
+                              <View
+                                style={{
+                                  flexDirection: 'row',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'flex-start',
+                                  gap: 8,
+                                  borderBottomWidth: 1,
+                                  borderBottomColor: borderCol,
+                                  paddingBottom: 10,
+                                }}
+                              >
+                                <View style={{ flex: 1 }}>
+                                  <LocalizedText style={{ fontSize: 16, fontWeight: '800', color: textTitle }}>
+                                    {selectedGroup.title}
+                                  </LocalizedText>
+                                  <LocalizedText style={{ fontSize: 11.5, fontWeight: '600', color: textSub, marginTop: 2 }}>
+                                    Mã đơn: {rxCode}
+                                  </LocalizedText>
+                                </View>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                  {canEditPrescriptions && selectedGroup.items[0] && (
+                                    <TouchableOpacity
+                                      onPress={() => {
+                                        setSelectedDoctorRxGroupKey(null);
+                                        handleDeletePrescription(selectedGroup.items[0]);
+                                      }}
+                                      disabled={Boolean(deletingRxId)}
+                                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    >
+                                      <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                                    </TouchableOpacity>
+                                  )}
+                                  <TouchableOpacity
+                                    onPress={() => setSelectedDoctorRxGroupKey(null)}
+                                    style={{ padding: 4 }}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                  >
+                                    <Ionicons name="close" size={20} color={textSub} />
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
 
-                {rx.instructions ? (
-                  <LocalizedText style={[styles.doctorRxInstructions, { color: textSub }]}>
-                    Hướng dẫn: {rx.instructions}
-                  </LocalizedText>
-                ) : null}
+                              <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ paddingRight: 4 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                                  <View
+                                    style={{
+                                      backgroundColor: isActive ? (isDarkMode ? '#064E3B' : '#DCFCE7') : (isDarkMode ? '#334155' : '#F1F5F9'),
+                                      paddingHorizontal: 8,
+                                      paddingVertical: 3,
+                                      borderRadius: 999,
+                                    }}
+                                  >
+                                    <LocalizedText style={{ fontSize: 11, fontWeight: '700', color: isActive ? '#047857' : '#64748B' }}>
+                                      {isActive ? 'Đang dùng' : 'Đã hoàn thành'}
+                                    </LocalizedText>
+                                  </View>
+                                  <LocalizedText style={{ fontSize: 12, color: textSub }}>
+                                    {selectedGroup.isFamilyAdded
+                                      ? `Người nhà tự thêm${selectedGroup.doctorName ? ` · ${selectedGroup.doctorName}` : ''}`
+                                      : `Bác sĩ kê: ${selectedGroup.doctorName ? `BS. ${String(selectedGroup.doctorName).replace(/^(BS\.?|Bác sĩ)\s*/i, '')}` : 'Bác sĩ phụ trách'}`}
+                                  </LocalizedText>
+                                </View>
 
-                {rx.schedule_times && rx.schedule_times.length > 0 && (
-                  <View style={styles.doctorRxTimesRow}>
-                    <LocalizedText style={{ fontSize: 11, color: textSub, alignSelf: 'center' }}>
-                      Cữ uống:
-                    </LocalizedText>
-                    {rx.schedule_times.map((t: string) => (
-                      <View key={t} style={[styles.doctorRxTimeChip, isDarkMode && { backgroundColor: '#1E293B' }]}>
-                        <Ionicons name="alarm-outline" size={11} color={Colors.primary} />
-                        <LocalizedText style={[styles.doctorRxTimeText, isDarkMode && { color: '#E2E8F0' }]}>
-                          {t}
-                        </LocalizedText>
+                                {dateRangeText ? (
+                                  <LocalizedText style={{ fontSize: 12, color: '#2563EB', fontWeight: '600', marginBottom: 4 }}>
+                                    📅 {dateRangeText}
+                                  </LocalizedText>
+                                ) : null}
+
+                                {selectedGroup.generalNotes ? (
+                                  <LocalizedText style={{ fontSize: 12, color: textSub, fontStyle: 'italic', marginBottom: 8 }}>
+                                    Dặn dò: {selectedGroup.generalNotes}
+                                  </LocalizedText>
+                                ) : null}
+
+                                <LocalizedText style={{ fontSize: 12, fontWeight: '700', color: textTitle, marginTop: 4, marginBottom: 6 }}>
+                                  Danh sách thuốc ({selectedGroup.items.length} loại)
+                                </LocalizedText>
+
+                                {selectedGroup.items.map((rx: any, idx: number) => {
+                                  const sessionCount = rx.schedule_times?.length || 1;
+                                  return (
+                                    <View
+                                      key={rx.id}
+                                      style={{
+                                        marginTop: idx > 0 ? 8 : 0,
+                                        paddingTop: idx > 0 ? 8 : 0,
+                                        borderTopWidth: idx > 0 ? 1 : 0,
+                                        borderTopColor: borderCol,
+                                      }}
+                                    >
+                                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingRight: 2 }}>
+                                        <LocalizedText style={[styles.doctorRxName, { color: textTitle, fontSize: 13.5, flex: 1, minWidth: 0 }]}>
+                                          {idx + 1}. {rx.medication_name}
+                                        </LocalizedText>
+                                        {rx.quantity ? (
+                                          <View
+                                            style={{
+                                              backgroundColor: isDarkMode ? '#1E3A8A' : '#EFF6FF',
+                                              borderColor: '#0284C7',
+                                              borderWidth: 0.8,
+                                              paddingHorizontal: 7,
+                                              paddingVertical: 2,
+                                              borderRadius: 6,
+                                              flexShrink: 0,
+                                              marginRight: 2,
+                                            }}
+                                          >
+                                            <LocalizedText style={{ fontSize: 10.5, fontWeight: '700', color: '#0284C7' }}>
+                                              Tổng: {rx.quantity}
+                                            </LocalizedText>
+                                          </View>
+                                        ) : null}
+                                      </View>
+
+                                      <LocalizedText style={styles.doctorRxMeta}>
+                                        Liều: {rx.dosage} • {sessionCount} buổi/ngày • {rx.frequency || 'Hàng ngày'}
+                                      </LocalizedText>
+
+                                      {rx.instructions ? (
+                                        <LocalizedText style={[styles.doctorRxInstructions, { color: textSub }]}>
+                                          Cách dùng: {rx.instructions}
+                                        </LocalizedText>
+                                      ) : null}
+
+                                      {rx.schedule_times && rx.schedule_times.length > 0 && (
+                                        <View style={styles.doctorRxTimesRow}>
+                                          {rx.schedule_times.map((t: string) => (
+                                            <View key={t} style={[styles.doctorRxTimeChip, isDarkMode && { backgroundColor: '#1E293B' }]}>
+                                              <Ionicons name="alarm-outline" size={11} color={Colors.primary} />
+                                              <LocalizedText style={[styles.doctorRxTimeText, isDarkMode && { color: '#E2E8F0' }]}>
+                                                {formatSessionTimeLabel(t)}
+                                              </LocalizedText>
+                                            </View>
+                                          ))}
+                                        </View>
+                                      )}
+                                    </View>
+                                  );
+                                })}
+
+                                {dailySchedule.length > 0 && (
+                                  <View
+                                    style={{
+                                      marginTop: 10,
+                                      padding: 10,
+                                      borderRadius: 10,
+                                      backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
+                                      borderWidth: 1,
+                                      borderColor: borderCol,
+                                    }}
+                                  >
+                                    <LocalizedText style={{ fontSize: 11.5, fontWeight: '700', color: textTitle, marginBottom: 6 }}>
+                                      Lịch nhắc
+                                    </LocalizedText>
+                                    {dailySchedule.map((slot) => (
+                                      <View key={slot.time} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 4 }}>
+                                        <LocalizedText style={{ fontSize: 11.5, fontWeight: '700', color: Colors.primary, width: 42 }}>
+                                          {slot.time}
+                                        </LocalizedText>
+                                        <LocalizedText style={{ fontSize: 11.5, color: textSub, flex: 1, lineHeight: 16 }}>
+                                          {slot.summary}
+                                        </LocalizedText>
+                                      </View>
+                                    ))}
+                                  </View>
+                                )}
+                              </ScrollView>
+                            </>
+                          );
+                        })()}
                       </View>
-                    ))}
-                  </View>
-                )}
-              </View>
+                    </View>
+                  </Modal>
+                </>
               );
-            })}
+            })()}
           </View>
         )}
         {/* Loa thông minh Hub */}
@@ -837,9 +1067,9 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
           {/* Tab chọn buổi */}
           <View style={styles.sessionTabRow}>
             {[
-              { key: 'ALL', label: 'Tất cả' },
               { key: 'MORNING', label: `Sáng (${morningDone}/${morningCount})` },
               { key: 'NOON', label: `Trưa (${noonDone}/${noonCount})` },
+              { key: 'AFTERNOON', label: `Chiều (${afternoonDone}/${afternoonCount})` },
               { key: 'EVENING', label: `Tối (${eveningDone}/${eveningCount})` },
             ].map((tab) => {
               const active = selectedFilter === tab.key;
@@ -859,7 +1089,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
 
           {/* Danh sách cữ thuốc */}
           <View style={styles.medListContainer}>
-            {filteredMeds.length === 0 ? (
+            {filteredSlots.length === 0 ? (
               <View style={styles.emptyBox}>
                 <Ionicons name="medical-outline" size={36} color={isDarkMode ? '#64748B' : '#94A3B8'} />
                 <LocalizedText style={[styles.emptyBoxTitle, { color: textTitle }]}>Chưa có lịch uống thuốc</LocalizedText>
@@ -870,20 +1100,22 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                 </LocalizedText>
               </View>
             ) : (
-              filteredMeds.map((med) => (
-                <View
-                  key={med.id}
+              filteredSlots.map((slot) => (
+                <TouchableOpacity
+                  key={slot.key}
+                  activeOpacity={0.8}
+                  onPress={() => setSelectedDoseSlot(slot)}
                   style={[
                     styles.medItemRow,
                     {
                       backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
-                      borderColor: med.taken ? '#10B981' : borderCol,
+                      borderColor: slot.taken ? '#10B981' : borderCol,
                     },
                   ]}
                 >
                   <View style={styles.medTimeBadge}>
                     <Ionicons name="time-outline" size={12} color="#0EA5E9" />
-                    <LocalizedText style={styles.medTimeText}>{med.time}</LocalizedText>
+                    <LocalizedText style={styles.medTimeText}>{slot.time}</LocalizedText>
                   </View>
 
                   <View style={{ flex: 1, marginHorizontal: 10 }}>
@@ -891,41 +1123,54 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                       style={[
                         styles.medItemName,
                         { color: textTitle },
-                        med.taken && styles.medItemNameDone,
+                        slot.taken && styles.medItemNameDone,
                       ]}
                     >
-                      {med.name}
+                      Cữ {slot.sessionName} ({slot.items.length} thuốc)
                     </LocalizedText>
-                    <LocalizedText style={styles.medItemDose}>{med.dose}</LocalizedText>
-                    <LocalizedText style={[styles.medItemPurpose, { color: textSub }]}>Mục đích: {med.purpose}</LocalizedText>
+                    <LocalizedText style={styles.medItemDose} numberOfLines={2}>
+                      {slot.items.map((m) => `${m.name} (${m.dose})`).join(', ')}
+                    </LocalizedText>
+                    <LocalizedText style={[styles.medItemPurpose, { color: textSub }]}>
+                      Bấm để xem chi tiết &amp; chú ý uống
+                    </LocalizedText>
                   </View>
 
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <TouchableOpacity
-                      style={[styles.medCheckBtn, med.taken ? styles.medCheckBtnDone : styles.medCheckBtnPending]}
-                      onPress={() => toggleMedicationTaken(med.id)}
+                      style={[styles.medCheckBtn, slot.taken ? styles.medCheckBtnDone : styles.medCheckBtnPending]}
+                      onPress={() => {
+                        slot.items.forEach((m) => {
+                          if (Boolean(m.taken) === slot.taken) toggleMedicationTaken(m.id);
+                        });
+                      }}
                       activeOpacity={0.8}
                     >
-                      <Ionicons name={med.taken ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={med.taken ? '#10B981' : '#94A3B8'} />
-                      <LocalizedText style={[styles.medCheckBtnText, { color: med.taken ? '#10B981' : '#64748B' }]}>
-                        {med.taken ? 'Đã uống' : 'Chưa'}
+                      <Ionicons name={slot.taken ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={slot.taken ? '#10B981' : '#94A3B8'} />
+                      <LocalizedText style={[styles.medCheckBtnText, { color: slot.taken ? '#10B981' : '#64748B' }]}>
+                        {slot.taken ? 'Đã uống' : 'Chưa'}
                       </LocalizedText>
                     </TouchableOpacity>
-                    {canEditPrescriptions && !String(med.id).startsWith('rx-med-') && (
-                      <TouchableOpacity
-                        onPress={() => handleDeleteMedication(med)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Ionicons name="trash-outline" size={16} color="#EF4444" />
-                      </TouchableOpacity>
-                    )}
                   </View>
-                </View>
+                </TouchableOpacity>
               ))
             )}
           </View>
         </View>
       </ScrollView>
+
+      <DoseSlotDetailModal
+        visible={Boolean(selectedDoseSlot)}
+        slot={selectedDoseSlot}
+        doctorPrescriptions={todayReminders?.doctor_prescriptions || []}
+        isDarkMode={isDarkMode}
+        onClose={() => setSelectedDoseSlot(null)}
+        onConfirmTaken={(slot) => {
+          slot.items.forEach((m) => {
+            if (!m.taken) toggleMedicationTaken(m.id);
+          });
+        }}
+      />
 
       {/* Modal Kê Đơn Thuốc Điều Trị Mới (Hỗ trợ nhiều loại thuốc cùng lúc) */}
       <Modal transparent visible={isAddMedModalVisible} animationType="fade" onRequestClose={() => setAddMedModalVisible(false)}>

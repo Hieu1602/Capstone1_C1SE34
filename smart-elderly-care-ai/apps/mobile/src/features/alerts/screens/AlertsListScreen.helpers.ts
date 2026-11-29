@@ -119,6 +119,9 @@ export const filterIncidentsByType = (validIncidents: any[], filterType: FilterT
         item.alert_type.includes('ARRHYTHMIA')
       );
     }
+    if (filterType === 'MEDICATION') {
+      return ['MEDICATION_REMINDER', 'PRESCRIPTION_CREATED', 'PRESCRIPTION_UPDATED'].includes(item.alert_type);
+    }
     if (filterType === 'APPOINTMENT') {
       return (APPOINTMENT_ALERT_TYPES as readonly string[]).includes(item.alert_type);
     }

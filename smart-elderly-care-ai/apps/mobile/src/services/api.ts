@@ -508,6 +508,10 @@ export const doctorApi = {
       frequency?: string;
       schedule_times?: string[];
       instructions?: string;
+      diagnosis?: string;
+      general_notes?: string;
+      start_date?: string;
+      end_date?: string;
       enable_speaker_reminder?: boolean;
     }
   ) => api.post(`/doctor/patients/${id}/prescriptions`, data),
@@ -537,6 +541,10 @@ export const doctorApi = {
       frequency?: string;
       schedule_times?: string[];
       instructions?: string;
+      diagnosis?: string;
+      general_notes?: string;
+      start_date?: string;
+      end_date?: string;
       enable_speaker_reminder?: boolean;
     }
   ) => api.put(`/doctor/patients/${patientId}/prescriptions/${rxId}`, data),

@@ -7,6 +7,7 @@ Hỗ trợ:
 Vị trí: backend/app/api/v1/endpoints/vitals.py
 """
 
+from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
