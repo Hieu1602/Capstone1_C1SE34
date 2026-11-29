@@ -15,9 +15,12 @@ import { useTranslation } from 'react-i18next';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors } from '../../../theme/colors';
 import { useHealthStore } from '../../../store/useHealthStore';
+import { usePatientStore } from '../../../store/usePatientStore';
+import { useDeviceStore } from '../../../store/useDeviceStore';
 import {
   getAlertConfig,
   analyzeAlertDetails,
+  resolveAlertPatientName,
   formatFriendlyTime,
 } from '../utils/alertConfig';
 
@@ -45,6 +48,8 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
   const { t } = useTranslation();
   const currentVitals = useHealthStore((s) => s.currentVitals);
   const fetchVitals = useHealthStore((s) => s.fetchVitals);
+  const patientsList = usePatientStore((s) => s.patientsList);
+  const devices = useDeviceStore((s) => s.iotDevices);
 
   useEffect(() => {
     const isFall = item?.alert_type === 'FALL_DETECTED' || item?.alert_type === 'AI_FALL_DETECTED';
@@ -59,6 +64,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
 
   const assessment = analyzeAlertDetails(item, currentVitals);
   const cfg = getAlertConfig(item.alert_type, item.notes, item.message);
+  const patientName = resolveAlertPatientName(item, patientsList, devices);
 
   return (
     <Modal
@@ -98,7 +104,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
               >
                 {cfg.title}
               </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 }}>
                 <View
                   style={[
                     styles.alertDetailSeverityBadge,
@@ -114,6 +120,14 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                     {assessment.severityLabel}
                   </Text>
                 </View>
+                {patientName ? (
+                  <View style={styles.patientBadge}>
+                    <Ionicons name="person" size={11} color="#0F766E" />
+                    <Text style={styles.patientBadgeText} numberOfLines={1}>
+                      {patientName}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </View>
             <TouchableOpacity
@@ -567,5 +581,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: Colors.primary,
+  },
+  patientBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: '#CCFBF1',
+    maxWidth: '100%',
+  },
+  patientBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F766E',
   },
 });
