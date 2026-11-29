@@ -19,6 +19,7 @@ export interface CameraStatus {
     device_id: string;
     name: string;
     connected: boolean;
+    fps?: number | null;
     can_control: boolean;
 }
 export interface CameraRecordings {

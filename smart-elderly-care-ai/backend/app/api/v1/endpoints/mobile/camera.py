@@ -578,7 +578,7 @@ async def metadata(context=Depends(viewer), db: AsyncSession = Depends(get_db)):
         device.is_online = status["connected"]
         await db.commit()
     return {"id": str(device.id), "device_id": device.device_id, "name": device.name, "connected": status["connected"],
-            "can_control": permissions["can_manage_devices"]}
+            "fps": status.get("fps"), "can_control": permissions["can_manage_devices"]}
 
 
 class Move(BaseModel):
@@ -1043,7 +1043,9 @@ async def media(resource: str, request: Request, ticket: str = Query(...), db: A
             Async iterator byte. Tác động: luôn đóng response/client khi kết thúc.
         """
         try:
-            async for chunk in response.aiter_bytes(chunk_size=65536):
+            # Không gom buffer 64KB cho live.mjpg để tránh đẩy khung hình theo từng cụm gây giật lag.
+            stream_chunk_size = None if resource == "live.mjpg" else 65536
+            async for chunk in response.aiter_bytes(chunk_size=stream_chunk_size):
                 if resource == "live.mjpg" and time.time() >= expires:
                     break
                 yield chunk

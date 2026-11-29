@@ -1,8 +1,8 @@
 /**
- * Hiển thị trạng thái camera và các thao tác riêng tư, kết nối lại, phát hiện chuyển động.
+ * Hiển thị trạng thái camera và các thao tác riêng tư, kết nối lại, theo dõi người.
  */
-import React from "react";
-import { StyleSheet, TouchableOpacity } from "react-native";
+import React, { useState } from "react";
+import { ActivityIndicator, StyleSheet, Switch, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LocalizedText as Text } from "../../../i18n/LocalizedComponents";
 import { useTheme } from "../../../store/useThemeStore";
@@ -15,7 +15,7 @@ interface Props {
     motion: boolean | null;
     onPrivacy: () => void;
     onReconnect: () => void;
-    onMotion: () => void;
+    onMotion: () => void | Promise<unknown>;
     onConfigureSource?: () => void;
     onDeleteDevice?: () => void;
 }
@@ -26,7 +26,7 @@ interface Props {
  * @returns Bật, Tắt hoặc Chưa xác định.
  */
 const stateLabel = (value: boolean | null) =>
-    value === null ? "Chưa xác định" : value ? "Bật" : "Tắt";
+    value === null ? "Chưa rõ" : value ? "Bật" : "Tắt";
 
 /**
  * Dựng nội dung cài đặt từ trạng thái và callback của màn hình.
@@ -35,80 +35,206 @@ const stateLabel = (value: boolean | null) =>
  */
 export default function CameraSettings(props: Props) {
     const { colors } = useTheme();
+    const [motionLoading, setMotionLoading] = useState(false);
     const textStyle = { color: colors.textPrimary };
+    const subStyle = { color: colors.textSecondary };
+    const dividerColor = colors.border || "#E2E8F0";
+
+    const handleToggleMotion = async () => {
+        if (motionLoading) return;
+        setMotionLoading(true);
+        try {
+            await Promise.resolve(props.onMotion());
+        } finally {
+            setMotionLoading(false);
+        }
+    };
+
     return (
-        <>
-            <Text style={[styles.title, textStyle]}>{props.name}</Text>
-            <Text style={textStyle}>
-                {props.connected ? "Đã kết nối" : "Chưa kết nối"}
-            </Text>
-            <Text style={{ color: colors.textSecondary }}>
-                {props.room || "Camera giám sát"}
-            </Text>
-            <TouchableOpacity
-                accessibilityRole="button"
-                style={styles.row}
-                onPress={props.onPrivacy}
-            >
-                <Text style={[styles.rowText, textStyle]}>Chế độ riêng tư</Text>
-                <Text style={textStyle}>{stateLabel(props.privacy)}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-                accessibilityRole="button"
-                style={styles.row}
-                onPress={props.onReconnect}
-            >
-                <Text style={textStyle}>Kết nối lại camera</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-                accessibilityRole="button"
-                style={styles.row}
-                onPress={props.onMotion}
-            >
-                <Text style={[styles.rowText, textStyle]}>
-                    Phát hiện chuyển động
+        <View style={styles.container}>
+            <View style={[styles.headerCard, { borderColor: dividerColor }]}>
+                <View style={styles.headerTop}>
+                    <View style={styles.headerTitleWrap}>
+                        <Ionicons name="videocam-outline" size={20} color="#0284C7" />
+                        <Text style={[styles.title, textStyle]} numberOfLines={1}>
+                            {props.name}
+                        </Text>
+                    </View>
+                    <View
+                        style={[
+                            styles.statusPill,
+                            props.connected ? styles.statusOnline : styles.statusOffline,
+                        ]}
+                    >
+                        <View
+                            style={[
+                                styles.statusDot,
+                                { backgroundColor: props.connected ? "#16A34A" : "#DC2626" },
+                            ]}
+                        />
+                        <Text
+                            style={[
+                                styles.statusText,
+                                { color: props.connected ? "#15803D" : "#B91C1C" },
+                            ]}
+                        >
+                            {props.connected ? "Đã kết nối" : "Chưa kết nối"}
+                        </Text>
+                    </View>
+                </View>
+                <Text style={[styles.roomText, subStyle]}>
+                    {props.room || "Camera giám sát"}
                 </Text>
-                <Text style={textStyle}>{stateLabel(props.motion)}</Text>
-            </TouchableOpacity>
-            {props.onConfigureSource && (
+            </View>
+
+            <View style={[styles.section, { borderColor: dividerColor }]}>
+                <View style={[styles.row, { borderBottomColor: dividerColor }]}>
+                    <Ionicons name="walk-outline" size={20} color="#0284C7" />
+                    <View style={styles.rowBody}>
+                        <Text style={[styles.rowText, textStyle]}>
+                            Theo dõi chuyển động theo người
+                        </Text>
+                        <Text style={[styles.rowSub, subStyle]}>
+                            {motionLoading
+                                ? "Đang cập nhật..."
+                                : "Tự động xoay camera bám theo người"}
+                        </Text>
+                    </View>
+                    {motionLoading && (
+                        <ActivityIndicator size="small" color="#0284C7" />
+                    )}
+                    <Switch
+                        value={Boolean(props.motion)}
+                        disabled={motionLoading}
+                        onValueChange={() => {
+                            void handleToggleMotion();
+                        }}
+                        trackColor={{ false: "#CBD5E1", true: "#7DD3FC" }}
+                        thumbColor={props.motion ? "#0284C7" : "#F8FAFC"}
+                    />
+                </View>
+
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    style={[styles.row, { borderBottomColor: dividerColor }]}
+                    onPress={props.onPrivacy}
+                >
+                    <Ionicons name="eye-off-outline" size={20} color={colors.textSecondary} />
+                    <Text style={[styles.rowText, textStyle]}>Chế độ riêng tư</Text>
+                    <View style={styles.badge}>
+                        <Text style={[styles.badgeText, subStyle]}>
+                            {stateLabel(props.privacy)}
+                        </Text>
+                    </View>
+                </TouchableOpacity>
+
                 <TouchableOpacity
                     accessibilityRole="button"
                     style={[styles.row, { borderBottomWidth: 0 }]}
-                    onPress={props.onConfigureSource}
+                    onPress={props.onReconnect}
                 >
-                    <Ionicons name="videocam" size={20} color="#0284C7" />
-                    <Text style={[styles.rowText, textStyle, { color: "#0284C7", fontWeight: "600" }]}>
-                        Cấu hình nguồn Camera (RTSP)
-                    </Text>
+                    <Ionicons name="refresh-outline" size={20} color={colors.textSecondary} />
+                    <Text style={[styles.rowText, textStyle]}>Kết nối lại camera</Text>
                     <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
                 </TouchableOpacity>
+            </View>
+
+            {(props.onConfigureSource || props.onDeleteDevice) && (
+                <View style={[styles.section, { borderColor: dividerColor }]}>
+                    {props.onConfigureSource && (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={[
+                                styles.row,
+                                {
+                                    borderBottomColor: dividerColor,
+                                    borderBottomWidth: props.onDeleteDevice ? StyleSheet.hairlineWidth : 0,
+                                },
+                            ]}
+                            onPress={props.onConfigureSource}
+                        >
+                            <Ionicons name="link-outline" size={20} color="#0284C7" />
+                            <Text style={[styles.rowText, { color: "#0284C7", fontWeight: "600" }]}>
+                                Cấu hình nguồn Camera (RTSP)
+                            </Text>
+                            <Ionicons name="chevron-forward" size={16} color="#0284C7" />
+                        </TouchableOpacity>
+                    )}
+                    {props.onDeleteDevice && (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={[styles.row, { borderBottomWidth: 0 }]}
+                            onPress={props.onDeleteDevice}
+                        >
+                            <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                            <Text style={[styles.rowText, { color: "#EF4444", fontWeight: "600" }]}>
+                                Gỡ bỏ camera này
+                            </Text>
+                            <Ionicons name="chevron-forward" size={16} color="#EF4444" />
+                        </TouchableOpacity>
+                    )}
+                </View>
             )}
-            {props.onDeleteDevice && (
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    style={[styles.row, { borderBottomWidth: 0, marginTop: 4 }]}
-                    onPress={props.onDeleteDevice}
-                >
-                    <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                    <Text style={[styles.rowText, textStyle, { color: "#EF4444", fontWeight: "600" }]}>
-                        Gỡ bỏ camera này
-                    </Text>
-                    <Ionicons name="chevron-forward" size={16} color="#EF4444" />
-                </TouchableOpacity>
-            )}
-        </>
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
-    title: { fontSize: 17, fontWeight: "600" },
+    container: { gap: 12, paddingTop: 4 },
+    headerCard: {
+        borderWidth: 1,
+        borderRadius: 12,
+        padding: 12,
+        gap: 4,
+    },
+    headerTop: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+    },
+    headerTitleWrap: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        flex: 1,
+    },
+    title: { fontSize: 16, fontWeight: "700", flex: 1 },
+    roomText: { fontSize: 13, marginLeft: 28 },
+    statusPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+    },
+    statusOnline: { backgroundColor: "#DCFCE7" },
+    statusOffline: { backgroundColor: "#FEE2E2" },
+    statusDot: { width: 6, height: 6, borderRadius: 3 },
+    statusText: { fontSize: 11, fontWeight: "700" },
+    section: {
+        borderWidth: 1,
+        borderRadius: 12,
+        overflow: "hidden",
+    },
     row: {
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
-        minHeight: 48,
-        paddingVertical: 12,
+        minHeight: 50,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
         borderBottomWidth: StyleSheet.hairlineWidth,
     },
-    rowText: { flex: 1 },
+    rowBody: { flex: 1, gap: 2 },
+    rowText: { flex: 1, fontSize: 14, fontWeight: "500" },
+    rowSub: { fontSize: 12 },
+    badge: {
+        backgroundColor: "rgba(148, 163, 184, 0.18)",
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+    },
+    badgeText: { fontSize: 12, fontWeight: "600" },
 });

@@ -242,11 +242,19 @@ PAGE = """<!doctype html>
             <select id="ai-fps" onchange="setAiFps(this.value)" title="FPS AI té ngã" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:4px 7px;font-size:12px">
               <option value="2">AI: 2 FPS</option>
               <option value="5">AI: 5 FPS</option>
-              <option value="10">AI: 10 FPS</option>
+              <option value="10" selected>AI: 10 FPS</option>
               <option value="15">AI: 15 FPS</option>
               <option value="25">AI: 25 FPS</option>
             </select>
           </div>
+        </div>
+
+        <div class="row">
+          <div class="row-info">
+            <span class="row-title">Theo dõi chuyển động (Auto-Tracking)</span>
+            <span class="row-sub" id="tracking-sub">Tự động xoay camera bám theo người</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="sw-tracking" onchange="toggleTracking(this.checked)"><span class="slider"></span></label>
         </div>
 
         <div class="row">
@@ -342,6 +350,22 @@ async function record30s(){
 async function toggleFall(enabled){ await post("/fall-detection", {enabled}); checkAI(); }
 async function toggleAudio(enabled){ await post("/audio-detection", {enabled}); checkAI(); }
 async function togglePrivacy(enabled){ await post("/privacy", {enabled}); }
+async function toggleTracking(enabled){
+  const sw = $("sw-tracking");
+  sw.disabled = true;
+  $("tracking-sub").textContent = "Đang cập nhật...";
+  try{
+    const r = await post("/motion", {enabled});
+    const on = (r?.result?.enabled ?? (enabled ? "on" : "off")) === "on";
+    sw.checked = on;
+    $("tracking-sub").textContent = on ? "Đang bật bám theo người" : "Đã tắt";
+  }catch(e){
+    sw.checked = !enabled;
+    $("tracking-sub").textContent = "Lỗi cập nhật";
+  }finally{
+    sw.disabled = false;
+  }
+}
 async function setVideoMode(mode){
   await post("/video-mode", {mode});
   ["auto","day","night"].forEach(m => $("vm-"+m).classList.toggle("active", m===mode));
@@ -359,6 +383,9 @@ async function checkStatus(){
     const online = Boolean(s.connected ?? s.ok ?? true);
     $("conn-dot").classList.toggle("off", !online);
     $("cam-sub").textContent = (s.source ? "Nguồn: " + s.source + " • " : "") + (online ? "Trực tuyến" : "Mất kết nối");
+    if (typeof s.fps === "number") {
+      $("stream-badge").textContent = s.fps.toFixed(1) + " FPS • " + streamQuality.toUpperCase();
+    }
   }catch(e){
     $("conn-dot").classList.add("off");
     $("cam-sub").textContent = "Không đọc được trạng thái";
@@ -399,6 +426,13 @@ async function loadTapoSettings(){
     const p = await api("/privacy");
     const en = p?.result?.enabled ?? p?.enabled;
     $("sw-privacy").checked = en === true || en === "on";
+  }catch(e){}
+  try{
+    const m = await api("/motion");
+    const en = m?.result?.enabled ?? m?.enabled;
+    const on = en === true || en === "on";
+    $("sw-tracking").checked = on;
+    $("tracking-sub").textContent = on ? "Đang bật bám theo người" : "Đã tắt";
   }catch(e){}
 }
 async function refreshRecordings(){
@@ -766,9 +800,14 @@ class CameraFallDetector:
         self.fall_count = 0
         self.latest_clip = None
         self.latest_result = None
+        self._last_pose_result = None
+        self._last_pose_time = 0.0
+        self.auto_tracking_enabled = False
+        self.on_track_ptz = None
+        self._last_ptz_track_time = 0.0
         self.get_active_driver_fn = None
         self.frame_buffer = deque(maxlen=125)  # Lưu 5 giây video ở 25 FPS
-        self.inference_fps = max(1.0, float(os.getenv("AI_INFERENCE_FPS", "25.0")))
+        self.inference_fps = max(1.0, float(os.getenv("AI_INFERENCE_FPS", "10.0")))
         self.inference_interval = 1.0 / self.inference_fps
         self._last_infer_time = 0.0
         self.task = None
@@ -919,6 +958,10 @@ class CameraFallDetector:
                 active_cam = self.get_active_driver_fn() if self.get_active_driver_fn else self.camera
                 if not active_cam:
                     continue
+                if hasattr(active_cam, "get_frame_id"):
+                    cur_id = active_cam.get_frame_id()
+                    if isinstance(cur_id, int) and cur_id == last_frame_id:
+                        continue
                 if hasattr(active_cam, "get_latest_frame_with_id"):
                     frame, frame_id = active_cam.get_latest_frame_with_id()
                     if frame is None or frame_id == last_frame_id:
@@ -936,13 +979,57 @@ class CameraFallDetector:
                     continue
                 self._last_infer_time = now
                 res = await asyncio.to_thread(self.detector.detect, frame)
-                self.latest_result = res
+                if res and getattr(res, "bounding_boxes", None):
+                    self.latest_result = res
+                    self._last_pose_result = res
+                    self._last_pose_time = time.monotonic()
+                    if self.auto_tracking_enabled and self.on_track_ptz is not None:
+                        await self._track_person_ptz(res, frame)
+                elif self._last_pose_result is not None and (time.monotonic() - self._last_pose_time) <= 0.5:
+                    # Giữ khung xương gần nhất tối đa 0.5s khi YOLO rớt 1-4 frame để tránh nhấp nháy ẩn hiện.
+                    self.latest_result = self._last_pose_result
+                else:
+                    self.latest_result = res
                 if self.enabled and res and res.is_fall_detected:
                     await self._on_fall(res, frame)
             except asyncio.CancelledError:
                 break
             except Exception as exc:
                 LOG.error("Lỗi trong vòng lặp nhận diện té ngã: %s", exc)
+
+    async def _track_person_ptz(self, res, frame):
+        """Tính độ lệch tâm người được theo dõi và xoay PTZ camera bám theo."""
+        now = time.monotonic()
+        if (now - self._last_ptz_track_time) < 0.8 or frame is None:
+            return
+        bboxes = getattr(res, "bounding_boxes", None) or []
+        if not bboxes:
+            return
+        h_img, w_img = frame.shape[:2]
+        if w_img <= 0 or h_img <= 0:
+            return
+        # Ưu tiên bám người cao tuổi đã nhận diện; nếu không có thì bám người có khung lớn nhất.
+        target_box = None
+        tracks = getattr(res, "tracks", None) or []
+        for idx, tr in enumerate(tracks):
+            if getattr(tr, "is_elderly", False) and idx < len(bboxes):
+                target_box = bboxes[idx]
+                break
+        if target_box is None:
+            target_box = max(bboxes, key=lambda b: max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1]))
+        cx = (target_box[0] + target_box[2]) * 0.5
+        cy = (target_box[1] + target_box[3]) * 0.5
+        err_x = (cx / w_img) - 0.5
+        err_y = (cy / h_img) - 0.5
+        dx = max(-15, min(15, round(err_x * 30))) if abs(err_x) > 0.14 else 0
+        dy = max(-12, min(12, round(-err_y * 25))) if abs(err_y) > 0.16 else 0
+        if dx == 0 and dy == 0:
+            return
+        self._last_ptz_track_time = now
+        try:
+            await asyncio.to_thread(self.on_track_ptz, dx, dy)
+        except Exception as exc:
+            LOG.debug("[AutoTrack] PTZ move failed: %s", exc)
 
     async def _on_fall(self, res, current_frame):
         now = time.time()
@@ -1294,6 +1381,11 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 if active_driver.is_connected():
                     return active_driver
             return camera
+        # Tái sử dụng driver mặc định nếu cùng IP/nguồn để tránh mở 2 tiến trình ffmpeg cho 1 camera.
+        cur_src = getattr(camera, "source", None)
+        if isinstance(cur_src, str) and camera.is_connected():
+            if src == cur_src or (urlparse(src).hostname and urlparse(src).hostname == urlparse(cur_src).hostname):
+                return camera
         if src not in camera_pool:
             driver = CameraDriver({"source": src})
             driver.start()
@@ -1411,6 +1503,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             LOG.warning("[Alarm] Không bật được còi khi phát hiện té ngã: %s", err)
 
     fall_detector.on_fall_alert = _trigger_siren_on_fall
+    fall_detector.on_track_ptz = lambda dx, dy: get_tapo_control(getattr(get_active_driver(), "source", None)).call("moveMotor", dx, dy)
     audio_detector = CameraAudioDetector(camera, fall_detector)
 
     @web.middleware
@@ -1463,14 +1556,15 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             raise ValueError("expected object")
         return data
 
-    def jpeg(cam_driver=None, height=None, quality=80, overlay=False):
+    def jpeg(cam_driver=None, height=None, quality=80, overlay=False, frame=None):
         """Mã hóa frame hiện tại thành JPEG.
 
         Returns:
             Byte JPEG; báo 503 khi chưa có frame.
         """
-        target_cam = cam_driver or get_active_driver()
-        frame = target_cam.get_latest_frame()
+        if frame is None:
+            target_cam = cam_driver or get_active_driver()
+            frame = target_cam.get_latest_frame()
         if frame is None:
             raise web.HTTPServiceUnavailable(text="Camera chưa có frame hoặc đã mất kết nối")
         if overlay and fall_detector:
@@ -1539,7 +1633,12 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         src_val = getattr(cam, "source", None)
         if isinstance(src_val, str) and "://" in src_val:
             live_host = urlparse(src_val).hostname
-        return web.json_response({"connected": cam.is_connected(), **({"host": live_host} if live_host else {})})
+        fps_fn = getattr(cam, "get_actual_fps", None)
+        fps_val = fps_fn() if callable(fps_fn) else None
+        payload = {"connected": cam.is_connected(), **({"host": live_host} if live_host else {})}
+        if isinstance(fps_val, (int, float)):
+            payload["fps"] = round(float(fps_val), 1)
+        return web.json_response(payload)
 
     async def snapshot(request):
         """Chụp JPEG từ frame hiện tại ngoài event loop.
@@ -1575,7 +1674,21 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         frame_interval = 1.0 / target_fps
         height = 1080 if preset == "1080p" else 720
         encoding_quality = 85 if preset == "1080p" else (75 if preset == "720p" else 65)
-        frame = await asyncio.to_thread(jpeg, cam, height, encoding_quality, overlay)
+        def next_frame_with_id(prev_id):
+            getter = getattr(cam, "get_latest_frame_with_id", None)
+            if callable(getter):
+                res = getter()
+                if isinstance(res, tuple) and len(res) == 2 and isinstance(res[1], int):
+                    return res
+            return None, prev_id
+
+        last_frame_id = -1
+        raw_frame, fid = next_frame_with_id(-1)
+        if raw_frame is not None:
+            last_frame_id = fid
+            frame = await asyncio.to_thread(jpeg, cam, height, encoding_quality, overlay, raw_frame)
+        else:
+            frame = await asyncio.to_thread(jpeg, cam, height, encoding_quality, overlay)
         stable_frames = 0
         response = web.StreamResponse(headers={
             "Content-Type": "multipart/x-mixed-replace; boundary=frame", "Cache-Control": "no-store"})
@@ -1594,10 +1707,26 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                         height, encoding_quality = 480, 55
                     elif stable_frames >= 30:
                         height, encoding_quality = 720, 65
-                frame = await asyncio.to_thread(jpeg, cam, height, encoding_quality, overlay)
+                # Lấy tuần tự từng frame từ jitter-buffer và điều nhịp đều để tránh đứng hình rồi tua nhanh.
+                def next_encoded_frame():
+                    nonlocal last_frame_id
+                    next_fn = getattr(cam, "wait_next_frame", None)
+                    if callable(next_fn) and isinstance(cam, CameraDriver):
+                        cand, fid, backlog = next_fn(last_frame_id, 0.5)
+                        if cand is not None:
+                            last_frame_id = fid
+                            return jpeg(cam, height, encoding_quality, overlay, cand), True, backlog
+                    return jpeg(cam, height, encoding_quality, overlay), False, 0
+
+                frame, waited_new, backlog = await asyncio.to_thread(next_encoded_frame)
                 elapsed = time.monotonic() - started
-                if elapsed < frame_interval:
-                    await asyncio.sleep(frame_interval - elapsed)
+                if not waited_new or target_fps < 25:
+                    if elapsed < frame_interval:
+                        await asyncio.sleep(frame_interval - elapsed)
+                elif backlog > 0:
+                    pace = 0.030 if backlog >= 5 else 0.040
+                    if elapsed < pace:
+                        await asyncio.sleep(pace - elapsed)
         except (ConnectionError, asyncio.TimeoutError, web.HTTPServiceUnavailable):
             return response
 
@@ -1628,14 +1757,33 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         return await command(request, "moveMotor", x, y)
 
     async def motion(request):
-        """Đọc hoặc cập nhật phát hiện chuyển động tùy HTTP method."""
+        """Đọc hoặc bật/tắt Auto-Tracking phần cứng Tapo (fallback sang AI PTZ nếu firmware không hỗ trợ)."""
+        target_ctrl = get_tapo_control(request.query.get("src") if hasattr(request, "query") else None)
         if request.method == "GET":
-            return await command(request, "getMotionDetection")
+            try:
+                res = await asyncio.to_thread(target_ctrl.call, "getAutoTrackTarget")
+                if isinstance(res, dict):
+                    return web.json_response({"result": {"enabled": res.get("enabled", "off"), **res}})
+            except Exception as exc:
+                LOG.debug("Tapo getAutoTrackTarget fallback: %s", exc)
+            return web.json_response({
+                "result": {
+                    "enabled": "on" if fall_detector.auto_tracking_enabled else "off",
+                    "auto_tracking": fall_detector.auto_tracking_enabled,
+                }
+            })
         data = await body(request)
         sensitivity = data.get("sensitivity", "normal")
         if type(data.get("enabled")) is not bool or sensitivity not in ("low", "normal", "high"):
             raise ValueError("invalid motion settings")
-        return await command(request, "setMotionDetection", data["enabled"], sensitivity)
+        enabled = data["enabled"]
+        try:
+            await asyncio.to_thread(target_ctrl.call, "setAutoTrackTarget", enabled)
+            fall_detector.auto_tracking_enabled = False
+        except Exception as exc:
+            LOG.debug("Tapo setAutoTrackTarget fallback sang AI PTZ: %s", exc)
+            fall_detector.auto_tracking_enabled = enabled
+        return web.json_response({"result": {"enabled": "on" if enabled else "off"}})
 
     async def privacy(request):
         """Đọc hoặc cập nhật chế độ riêng tư tùy HTTP method."""
