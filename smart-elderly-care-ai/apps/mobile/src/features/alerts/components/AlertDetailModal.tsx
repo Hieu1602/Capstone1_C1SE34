@@ -1,7 +1,7 @@
 // AlertDetailModal.tsx
 // Modal xem nhanh & Đánh giá lâm sàng sự cố/cảnh báo tại chỗ (không chuyển trang)
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -23,6 +23,7 @@ import {
   resolveAlertPatientName,
   formatFriendlyTime,
 } from '../utils/alertConfig';
+import { AlertWindowChart } from './AlertWindowChart';
 
 interface AlertDetailModalProps {
   visible: boolean;
@@ -50,6 +51,11 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
   const fetchVitals = useHealthStore((s) => s.fetchVitals);
   const patientsList = usePatientStore((s) => s.patientsList);
   const devices = useDeviceStore((s) => s.iotDevices);
+  const [showWindowChart, setShowWindowChart] = useState(false);
+
+  useEffect(() => {
+    setShowWindowChart(false);
+  }, [visible, item?.id]);
 
   useEffect(() => {
     const isFall = item?.alert_type === 'FALL_DETECTED' || item?.alert_type === 'AI_FALL_DETECTED';
@@ -309,32 +315,32 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
               </TouchableOpacity>
             )}
 
-            {/* Nút phụ: Xem đồ thị chi tiết nếu muốn */}
+            {/* Nút phụ: Xem biểu đồ tĩnh ±1 phút quanh thời điểm cảnh báo */}
             {(item.alert_type?.includes('HEART') ||
+              item.alert_type === 'TACHYCARDIA' ||
+              item.alert_type === 'BRADYCARDIA' ||
               item.alert_type?.includes('SPO2') ||
               item.alert_type?.includes('TEMP') ||
               item.alert_type === 'CRITICAL_TRIAD' ||
-              item.alert_type === 'EXERTION_HYPOXIA') && navigation && (
-              <TouchableOpacity
-                style={styles.secondaryDetailBtn}
-                onPress={() => {
-                  onClose();
-                  navigation.navigate('HealthDetail', {
-                    initialTab: 'today',
-                    focusMetric: item.alert_type.includes('SPO2')
-                      ? 'spo2'
-                      : item.alert_type.includes('TEMP')
-                      ? 'temperature'
-                      : 'heartRate',
-                    metric: 'heartRate',
-                  });
-                }}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.secondaryDetailBtnText}>
-                  Xem biểu đồ sức khỏe chuyên sâu →
-                </Text>
-              </TouchableOpacity>
+              item.alert_type === 'EXERTION_HYPOXIA') && (
+              <>
+                {showWindowChart && (
+                  <AlertWindowChart
+                    alertItem={item}
+                    isDarkMode={isDarkMode}
+                    colors={colors}
+                  />
+                )}
+                <TouchableOpacity
+                  style={styles.secondaryDetailBtn}
+                  onPress={() => setShowWindowChart((prev) => !prev)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.secondaryDetailBtnText}>
+                    {showWindowChart ? 'Ẩn biểu đồ đoạn cảnh báo' : 'Xem biểu đồ đoạn cảnh báo'}
+                  </Text>
+                </TouchableOpacity>
+              </>
             )}
 
             {item.alert_type === 'PERSON_DETECTED' && navigation && (
@@ -350,7 +356,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                 activeOpacity={0.7}
               >
                 <Text style={styles.secondaryDetailBtnText}>
-                  Mở camera xem lại hiện trường →
+                  Mở camera xem lại hiện trường
                 </Text>
               </TouchableOpacity>
             )}
@@ -379,7 +385,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                 activeOpacity={0.7}
               >
                 <Text style={styles.secondaryDetailBtnText}>
-                  Xem ảnh & video bằng chứng AI →
+                  Xem ảnh & video bằng chứng AI
                 </Text>
               </TouchableOpacity>
             )}

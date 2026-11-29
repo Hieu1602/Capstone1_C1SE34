@@ -128,8 +128,10 @@ class CRUDVital:
         limit: int = 100,
         offset: int = 0,
         target_date: Optional[str] = None,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None,
     ) -> List[VitalSign]:
-        """Lấy lịch sử chuỗi thời gian sinh hiệu của thiết bị (phân trang và lọc ngày)."""
+        """Lấy lịch sử chuỗi thời gian sinh hiệu của thiết bị (phân trang, lọc ngày hoặc khoảng thời gian)."""
         uuid_val = None
         if device_id:
             uuid_val = await self.resolve_device_uuid(db, device_id)
@@ -140,7 +142,16 @@ class CRUDVital:
         if uuid_val:
             query = query.where(VitalSign.device_id == uuid_val)
 
-        if target_date:
+        has_window = start_time is not None or end_time is not None
+        if has_window:
+            if start_time is not None:
+                st = start_time.replace(tzinfo=timezone.utc) if start_time.tzinfo is None else start_time
+                query = query.where(VitalSign.time >= st)
+            if end_time is not None:
+                et = end_time.replace(tzinfo=timezone.utc) if end_time.tzinfo is None else end_time
+                query = query.where(VitalSign.time <= et)
+            query = query.order_by(VitalSign.time.asc())
+        elif target_date:
             try:
                 from datetime import time as dt_time
                 dt = datetime.strptime(target_date.strip(), "%Y-%m-%d").date()
@@ -157,11 +168,11 @@ class CRUDVital:
             query = query.order_by(VitalSign.time.desc())
 
         # Nếu lọc theo ngày, lấy tối đa 300 mốc đo để vẽ biểu đồ chi tiết trọn vẹn cả ngày
-        fetch_limit = max(limit, 300) if target_date else limit
+        fetch_limit = max(limit, 300) if target_date and not has_window else limit
         query = query.offset(offset).limit(fetch_limit)
         result = await db.execute(query)
         records = list(result.scalars().all())
-        if target_date:
+        if target_date and not has_window:
             records.reverse()
         return records
 
