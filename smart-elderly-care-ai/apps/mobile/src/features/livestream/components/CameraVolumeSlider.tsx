@@ -66,7 +66,7 @@ export default function CameraVolumeSlider({ volume, onChange }: Props) {
             </Pressable>
             <View style={styles.rightCol}>
                 <View style={styles.labelRow}>
-                    <Text style={styles.label}>Âm lượng camera</Text>
+                    <Text style={styles.label}>Micrô của camera</Text>
                     <Text style={styles.value}>{volume}%</Text>
                 </View>
                 <View
