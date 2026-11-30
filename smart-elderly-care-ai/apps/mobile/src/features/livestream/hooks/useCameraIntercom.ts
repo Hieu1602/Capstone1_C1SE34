@@ -43,7 +43,9 @@ export function useCameraIntercom(
     const cameraId = connection.status?.id || selectedCameraId;
     const available =
         connection.active &&
-        connection.privacy !== true;
+        // `null` means privacy has not been read yet. Do not signal an offer
+        // until the camera has explicitly confirmed that privacy is off.
+        connection.privacy === false;
 
     /**
      * Dừng phiên hiện tại và đưa trạng thái mic/loa về nghỉ.

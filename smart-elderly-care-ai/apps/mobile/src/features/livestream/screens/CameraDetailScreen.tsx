@@ -60,6 +60,7 @@ interface Props {
             room?: string;
             streamUrl?: string;
             tab?: "playback";
+            initialPanel?: CameraPanel;
         };
     };
 }
@@ -176,6 +177,11 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             setSheet("recordings");
         }
     }, [route?.params]);
+    useEffect(() => {
+        if (route?.params?.initialPanel) {
+            setPanel(route.params.initialPanel);
+        }
+    }, [route?.params?.initialPanel]);
     useEffect(() => {
         setRecordingUri("");
         setPreviewImageUri("");
