@@ -93,6 +93,12 @@ export default function AlertsListScreen({ navigation, route }: any) {
   const [selectedAlertDetailItem, setSelectedAlertDetailItem] = useState<any>(null);
   const [selectedDoseSlot, setSelectedDoseSlot] = useState<DoseSlotGroup<ReminderItem> | null>(null);
   const [selectedPrescriptionGroup, setSelectedPrescriptionGroup] = useState<PrescriptionGroup<any> | null>(null);
+  const [prescriptionHighlight, setPrescriptionHighlight] = useState<{
+    rxId?: string | null;
+    fields: string[];
+    summary?: string | null;
+  } | null>(null);
+  const [selectedPrescriptionIncident, setSelectedPrescriptionIncident] = useState<any>(null);
   const [isResponding, setIsResponding] = useState(false);
 
   useEffect(() => {
@@ -387,11 +393,25 @@ export default function AlertsListScreen({ navigation, route }: any) {
           rxList = fetched.doctor_prescriptions;
         }
       }
+      const noteStr = String(item.notes || item.note || '');
+      const rxIdMatch = noteStr.match(/RX_ID:([0-9a-fA-F-]+)/)?.[1] || null;
+      const fieldsMatch = noteStr.match(/FIELDS:([a-zA-Z0-9_,]+)/)?.[1];
+      const fields = fieldsMatch ? fieldsMatch.split(',').filter(Boolean) : [];
+
       const groups = groupPrescriptionsByOrder(rxList);
       const diagMatch = item.message?.match(/điều trị\s+'([^']+)'/i)?.[1]?.trim().toLowerCase();
       const matched =
-        (diagMatch && groups.find((g) => g.title.trim().toLowerCase() === diagMatch)) || groups[0] || null;
+        (rxIdMatch && groups.find((g) => g.items.some((m: any) => String(m.id) === rxIdMatch))) ||
+        (diagMatch && groups.find((g) => g.title.trim().toLowerCase() === diagMatch)) ||
+        groups[0] ||
+        null;
       if (matched) {
+        setPrescriptionHighlight(
+          item.alert_type === 'PRESCRIPTION_UPDATED'
+            ? { rxId: rxIdMatch, fields, summary: item.message }
+            : null
+        );
+        setSelectedPrescriptionIncident(item);
         setSelectedPrescriptionGroup(matched);
       } else {
         setSelectedAlertDetailItem(item);
@@ -528,7 +548,26 @@ export default function AlertsListScreen({ navigation, route }: any) {
         group={selectedPrescriptionGroup}
         isDarkMode={isDarkMode}
         colors={colors}
-        onClose={() => setSelectedPrescriptionGroup(null)}
+        highlightRxId={prescriptionHighlight?.rxId}
+        highlightFields={prescriptionHighlight?.fields}
+        changeSummary={prescriptionHighlight?.summary}
+        isAcknowledged={Boolean(selectedPrescriptionIncident?.is_acknowledged)}
+        isConfirming={isResponding}
+        onConfirmAcknowledge={
+          selectedPrescriptionIncident
+            ? async () => {
+                await handleConfirmAlertAction(selectedPrescriptionIncident);
+                setSelectedPrescriptionGroup(null);
+                setPrescriptionHighlight(null);
+                setSelectedPrescriptionIncident(null);
+              }
+            : undefined
+        }
+        onClose={() => {
+          setSelectedPrescriptionGroup(null);
+          setPrescriptionHighlight(null);
+          setSelectedPrescriptionIncident(null);
+        }}
       />
 
       <AlertDetailModal

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../i18n/LocalizedComponents';
 import { Colors } from '../../../theme/colors';
@@ -21,6 +21,12 @@ interface PrescriptionOrderDetailModalProps {
   canDelete?: boolean;
   deletingRxId?: string | null;
   onDelete?: (firstItem: any) => void;
+  highlightRxId?: string | null;
+  highlightFields?: string[];
+  changeSummary?: string | null;
+  isAcknowledged?: boolean;
+  isConfirming?: boolean;
+  onConfirmAcknowledge?: () => void;
 }
 
 export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModalProps> = ({
@@ -32,11 +38,21 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
   canDelete = false,
   deletingRxId,
   onDelete,
+  highlightRxId,
+  highlightFields = [],
+  changeSummary,
+  isAcknowledged = false,
+  isConfirming = false,
+  onConfirmAcknowledge,
 }) => {
   const bgCard = colors?.card || (isDarkMode ? '#1E293B' : '#FFFFFF');
   const borderCol = colors?.border || (isDarkMode ? '#334155' : '#E2E8F0');
   const textTitle = colors?.textPrimary || (isDarkMode ? '#F8FAFC' : '#0F172A');
   const textSub = colors?.textSecondary || (isDarkMode ? '#94A3B8' : '#64748B');
+  const hlSet = new Set(highlightFields);
+  const hlBg = isDarkMode ? 'rgba(245, 158, 11, 0.16)' : '#FEF3C7';
+  const hlBorder = '#F59E0B';
+  const hlText = isDarkMode ? '#FCD34D' : '#B45309';
 
   return (
     <Modal visible={visible && Boolean(group)} transparent animationType="fade" onRequestClose={onClose}>
@@ -53,7 +69,17 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                 <>
                   <View style={[localStyles.header, { borderBottomColor: borderCol }]}>
                     <View style={{ flex: 1 }}>
-                      <LocalizedText style={{ fontSize: 16, fontWeight: '800', color: textTitle }}>
+                      <LocalizedText
+                        style={{
+                          fontSize: 16,
+                          fontWeight: '800',
+                          color: hlSet.has('diagnosis') ? hlText : textTitle,
+                          backgroundColor: hlSet.has('diagnosis') ? hlBg : 'transparent',
+                          alignSelf: 'flex-start',
+                          paddingHorizontal: hlSet.has('diagnosis') ? 6 : 0,
+                          borderRadius: 6,
+                        }}
+                      >
                         {group.title}
                       </LocalizedText>
                       <LocalizedText style={{ fontSize: 11.5, fontWeight: '600', color: textSub, marginTop: 2 }}>
@@ -88,6 +114,26 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                     style={{ marginTop: 10 }}
                     contentContainerStyle={{ paddingRight: 4 }}
                   >
+                    {changeSummary ? (
+                      <View
+                        style={{
+                          backgroundColor: hlBg,
+                          borderColor: hlBorder,
+                          borderWidth: 1,
+                          borderRadius: 10,
+                          padding: 10,
+                          marginBottom: 10,
+                        }}
+                      >
+                        <LocalizedText style={{ fontSize: 11.5, fontWeight: '800', color: hlText, marginBottom: 2 }}>
+                          Nội dung bác sĩ vừa thay đổi
+                        </LocalizedText>
+                        <LocalizedText style={{ fontSize: 12, color: isDarkMode ? '#FDE68A' : '#78350F', lineHeight: 17 }}>
+                          {changeSummary}
+                        </LocalizedText>
+                      </View>
+                    ) : null}
+
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                       <View
                         style={{
@@ -125,13 +171,36 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                     </View>
 
                     {dateRangeText ? (
-                      <LocalizedText style={{ fontSize: 12, color: '#2563EB', fontWeight: '600', marginBottom: 4 }}>
+                      <LocalizedText
+                        style={{
+                          fontSize: 12,
+                          color: hlSet.has('dates') ? hlText : '#2563EB',
+                          fontWeight: '700',
+                          marginBottom: 4,
+                          backgroundColor: hlSet.has('dates') ? hlBg : 'transparent',
+                          alignSelf: 'flex-start',
+                          paddingHorizontal: hlSet.has('dates') ? 6 : 0,
+                          paddingVertical: hlSet.has('dates') ? 2 : 0,
+                          borderRadius: 6,
+                        }}
+                      >
                         📅 {dateRangeText}
                       </LocalizedText>
                     ) : null}
 
                     {group.generalNotes ? (
-                      <LocalizedText style={{ fontSize: 12, color: textSub, fontStyle: 'italic', marginBottom: 8 }}>
+                      <LocalizedText
+                        style={{
+                          fontSize: 12,
+                          color: hlSet.has('instructions') ? hlText : textSub,
+                          fontStyle: 'italic',
+                          marginBottom: 8,
+                          backgroundColor: hlSet.has('instructions') ? hlBg : 'transparent',
+                          paddingHorizontal: hlSet.has('instructions') ? 6 : 0,
+                          paddingVertical: hlSet.has('instructions') ? 3 : 0,
+                          borderRadius: 6,
+                        }}
+                      >
                         Dặn dò: {group.generalNotes}
                       </LocalizedText>
                     ) : null}
@@ -142,14 +211,25 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
 
                     {group.items.map((rx: any, idx: number) => {
                       const sessionCount = rx.schedule_times?.length || 1;
+                      const isMedHighlighted = Boolean(highlightRxId) && String(rx.id) === String(highlightRxId);
+                      const isFieldHl = (f: string) => isMedHighlighted && hlSet.has(f);
                       return (
                         <View
                           key={rx.id || `${rx.medication_name}-${idx}`}
                           style={{
                             marginTop: idx > 0 ? 8 : 0,
                             paddingTop: idx > 0 ? 8 : 0,
-                            borderTopWidth: idx > 0 ? 1 : 0,
+                            borderTopWidth: idx > 0 && !isMedHighlighted ? 1 : 0,
                             borderTopColor: borderCol,
+                            ...(isMedHighlighted
+                              ? {
+                                  backgroundColor: hlBg,
+                                  borderWidth: 1.5,
+                                  borderColor: hlBorder,
+                                  borderRadius: 10,
+                                  padding: 10,
+                                }
+                              : {}),
                           }}
                         >
                           <View
@@ -161,29 +241,58 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                               paddingRight: 2,
                             }}
                           >
-                            <LocalizedText style={[localStyles.rxName, { color: textTitle }]}>
+                            <LocalizedText
+                              style={[
+                                localStyles.rxName,
+                                { color: isFieldHl('medication_name') ? hlText : textTitle },
+                              ]}
+                            >
                               {idx + 1}. {rx.medication_name}
+                              {isMedHighlighted ? '  •  Mới cập nhật' : ''}
                             </LocalizedText>
                             {rx.quantity ? (
                               <View
                                 style={[
                                   localStyles.qtyBadge,
-                                  { backgroundColor: isDarkMode ? '#1E3A8A' : '#EFF6FF' },
+                                  {
+                                    backgroundColor: isFieldHl('quantity')
+                                      ? hlBg
+                                      : isDarkMode
+                                        ? '#1E3A8A'
+                                        : '#EFF6FF',
+                                    borderColor: isFieldHl('quantity') ? hlBorder : '#0284C7',
+                                  },
                                 ]}
                               >
-                                <LocalizedText style={{ fontSize: 10.5, fontWeight: '700', color: '#0284C7' }}>
+                                <LocalizedText
+                                  style={{
+                                    fontSize: 10.5,
+                                    fontWeight: '700',
+                                    color: isFieldHl('quantity') ? hlText : '#0284C7',
+                                  }}
+                                >
                                   Tổng: {rx.quantity}
                                 </LocalizedText>
                               </View>
                             ) : null}
                           </View>
 
-                          <LocalizedText style={localStyles.rxMeta}>
+                          <LocalizedText
+                            style={[
+                              localStyles.rxMeta,
+                              (isFieldHl('dosage') || isFieldHl('frequency')) && { color: hlText },
+                            ]}
+                          >
                             Liều: {rx.dosage} • {sessionCount} buổi/ngày • {rx.frequency || 'Hàng ngày'}
                           </LocalizedText>
 
                           {rx.instructions ? (
-                            <LocalizedText style={[localStyles.rxInstructions, { color: textSub }]}>
+                            <LocalizedText
+                              style={[
+                                localStyles.rxInstructions,
+                                { color: isFieldHl('instructions') ? hlText : textSub },
+                              ]}
+                            >
                               Cách dùng: {rx.instructions}
                             </LocalizedText>
                           ) : null}
@@ -193,10 +302,29 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                               {rx.schedule_times.map((t: string) => (
                                 <View
                                   key={t}
-                                  style={[localStyles.timeChip, isDarkMode && { backgroundColor: '#1E293B' }]}
+                                  style={[
+                                    localStyles.timeChip,
+                                    isDarkMode && { backgroundColor: '#1E293B' },
+                                    isFieldHl('schedule_times') && {
+                                      backgroundColor: isDarkMode ? '#78350F' : '#FDE68A',
+                                      paddingHorizontal: 6,
+                                      paddingVertical: 2,
+                                      borderRadius: 6,
+                                    },
+                                  ]}
                                 >
-                                  <Ionicons name="alarm-outline" size={11} color={Colors.primary} />
-                                  <LocalizedText style={[localStyles.timeText, isDarkMode && { color: '#E2E8F0' }]}>
+                                  <Ionicons
+                                    name="alarm-outline"
+                                    size={11}
+                                    color={isFieldHl('schedule_times') ? hlText : Colors.primary}
+                                  />
+                                  <LocalizedText
+                                    style={[
+                                      localStyles.timeText,
+                                      isDarkMode && { color: '#E2E8F0' },
+                                      isFieldHl('schedule_times') && { color: hlText, fontWeight: '700' },
+                                    ]}
+                                  >
                                     {formatSessionTimeLabel(t)}
                                   </LocalizedText>
                                 </View>
@@ -233,6 +361,42 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                       </View>
                     )}
                   </ScrollView>
+
+                  <View style={[localStyles.footerRow, { borderTopColor: borderCol }]}>
+                    <TouchableOpacity
+                      style={[
+                        localStyles.closeBtn,
+                        {
+                          backgroundColor: isDarkMode ? '#0F172A' : '#F1F5F9',
+                          borderColor: borderCol,
+                        },
+                      ]}
+                      onPress={onClose}
+                      disabled={isConfirming}
+                      activeOpacity={0.75}
+                    >
+                      <LocalizedText style={{ fontSize: 13.5, fontWeight: '700', color: textSub }}>Đóng</LocalizedText>
+                    </TouchableOpacity>
+                    {onConfirmAcknowledge && !isAcknowledged && (
+                      <TouchableOpacity
+                        style={[localStyles.confirmBtn, isConfirming && { opacity: 0.7 }]}
+                        onPress={onConfirmAcknowledge}
+                        disabled={isConfirming}
+                        activeOpacity={0.8}
+                      >
+                        {isConfirming ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <>
+                            <Ionicons name="checkmark-circle" size={17} color="#FFFFFF" />
+                            <LocalizedText style={{ fontSize: 13.5, fontWeight: '700', color: '#FFFFFF' }}>
+                              Xác nhận
+                            </LocalizedText>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </>
               );
             })()}
@@ -310,5 +474,30 @@ const localStyles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     borderWidth: 1,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  closeBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmBtn: {
+    flex: 1.4,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#16A34A',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
 });

@@ -18,6 +18,13 @@ import { getAppointmentConfirmationBadge, parseAppointmentNotes } from '../../ut
 import { VitalsTrendChart, VitalMetricKey } from './VitalsTrendChart';
 import { PatientAlertsChart } from './PatientAlertsChart';
 import { AppointmentHistory } from './AppointmentHistory';
+import { PrescriptionOrderInlineBody } from './PrescriptionOrderInlineBody';
+import {
+  formatPrescriptionCode,
+  formatRxDateRange,
+  groupPrescriptionsByOrder,
+  isPrescriptionActive,
+} from './prescriptionHelpers';
 import {
   VitalFilterState,
   VitalRangeMode,
@@ -675,62 +682,107 @@ const TabListSection: React.FC<TabListSectionProps> = ({
 );
 
 interface PatientDrawerPrescriptionsTabProps {
+  patientId?: string;
   prescriptions: PrescriptionItem[];
   isLoading: boolean;
   onOpenPrescriptionModal: () => void;
+  onRefresh?: () => void;
 }
 
 export const PatientDrawerPrescriptionsTab: React.FC<PatientDrawerPrescriptionsTabProps> = ({
+  patientId,
   prescriptions,
   isLoading,
   onOpenPrescriptionModal,
-}) => (
-  <TabListSection
-    title={`Thuốc đang sử dụng (${prescriptions.length})`}
-    subtitle="Phác đồ dùng thuốc đang kích hoạt đồng bộ loa Hub"
-    actionLabel="Kê đơn thuốc mới"
-    onAction={onOpenPrescriptionModal}
-    isLoading={isLoading}
-    isEmpty={prescriptions.length === 0}
-    skeletonHeightClass="h-24"
-    emptyText="Chưa có đơn thuốc nào. Bấm nút Kê đơn thuốc mới ở trên để thêm."
-  >
-    {prescriptions.map((rx) => (
-      <div
-        key={rx.id}
-        className="rounded-2xl border border-slate-200/80 bg-white dark:bg-[#0F172A] dark:border-slate-800/80 p-4 shadow-xs"
-      >
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 font-extrabold text-slate-900 dark:text-white text-xs">
-            {rx.medication_name}
-            {rx.is_family_added && (
-              <span
-                className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
-                title="Người nhà tự nhập, chưa phải chỉ định của bác sĩ"
-              >
-                Người nhà tự thêm
-              </span>
+  onRefresh,
+}) => {
+  const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
+  const groupedPrescriptions = useMemo(() => groupPrescriptionsByOrder(prescriptions), [prescriptions]);
+
+  return (
+    <TabListSection
+      title={`Đơn thuốc điều trị (${groupedPrescriptions.length})`}
+      subtitle="Bấm vào từng đơn thuốc để xổ xuống xem chi tiết & chỉnh sửa"
+      actionLabel="Kê đơn thuốc mới"
+      onAction={onOpenPrescriptionModal}
+      isLoading={isLoading}
+      isEmpty={groupedPrescriptions.length === 0}
+      skeletonHeightClass="h-24"
+      emptyText="Chưa có đơn thuốc nào. Bấm nút Kê đơn thuốc mới ở trên để thêm."
+    >
+      {groupedPrescriptions.map((group) => {
+        const rxCode = formatPrescriptionCode(group.items[0]?.id);
+        const dateRangeText = formatRxDateRange(group.startDate, group.endDate, group.createdAt);
+        const isActive = isPrescriptionActive(undefined, group.endDate);
+        const speakerOnCount = group.items.filter((m) => m.enable_speaker_reminder).length;
+        const isExpanded = expandedGroupKey === group.key;
+
+        return (
+          <div
+            key={group.key}
+            className={`rounded-2xl border bg-white dark:bg-[#0F172A] shadow-xs transition-colors overflow-hidden ${
+              isExpanded
+                ? 'border-blue-300 dark:border-blue-800/80'
+                : 'border-slate-200/80 dark:border-slate-800/80 hover:border-blue-300 dark:hover:border-blue-800'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setExpandedGroupKey(isExpanded ? null : group.key)}
+              className="w-full text-left flex items-center justify-between gap-3 p-4 cursor-pointer"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300 shrink-0">
+                    {rxCode}
+                  </span>
+                  <span className="font-extrabold text-sky-600 dark:text-sky-400 text-sm truncate">
+                    {group.title}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold border shrink-0 ${
+                      isActive
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60'
+                        : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                    }`}
+                  >
+                    {isActive ? 'Đang dùng' : 'Đã hoàn thành'}
+                  </span>
+                  {group.isFamilyAdded && (
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                      Người nhà tự thêm
+                    </span>
+                  )}
+                </div>
+
+                <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {group.items.length} thuốc •{' '}
+                  {group.doctorName || 'Bác sĩ phụ trách'}
+                  {dateRangeText ? ` • ${dateRangeText}` : ''}
+                  {speakerOnCount > 0 ? ` • Loa nhắc: ${speakerOnCount}/${group.items.length}` : ''}
+                </p>
+              </div>
+              {isExpanded ? (
+                <ChevronDown className="h-4 w-4 text-blue-500 shrink-0" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+              )}
+            </button>
+
+            {isExpanded && (
+              <PrescriptionOrderInlineBody
+                patientId={patientId}
+                group={group}
+                onRefresh={onRefresh}
+                onGroupDeleted={() => setExpandedGroupKey(null)}
+              />
             )}
-          </span>
-          <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900/60">
-            {rx.dosage}
-          </span>
-        </div>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          {rx.frequency} • {rx.instructions}
-        </p>
-        <div className="mt-2.5 flex items-center justify-between text-[11px] border-t border-slate-100 dark:border-slate-800 pt-2">
-          <span className="text-slate-400">Giờ uống: {rx.schedule_times?.join(', ')}</span>
-          {rx.enable_speaker_reminder && (
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 font-bold border border-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
-              Loa nhắc: Đang bật
-            </span>
-          )}
-        </div>
-      </div>
-    ))}
-  </TabListSection>
-);
+          </div>
+        );
+      })}
+    </TabListSection>
+  );
+};
 
 const APPOINTMENT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
   COMPLETED: {

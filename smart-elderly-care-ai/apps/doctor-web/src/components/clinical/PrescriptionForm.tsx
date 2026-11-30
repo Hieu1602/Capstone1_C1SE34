@@ -468,7 +468,7 @@ export const PrescriptionForm: React.FC<PrescriptionFormProps> = ({
           className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-sky-500 bg-white dark:bg-[#131C31] py-2.5 text-xs font-bold text-sky-600 hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-sky-950/30 transition-colors cursor-pointer"
         >
           <Plus className="h-4 w-4" />
-          <span>+ Thêm loại thuốc vào đơn</span>
+          <span>Thêm loại thuốc vào đơn</span>
         </button>
       </div>
 
