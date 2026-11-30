@@ -1655,7 +1655,24 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         """
         cam = get_camera_driver(request.query.get("src"))
         overlay = request.query.get("overlay", "0").lower() in ("1", "true", "yes")
-        return web.Response(body=await asyncio.to_thread(jpeg, cam, None, 80, overlay), content_type="image/jpeg")
+        # Khi camera vừa reconnect, frame có thể chưa sẵn sàng ngay lúc request đến.
+        # Chờ ngắn để nút chụp không trả 503 chỉ vì bắt trúng khoảng trống reconnect.
+        frame = await asyncio.to_thread(cam.get_latest_frame)
+        if frame is None:
+            wait_for_frame = getattr(cam, "wait_for_frame", None)
+            if callable(wait_for_frame):
+                frame_id = getattr(cam, "get_frame_id", lambda: -1)()
+                if not isinstance(frame_id, int):
+                    frame_id = -1
+                for _ in range(6):
+                    result = await asyncio.to_thread(wait_for_frame, frame_id, 0.5)
+                    if not isinstance(result, tuple) or len(result) != 2:
+                        break
+                    frame, frame_id = result
+                    if frame is not None:
+                        break
+        body = await asyncio.to_thread(jpeg, cam, None, 80, overlay, frame)
+        return web.Response(body=body, content_type="image/jpeg")
 
     async def live(request):
         """Phát MJPEG từ frame mới nhất cho tới khi mất kết nối.
