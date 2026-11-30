@@ -16,10 +16,21 @@ const _autoDialedIncidentIds = new Set<string>();
 
 
 const getWsBaseUrl = (): string => {
-  // 1. Khi chay tren Web trinh duyet
+  // 1. Biến môi trường được ưu tiên cho mọi nền tảng, bao gồm Expo Web.
+  // Khi Web chạy ở localhost:8081, không được suy ra WebSocket từ localhost.
+  const envWsUrl = process.env.EXPO_PUBLIC_WS_URL;
+  if (envWsUrl && envWsUrl.trim().length > 0) {
+    return envWsUrl.trim().replace(/\/+$/, '');
+  }
+
+  // 2. Khi chay tren Web trinh duyet
   if (Platform.OS === 'web' || (typeof window !== 'undefined' && window.location?.hostname)) {
     const rawHost = (typeof window !== 'undefined' && window.location?.hostname) || '127.0.0.1';
-    const host = (rawHost === 'localhost' || rawHost === '::1') ? '127.0.0.1' : rawHost;
+    // localhost là địa chỉ của trình duyệt, không phải EC2 backend. Nếu env chưa
+    // được Expo đưa vào bundle, vẫn fallback về EC2 thay vì localhost:8000.
+    const host = rawHost === 'localhost' || rawHost === '::1' || rawHost === '127.0.0.1'
+      ? '16.178.128.42'
+      : rawHost;
     const protocol = (typeof window !== 'undefined' && window.location?.protocol === 'https:') ? 'wss' : 'ws';
     return `${protocol}://${host}:8000/ws`;
   }
@@ -37,13 +48,7 @@ const getWsBaseUrl = (): string => {
     }
   }
 
-  // 3. Biến môi trường EXPO_PUBLIC_WS_URL (nếu được chỉ định rõ và không trỏ vào localhost trên thiết bị thật)
-  const envWsUrl = process.env.EXPO_PUBLIC_WS_URL;
-  if (envWsUrl && !envWsUrl.includes('localhost') && !envWsUrl.includes('127.0.0.1')) {
-    return envWsUrl;
-  }
-
-  // 4. Fallback về IP máy tính phát triển trong mạng nội bộ
+  // 4. Fallback về IP máy chủ AWS EC2
   return 'ws://16.178.128.42:8000/ws';
 };
 

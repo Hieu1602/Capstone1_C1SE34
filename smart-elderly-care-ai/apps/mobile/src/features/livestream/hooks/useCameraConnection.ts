@@ -15,6 +15,7 @@ import {
 } from "../../../services/camera";
 import { useDeviceStore } from "../../../store/useDeviceStore";
 import { LocalizedAlert } from "../../../i18n/LocalizedComponents";
+import { devicesApi } from "../../../services/deviceService";
 const POLL_INTERVAL_MS = 5000;
 const SETTINGS_INTERVAL_MS = 15000;
 const TICKET_RENEW_INTERVAL_MS = 240000;
@@ -84,6 +85,13 @@ export function useCameraConnection(
     } | null>(null);
     // Khóa các thao tác API để tránh gửi lệnh điều khiển chồng nhau.
     const busy = useRef(false);
+    // Tuần tự hóa các bước PTZ để không mất thao tác đảo hướng khi lệnh trước còn chạy.
+    const pendingMoves = useRef<Array<{
+        generation: number;
+        execute: () => Promise<boolean>;
+        resolve: (succeeded: boolean) => void;
+    }>>([]);
+    const drainingMove = useRef(false);
     // Phân biệt các vòng kết nối; kết quả thuộc vòng cũ không được cập nhật UI.
     const generation = useRef(0);
     const active = focused && foreground;
@@ -172,6 +180,7 @@ export function useCameraConnection(
     useEffect(() => {
         // Bỏ kết quả cũ khi đổi camera, rời màn hình hoặc kết nối lại.
         const currentGeneration = ++generation.current;
+        pendingMoves.current.splice(0).forEach(({ resolve }) => resolve(false));
         setLiveUrl("");
         setLoading(active);
         setStatus(null);
@@ -279,7 +288,9 @@ export function useCameraConnection(
                     ]).then(([privRes, motRes, recRes, fallRes, audioRes, alarmRes]) => {
                         if (cancelled) return;
                         if (privRes.status === "fulfilled") {
-                            setPrivacy(privRes.value.data?.result?.enabled === "on");
+                            const enabled = privRes.value.data?.result?.enabled === "on";
+                            setPrivacy(enabled);
+                            useDeviceStore.getState().setCameraStatus?.(cameraId, { isSleep: enabled });
                         }
                         if (motRes.status === "fulfilled") {
                             setMotion(motRes.value.data?.result?.enabled === "on");
@@ -290,6 +301,7 @@ export function useCameraConnection(
                         if (fallRes.status === "fulfilled") {
                             setFallDetection(fallRes.value.data.enabled);
                             setFallStats(fallRes.value.data);
+                            useDeviceStore.getState().setCameraStatus?.(cameraId, { isAIProtect: fallRes.value.data.enabled });
                         }
                         if (audioRes.status === "fulfilled") {
                             setAudioDetection(audioRes.value.data.enabled);
@@ -381,7 +393,25 @@ export function useCameraConnection(
             return false;
         } finally {
             busy.current = false;
+            drainPendingMove();
         }
+    }
+    /** Gửi hướng PTZ chờ sau khi thao tác hiện tại kết thúc. */
+    function drainPendingMove() {
+        if (drainingMove.current || busy.current || pendingMoves.current.length === 0) return;
+        const nextMove = pendingMoves.current.shift()!;
+        if (nextMove.generation !== generation.current) {
+            nextMove.resolve(false);
+            drainPendingMove();
+            return;
+        }
+        drainingMove.current = true;
+        void nextMove.execute()
+            .then(nextMove.resolve)
+            .finally(() => {
+                drainingMove.current = false;
+                drainPendingMove();
+            });
     }
     /**
      * Liên kết camera bằng mã đã loại bỏ khoảng trắng hai đầu.
@@ -421,8 +451,12 @@ export function useCameraConnection(
                 "on";
             if (generation.current !== operationGeneration) return;
             await cameraApi.setPrivacy(!current, cameraId);
+            // Không chỉ đổi màn che vật lý: lưu cả cấu hình để Home và màn hình
+            // CameraDetail khác không quay lại trạng thái cũ sau lần tải kế tiếp.
+            await cameraApi.updatePrivacyConfig?.(!current, cameraId);
             if (generation.current !== operationGeneration) return;
             setPrivacy(!current);
+            useDeviceStore.getState().setCameraStatus?.(cameraId, { isSleep: !current });
             refresh();
         }, true);
     }
@@ -485,13 +519,27 @@ export function useCameraConnection(
      * Hoạt động độc lập cả khi camera vật lý chưa có luồng hình ảnh.
      */
     async function toggleFallDetection(desiredState?: boolean) {
+        const previous = fallDetection;
+        const next = desiredState !== undefined ? desiredState : !fallDetection;
+        // Đồng bộ ngay với Home trong lúc hai API đang xử lý.
+        setFallDetection(next);
+        useDeviceStore.getState().setCameraStatus?.(cameraId, { isAIProtect: next });
         try {
-            const next = desiredState !== undefined ? desiredState : !fallDetection;
             const res = await cameraApi.setFallDetection(next, cameraId);
             const actual = res.data?.enabled ?? next;
             setFallDetection(actual);
+            useDeviceStore.getState().setCameraStatus?.(cameraId, { isAIProtect: actual });
+            if (cameraId) {
+                await devicesApi.updateDeviceConfig(cameraId, {
+                    is_ai_protect: actual,
+                });
+            }
             return actual;
         } catch (err) {
+            setFallDetection(previous);
+            useDeviceStore.getState().setCameraStatus?.(cameraId, {
+                isAIProtect: previous === true,
+            });
             LocalizedAlert.alert("Chăm sóc AI", errorMessage(err));
             return fallDetection;
         }
@@ -504,6 +552,7 @@ export function useCameraConnection(
             const res = await cameraApi.fallDetection(cameraId);
             setFallDetection(res.data.enabled);
             setFallStats(res.data);
+            useDeviceStore.getState().setCameraStatus?.(cameraId, { isAIProtect: res.data.enabled });
             return res.data;
         } catch {
             return null;
@@ -528,11 +577,18 @@ export function useCameraConnection(
      * Đổi hướng UI thành bước PTZ và gửi lệnh có kiểm tra quyền.
      * @param direction - Một trong UP, DOWN, LEFT hoặc RIGHT.
      * @returns Promise<boolean> cho biết lệnh xoay đã được xác nhận hay chưa.
-     * @remarks Tác động: Gửi lệnh xoay camera; không gửi lệnh mới khi đang bận.
+     * @remarks Tác động: Tuần tự hóa lệnh xoay camera và không gửi lệnh chờ sang camera khác.
      */
-    function move(direction: CameraMoveDirection) {
+    function move(direction: CameraMoveDirection): Promise<boolean> {
         const [x, y] = MOVE_STEPS[direction];
-        return run(() => cameraApi.move(x, y, cameraId), true);
+        return new Promise((resolve) => {
+            pendingMoves.current.push({
+                generation: generation.current,
+                execute: () => run(() => cameraApi.move(x, y, cameraId), true),
+                resolve,
+            });
+            drainPendingMove();
+        });
     }
     /**
      * Bắt đầu bản ghi video 30 giây nếu chưa có bản ghi đang chạy.

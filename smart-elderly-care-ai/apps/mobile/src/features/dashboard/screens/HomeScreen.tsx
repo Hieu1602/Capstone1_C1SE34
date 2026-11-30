@@ -13,6 +13,9 @@ import { useVitalStore } from '../../../store/useVitalStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useTheme } from '../../../store/useThemeStore';
 import { systemApi } from '../../../services/api';
+import { cameraApi } from '../../../services/camera';
+import { devicesApi } from '../../../services/deviceService';
+import { useDeviceStore } from '../../../store/useDeviceStore';
 import { alertsWS } from '../../../services/websocket';
 import { MedicationReminderWidget } from '../components/MedicationReminderWidget';
 import { AlarmSnoozeModal } from '../components/AlarmSnoozeModal';
@@ -39,7 +42,7 @@ import {
 export default function HomeScreen({ navigation }: any) {
   const { isDarkMode, colors, toggleTheme } = useTheme();
   const {
-    house, setHouseMode, camera, toggleCameraSleep, toggleCameraAIProtect,
+    house, setHouseMode, camera,
     currentVitals, incidents, activeDevice, alarmSnooze, setAlarmSnooze,
     cancelAlarmSnooze, todayReminders, markMedicationTaken, fetchVitals,
     fetchSystemMode, fetchReminders, fetchNotifications, syncAllWithBackend,
@@ -226,6 +229,7 @@ export default function HomeScreen({ navigation }: any) {
       cameraName: cameraDisplayName,
       room: effectiveCamera.room || 'Phòng khách',
       streamUrl: effectiveCamera.streamUrl,
+      initialPanel: 'talk',
     });
   };
 
@@ -273,25 +277,47 @@ export default function HomeScreen({ navigation }: any) {
     });
   };
 
-  const handleTogglePrivacyMode = () => {
+  const handleTogglePrivacyMode = async () => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không thể bật/tắt chế độ riêng tư của camera.');
-    toggleCameraSleep();
+    const cameraId = effectiveCamera.id;
+    const next = !effectiveCamera.isSleep;
+    useDeviceStore.getState().setCameraStatus(cameraId, { isSleep: next });
+    try {
+      await cameraApi.setPrivacy(next, cameraId);
+      await devicesApi.updateDeviceConfig(cameraId, { is_sleep: next });
+    } catch (error) {
+      useDeviceStore.getState().setCameraStatus(cameraId, { isSleep: !next });
+      Alert.alert('Camera', 'Không thể cập nhật chế độ riêng tư. Vui lòng thử lại.');
+      console.warn('Home privacy update failed:', error);
+      return;
+    }
     Alert.alert(
-      camera.isSleep ? 'Đã mở lại ống kính camera' : 'Đã bật Chế độ riêng tư',
-      camera.isSleep
-        ? `Ống kính ${cameraDisplayName} đã mở lại và tiếp tục phát trực tiếp bình thường.`
-        : `Ống kính ${cameraDisplayName} đã cụp lại và che khung hình. Màn hình đen riêng tư đã được kích hoạt.`
+      next ? 'Đã bật Chế độ riêng tư' : 'Đã mở lại ống kính camera',
+      next
+        ? `Ống kính ${cameraDisplayName} đã cụp lại và che khung hình. Màn hình đen riêng tư đã được kích hoạt.`
+        : `Ống kính ${cameraDisplayName} đã mở lại và tiếp tục phát trực tiếp bình thường.`
     );
   };
 
-  const handleToggleAIProtect = () => {
+  const handleToggleAIProtect = async () => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không thể thay đổi cài đặt giám sát AI.');
-    toggleCameraAIProtect();
+    const cameraId = effectiveCamera.id;
+    const next = !effectiveCamera.isAIProtect;
+    useDeviceStore.getState().setCameraStatus(cameraId, { isAIProtect: next });
+    try {
+      await cameraApi.setFallDetection(next, cameraId);
+      await devicesApi.updateDeviceConfig(cameraId, { is_ai_protect: next });
+    } catch (error) {
+      useDeviceStore.getState().setCameraStatus(cameraId, { isAIProtect: !next });
+      Alert.alert('Chăm sóc AI', 'Không thể cập nhật chế độ bảo vệ AI. Vui lòng thử lại.');
+      console.warn('Home AI protection update failed:', error);
+      return;
+    }
     Alert.alert(
-      camera.isAIProtect ? '⏸️ Đã tạm dừng tính năng AI' : '🛡️ Đã bật giám sát AI thông minh',
-      camera.isAIProtect
-        ? `Đã tạm dừng các tính năng AI (nhận diện té ngã & âm thanh bất thường) cho ${cameraDisplayName}. Camera chuyển sang chế độ ghi hình thông thường.`
-        : `Đã kích hoạt toàn bộ tính năng AI cho ${cameraDisplayName}: Bật phát hiện té ngã 24/7 và nhận diện âm thanh bất thường YAMNet.`
+      next ? '🛡️ Đã bật giám sát AI thông minh' : '⏸️ Đã tạm dừng tính năng AI',
+      next
+        ? `Đã kích hoạt tính năng AI cho ${cameraDisplayName}: bật phát hiện té ngã.`
+        : `Đã tạm dừng tính năng AI (nhận diện té ngã) cho ${cameraDisplayName}. Camera vẫn có thể phát hình bình thường.`
     );
   };
 

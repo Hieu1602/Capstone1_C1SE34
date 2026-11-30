@@ -132,6 +132,7 @@ interface DeviceState {
   updateHouseInfo: (data: { name?: string; address?: string }) => void;
   toggleCameraSleep: () => void;
   toggleCameraAIProtect: () => void;
+  setCameraStatus: (cameraId: string | undefined, status: Partial<Pick<CameraDevice, 'isSleep' | 'isAIProtect'>>) => void;
   setCameraResolution: (res: CameraDevice["resolution"]) => void;
   setCameraDefault: (cameraData: Partial<CameraDevice>) => void;
   addIoTDevice: (device: IoTDeviceItem) => Promise<string | undefined>;
@@ -242,6 +243,26 @@ export const useDeviceStore = create<DeviceState>()(
             ),
           );
       },
+      setCameraStatus: (cameraId, status) =>
+        set((state) => {
+          const matches = (id?: string) => Boolean(cameraId && id && String(id) === String(cameraId));
+          const isSelectedCamera = matches(state.camera.id) || matches((state.camera as any).deviceId);
+          return {
+            ...(isSelectedCamera ? { camera: { ...state.camera, ...status } } : {}),
+            iotDevices: state.iotDevices.map((device) =>
+              matches(device.id) || matches(device.deviceId)
+                ? {
+                    ...device,
+                    config: {
+                      ...(device.config || {}),
+                      ...(status.isSleep !== undefined ? { is_sleep: status.isSleep } : {}),
+                      ...(status.isAIProtect !== undefined ? { is_ai_protect: status.isAIProtect } : {}),
+                    },
+                  }
+                : device,
+            ),
+          };
+        }),
       setCameraResolution: (res) =>
         set((state) => ({ camera: { ...state.camera, resolution: res } })),
       setCameraDefault: (cameraData) =>

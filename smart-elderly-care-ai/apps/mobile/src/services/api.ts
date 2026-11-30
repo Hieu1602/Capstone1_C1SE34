@@ -15,18 +15,20 @@ import { notificationService } from './notificationService';
 // - Hỗ trợ Android Emulator (10.0.2.2)
 // - Fallback về IP máy tính hiện tại: 192.168.162.172
 const getBaseUrl = (): string => {
-  // 1. Khi chạy trên Web trình duyệt: Tự động dùng host trình duyệt đang truy cập
+  // 1. Biến môi trường được ưu tiên cho mọi nền tảng, bao gồm Expo Web.
+  // Không dùng window.location.hostname ở đây vì khi mở Web tại localhost:8081
+  // hostname sẽ trỏ nhầm API về máy local thay vì máy chủ EC2.
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (envUrl && envUrl.trim().length > 0) {
+    return envUrl.trim().replace(/\/+$/, '');
+  }
+
+  // 2. Khi chạy trên Web trình duyệt: Tự động dùng host trình duyệt đang truy cập
   if (Platform.OS === 'web' || (typeof window !== 'undefined' && window.location?.hostname)) {
     const rawHost = (typeof window !== 'undefined' && window.location?.hostname) || '127.0.0.1';
     const resolvedHost = (rawHost === 'localhost' || rawHost === '::1') ? '127.0.0.1' : rawHost;
     const protocol = (typeof window !== 'undefined' && window.location?.protocol === 'https:') ? 'https' : 'http';
     return `${protocol}://${resolvedHost}:8000/api/v1`;
-  }
-
-  // 2. Biến môi trường EXPO_PUBLIC_API_URL (ưu tiên cao nhất khi build APK hoặc cấu hình đường dẫn công khai)
-  const envUrl = process.env.EXPO_PUBLIC_API_URL;
-  if (envUrl && envUrl.trim().length > 0) {
-    return envUrl.trim();
   }
 
   // 3. Tự động nhận diện IP máy tính từ Expo Metro host

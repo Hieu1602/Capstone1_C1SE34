@@ -207,12 +207,16 @@ export function CameraLiveView({
                         connection.privacy !== true && (
                             <ActivityIndicator color="#ff7a00" />
                         )}
-                    {!paused &&
-                        !connection.loading &&
-                        button("Kết nối lại", () => {
-                            setFailed("");
-                            connection.refresh();
-                        })}
+                    {!paused && !connection.loading && connection.privacy === true
+                        ? button("Thoát chế độ riêng tư", () => {
+                              void connection.togglePrivacy();
+                          })
+                        : !paused &&
+                          !connection.loading &&
+                          button("Kết nối lại", () => {
+                              setFailed("");
+                              connection.refresh();
+                          })}
                 </View>
             )}
         </View>
