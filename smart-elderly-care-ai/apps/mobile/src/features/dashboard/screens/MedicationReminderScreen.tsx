@@ -31,6 +31,7 @@ import {
   type DoseSlotGroup,
 } from '../../doctor/utils/prescriptionUtils';
 import { DoseSlotDetailModal } from '../../alerts/components/DoseSlotDetailModal';
+import { PrescriptionOrderDetailModal } from '../../alerts/components/PrescriptionOrderDetailModal';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { remindersApi } from '../../../services/api';
 import { cameraApi } from '../../../services/camera';
@@ -487,6 +488,11 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const eveningCount = eveningSlots.length;
   const eveningDone = eveningSlots.filter((s) => s.taken).length;
 
+  const allDoseSlots = groupMedicationsByDoseSlot(medications);
+  const totalDoseSlotsCount = allDoseSlots.length;
+  const doneDoseSlotsCount = allDoseSlots.filter((s) => s.taken).length;
+  const doseProgressPct = totalDoseSlotsCount > 0 ? Math.round((doneDoseSlotsCount / totalDoseSlotsCount) * 100) : 0;
+
   const bgScreen = isDarkMode ? '#0B0F19' : '#F8FAFC';
   const bgCard = isDarkMode ? '#1E293B' : '#FFFFFF';
   const borderCol = isDarkMode ? '#334155' : '#E2E8F0';
@@ -618,8 +624,8 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                   Tiến độ cữ thuốc hôm nay
                 </LocalizedText>
                 <LocalizedText style={[styles.patientProgressPercent, { color: Colors.primary }]}>
-                  {medications.length > 0
-                    ? `${medications.filter((m) => m.taken).length}/${medications.length} cữ (${Math.round((medications.filter((m) => m.taken).length / medications.length) * 100)}%)`
+                  {totalDoseSlotsCount > 0
+                    ? `${doneDoseSlotsCount}/${totalDoseSlotsCount} cữ (${doseProgressPct}%)`
                     : 'Chưa có cữ thuốc'}
                 </LocalizedText>
               </View>
@@ -628,9 +634,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                   style={[
                     styles.progressBarFill,
                     {
-                      width: medications.length > 0
-                        ? `${Math.round((medications.filter((m) => m.taken).length / medications.length) * 100)}%`
-                        : '0%',
+                      width: `${doseProgressPct}%`,
                     },
                   ]}
                 />
@@ -731,204 +735,16 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                     );
                   })}
 
-                  <Modal
+                  <PrescriptionOrderDetailModal
                     visible={Boolean(selectedGroup)}
-                    transparent
-                    animationType="fade"
-                    onRequestClose={() => setSelectedDoctorRxGroupKey(null)}
-                  >
-                    <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', padding: 16 }}>
-                      <View
-                        style={{
-                          backgroundColor: bgCard,
-                          borderRadius: 16,
-                          padding: 16,
-                          maxHeight: '86%',
-                          borderWidth: 1,
-                          borderColor: borderCol,
-                        }}
-                      >
-                        {selectedGroup && (() => {
-                          const dateRangeText = formatRxDateRange(selectedGroup.startDate, selectedGroup.endDate, selectedGroup.createdAt);
-                          const rxCode = formatPrescriptionCode(selectedGroup.items[0]?.id);
-                          const isActive = isPrescriptionActive(selectedGroup.items[0]?.status, selectedGroup.endDate);
-                          const dailySchedule = buildDailyDoseSchedule(selectedGroup.items);
-                          return (
-                            <>
-                              <View
-                                style={{
-                                  flexDirection: 'row',
-                                  justifyContent: 'space-between',
-                                  alignItems: 'flex-start',
-                                  gap: 8,
-                                  borderBottomWidth: 1,
-                                  borderBottomColor: borderCol,
-                                  paddingBottom: 10,
-                                }}
-                              >
-                                <View style={{ flex: 1 }}>
-                                  <LocalizedText style={{ fontSize: 16, fontWeight: '800', color: textTitle }}>
-                                    {selectedGroup.title}
-                                  </LocalizedText>
-                                  <LocalizedText style={{ fontSize: 11.5, fontWeight: '600', color: textSub, marginTop: 2 }}>
-                                    Mã đơn: {rxCode}
-                                  </LocalizedText>
-                                </View>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                  {canEditPrescriptions && selectedGroup.items[0] && (
-                                    <TouchableOpacity
-                                      onPress={() => {
-                                        setSelectedDoctorRxGroupKey(null);
-                                        handleDeletePrescription(selectedGroup.items[0]);
-                                      }}
-                                      disabled={Boolean(deletingRxId)}
-                                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                    >
-                                      <Ionicons name="trash-outline" size={18} color="#EF4444" />
-                                    </TouchableOpacity>
-                                  )}
-                                  <TouchableOpacity
-                                    onPress={() => setSelectedDoctorRxGroupKey(null)}
-                                    style={{ padding: 4 }}
-                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                  >
-                                    <Ionicons name="close" size={20} color={textSub} />
-                                  </TouchableOpacity>
-                                </View>
-                              </View>
-
-                              <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ paddingRight: 4 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                                  <View
-                                    style={{
-                                      backgroundColor: isActive ? (isDarkMode ? '#064E3B' : '#DCFCE7') : (isDarkMode ? '#334155' : '#F1F5F9'),
-                                      paddingHorizontal: 8,
-                                      paddingVertical: 3,
-                                      borderRadius: 999,
-                                    }}
-                                  >
-                                    <LocalizedText style={{ fontSize: 11, fontWeight: '700', color: isActive ? '#047857' : '#64748B' }}>
-                                      {isActive ? 'Đang dùng' : 'Đã hoàn thành'}
-                                    </LocalizedText>
-                                  </View>
-                                  <LocalizedText style={{ fontSize: 12, color: textSub }}>
-                                    {selectedGroup.isFamilyAdded
-                                      ? `Người nhà tự thêm${selectedGroup.doctorName ? ` · ${selectedGroup.doctorName}` : ''}`
-                                      : `Bác sĩ kê: ${selectedGroup.doctorName ? `BS. ${String(selectedGroup.doctorName).replace(/^(BS\.?|Bác sĩ)\s*/i, '')}` : 'Bác sĩ phụ trách'}`}
-                                  </LocalizedText>
-                                </View>
-
-                                {dateRangeText ? (
-                                  <LocalizedText style={{ fontSize: 12, color: '#2563EB', fontWeight: '600', marginBottom: 4 }}>
-                                    📅 {dateRangeText}
-                                  </LocalizedText>
-                                ) : null}
-
-                                {selectedGroup.generalNotes ? (
-                                  <LocalizedText style={{ fontSize: 12, color: textSub, fontStyle: 'italic', marginBottom: 8 }}>
-                                    Dặn dò: {selectedGroup.generalNotes}
-                                  </LocalizedText>
-                                ) : null}
-
-                                <LocalizedText style={{ fontSize: 12, fontWeight: '700', color: textTitle, marginTop: 4, marginBottom: 6 }}>
-                                  Danh sách thuốc ({selectedGroup.items.length} loại)
-                                </LocalizedText>
-
-                                {selectedGroup.items.map((rx: any, idx: number) => {
-                                  const sessionCount = rx.schedule_times?.length || 1;
-                                  return (
-                                    <View
-                                      key={rx.id}
-                                      style={{
-                                        marginTop: idx > 0 ? 8 : 0,
-                                        paddingTop: idx > 0 ? 8 : 0,
-                                        borderTopWidth: idx > 0 ? 1 : 0,
-                                        borderTopColor: borderCol,
-                                      }}
-                                    >
-                                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingRight: 2 }}>
-                                        <LocalizedText style={[styles.doctorRxName, { color: textTitle, fontSize: 13.5, flex: 1, minWidth: 0 }]}>
-                                          {idx + 1}. {rx.medication_name}
-                                        </LocalizedText>
-                                        {rx.quantity ? (
-                                          <View
-                                            style={{
-                                              backgroundColor: isDarkMode ? '#1E3A8A' : '#EFF6FF',
-                                              borderColor: '#0284C7',
-                                              borderWidth: 0.8,
-                                              paddingHorizontal: 7,
-                                              paddingVertical: 2,
-                                              borderRadius: 6,
-                                              flexShrink: 0,
-                                              marginRight: 2,
-                                            }}
-                                          >
-                                            <LocalizedText style={{ fontSize: 10.5, fontWeight: '700', color: '#0284C7' }}>
-                                              Tổng: {rx.quantity}
-                                            </LocalizedText>
-                                          </View>
-                                        ) : null}
-                                      </View>
-
-                                      <LocalizedText style={styles.doctorRxMeta}>
-                                        Liều: {rx.dosage} • {sessionCount} buổi/ngày • {rx.frequency || 'Hàng ngày'}
-                                      </LocalizedText>
-
-                                      {rx.instructions ? (
-                                        <LocalizedText style={[styles.doctorRxInstructions, { color: textSub }]}>
-                                          Cách dùng: {rx.instructions}
-                                        </LocalizedText>
-                                      ) : null}
-
-                                      {rx.schedule_times && rx.schedule_times.length > 0 && (
-                                        <View style={styles.doctorRxTimesRow}>
-                                          {rx.schedule_times.map((t: string) => (
-                                            <View key={t} style={[styles.doctorRxTimeChip, isDarkMode && { backgroundColor: '#1E293B' }]}>
-                                              <Ionicons name="alarm-outline" size={11} color={Colors.primary} />
-                                              <LocalizedText style={[styles.doctorRxTimeText, isDarkMode && { color: '#E2E8F0' }]}>
-                                                {formatSessionTimeLabel(t)}
-                                              </LocalizedText>
-                                            </View>
-                                          ))}
-                                        </View>
-                                      )}
-                                    </View>
-                                  );
-                                })}
-
-                                {dailySchedule.length > 0 && (
-                                  <View
-                                    style={{
-                                      marginTop: 10,
-                                      padding: 10,
-                                      borderRadius: 10,
-                                      backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
-                                      borderWidth: 1,
-                                      borderColor: borderCol,
-                                    }}
-                                  >
-                                    <LocalizedText style={{ fontSize: 11.5, fontWeight: '700', color: textTitle, marginBottom: 6 }}>
-                                      Lịch nhắc
-                                    </LocalizedText>
-                                    {dailySchedule.map((slot) => (
-                                      <View key={slot.time} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 4 }}>
-                                        <LocalizedText style={{ fontSize: 11.5, fontWeight: '700', color: Colors.primary, width: 42 }}>
-                                          {slot.time}
-                                        </LocalizedText>
-                                        <LocalizedText style={{ fontSize: 11.5, color: textSub, flex: 1, lineHeight: 16 }}>
-                                          {slot.summary}
-                                        </LocalizedText>
-                                      </View>
-                                    ))}
-                                  </View>
-                                )}
-                              </ScrollView>
-                            </>
-                          );
-                        })()}
-                      </View>
-                    </View>
-                  </Modal>
+                    group={selectedGroup}
+                    isDarkMode={isDarkMode}
+                    colors={{ card: bgCard, border: borderCol, textPrimary: textTitle, textSecondary: textSub }}
+                    onClose={() => setSelectedDoctorRxGroupKey(null)}
+                    canDelete={canEditPrescriptions}
+                    deletingRxId={deletingRxId}
+                    onDelete={handleDeletePrescription}
+                  />
                 </>
               );
             })()}

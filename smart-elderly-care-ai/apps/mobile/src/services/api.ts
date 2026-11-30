@@ -388,7 +388,7 @@ export const patientApi = {
   updateMedicalRecord: (patientId: number | string, data: any) =>
     api.put(`/patients/${patientId}/medical-record`, data),
   getVitals: (patientId: number | string, target_date?: string) =>
-    api.get(`/patients/${patientId}/vitals`, { params: { target_date, limit: 300 } }),
+    api.get(`/patients/${patientId}/vitals`, { params: { target_date, limit: 5000 } }),
   enrollFace: (patientId: number | string, formData: FormData) =>
     api.post(`/patients/${patientId}/face-enroll`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },

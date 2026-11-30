@@ -100,3 +100,144 @@ export const parseCustomTime = (
   }
   return { formatted: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` };
 };
+
+export interface PrescriptionGroup<T> {
+  key: string;
+  title: string;
+  doctorName?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  createdAt?: string | null;
+  generalNotes?: string | null;
+  isFamilyAdded: boolean;
+  items: T[];
+}
+
+export function formatShortDate(dateStr?: string | null): string {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+export function formatRxDateRange(
+  startDate?: string | null,
+  endDate?: string | null,
+  createdAt?: string | null
+): string {
+  const s = formatShortDate(startDate || createdAt);
+  const e = formatShortDate(endDate);
+  if (s && e) return `${s} → ${e}`;
+  if (s) return `Bắt đầu: ${s}`;
+  return '';
+}
+
+export function formatPrescriptionCode(firstItemId?: string | null): string {
+  const clean = String(firstItemId || '').replace(/[^a-zA-Z0-9]/g, '');
+  if (!clean) return 'RX-000001';
+  return `RX-${clean.slice(0, 6).toUpperCase()}`;
+}
+
+export function getSessionName(hhmm: string): string {
+  const hour = parseInt((hhmm || '08:00').split(':')[0], 10);
+  if (hour < 11) return 'Sáng';
+  if (hour < 14) return 'Trưa';
+  if (hour < 18) return 'Chiều';
+  return 'Tối';
+}
+
+export function formatSessionTimeLabel(hhmm: string): string {
+  return `${getSessionName(hhmm)} ${hhmm}`;
+}
+
+export function isPrescriptionActive(status?: string | null, endDate?: string | null): boolean {
+  if (status && status.toUpperCase() !== 'ACTIVE') return false;
+  if (endDate) {
+    const end = new Date(endDate);
+    if (!Number.isNaN(end.getTime())) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (end.getTime() < today.getTime()) return false;
+    }
+  }
+  return true;
+}
+
+export function groupPrescriptionsByOrder<
+  T extends {
+    id: string;
+    diagnosis?: string | null;
+    doctor_name?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+    created_at?: string | null;
+    instructions?: string | null;
+    is_family_added?: boolean;
+  },
+>(items: T[]): PrescriptionGroup<T>[] {
+  const groups = new Map<string, PrescriptionGroup<T>>();
+  for (const item of items) {
+    const diag = (item.diagnosis || '').trim() || 'Đơn thuốc điều trị';
+    const doc = (item.doctor_name || '').trim();
+    const stamp = (item.created_at || item.start_date || '').slice(0, 16);
+    const key = `${diag}||${doc}||${stamp}`;
+    const noteMatch = String(item.instructions || '').match(/\(Dặn dò:\s*([^)]+)\)/i);
+    const extractedNote = noteMatch?.[1]?.trim() || null;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.items.push(item);
+      if (!existing.generalNotes && extractedNote) existing.generalNotes = extractedNote;
+    } else {
+      groups.set(key, {
+        key,
+        title: diag,
+        doctorName: doc || null,
+        startDate: item.start_date,
+        endDate: item.end_date,
+        createdAt: item.created_at,
+        generalNotes: extractedNote,
+        isFamilyAdded: Boolean(item.is_family_added),
+        items: [item],
+      });
+    }
+  }
+  return Array.from(groups.values());
+}
+
+export interface DailyDoseGroup {
+  time: string;
+  summary: string;
+}
+
+export function buildDailyDoseSchedule<
+  T extends {
+    medication_name: string;
+    dosage?: string | null;
+    schedule_times?: string[] | null;
+    instructions?: string | null;
+  },
+>(items: T[]): DailyDoseGroup[] {
+  const byTime = new Map<string, { meds: string[]; instructions: Set<string> }>();
+  for (const med of items) {
+    const doseLabel = String(med.dosage || '').replace(/\/lần$/i, '').trim();
+    const medText = doseLabel ? `${med.medication_name} ${doseLabel}` : med.medication_name;
+    const cleanInstr = String(med.instructions || '')
+      .replace(/\(Dặn dò:[^)]*\)/gi, '')
+      .trim();
+    const times = med.schedule_times && med.schedule_times.length > 0 ? med.schedule_times : ['08:00'];
+    for (const t of times) {
+      const slot = byTime.get(t) || { meds: [], instructions: new Set<string>() };
+      slot.meds.push(medText);
+      if (cleanInstr) slot.instructions.add(cleanInstr);
+      byTime.set(t, slot);
+    }
+  }
+  return Array.from(byTime.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([time, slot]) => {
+      const medsText = slot.meds.join(', ');
+      const instrArr = Array.from(slot.instructions);
+      const summary = instrArr.length === 1 ? `${medsText} - ${instrArr[0]}` : medsText;
+      return { time, summary };
+    });
+}

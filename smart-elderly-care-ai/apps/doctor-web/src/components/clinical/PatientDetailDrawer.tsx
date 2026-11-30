@@ -11,13 +11,8 @@ import {
 import { PatientDrawerHeader } from './PatientDrawerHeader';
 import { PatientDrawerOverviewTab } from './PatientDrawerOverviewTab';
 import { PatientPrintSheet } from './PatientPrintSheet';
-import {
-  DrawerTabKey,
-  PatientDrawerTabBar,
-  PatientDrawerVitalsTab,
-  PatientDrawerPrescriptionsTab,
-  PatientDrawerAppointmentsTab,
-} from './PatientDrawerTabs';
+import { PatientDrawerTabBar, PatientDrawerVitalsTab, PatientDrawerPrescriptionsTab, PatientDrawerAppointmentsTab, DrawerTabKey } from './PatientDrawerTabs';
+import { groupPrescriptionsByOrder } from './prescriptionHelpers';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 export type { DrawerTabKey };
@@ -41,6 +36,7 @@ export interface PatientDetailDrawerProps {
   onOpenPrescriptionModal: () => void;
   onOpenAppointmentModal: () => void;
   onThresholdsSaved?: () => void;
+  onRefresh?: () => void;
 }
 
 export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
@@ -62,6 +58,7 @@ export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
   onOpenPrescriptionModal,
   onOpenAppointmentModal,
   onThresholdsSaved,
+  onRefresh,
 }) => {
   const [activeTab, setActiveTab] = useState<DrawerTabKey>('RECORD');
 
@@ -127,7 +124,7 @@ export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
         {/* 2. Modern Segmented Tab Bar */}
         <PatientDrawerTabBar
           activeTab={activeTab}
-          prescriptionsCount={prescriptions.length}
+          prescriptionsCount={groupPrescriptionsByOrder(prescriptions).length}
           appointmentsCount={patientAppointments.length}
           onSelectTab={handleSelectTab}
         />
@@ -159,9 +156,11 @@ export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
 
           {activeTab === 'PRESCRIPTIONS' && (
             <PatientDrawerPrescriptionsTab
+              patientId={patientDetail.id}
               prescriptions={prescriptions}
               isLoading={isLoadingPrescriptions}
               onOpenPrescriptionModal={onOpenPrescriptionModal}
+              onRefresh={onRefresh}
             />
           )}
 

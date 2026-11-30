@@ -159,11 +159,25 @@ export const DoctorLayout: React.FC = () => {
       }
 
       if (event.type === 'ALERT_NEW' || event.message || event.heart_rate || event.spo2) {
-        // Revalidate background data khi nhận cảnh báo lâm sàng mới
+        // Revalidate background data khi nhận sự kiện mới
         useDoctorDataStore.getState().fetchAllData(true);
 
+        const aType = String(event.alert_type || event.data?.alert_type || '').toUpperCase();
+        const isNonClinicalEvent =
+          aType.startsWith('PRESCRIPTION_') ||
+          aType.startsWith('APPOINTMENT_') ||
+          aType.startsWith('HOUSE_') ||
+          aType === 'MEDICATION_REMINDER' ||
+          aType === 'MEDICAL_RECORD_UPDATED' ||
+          aType === 'DEVICE_CONFIG_UPDATED' ||
+          aType === 'MEMBER_ADDED';
+
+        if (isNonClinicalEvent) {
+          return;
+        }
+
         const alertTitle =
-          event.alert_type === 'FALL_DETECTED' || event.alert_type === 'AI_FALL_DETECTED'
+          aType === 'FALL_DETECTED' || aType === 'AI_FALL_DETECTED'
             ? '🚨 BÁO ĐỘNG ĐỎ: PHÁT HIỆN TÉ NGÃ!'
             : '⚠️ CẢNH BÁO LÂM SÀNG KHẨN CẤP';
         const alertBody = event.message || event.data?.message || 'Phát hiện bất thường sinh hiệu hoặc sự cố nguy kịch!';
@@ -180,7 +194,7 @@ export const DoctorLayout: React.FC = () => {
         });
 
         setRealtimeAlert({
-          message: event.message || 'Cảnh báo sinh hiệu bất thường từ bệnh nhân!',
+          message: alertBody,
           time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
           type: event.type || 'warning',
         });

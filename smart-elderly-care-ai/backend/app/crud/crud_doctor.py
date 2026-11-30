@@ -562,8 +562,13 @@ class CRUDDoctor:
                     last_updated_str = latest_dt.isoformat()
 
         if is_smartband_online and band_device and cached_vs:
-            live_steps = cached_vs.get("steps")
-            live_activity = cached_vs.get("activity_state") or cached_vs.get("activity")
+            raw_p = cached_vs.get("raw_payload") if isinstance(cached_vs.get("raw_payload"), dict) else {}
+            live_steps = cached_vs.get("steps") if cached_vs.get("steps") is not None else raw_p.get("steps")
+            live_activity = (
+                cached_vs.get("activity_state")
+                or cached_vs.get("activity")
+                or raw_p.get("activity_state")
+            )
 
         if is_smartband_online:
             if (spo2 is not None and spo2 < 90) or (hr is not None and (hr > 120 or hr < 50)):
@@ -739,8 +744,12 @@ class CRUDDoctor:
         doctor_name: str,
         med_summary: str,
         diagnosis: Optional[str] = None,
+        alert_type: str = "PRESCRIPTION_CREATED",
+        notif_title: str = "💊 Đơn thuốc & Lịch uống thuốc mới",
+        custom_message: Optional[str] = None,
+        extra_notes: Optional[str] = None,
     ) -> None:
-        """Tạo Incident, phát WebSocket và bắn FCM thông báo đơn thuốc mới lên thanh thông báo Android của gia đình (ting ting)."""
+        """Tạo Incident, phát WebSocket và bắn FCM thông báo đơn thuốc lên thanh thông báo của chủ nhà & gia đình."""
         if not patient_uuid:
             return
         try:
@@ -765,17 +774,22 @@ class CRUDDoctor:
             ).scalar_one_or_none()
 
             diag_str = f" điều trị '{diagnosis}'" if diagnosis else ""
-            notif_msg = f"💊 {doctor_name} đã kê đơn thuốc mới{diag_str} cho cụ {patient_name}: {med_summary}. Lịch nhắc uống thuốc đã được đồng bộ."
+            notif_msg = custom_message or (
+                f"💊 {doctor_name} đã kê đơn thuốc mới{diag_str} cho cụ {patient_name}: {med_summary}. Lịch nhắc uống thuốc đã được đồng bộ."
+            )
+            notes_str = f"PATIENT:{patient_uuid}|{alert_type}"
+            if extra_notes:
+                notes_str = f"{notes_str}|{extra_notes}"
 
             new_incident = None
             if device_id:
                 new_incident = Incident(
                     device_id=device_id,
-                    alert_type="PRESCRIPTION_CREATED",
+                    alert_type=alert_type,
                     alert_level="LOW",
                     message=notif_msg,
                     is_acknowledged=False,
-                    notes=f"PATIENT:{patient_uuid}|PRESCRIPTION_CREATED",
+                    notes=notes_str,
                 )
                 db.add(new_incident)
                 await db.commit()
@@ -787,13 +801,17 @@ class CRUDDoctor:
 
             ws_payload = json.dumps({
                 "type": "ALERT_NEW",
-                "alert_type": "PRESCRIPTION_CREATED",
+                "alert_type": alert_type,
                 "data": {
                     "id": str(new_incident.id) if new_incident else f"inc-rx-{uuid.uuid4().hex[:8]}",
-                    "alert_type": "PRESCRIPTION_CREATED",
+                    "device_id": str(device_id) if device_id else None,
+                    "house_id": str(house_id) if house_id else None,
+                    "alert_type": alert_type,
                     "alert_level": "LOW",
                     "message": notif_msg,
+                    "notes": notes_str,
                     "patient_id": str(patient_uuid),
+                    "elderly_id": str(patient_uuid),
                     "created_at": new_incident.created_at.isoformat() if (new_incident and new_incident.created_at) else None,
                 }
             }, ensure_ascii=False)
@@ -809,13 +827,14 @@ class CRUDDoctor:
                     db=db,
                     target_house_id=house_id,
                     doctor_id=None,
-                    title="💊 Đơn thuốc & Lịch uống thuốc mới",
+                    title=notif_title,
                     body=notif_msg,
                     data={
                         "incident_id": str(new_incident.id) if new_incident else "",
-                        "type": "PRESCRIPTION_CREATED",
-                        "alert_type": "PRESCRIPTION_CREATED",
+                        "type": alert_type,
+                        "alert_type": alert_type,
                         "patient_id": str(patient_uuid),
+                        "notes": notes_str,
                     },
                 )
         except Exception:
@@ -966,6 +985,43 @@ class CRUDDoctor:
         rx = res.scalar_one_or_none()
 
         if rx and rx.patient_id == patient_uuid:
+            changes: List[str] = []
+            changed_fields: List[str] = []
+            old_times = json.loads(rx.schedule_times_json) if rx.schedule_times_json else []
+
+            if obj_in.diagnosis is not None and obj_in.diagnosis.strip() != (rx.diagnosis or "").strip():
+                changes.append(f"Tên đơn: '{rx.diagnosis or 'Đơn thuốc'}' → '{obj_in.diagnosis.strip()}'")
+                changed_fields.append("diagnosis")
+            if obj_in.medication_name is not None and obj_in.medication_name.strip() != (rx.medication_name or "").strip():
+                changes.append(f"Tên thuốc: '{rx.medication_name}' → '{obj_in.medication_name.strip()}'")
+                changed_fields.append("medication_name")
+            if obj_in.dosage is not None and obj_in.dosage.strip() != (rx.dosage or "").strip():
+                changes.append(f"Liều: {rx.dosage} → {obj_in.dosage.strip()}")
+                changed_fields.append("dosage")
+            if obj_in.quantity is not None and obj_in.quantity.strip() != (rx.quantity or "").strip():
+                changes.append(f"Tổng: {rx.quantity or '—'} → {obj_in.quantity.strip()}")
+                changed_fields.append("quantity")
+            if obj_in.frequency is not None and obj_in.frequency.strip() != (rx.frequency or "").strip():
+                changes.append(f"Tần suất: {rx.frequency} → {obj_in.frequency.strip()}")
+                changed_fields.append("frequency")
+            if obj_in.schedule_times is not None and sorted(obj_in.schedule_times) != sorted(old_times):
+                changes.append(f"Giờ uống: {', '.join(old_times) or '—'} → {', '.join(obj_in.schedule_times)}")
+                changed_fields.append("schedule_times")
+            if obj_in.instructions is not None and obj_in.instructions.strip() != (rx.instructions or "").strip():
+                changes.append("Cách dùng / Dặn dò đã cập nhật")
+                changed_fields.append("instructions")
+            if (obj_in.start_date is not None and obj_in.start_date != rx.start_date) or (
+                obj_in.end_date is not None and obj_in.end_date != rx.end_date
+            ):
+                changes.append("Thời gian dùng thuốc đã cập nhật")
+                changed_fields.append("dates")
+            if (
+                obj_in.enable_speaker_reminder is not None
+                and obj_in.enable_speaker_reminder != rx.enable_speaker_reminder
+            ):
+                changes.append(f"Loa nhắc: {'Bật' if obj_in.enable_speaker_reminder else 'Tắt'}")
+                changed_fields.append("speaker")
+
             if obj_in.medication_name is not None:
                 rx.medication_name = obj_in.medication_name
             if obj_in.dosage is not None:
@@ -995,6 +1051,52 @@ class CRUDDoctor:
             await self._sync_prescription_change(
                 patient_uuid, rx.id, "PRESCRIPTION_UPDATED", updated_rx=rx, redis=redis
             )
+            if changes:
+                is_order_only = all(f in ("diagnosis", "instructions", "dates") for f in changed_fields)
+                diag_label = (rx.diagnosis or "Đơn thuốc điều trị").strip()
+                should_notify = True
+                if is_order_only:
+                    redis_dedup_key = f"rx_update_notif:{patient_uuid}:{diag_label}"
+                    try:
+                        from app.services.redis import redis_service
+                        r = redis or await redis_service._client()
+                        if r is not None:
+                            acquired = await r.set(redis_dedup_key, "1", ex=5, nx=True)
+                            should_notify = bool(acquired)
+                        else:
+                            raise RuntimeError("No redis")
+                    except Exception:
+                        dedup_map = getattr(self, "_recent_rx_update_notif", None)
+                        if dedup_map is None:
+                            dedup_map = {}
+                            setattr(self, "_recent_rx_update_notif", dedup_map)
+                        now_ts = datetime.now(timezone.utc).timestamp()
+                        last_ts = dedup_map.get(redis_dedup_key, 0.0)
+                        if now_ts - last_ts <= 5.0:
+                            should_notify = False
+                        else:
+                            dedup_map[redis_dedup_key] = now_ts
+
+                if should_notify:
+                    eld_prof = await db.get(ElderlyProfile, patient_uuid)
+                    p_name = (eld_prof.full_name if eld_prof and eld_prof.full_name else "người cao tuổi")
+                    doc_name = rx.doctor_name or "Bác sĩ"
+                    scope_label = f" ({rx.medication_name})" if not is_order_only else ""
+                    summary_msg = (
+                        f"💊 {doc_name} đã cập nhật đơn thuốc điều trị '{diag_label}'{scope_label} "
+                        f"cho cụ {p_name}: {'; '.join(changes)}."
+                    )
+                    await self._notify_family_prescription(
+                        db=db,
+                        patient_uuid=patient_uuid,
+                        doctor_name=doc_name,
+                        med_summary=rx.medication_name or "",
+                        diagnosis=diag_label,
+                        alert_type="PRESCRIPTION_UPDATED",
+                        notif_title="💊 Đơn thuốc vừa được cập nhật",
+                        custom_message=summary_msg,
+                        extra_notes=f"RX_ID:{rx.id}|FIELDS:{','.join(changed_fields)}",
+                    )
             return _prescription_model_to_item(rx)
 
         return None

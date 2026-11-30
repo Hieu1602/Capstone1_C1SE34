@@ -111,10 +111,10 @@ export const PatientsPage: React.FC = () => {
     return doctorWebSocket.subscribe((event: any) => {
       const aType = String(event?.alert_type || event?.type || event?.data?.alert_type || '');
       if (!['PRESCRIPTION_CREATED', 'PRESCRIPTION_UPDATED', 'PRESCRIPTION_DELETED'].includes(aType)) return;
-      const pid = event?.data?.patient_id;
+      const pid = String(event?.data?.patient_id || event?.data?.elderly_id || event?.patient_id || '');
       if (!pid) return;
       patientDrawerCache.delete(pid);
-      if (pid === selectedPatientId) {
+      if (selectedPatientId && pid === String(selectedPatientId)) {
         doctorApi.getPrescriptions(pid).then((list) => setPrescriptions(list)).catch(() => {});
       }
     });
@@ -554,6 +554,7 @@ export const PatientsPage: React.FC = () => {
           onOpenPrescriptionModal={() => setShowPrescriptionModal(true)}
           onOpenAppointmentModal={() => setShowAppointmentModal(true)}
           onThresholdsSaved={handleRefreshDetail}
+          onRefresh={handleRefreshDetail}
         />
       )}
 

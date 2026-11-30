@@ -639,6 +639,8 @@ class AlertsWebSocket {
         alert_type: alertType,
         alert_level: incData.alert_level || (alertType === 'DEVICE_BATTERY_DEAD' || alertType === 'CRITICAL_TRIAD' || alertType === 'CARDIO_COLLAPSE' ? 'CRITICAL' : 'HIGH'),
         message: incData.message || incData.description || getDefaultAlertMessage(alertType),
+        notes: incData.notes,
+        elderly_id: incData.elderly_id || incData.patient_id,
         video_clip_url: incData.video_clip_url || null,
         thumbnail_url: incData.thumbnail_url || null,
         is_acknowledged: false,

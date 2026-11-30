@@ -4,6 +4,12 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { DoctorPatientDetail, PrescriptionItem, AppointmentItem } from '../../types';
 import { useDoctorAuthStore } from '../../store/useDoctorAuthStore';
+import {
+  formatPrescriptionCode,
+  formatRxDateRange,
+  groupPrescriptionsByOrder,
+  isPrescriptionActive,
+} from './prescriptionHelpers';
 
 interface PatientPrintSheetProps {
   patientDetail: DoctorPatientDetail;
@@ -145,44 +151,79 @@ export const PatientPrintSheet: React.FC<PatientPrintSheetProps> = ({
         <Row label="Chế độ dinh dưỡng" value={p.dietary_notes?.trim()} />
       </Section>
 
-      <Section title={`V. Đơn thuốc đang điều trị (${prescriptions.length})`}>
-        {prescriptions.length > 0 ? (
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="bg-gray-100">
-                <th className={`${cell} w-6`}>#</th>
-                <th className={`${cell} text-left`}>Tên thuốc</th>
-                <th className={`${cell} text-left`}>Liều / Tần suất</th>
-                <th className={`${cell} text-left`}>Giờ uống</th>
-                <th className={`${cell} text-left`}>Hướng dẫn</th>
-                <th className={`${cell} text-left`}>Thời gian</th>
-              </tr>
-            </thead>
-            <tbody>
-              {prescriptions.map((rx, i) => (
-                <tr key={rx.id} className="break-inside-avoid">
-                  <td className={`${cell} text-center`}>{i + 1}</td>
-                  <td className={cell}>
-                    <b>{rx.medication_name}</b>
-                    {rx.diagnosis && <div className="text-[9pt] text-gray-700">Chẩn đoán: {rx.diagnosis}</div>}
-                  </td>
-                  <td className={cell}>
-                    {rx.dosage}
-                    {rx.frequency ? ` – ${rx.frequency}` : ''}
-                  </td>
-                  <td className={cell}>{(rx.schedule_times || []).join(', ') || '—'}</td>
-                  <td className={cell}>{rx.instructions || '—'}</td>
-                  <td className={cell}>
-                    {fmtDate(rx.start_date)} → {fmtDate(rx.end_date)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p>Không có đơn thuốc đang điều trị.</p>
-        )}
-      </Section>
+      {(() => {
+        const groupedPrescriptions = groupPrescriptionsByOrder(prescriptions);
+        return (
+          <Section title={`V. Đơn thuốc đang điều trị (${groupedPrescriptions.length} đơn · ${prescriptions.length} thuốc)`}>
+            {groupedPrescriptions.length > 0 ? (
+              <div className="space-y-3">
+                {groupedPrescriptions.map((group, gIdx) => {
+                  const rxCode = formatPrescriptionCode(group.items[0]?.id);
+                  const dateRangeText = formatRxDateRange(group.startDate, group.endDate, group.createdAt);
+                  const isActive = isPrescriptionActive(undefined, group.endDate);
+                  return (
+                    <div key={group.key} className="break-inside-avoid border border-gray-400">
+                      <div className="bg-gray-100 px-2.5 py-1.5 border-b border-gray-400 flex flex-wrap justify-between gap-2 text-[9.5pt]">
+                        <div>
+                          <b>
+                            {gIdx + 1}. {group.title}
+                          </b>{' '}
+                          <span className="text-gray-700">({rxCode})</span>
+                        </div>
+                        <div className="text-gray-800">
+                          {group.isFamilyAdded
+                            ? 'Người nhà tự thêm'
+                            : group.doctorName
+                              ? `BS. ${String(group.doctorName).replace(/^(BS\.?|Bác sĩ)\s*/i, '')}`
+                              : 'Bác sĩ phụ trách'}
+                          {dateRangeText ? ` • ${dateRangeText}` : ''} •{' '}
+                          <b>{isActive ? 'Đang dùng' : 'Đã hoàn thành'}</b>
+                        </div>
+                      </div>
+                      {group.generalNotes && (
+                        <div className="px-2.5 py-1 text-[9pt] italic border-b border-gray-300 bg-gray-50">
+                          Dặn dò: {group.generalNotes}
+                        </div>
+                      )}
+                      <table className="w-full border-collapse">
+                        <thead>
+                          <tr className="bg-gray-50">
+                            <th className={`${cell} border-t-0 border-l-0 w-6`}>#</th>
+                            <th className={`${cell} border-t-0 text-left`}>Tên thuốc</th>
+                            <th className={`${cell} border-t-0 text-left`}>Tổng</th>
+                            <th className={`${cell} border-t-0 text-left`}>Liều / Tần suất</th>
+                            <th className={`${cell} border-t-0 text-left`}>Giờ uống</th>
+                            <th className={`${cell} border-t-0 border-r-0 text-left`}>Cách dùng</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.items.map((rx, i) => (
+                            <tr key={rx.id} className="break-inside-avoid">
+                              <td className={`${cell} border-l-0 border-b-0 text-center`}>{i + 1}</td>
+                              <td className={`${cell} border-b-0`}>
+                                <b>{rx.medication_name}</b>
+                              </td>
+                              <td className={`${cell} border-b-0`}>{rx.quantity || '—'}</td>
+                              <td className={`${cell} border-b-0`}>
+                                {rx.dosage}
+                                {rx.frequency ? ` • ${rx.frequency}` : ''}
+                              </td>
+                              <td className={`${cell} border-b-0`}>{(rx.schedule_times || []).join(', ') || '—'}</td>
+                              <td className={`${cell} border-r-0 border-b-0`}>{rx.instructions || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p>Không có đơn thuốc đang điều trị.</p>
+            )}
+          </Section>
+        );
+      })()}
 
       <Section title="VI. Lịch khám sắp tới">
         {upcoming.length > 0 ? (

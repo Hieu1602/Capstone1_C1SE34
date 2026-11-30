@@ -250,12 +250,18 @@ export default function DoctorPatientDetailScreen() {
           const liveHr = event?.heart_rate != null ? Number(event.heart_rate) : undefined;
           const liveSpo2 = event?.spo2 != null ? Number(event.spo2) : undefined;
           const liveTemp = event?.skin_temp_max != null ? Number(event.skin_temp_max) : undefined;
+          const rawSteps = event?.steps ?? event?.raw_payload?.steps;
+          const liveSteps = rawSteps != null ? Number(rawSteps) : undefined;
+          const liveActivity =
+            event?.activity_state || event?.activity || event?.raw_payload?.activity_state || undefined;
           const prev = detailRef.current;
           const next: PatientDetail = {
             ...prev,
             heart_rate: liveHr !== undefined && liveHr > 0 ? liveHr : prev.heart_rate,
             spo2: liveSpo2 !== undefined && liveSpo2 > 0 ? liveSpo2 : prev.spo2,
             skin_temp_max: liveTemp !== undefined && liveTemp > 0 ? liveTemp : prev.skin_temp_max,
+            steps: liveSteps !== undefined && !Number.isNaN(liveSteps) ? liveSteps : prev.steps,
+            activity_state: liveActivity || prev.activity_state,
           };
           setDetail(next);
           setPatientDetailCache(patientId, next);
