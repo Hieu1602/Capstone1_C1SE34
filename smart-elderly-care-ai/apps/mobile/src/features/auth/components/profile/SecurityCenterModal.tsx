@@ -1,3 +1,8 @@
+// ==============================================================================
+// SecurityCenterModal – Trung tâm bảo mật tài khoản (2FA, Thiết bị, Nhật ký,
+// Đổi mật khẩu, Xóa tài khoản vĩnh viễn và Câu hỏi bảo mật thường gặp)
+// ==============================================================================
+
 import { LocalizedText as Text, LocalizedAlert as Alert } from '../../../../i18n/LocalizedComponents';
 import React, { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,11 +27,17 @@ import { usersApi } from "../../../../services/api";
 import { useAuthStore } from "../../../../store/useAuthStore";
 import * as Location from "expo-location";
 
+/** Props của modal Trung tâm bảo mật. */
 interface SecurityCenterModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Callback đóng modal. */
     onClose: () => void;
+    /** Callback tùy chọn khi mở chức năng đổi mật khẩu từ bên ngoài. */
     onChangePasswordPress?: () => void;
+    /** Callback gửi yêu cầu đổi mật khẩu lên API, trả về true nếu thành công. */
     onSubmitChangePassword?: (
         currentPass: string,
         newPass: string,
@@ -34,6 +45,11 @@ interface SecurityCenterModalProps {
     ) => Promise<boolean>;
 }
 
+/**
+ * Màn hình Trung tâm bảo mật dạng trượt ngang gồm tổng quan trạng thái bảo mật
+ * và các màn hình chi tiết: xác minh 2 bước (SMS 2FA), quản lý thiết bị đầu cuối,
+ * nhật ký đăng nhập, đổi mật khẩu, xóa tài khoản 2 bước và mục hỏi đáp bảo mật.
+ */
 export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     visible,
     isDarkMode,
@@ -46,6 +62,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     const isEn = i18n.language?.startsWith('en');
     const [isChangePasswordModalVisible, setIsChangePasswordModalVisible] = useState(false);
 
+    /** Trả về nội dung giải đáp chi tiết (Việt/Anh) tương ứng với câu hỏi bảo mật được chọn. */
     const getSecurityQuestionAnswer = (q: string) => {
         if (
             q === "Mật khẩu mã hóa thiết bị là gì?" ||
@@ -76,6 +93,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
             : "Hệ thống Smart Elderly Care AI sử dụng nhiều lớp bảo vệ tài khoản, xác minh thiết bị và mã xác thực để hạn chế truy cập trái phép. Bạn nên bật xác minh hai bước và thường xuyên kiểm tra lịch sử đăng nhập.";
     };
 
+    // Trạng thái 2FA, màn hình chi tiết đang mở và dữ liệu thiết bị / lịch sử đăng nhập
     const authTwoFactor = useAuthStore((s) => s.two_factor_enabled);
     const [twoFactorEnabled, setTwoFactorEnabled] = useState(authTwoFactor || false);
     const [isUpdating2FA, setIsUpdating2FA] = useState(false);
@@ -87,6 +105,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     const [isLoadingTerminals, setIsLoadingTerminals] = useState(false);
     const [isLoadingHistories, setIsLoadingHistories] = useState(false);
 
+    /** Lấy danh sách thiết bị đang đăng nhập (kèm vị trí hiện tại nếu đã cấp quyền GPS). */
     const fetchTerminalsData = async () => {
         setIsLoadingTerminals(true);
         try {
@@ -127,6 +146,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         }
     };
 
+    /** Tải 20 phiên đăng nhập gần nhất từ backend. */
     const fetchLoginHistoriesData = async () => {
         setIsLoadingHistories(true);
         try {
@@ -141,6 +161,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         }
     };
 
+    /** Định dạng mốc thời gian đăng nhập theo dạng "Hôm nay · HH:mm" hoặc "DD/MM · HH:mm". */
     const formatLoginDate = (dateStr?: string | null) => {
         if (!dateStr) return "Hôm nay · Vừa xong";
         try {
@@ -159,6 +180,8 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
             return dateStr;
         }
     };
+
+    // State cho màn chi tiết FAQ và form đổi mật khẩu
     const [selectedSecurityQuestion, setSelectedSecurityQuestion] = useState("");
     const [currentPassword, setCurrentPassword] = useState("");
     const [newPassword, setNewPassword] = useState("");
@@ -173,6 +196,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     } | null>(null);
     const scrollRef = useRef<any>(null);
 
+    // Khi modal mở: cuộn lên đầu, đồng bộ trạng thái 2FA từ server và tải danh sách thiết bị + nhật ký
     useEffect(() => {
         if (visible) {
             scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -192,6 +216,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         }
     }, [visible]);
 
+    /** Bật/tắt xác minh 2 bước (OTP SMS) theo kiểu optimistic UI và đồng bộ với store. */
     const handleToggle2FA = async (val: boolean) => {
         setTwoFactorEnabled(val);
         setIsUpdating2FA(true);
@@ -216,6 +241,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         }
     };
 
+    /** Đặt lại toàn bộ trạng thái form đổi mật khẩu. */
     const resetPasswordForm = () => {
         setCurrentPassword("");
         setNewPassword("");
@@ -226,6 +252,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         setPasswordFeedback(null);
     };
 
+    // State cho quy trình xóa tài khoản vĩnh viễn 2 bước (chọn lý do -> xác thực mật khẩu)
     const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
     const [deletePassword, setDeletePassword] = useState("");
     const [showDeletePassword, setShowDeletePassword] = useState(false);
@@ -236,6 +263,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     const [isDeletingAccount, setIsDeletingAccount] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
 
+    /** Đặt lại toàn bộ trạng thái form xóa tài khoản về bước 1. */
     const resetDeleteAccountForm = () => {
         setDeleteStep(1);
         setDeletePassword("");
@@ -248,6 +276,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         setIsDeletingAccount(false);
     };
 
+    /** Kiểm tra mật khẩu xác nhận, hỏi xác nhận lần cuối và gọi API xóa vĩnh viễn tài khoản. */
     const handleDeleteAccount = async () => {
         if (!deletePassword.trim()) {
             setDeleteError("Vui lòng nhập mật khẩu để xác thực.");
@@ -321,6 +350,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         );
     };
 
+    /** Mở màn hình chi tiết bảo mật tương ứng (hoặc modal Đổi mật khẩu độc lập). */
     const openSecurityDetail = (
         type: "twoFactor" | "devices" | "logins" | "question" | "changePassword" | "deleteAccount",
     ) => {
@@ -340,6 +370,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         setSecurityDetail(type);
     };
 
+    /** Reset các form con và đóng modal Trung tâm bảo mật. */
     const handleClose = () => {
         resetPasswordForm();
         resetDeleteAccountForm();
@@ -347,6 +378,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         onClose();
     };
 
+    /** Kiểm tra hợp lệ và gửi yêu cầu đổi mật khẩu (nếu dùng form đổi mật khẩu nội bộ). */
     const handleChangePasswordSubmit = async () => {
         if (!currentPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) {
             setPasswordFeedback({

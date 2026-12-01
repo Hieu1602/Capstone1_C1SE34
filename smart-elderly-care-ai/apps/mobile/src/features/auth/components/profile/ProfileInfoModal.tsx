@@ -1,3 +1,7 @@
+// ==============================================================================
+// ProfileInfoModal – Modal thông tin tài khoản cá nhân (Ảnh đại diện, Tên, SĐT, Mật khẩu, Đăng xuất)
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React, { useState } from "react";
 import {
@@ -19,21 +23,38 @@ import { ViewAvatarModal } from "./ViewAvatarModal";
 import { validateFullName, sanitizeNameInput } from "../../utils/nameValidation";
 import { maskPhoneNumber } from "../../utils/phoneValidation";
 
+/** Props của modal hồ sơ cá nhân. */
 interface ProfileInfoModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Tên hiển thị hiện tại của người dùng. */
     displayName: string;
+    /** Số điện thoại hiện tại của người dùng (hiển thị dạng đã che một phần). */
     phone: string;
+    /** Đường dẫn ảnh đại diện hiện tại (hoặc null nếu chưa có). */
     avatarUri: string | null;
+    /** Đóng modal hồ sơ cá nhân. */
     onClose: () => void;
+    /** Chụp ảnh đại diện mới bằng camera. */
     onPickFromCamera: () => void;
+    /** Chọn ảnh đại diện từ thư viện thiết bị. */
     onPickFromLibrary: () => void;
+    /** Mở màn hình đổi mật khẩu. */
     onChangePasswordPress: () => void;
+    /** Thực thi đăng xuất sau khi người dùng xác nhận. */
     onLogoutPress: () => void;
+    /** Gọi API cập nhật họ tên mới, trả về true nếu thành công. */
     onSaveName: (newName: string) => Promise<boolean>;
+    /** Gọi API cập nhật số điện thoại mới kèm mã OTP, trả về true nếu thành công. */
     onSavePhone: (newPhone: string, otpCode: string) => Promise<boolean>;
 }
 
+/**
+ * Màn hình modal trượt ngang hiển thị và cho phép chỉnh sửa thông tin cá nhân:
+ * ảnh đại diện, họ và tên, số điện thoại (qua OTP), mật khẩu và đăng xuất.
+ */
 export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
     visible,
     isDarkMode,
@@ -48,22 +69,27 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
     onSaveName,
     onSavePhone,
 }) => {
+    // Trạng thái hiển thị các modal / bottom sheet con bên trong trang hồ sơ
     const [isAvatarPickerVisible, setIsAvatarPickerVisible] = useState(false);
     const [isViewingAvatar, setIsViewingAvatar] = useState(false);
     const [isEditingName, setIsEditingName] = useState(false);
     const [isLogoutConfirmVisible, setIsLogoutConfirmVisible] = useState(false);
+    // Trạng thái form chỉnh sửa họ tên
     const [draftName, setDraftName] = useState(displayName);
     const [isSavingName, setIsSavingName] = useState(false);
     const [nameError, setNameError] = useState<string | null>(null);
 
+    // Trạng thái mở modal đổi số điện thoại
     const [isEditingPhone, setIsEditingPhone] = useState(false);
 
+    /** Mở modal sửa họ tên và nạp lại giá trị hiện tại. */
     const handleOpenEditName = () => {
         setDraftName(displayName);
         setNameError(null);
         setIsEditingName(true);
     };
 
+    /** Gọi API lưu họ tên sau khi người dùng đã xác nhận trong hộp thoại Alert. */
     const executeSaveName = async (cleanName: string) => {
         setIsSavingName(true);
         setNameError(null);
@@ -80,6 +106,7 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
         }
     };
 
+    /** Kiểm tra hợp lệ họ tên và hiển thị hộp thoại xác nhận trước khi lưu. */
     const handleSaveName = () => {
         const cleanName = draftName.trim();
         const validation = validateFullName(cleanName);
@@ -98,6 +125,7 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
         );
     };
 
+    /** Đóng modal sửa họ tên; nếu có thay đổi chưa lưu thì hỏi xác nhận trước khi thoát. */
     const handleCloseEditName = () => {
         const isDirty = draftName.trim() !== (displayName || "").trim();
         if (isDirty) {
@@ -127,10 +155,12 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
         }
     };
 
+    /** Mở modal đổi số điện thoại. */
     const handleOpenEditPhone = () => {
         setIsEditingPhone(true);
     };
 
+    /** Đóng modal đổi số điện thoại. */
     const handleCloseEditPhone = () => {
         setIsEditingPhone(false);
     };
@@ -151,6 +181,7 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
                     ]}
                     onPress={() => {}}
                 >
+                    {/* Nút quay lại ở góc trên bên trái */}
                     <TouchableOpacity
                         style={[
                             styles.backButton,
@@ -172,6 +203,7 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
                         />
                     </TouchableOpacity>
 
+                    {/* Khu vực ảnh đại diện cỡ lớn và tên người dùng */}
                     <View style={styles.avatarContainerLarge}>
                         <View style={styles.avatarWrapperLarge}>
                             {/* Chạm vào vòng tròn ảnh hoặc máy ảnh để chọn ảnh / chụp ảnh */}
@@ -231,6 +263,7 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
                         </Text>
                     </View>
 
+                    {/* Thẻ danh sách thông tin tài khoản: Họ tên, Số điện thoại, Đổi mật khẩu */}
                     <View
                         style={[
                             styles.profileInfoListCard,
@@ -348,6 +381,7 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
                         </TouchableOpacity>
                     </View>
 
+                    {/* Nút mở hộp thoại xác nhận đăng xuất */}
                     <TouchableOpacity
                         style={styles.logoutButton}
                         activeOpacity={0.9}

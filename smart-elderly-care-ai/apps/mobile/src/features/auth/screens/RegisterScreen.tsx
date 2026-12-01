@@ -32,6 +32,12 @@ import { useHealthStore } from "../../../store/useHealthStore";
 import { usePatientStore } from "../../../store/usePatientStore";
 import { useAlertStore } from "../../../store/useAlertStore";
 
+/**
+ * Màn hình Đăng ký tài khoản 3 bước:
+ * 1) Chọn vai trò (`select_role`: Người thân / Bác sĩ gia đình),
+ * 2) Nhập biểu mẫu thông tin & tra cứu CCHN (nếu là Bác sĩ),
+ * 3) Xác minh OTP SMS và tạo tài khoản.
+ */
 export default function RegisterScreen({ route, navigation }: any) {
     // Trạng thái màn hình:
     // - 'select_role': Màn hình chọn vai trò trực quan (Người thân vs Bác sĩ)
@@ -46,14 +52,14 @@ export default function RegisterScreen({ route, navigation }: any) {
         initialRole,
     );
 
-    // Form states
+    // State biểu mẫu đăng ký chung
     const [fullName, setFullName] = useState("");
     const [phone, setPhone] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    // Doctor-specific states
+    // State thông tin chuyên môn dành riêng cho Bác sĩ gia đình
     const [cchnNumber, setCchnNumber] = useState("");
     const [workplace, setWorkplace] = useState("");
     const [specialty, setSpecialty] = useState("");
@@ -61,15 +67,16 @@ export default function RegisterScreen({ route, navigation }: any) {
     const [cchnVerifiedInfo, setCchnVerifiedInfo] =
         useState<CchnVerifiedInfo | null>(null);
 
-    // Password visibility
+    // Trạng thái ẩn/hiện mật khẩu
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-    // OTP & Loading states
+    // Trạng thái mã OTP, đang tải và bộ đếm gửi lại mã (60s)
     const [otp, setOtp] = useState("");
     const [loading, setLoading] = useState(false);
     const [resendSeconds, setResendSeconds] = useState(0);
 
+    // Đếm ngược thời gian chờ gửi lại OTP mỗi giây
     useEffect(() => {
         if (resendSeconds <= 0) return undefined;
         const timer = setInterval(() => {
@@ -78,13 +85,16 @@ export default function RegisterScreen({ route, navigation }: any) {
         return () => clearInterval(timer);
     }, [resendSeconds]);
 
+    /** Bắt đầu đếm ngược 60 giây cho nút gửi lại mã OTP. */
     const startResendCountdown = () => setResendSeconds(60);
 
+    /** Chọn vai trò tài khoản ở bước 1 và chuyển sang bước nhập biểu mẫu. */
     const handleChooseRole = (role: "user" | "doctor") => {
         setAccountType(role);
         setStep("form");
     };
 
+    /** Gọi API tra cứu & xác minh Chứng chỉ hành nghề (CCHN) và tự điền nơi công tác/chuyên khoa nếu có. */
     const handleCheckCchn = async () => {
         const cleanCchn = cchnNumber.trim();
         const cleanName = fullName.trim();
@@ -133,6 +143,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         }
     };
 
+    /** Kiểm tra nhanh SĐT đã tồn tại trong hệ thống hay chưa ngay khi người dùng rời khỏi ô nhập SĐT. */
     const handleBlurPhone = async () => {
         const formatted = normalizePhone(phone);
         if (!formatted || formatted.length < 9) return;
@@ -147,6 +158,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         } catch (_) {}
     };
 
+    /** Bước 2 -> Bước 3: Kiểm tra hợp lệ toàn bộ biểu mẫu, kiểm tra trùng SĐT và gửi mã OTP SMS. */
     const handleRegister = async () => {
         setErrorMessage(null);
         const formattedPhone = normalizePhone(phone);
@@ -299,6 +311,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         }
     };
 
+    /** Gửi lại mã OTP SMS khi bộ đếm 60 giây đã về 0. */
     const resendOtp = async () => {
         if (resendSeconds > 0) return;
 
@@ -327,6 +340,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         }
     };
 
+    /** Bước 3: Xác thực mã OTP 6 chữ số và tạo tài khoản Bác sĩ hoặc Thành viên trên backend. */
     const completeRegistration = async () => {
         setErrorMessage(null);
         const formattedPhone = normalizePhone(phone);
@@ -454,6 +468,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         }
     };
 
+    /** Xử lý nút Quay lại theo từng bước (`verify` -> `form` -> `select_role` -> màn trước). */
     const handleBack = () => {
         if (step === "verify") {
             setStep("form");

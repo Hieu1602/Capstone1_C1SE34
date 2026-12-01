@@ -1,5 +1,9 @@
-// ProfileScreen.tsx
-// Màn hình Cá nhân / Quản trị hệ thống (Phong cách Elderly Care AI)
+// ==============================================================================
+// ProfileScreen.tsx – Màn hình Menu / Cá nhân & Quản trị hệ thống
+// ------------------------------------------------------------------------------
+// Tổng hợp thẻ hồ sơ người dùng, lưới lối tắt chức năng, tìm kiếm nhanh Menu,
+// các khối accordion Trợ giúp / Cài đặt và các modal thao tác tài khoản.
+// ==============================================================================
 
 import React, { useEffect, useState, useMemo } from 'react';
 import {
@@ -38,19 +42,26 @@ import {
   AppearanceSettingsModal,
 } from '../components/settings';
 
+/**
+ * Màn hình tab Menu/Cá nhân của ứng dụng, kết nối hook `useProfileManager`
+ * để điều phối các modal cài đặt, hồ sơ cá nhân, tìm kiếm nhanh và tham gia nhà.
+ */
 export default function ProfileScreen({ navigation, route }: any) {
   const mgr = useProfileManager(navigation, route);
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const [isJoinCodeModalVisible, setIsJoinCodeModalVisible] = useState(false);
   const { userRole, role, permissions } = useAuthStore();
 
+  /** Gửi yêu cầu tham gia nhà bằng mã mời và đồng bộ lại thông tin nhà + quyền hạn. */
   const handleJoinHouse = async (inputCode: string) => {
     await householdApi.joinHouse(inputCode);
     await useVitalStore.getState().fetchHouseFromBackend?.();
     await useAuthStore.getState().fetchMyPermissions?.();
   };
+  // Xác định quyền Chủ hộ để hiển thị thêm mục mời thành viên trong danh sách tìm kiếm
   const isOwner = userRole === 'admin' || role === 'admin' || permissions?.is_owner === true || permissions?.role_in_house === 'OWNER';
 
+  // Làm mới quyền hạn người dùng khi màn hình mở và mỗi lần quay lại focus
   useEffect(() => {
     useAuthStore.getState().fetchMyPermissions?.();
     return navigation?.addListener?.('focus', () => {
@@ -58,6 +69,7 @@ export default function ProfileScreen({ navigation, route }: any) {
     });
   }, [navigation]);
 
+  // Danh sách toàn bộ mục tính năng/cài đặt phục vụ modal tìm kiếm nhanh `MenuSearchModal`
   const searchItems = useMemo<SearchableMenuItem[]>(() => {
     const isDark = mgr.isDarkMode;
 

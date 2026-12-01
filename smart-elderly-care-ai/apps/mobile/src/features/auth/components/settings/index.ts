@@ -1,3 +1,7 @@
+// ==============================================================================
+// settings/index.ts – Barrel export các modal cài đặt & SlideRightModal
+// ==============================================================================
+
 export * from "./FontSizeSettingsModal";
 export * from "./NotificationSettingsModal";
 export * from "./AppearanceSettingsModal";

@@ -1,3 +1,7 @@
+// ==============================================================================
+// AboutAppModal – Modal "Thông tin" (Điều khoản sử dụng & Thông tin ứng dụng)
+// ==============================================================================
+
 import React, { useState } from "react";
 import {
     View,
@@ -14,21 +18,33 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 import { SlideRightModal } from "./SlideRightModal";
 
+/** Props của modal thông tin ứng dụng và điều khoản sử dụng. */
 interface AboutAppModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Dữ liệu tài liệu/phiên bản dự án tải từ backend (nếu có). */
     docData: any;
+    /** Callback đóng modal. */
     onClose: () => void;
 }
 
+/**
+ * Modal trượt ngang hiển thị danh mục "Thông tin" gồm 2 trang chi tiết:
+ * - `terms`: Điều khoản sử dụng.
+ * - `app`: Thông tin ứng dụng, phiên bản và khối gọi nhanh tổng đài CSKH 24/7.
+ */
 export const AboutAppModal: React.FC<AboutAppModalProps> = ({
     visible,
     isDarkMode,
     docData,
     onClose,
 }) => {
+    // Mục chi tiết đang xem: null = danh sách chính, "terms" = điều khoản, "app" = thông tin ứng dụng
     const [infoDetail, setInfoDetail] = useState<"terms" | "app" | null>(null);
 
+    /** Đặt lại mục đang xem và đóng modal. */
     const handleClose = () => {
         setInfoDetail(null);
         onClose();

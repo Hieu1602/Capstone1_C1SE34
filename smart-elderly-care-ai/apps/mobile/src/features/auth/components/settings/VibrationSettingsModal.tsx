@@ -1,3 +1,7 @@
+// ==============================================================================
+// VibrationSettingsModal – Modal bật/tắt chế độ rung khi có cảnh báo & thông báo
+// ==============================================================================
+
 import React from "react";
 import {
     View,
@@ -12,14 +16,24 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 import { SlideRightModal } from "./SlideRightModal";
 
+/** Props của modal cài đặt rung. */
 interface VibrationSettingsModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Trạng thái bật/tắt rung thiết bị khi có thông báo mới. */
     vibrationEnabled: boolean;
+    /** Callback thay đổi trạng thái rung. */
     onToggleVibration: (val: boolean) => void;
+    /** Callback đóng modal. */
     onClose: () => void;
 }
 
+/**
+ * Modal trượt ngang cung cấp công tắc bật/tắt phản hồi rung
+ * mỗi khi ứng dụng nhận được cảnh báo hoặc thông báo mới.
+ */
 export const VibrationSettingsModal: React.FC<VibrationSettingsModalProps> = ({
     visible,
     isDarkMode,

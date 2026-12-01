@@ -35,16 +35,23 @@ const COLLAGE_IMAGES = {
   bottomRight: 'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=500&q=80',
 };
 
+/**
+ * Màn hình Chào mừng đầu tiên của ứng dụng: hiển thị bộ ảnh collage, logo thương hiệu,
+ * hộp kiểm đồng ý Điều khoản dịch vụ / Chính sách quyền riêng tư và 2 nút Đăng ký / Đăng nhập.
+ */
 export default function WelcomeScreen({ navigation }: any) {
+  // Trạng thái đồng ý điều khoản và đóng/mở modal xem chi tiết điều khoản pháp lý
   const [isAgreed, setIsAgreed] = useState(false);
   const [legalModalVisible, setLegalModalVisible] = useState(false);
   const [legalModalType, setLegalModalType] = useState<LegalModalType>('terms');
 
+  /** Mở hộp thoại Điều khoản dịch vụ (`terms`) hoặc Chính sách quyền riêng tư (`privacy`). */
   const handleOpenLegal = (type: LegalModalType) => {
     setLegalModalType(type);
     setLegalModalVisible(true);
   };
 
+  /** Kiểm tra người dùng đã đồng ý điều khoản chưa trước khi chuyển sang Register hoặc Login. */
   const handleNavigate = (screen: 'Register' | 'Login') => {
     if (!isAgreed) {
       Alert.alert(

@@ -1,18 +1,34 @@
+// ==============================================================================
+// ProfileHelpAccordion – Mục thu gọn/mở rộng "Trợ giúp và hỗ trợ" trong Menu
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+/** Props của khối accordion Trợ giúp và hỗ trợ. */
 interface ProfileHelpAccordionProps {
+  /** Trạng thái đang mở rộng hay thu gọn danh sách mục con. */
   isExpanded: boolean;
+  /** Chuyển đổi trạng thái mở/đóng accordion. */
   onToggle: () => void;
+  /** Bật/tắt giao diện Dark Mode. */
   isDarkMode: boolean;
+  /** Bảng màu theme hiện tại. */
   colors: any;
+  /** Gọi đường dây nóng cấp cứu y tế 115. */
   onCallEmergency: () => void;
+  /** Mở hộp thoại liên hệ tổng đài hỗ trợ kỹ thuật CSKH 24/7. */
   onOpenSupport: () => void;
+  /** Điều hướng tới trang hướng dẫn sử dụng / thông tin ứng dụng. */
   onNavigateAppInfo: () => void;
 }
 
+/**
+ * Thẻ accordion "Trợ giúp và hỗ trợ" cung cấp lối tắt đến:
+ * 1) Cấp cứu y tế 115, 2) Tổng đài CSKH 24/7, 3) Hướng dẫn sử dụng.
+ */
 export const ProfileHelpAccordion: React.FC<ProfileHelpAccordionProps> = ({
   isExpanded,
   onToggle,
@@ -32,6 +48,7 @@ export const ProfileHelpAccordion: React.FC<ProfileHelpAccordionProps> = ({
         },
       ]}
     >
+      {/* Header accordion: bấm để mở rộng hoặc thu gọn */}
       <TouchableOpacity
         style={styles.fbAccordionHeader}
         activeOpacity={0.7}
@@ -59,6 +76,7 @@ export const ProfileHelpAccordion: React.FC<ProfileHelpAccordionProps> = ({
         />
       </TouchableOpacity>
 
+      {/* Danh sách mục con hiển thị khi accordion đang mở */}
       {isExpanded && (
         <View style={styles.fbAccordionBody}>
           {/* Cấp cứu 115 */}

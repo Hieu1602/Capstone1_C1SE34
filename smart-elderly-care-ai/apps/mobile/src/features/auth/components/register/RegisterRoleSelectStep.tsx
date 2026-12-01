@@ -1,3 +1,7 @@
+// ==============================================================================
+// RegisterRoleSelectStep – Bước 1 đăng ký: Chọn vai trò (Người thân / Bác sĩ gia đình)
+// ==============================================================================
+
 import React from "react";
 import {
     View,
@@ -10,14 +14,24 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 
+/** Props của bước chọn vai trò tài khoản khi đăng ký. */
 interface RegisterRoleSelectStepProps {
+    /** Vai trò hiện đang được chọn (`user` hoặc `doctor`). */
     accountType: "user" | "doctor";
+    /** Cập nhật vai trò được chọn. */
     onSelectRole: (role: "user" | "doctor") => void;
+    /** Xác nhận vai trò và chuyển sang bước nhập biểu mẫu đăng ký. */
     onContinue: (role: "user" | "doctor") => void;
+    /** Quay lại màn hình trước đó. */
     onBack: () => void;
+    /** Chuyển sang màn hình Đăng nhập nếu người dùng đã có tài khoản. */
     onGoToLogin: () => void;
 }
 
+/**
+ * Màn hình bước 1 của luồng đăng ký cho phép người dùng chọn loại tài khoản
+ * (Người thân / Gia đình hoặc Bác sĩ gia đình) trước khi điền thông tin.
+ */
 export const RegisterRoleSelectStep: React.FC<RegisterRoleSelectStepProps> = ({
     accountType,
     onSelectRole,

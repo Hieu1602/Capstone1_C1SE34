@@ -1,3 +1,7 @@
+// ==============================================================================
+// FontSizeSettingsModal – Modal cấu hình kích thước phông chữ (Hệ thống / Tùy chỉnh)
+// ==============================================================================
+
 import React, { useRef, useState } from "react";
 import {
     View,
@@ -12,18 +16,31 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 import { SlideRightModal } from "./SlideRightModal";
 
+/** 5 mức tỷ lệ phóng to/thu nhỏ chữ tương ứng với 5 nấc trên thanh kéo (index 0..4). */
 const FONT_SCALE_LEVELS = [0.85, 1, 1.15, 1.3, 1.5];
 
+/** Props của modal tùy chỉnh kích thước phông chữ. */
 interface FontSizeSettingsModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Chế độ cỡ chữ hiện tại: theo hệ thống hoặc tùy chỉnh. */
     fontSizeMode: "system" | "custom";
+    /** Chỉ số mức cỡ chữ tùy chỉnh (0..4 tương ứng `FONT_SCALE_LEVELS`). */
     customFontScale: number;
+    /** Callback chuyển giữa chế độ `system` và `custom`. */
     onApplyMode: (mode: "system" | "custom") => void;
+    /** Callback cập nhật chỉ số mức cỡ chữ khi kéo/chạm thanh trượt. */
     onUpdateScale: (scaleIndex: number) => void;
+    /** Callback đóng modal. */
     onClose: () => void;
 }
 
+/**
+ * Modal chọn kích thước phông chữ theo hệ thống hoặc tùy chỉnh bằng thanh kéo 5 nấc
+ * có vùng xem trước trực tiếp văn bản mẫu.
+ */
 export const FontSizeSettingsModal: React.FC<FontSizeSettingsModalProps> = ({
     visible,
     isDarkMode,
@@ -36,6 +53,7 @@ export const FontSizeSettingsModal: React.FC<FontSizeSettingsModalProps> = ({
     const [sliderWidth, setSliderWidth] = useState(0);
     const sliderTrackPosition = useRef(0);
 
+    // Bộ lắng nghe cử chỉ chạm/kéo ngang trên thanh trượt cỡ chữ
     const fontSliderResponder = useRef(
         PanResponder.create({
             onStartShouldSetPanResponder: () => true,
@@ -51,6 +69,7 @@ export const FontSizeSettingsModal: React.FC<FontSizeSettingsModalProps> = ({
         }),
     ).current;
 
+    /** Quy đổi tọa độ X của điểm chạm trên thanh trượt sang chỉ số mức cỡ chữ gần nhất (0..4). */
     const updateFontScaleByTouch = (touchX: number) => {
         if (!sliderWidth) return;
         const clampedX = Math.max(0, Math.min(sliderWidth, touchX));

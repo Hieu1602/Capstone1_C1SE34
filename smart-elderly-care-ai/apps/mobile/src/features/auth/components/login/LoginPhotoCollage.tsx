@@ -1,3 +1,7 @@
+// ==============================================================================
+// LoginPhotoCollage.tsx – Khối ảnh ghép trang trí phía trên màn hình Đăng nhập
+// ==============================================================================
+
 import React from "react";
 import {
     View,
@@ -9,8 +13,10 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LocalizedText } from "../../../../i18n/LocalizedComponents";
 
+// Lấy chiều rộng màn hình để tính tỉ lệ bố cục các thẻ ảnh ghép
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
+// Danh sách ảnh minh họa chăm sóc gia đình cùng tọa độ và kích thước từng thẻ
 const COLLAGE_ITEMS = [
     {
         key: "topLeft",
@@ -86,15 +92,19 @@ const COLLAGE_ITEMS = [
     },
 ] as const;
 
+/** Props cho phần ảnh ghép đầu trang đăng nhập. */
 interface LoginPhotoCollageProps {
+    /** Callback quay lại màn hình chào mừng (Welcome). */
     onBack: () => void;
 }
 
+/** Hiển thị dãy ảnh ghép minh họa kèm nút quay lại nổi ở góc trên bên trái. */
 export const LoginPhotoCollage: React.FC<LoginPhotoCollageProps> = ({
     onBack,
 }) => {
     return (
         <View style={styles.collageContainer}>
+            {/* Nút quay lại màn hình trước */}
             <TouchableOpacity
                 style={styles.backButton}
                 accessibilityRole="button"
@@ -105,6 +115,7 @@ export const LoginPhotoCollage: React.FC<LoginPhotoCollageProps> = ({
                 <LocalizedText style={styles.backButtonText}>Quay lại</LocalizedText>
             </TouchableOpacity>
 
+            {/* Render các thẻ ảnh ghép theo tọa độ cấu hình sẵn */}
             {COLLAGE_ITEMS.map((item) => (
                 <View key={item.key} style={[styles.card, item.style]}>
                     <Image
