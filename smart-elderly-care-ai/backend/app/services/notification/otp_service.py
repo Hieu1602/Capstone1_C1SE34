@@ -12,6 +12,7 @@ Tính năng:
 
 import hmac
 import logging
+import math
 import secrets
 import time
 from typing import Optional
@@ -22,8 +23,19 @@ from app.services.notification.esms_service import send_esms_sms
 
 logger = logging.getLogger(__name__)
 
+
+class OTPRateLimitError(RuntimeError):
+    """Lỗi vượt quá tần suất gửi lại OTP (60 giây/lần)."""
+
+
+class OTPLockoutError(RuntimeError):
+    """Lỗi khóa tạm OTP trong 10 phút sau khi nhập sai quá số lần cho phép."""
+
+
 # Thời hạn mã OTP còn hiệu lực (giây) - mặc định 5 phút
 OTP_TTL_SECONDS = 300
+# Thời gian khóa tạm OTP khi nhập sai quá 5 lần (giây) - mặc định 10 phút
+OTP_LOCK_SECONDS = int(getattr(settings, "OTP_LOCK_SECONDS", 600) or 600)
 # Thời hạn trạng thái "đã xác thực" được lưu để gọi tiếp /register hoặc /password/reset (10 phút)
 VERIFIED_TTL_SECONDS = 600
 
@@ -34,8 +46,8 @@ _LOCAL_OTP_STORE: dict[str, tuple[str, float]] = {}
 _LOCAL_VERIFIED_STORE: dict[str, float] = {}
 # phone -> last_sent_at (rate-limiting)
 _LOCAL_RATE_LIMIT_STORE: dict[str, float] = {}
-# phone -> failed_attempt_count
-_LOCAL_FAILED_ATTEMPTS: dict[str, int] = {}
+# phone -> (failed_attempt_count, expire_at)
+_LOCAL_FAILED_ATTEMPTS: dict[str, tuple[int, float]] = {}
 
 
 def _get_redis_client():
@@ -43,10 +55,23 @@ def _get_redis_client():
     try:
         import redis
         if getattr(settings, "REDIS_URL", None):
-            return redis.Redis.from_url(settings.REDIS_URL, decode_responses=True)
+            return redis.Redis.from_url(
+                settings.REDIS_URL,
+                decode_responses=True,
+                socket_connect_timeout=0.5,
+                socket_timeout=0.5,
+            )
     except Exception as exc:
         logger.debug("[OTP] Không thể kết nối Redis, sử dụng in-memory cache: %s", exc)
     return None
+
+
+def _get_lock_seconds() -> int:
+    return int(getattr(settings, "OTP_LOCK_SECONDS", OTP_LOCK_SECONDS) or 600)
+
+
+def _get_max_attempts() -> int:
+    return int(getattr(settings, "OTP_MAX_ATTEMPTS", 5) or 5)
 
 
 def generate_otp_code(length: int = 6) -> str:
@@ -58,7 +83,7 @@ def _check_rate_limit(phone: str) -> None:
     """
     Kiểm tra rate-limit: Không cho phép gửi OTP liên tục trong khoảng thời gian ngắn.
     Mặc định: 60 giây giữa 2 lần gửi.
-    Raise RuntimeError nếu vi phạm.
+    Raise OTPRateLimitError nếu vi phạm.
     """
     rate_limit_seconds = getattr(settings, "OTP_RATE_LIMIT_SECONDS", 60)
     now = time.time()
@@ -70,8 +95,8 @@ def _check_rate_limit(phone: str) -> None:
             if last_sent:
                 elapsed = now - float(last_sent)
                 if elapsed < rate_limit_seconds:
-                    remaining = int(rate_limit_seconds - elapsed)
-                    raise RuntimeError(
+                    remaining = max(1, math.ceil(rate_limit_seconds - elapsed))
+                    raise OTPRateLimitError(
                         f"Vui lòng chờ {remaining} giây trước khi gửi lại mã xác minh."
                     )
         except RuntimeError:
@@ -84,8 +109,8 @@ def _check_rate_limit(phone: str) -> None:
     if last_sent_at:
         elapsed = now - last_sent_at
         if elapsed < rate_limit_seconds:
-            remaining = int(rate_limit_seconds - elapsed)
-            raise RuntimeError(
+            remaining = max(1, math.ceil(rate_limit_seconds - elapsed))
+            raise OTPRateLimitError(
                 f"Vui lòng chờ {remaining} giây trước khi gửi lại mã xác minh."
             )
 
@@ -104,60 +129,116 @@ def _record_rate_limit(phone: str) -> None:
             logger.warning("[OTP] Lỗi ghi rate-limit Redis: %s", exc)
 
 
-def _check_max_attempts(phone: str) -> None:
+def _get_current_failed_attempts(phone: str) -> tuple[int, int]:
     """
-    Kiểm tra số lần nhập sai OTP liên tiếp.
-    Khóa tạm nếu vượt quá giới hạn (mặc định 5 lần).
+    Trả về `(so_lan_sai, so_giay_con_lai)` cho số điện thoại (hết hạn sau 10 phút).
+    Ưu tiên đọc từ Redis, dự phòng In-memory có kiểm tra expire_at.
     """
-    max_attempts = getattr(settings, "OTP_MAX_ATTEMPTS", 5)
-
+    now = time.time()
     r = _get_redis_client()
     if r:
         try:
-            attempts = r.get(f"otp_attempts:{phone}")
-            if attempts and int(attempts) >= max_attempts:
-                raise RuntimeError(
-                    "Bạn đã nhập sai mã OTP quá nhiều lần. Vui lòng chờ 10 phút rồi thử lại."
-                )
-        except RuntimeError:
-            raise
+            lock_ttl = r.ttl(f"otp_lock:{phone}")
+            if lock_ttl and lock_ttl > 0:
+                return _get_max_attempts(), int(lock_ttl)
+
+            raw_attempts = r.get(f"otp_attempts:{phone}")
+            if raw_attempts is not None:
+                attempts = int(raw_attempts)
+                ttl = r.ttl(f"otp_attempts:{phone}")
+                remaining_sec = int(ttl) if ttl and ttl > 0 else _get_lock_seconds()
+                return attempts, remaining_sec
         except Exception as exc:
             logger.warning("[OTP] Lỗi đọc attempts từ Redis: %s", exc)
 
-    # In-memory fallback
-    local_attempts = _LOCAL_FAILED_ATTEMPTS.get(phone, 0)
-    if local_attempts >= max_attempts:
-        raise RuntimeError(
-            "Bạn đã nhập sai mã OTP quá nhiều lần. Vui lòng chờ 10 phút rồi thử lại."
+    entry = _LOCAL_FAILED_ATTEMPTS.get(phone)
+    if entry:
+        attempts, expire_at = entry
+        if now < expire_at:
+            return attempts, max(1, math.ceil(expire_at - now))
+        _LOCAL_FAILED_ATTEMPTS.pop(phone, None)
+
+    return 0, 0
+
+
+def get_otp_remaining_attempts(phone: str) -> int:
+    """Trả về số lần nhập OTP sai còn lại trước khi bị khóa 10 phút."""
+    clean_phone = normalize_phone(phone)
+    max_attempts = _get_max_attempts()
+    attempts, _ = _get_current_failed_attempts(clean_phone)
+    return max(0, max_attempts - attempts)
+
+
+def _check_max_attempts(phone: str) -> None:
+    """
+    Kiểm tra số lần nhập sai OTP liên tiếp.
+    Khóa tạm 10 phút nếu đạt ngưỡng tối đa (mặc định 5 lần).
+    """
+    max_attempts = _get_max_attempts()
+    attempts, remaining_sec = _get_current_failed_attempts(phone)
+    if attempts >= max_attempts:
+        mins_left = max(1, math.ceil((remaining_sec or _get_lock_seconds()) / 60))
+        raise OTPLockoutError(
+            f"Bạn đã nhập sai mã OTP quá {max_attempts} lần. Vui lòng chờ {mins_left} phút rồi thử lại."
         )
 
 
-def _record_failed_attempt(phone: str) -> None:
-    """Tăng bộ đếm lần nhập sai OTP."""
-    max_attempts = getattr(settings, "OTP_MAX_ATTEMPTS", 5)
+def _record_failed_attempt(phone: str) -> tuple[int, int]:
+    """
+    Tăng bộ đếm lần nhập sai OTP với thời hạn khóa 10 phút.
+    Khi chạm ngưỡng 5 lần, tạo khóa `otp_lock:{phone}` và vô hiệu hóa mã OTP hiện tại.
+    """
+    max_attempts = _get_max_attempts()
+    lock_seconds = _get_lock_seconds()
+    now = time.time()
 
-    _LOCAL_FAILED_ATTEMPTS[phone] = _LOCAL_FAILED_ATTEMPTS.get(phone, 0) + 1
+    prev_entry = _LOCAL_FAILED_ATTEMPTS.get(phone)
+    if prev_entry and now < prev_entry[1]:
+        local_count = prev_entry[0] + 1
+    else:
+        local_count = 1
+    _LOCAL_FAILED_ATTEMPTS[phone] = (local_count, now + lock_seconds)
+
+    current_count = local_count
     r = _get_redis_client()
     if r:
         try:
             key = f"otp_attempts:{phone}"
-            r.incr(key)
-            r.expire(key, OTP_TTL_SECONDS * 2)  # Tự hết hạn sau 10 phút
+            current_count = int(r.incr(key))
+            r.expire(key, lock_seconds)
+            if current_count >= max_attempts:
+                r.setex(f"otp_lock:{phone}", lock_seconds, "1")
+                r.delete(f"otp:{phone}")
         except Exception as exc:
             logger.warning("[OTP] Lỗi ghi failed attempts Redis: %s", exc)
 
-    current = _LOCAL_FAILED_ATTEMPTS.get(phone, 0)
-    if current >= max_attempts:
-        logger.warning("[OTP] Đã khóa tạm OTP cho %s sau %d lần nhập sai", phone, current)
+    if current_count >= max_attempts:
+        _LOCAL_OTP_STORE.pop(phone, None)
+        _LOCAL_FAILED_ATTEMPTS[phone] = (current_count, now + lock_seconds)
+        logger.warning("[OTP] Đã khóa tạm OTP cho %s trong %ds sau %d lần nhập sai", phone, lock_seconds, current_count)
+
+    return current_count, max(0, max_attempts - current_count)
 
 
 def _reset_failed_attempts(phone: str) -> None:
-    """Reset bộ đếm sau khi xác thực thành công."""
+    """Reset bộ đếm và khóa tạm OTP sau khi xác thực thành công."""
     _LOCAL_FAILED_ATTEMPTS.pop(phone, None)
     r = _get_redis_client()
     if r:
         try:
-            r.delete(f"otp_attempts:{phone}")
+            r.delete(f"otp_attempts:{phone}", f"otp_lock:{phone}")
+        except Exception:
+            pass
+
+
+def clear_verified_status(phone: str) -> None:
+    """Xóa trạng thái đã xác thực OTP sau khi hoàn tất đăng ký / đặt lại mật khẩu / đổi SĐT."""
+    clean_phone = normalize_phone(phone)
+    _LOCAL_VERIFIED_STORE.pop(clean_phone, None)
+    r = _get_redis_client()
+    if r:
+        try:
+            r.delete(f"verified:{clean_phone}")
         except Exception:
             pass
 
@@ -168,6 +249,7 @@ def send_otp(phone: str, purpose: str = "register") -> str:
     - purpose: 'register' (đăng ký) hoặc 'reset_password' (quên/đổi mật khẩu).
 
     Bao gồm:
+    - Chặn gửi mã nếu SĐT đang bị khóa 10 phút do nhập sai OTP quá 5 lần.
     - Rate-limiting: Chống gửi liên tục (mặc định 60s/lần).
     - Lưu mã OTP vào Redis / In-memory cache.
     - Gửi SMS qua cổng eSMS với Template Brandname đã đăng ký.
@@ -175,7 +257,10 @@ def send_otp(phone: str, purpose: str = "register") -> str:
     clean_phone = normalize_phone(phone)
     mode = (getattr(settings, "OTP_MODE", "esms") or "esms").strip().lower()
 
-    # Luôn kiểm tra rate-limit
+    # Nếu đang bị khóa 10 phút do sai OTP quá 5 lần thì không cho gửi lại mã để né khóa
+    _check_max_attempts(clean_phone)
+
+    # Luôn kiểm tra rate-limit 60 giây giữa 2 lần gửi
     _check_rate_limit(clean_phone)
 
     # Tạo mã OTP ngẫu nhiên thực tế gồm 6 chữ số
@@ -196,13 +281,11 @@ def send_otp(phone: str, purpose: str = "register") -> str:
     else:
         _LOCAL_OTP_STORE[clean_phone] = (code, expire_at)
 
-    # Reset bộ đếm lần nhập sai khi gửi mã mới
-    _reset_failed_attempts(clean_phone)
-
     masked_phone = f"{clean_phone[:4]}***{clean_phone[-2:]}" if len(clean_phone) >= 6 else clean_phone
 
     # Gửi qua kênh được cấu hình
     if mode == "mock":
+        _record_rate_limit(clean_phone)
         logger.info("[OTP MOCK] Gửi OTP cho %s (purpose=%s): %s", masked_phone, purpose, code)
         return code
 
@@ -245,26 +328,27 @@ def send_otp(phone: str, purpose: str = "register") -> str:
             raise RuntimeError(str(exc)) from exc
 
     # Mặc định ghi log
+    _record_rate_limit(clean_phone)
     logger.info("[OTP] Gửi OTP mặc định tới %s: %s", masked_phone, code)
     return code
 
 
-def verify_otp(phone: str, code: str) -> bool:
+def verify_otp(phone: str, code: str, allow_recent_verified: bool = True) -> bool:
     """
     Kiểm tra mã OTP do người dùng nhập vào.
-    Hỗ trợ mã DEV (123456, 999999) khi DEBUG bật.
-    Có giới hạn số lần nhập sai liên tiếp.
+    - Khóa tạm 10 phút nếu nhập sai 5 lần liên tiếp (raise OTPLockoutError).
+    - Tham số `allow_recent_verified=False` dùng cho 2FA để luôn bắt buộc kiểm tra OTP mới.
     """
     clean_phone = normalize_phone(phone)
     clean_code = (code or "").strip()
     now = time.time()
 
-    # Kiểm tra trạng thái đã xác thực gần đây
-    if is_recently_verified(clean_phone):
-        return True
-
-    # Kiểm tra số lần nhập sai (khóa tạm nếu quá nhiều)
+    # Kiểm tra trạng thái khóa tạm trước khi làm bất kỳ bước nào khác
     _check_max_attempts(clean_phone)
+
+    # Kiểm tra trạng thái đã xác thực gần đây (chỉ áp dụng cho bước chuyển tiếp đăng ký / đặt lại MK)
+    if allow_recent_verified and is_recently_verified(clean_phone):
+        return True
 
     # Kiểm tra trong Redis
     r = _get_redis_client()
@@ -285,8 +369,9 @@ def verify_otp(phone: str, code: str) -> bool:
             _LOCAL_OTP_STORE.pop(clean_phone, None)
 
     if expected_code and hmac.compare_digest(expected_code, clean_code):
-        # Xác thực thành công: Ghi nhận trạng thái đã xác thực và xóa OTP 1 lần
-        _record_verified(clean_phone, now)
+        # Xác thực thành công: Ghi nhận trạng thái đã xác thực (nếu cho phép) và xóa OTP 1 lần
+        if allow_recent_verified:
+            _record_verified(clean_phone, now)
         _reset_failed_attempts(clean_phone)
         if r:
             try:
@@ -296,8 +381,14 @@ def verify_otp(phone: str, code: str) -> bool:
         _LOCAL_OTP_STORE.pop(clean_phone, None)
         return True
 
-    # Xác thực thất bại: Ghi nhận lần nhập sai
-    _record_failed_attempt(clean_phone)
+    # Xác thực thất bại: Ghi nhận lần nhập sai; nếu đạt 5 lần thì khóa 10 phút ngay lập tức
+    attempts, _ = _record_failed_attempt(clean_phone)
+    max_attempts = _get_max_attempts()
+    if attempts >= max_attempts:
+        lock_mins = max(1, math.ceil(_get_lock_seconds() / 60))
+        raise OTPLockoutError(
+            f"Bạn đã nhập sai mã OTP quá {max_attempts} lần. Vui lòng chờ {lock_mins} phút rồi thử lại."
+        )
     return False
 
 

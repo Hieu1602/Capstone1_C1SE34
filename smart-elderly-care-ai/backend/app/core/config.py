@@ -141,6 +141,7 @@ class Settings(BaseSettings):
     # ---- OTP Rate Limit ----
     OTP_RATE_LIMIT_SECONDS: int = 60  # Thời gian tối thiểu giữa 2 lần gửi OTP (giây)
     OTP_MAX_ATTEMPTS: int = 5  # Số lần nhập sai OTP tối đa trước khi khoá tạm
+    OTP_LOCK_SECONDS: int = 600  # Thời gian khóa tạm OTP khi nhập sai quá số lần (10 phút)
 
     # ---- Chatbot AI / LLM ----
     ENABLE_EXTERNAL_LLM: bool = True
@@ -162,7 +163,7 @@ class Settings(BaseSettings):
     DORMANT_REMIND_DAYS: int = 90       # > 3 tháng: Cảnh báo nhắc nhở
     DORMANT_LOCK_DAYS: int = 180        # > 6 tháng: Khóa tài khoản
     DORMANT_DELETE_DAYS: int = 365      # > 1 năm: Đủ điều kiện xóa vĩnh viễn
-    AUTO_LOCK_MINUTES: int = 30         # Thời gian tự hết hạn khóa tự động (phút)
+    AUTO_LOCK_MINUTES: int = 10         # Thời gian tự hết hạn khóa tự động (phút)
     AUTO_LOCK_MAX_FAILED_ATTEMPTS: int = 5  # Số lần nhập sai pass tối đa trước khi khóa tự động
 
 
