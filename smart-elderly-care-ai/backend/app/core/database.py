@@ -147,6 +147,7 @@ async def init_db() -> None:
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_by UUID;"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS lock_until TIMESTAMPTZ;"))
+                await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0;"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER DEFAULT 1;"))
                 await conn.execute(text("UPDATE users SET status = 'locked_admin' WHERE is_active = FALSE AND (status IS NULL OR status = 'active');"))
                 await conn.execute(text("UPDATE users SET status = 'active' WHERE status IS NULL;"))

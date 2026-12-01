@@ -64,7 +64,14 @@ from app.core.database import get_db
 
 from app.core.security import hash_password, verify_password
 from app.crud.crud_user import crud_user, normalize_phone
-from app.services.notification.otp_service import is_recently_verified, verify_otp
+from app.services.notification.otp_service import (
+    OTPLockoutError,
+    OTPRateLimitError,
+    clear_verified_status,
+    get_otp_remaining_attempts,
+    is_recently_verified,
+    verify_otp,
+)
 from app.crud.crud_user_terminal import crud_user_terminal
 
 from app.models.elderly_profile import ElderlyProfile
@@ -627,22 +634,32 @@ async def update_profile(
             if not is_recently_verified(new_phone):
                 if otp_code:
                     try:
-                        valid = await run_in_threadpool(verify_otp, new_phone, str(otp_code).strip())
+                        valid = await run_in_threadpool(verify_otp, new_phone, str(otp_code).strip(), False)
+                    except (OTPLockoutError, OTPRateLimitError, RuntimeError) as exc:
+                        raise HTTPException(
+                            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail=str(exc),
+                        ) from exc
                     except Exception as exc:
                         raise HTTPException(
                             status_code=status.HTTP_400_BAD_REQUEST,
                             detail=f"Lỗi xác thực mã OTP: {str(exc)}",
                         ) from exc
                     if not valid:
+                        remaining = get_otp_remaining_attempts(new_phone)
                         raise HTTPException(
                             status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Mã xác thực OTP không chính xác hoặc đã hết hạn.",
+                            detail=(
+                                f"Mã xác thực OTP không chính xác hoặc đã hết hạn. "
+                                f"Bạn còn {remaining} lần thử trước khi bị tạm khóa 10 phút."
+                            ),
                         )
                 else:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Vui lòng nhập mã OTP để xác nhận thay đổi số điện thoại.",
                     )
+            clear_verified_status(new_phone)
             update_data["phone"] = new_phone
     else:
         update_data.pop("otp_code", None)
@@ -1831,6 +1848,7 @@ async def update_user_status_by_admin(
         user.locked_at = None
         user.locked_by = None
         user.lock_until = None
+        user.failed_login_attempts = 0
 
         await record_audit_log(
             db=db,
