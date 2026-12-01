@@ -1,3 +1,7 @@
+// ==============================================================================
+// LoginFormSection.tsx – Phần biểu mẫu đăng nhập bằng số điện thoại & mật khẩu
+// ==============================================================================
+
 import React from 'react';
 import {
   View,
@@ -12,24 +16,41 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 import { LocalizedText, LocalizedTextInput } from '../../../../i18n/LocalizedComponents';
 
+/** Props trạng thái và callback cho biểu mẫu đăng nhập chính. */
 interface LoginFormSectionProps {
+  /** Số điện thoại người dùng nhập. */
   phone: string;
+  /** Callback cập nhật số điện thoại. */
   onChangePhone: (value: string) => void;
+  /** Mật khẩu người dùng nhập. */
   password: string;
+  /** Callback cập nhật mật khẩu. */
   onChangePassword: (value: string) => void;
+  /** Trạng thái ẩn/hiện ký tự mật khẩu. */
   showPassword: boolean;
+  /** Callback bật/tắt hiển thị mật khẩu. */
   onToggleShowPassword: () => void;
+  /** Cờ đang gửi yêu cầu đăng nhập tới server. */
   loading: boolean;
+  /** Thông báo lỗi đăng nhập (nếu có). */
   errorMessage: string | null;
+  /** Thông báo thành công chuyển sang từ màn đăng ký/đổi mật khẩu. */
   successMessage?: string | null;
+  /** Cờ xác nhận người dùng đã tích đồng ý điều khoản dịch vụ. */
   isAgreed: boolean;
+  /** Callback đảo trạng thái tích chọn đồng ý điều khoản. */
   onToggleAgree: () => void;
+  /** Callback thực thi đăng nhập. */
   onSubmit: () => void;
+  /** Callback chuyển sang màn hình Quên mật khẩu. */
   onForgotPassword: () => void;
+  /** Callback chuyển sang màn hình Đăng ký tài khoản. */
   onNavigateRegister: () => void;
+  /** Callback mở modal Điều khoản dịch vụ hoặc Chính sách quyền riêng tư. */
   onOpenLegal?: (type: 'terms' | 'privacy') => void;
 }
 
+/** Hiển thị logo, ô nhập SĐT/mật khẩu, thông báo trạng thái và checkbox điều khoản. */
 export const LoginFormSection: React.FC<LoginFormSectionProps> = ({
   phone,
   onChangePhone,
@@ -47,6 +68,7 @@ export const LoginFormSection: React.FC<LoginFormSectionProps> = ({
   onNavigateRegister,
   onOpenLegal,
 }) => {
+  // Kiểm tra xem lỗi trả về có liên quan tới số điện thoại chưa tồn tại để tô đỏ ô SĐT & gợi ý đăng ký
   const hasPhoneError = Boolean(
     errorMessage &&
       (errorMessage.toLowerCase().includes('số điện thoại') ||

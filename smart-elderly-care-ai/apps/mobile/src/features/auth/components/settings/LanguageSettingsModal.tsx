@@ -1,3 +1,7 @@
+// ==============================================================================
+// LanguageSettingsModal – Modal chuyển đổi ngôn ngữ ứng dụng (Tiếng Việt / English)
+// ==============================================================================
+
 import React from "react";
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import {
@@ -11,14 +15,24 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 import { SlideRightModal } from "./SlideRightModal";
 
+/** Props của modal chọn ngôn ngữ hiển thị. */
 interface LanguageSettingsModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Ngôn ngữ đang chọn (`vi` hoặc `en`). */
     languageMode: "vi" | "en";
+    /** Callback cập nhật ngôn ngữ ứng dụng. */
     onSelectLanguage: (lang: "vi" | "en") => void;
+    /** Callback đóng modal. */
     onClose: () => void;
 }
 
+/**
+ * Modal trượt ngang cho phép người dùng chọn ngôn ngữ Tiếng Việt hoặc English,
+ * tự động đóng sau khi áp dụng.
+ */
 export const LanguageSettingsModal: React.FC<LanguageSettingsModalProps> = ({
     visible,
     isDarkMode,

@@ -1,3 +1,7 @@
+// ==============================================================================
+// auth/components/index.ts – Barrel export toàn bộ component của module Auth
+// ==============================================================================
+
 export * from './register';
 export * from './profile';
 export * from './settings';

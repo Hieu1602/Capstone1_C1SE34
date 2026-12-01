@@ -28,13 +28,19 @@ import { normalizePhone } from '../utils/phoneValidation';
 import { LegalTermsModal, LegalModalType } from '../components/LegalTermsModal';
 import * as Location from 'expo-location';
 
+/** Các mức tỷ lệ cỡ chữ dùng để đồng bộ lại tùy chọn cỡ chữ sau khi đăng nhập. */
 const FONT_SCALE_LEVELS = [0.8, 1, 1.2, 1.5, 1.8] as const;
 
-// Component màn hình đăng nhập; navigation dùng để chuyển sang các màn hình liên quan.
+/**
+ * Màn hình Đăng nhập: hỗ trợ đăng nhập bằng số điện thoại + mật khẩu,
+ * xác thực 2 bước (2FA qua OTP SMS), tiền lấy vị trí chạy ngầm cho nhật ký đăng nhập
+ * và xác nhận Điều khoản dịch vụ / Chính sách quyền riêng tư.
+ */
 export default function LoginScreen({ navigation, route }: any) {
   const { login, setViewRole, logout } = useAuthStore();
   const { setFontSizeMode, setFontScale } = useThemeStore();
 
+  // Trạng thái form đăng nhập cơ bản
   const [phone, setPhone] = useState(route?.params?.registeredPhone || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -92,6 +98,7 @@ export default function LoginScreen({ navigation, route }: any) {
     })();
   }, []);
 
+  // Tự điền lại SĐT và thông báo thành công khi vừa chuyển từ màn Đăng ký sang
   React.useEffect(() => {
     if (route?.params?.registeredPhone) {
       setPhone(route.params.registeredPhone);
@@ -108,11 +115,13 @@ export default function LoginScreen({ navigation, route }: any) {
   const [legalModalVisible, setLegalModalVisible] = useState(false);
   const [legalModalType, setLegalModalType] = useState<LegalModalType>('terms');
 
+  /** Mở hộp thoại xem Điều khoản dịch vụ hoặc Chính sách quyền riêng tư. */
   const handleOpenLegal = (type: LegalModalType) => {
     setLegalModalType(type);
     setLegalModalVisible(true);
   };
 
+  /** Gắn Authorization header, lưu thông tin phiên vào auth store và thiết lập chế độ hiển thị vai trò. */
   const applySuccessfulLogin = (access_token: string, refresh_token: string, userProfile: any) => {
     api.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
 
@@ -139,7 +148,7 @@ export default function LoginScreen({ navigation, route }: any) {
     }
   };
 
-  // Xử lý xác thực OTP khi tài khoản bật Xác minh 2 bước
+  /** Xử lý xác thực mã OTP 6 chữ số khi tài khoản có bật Xác minh 2 bước (2FA). */
   const handleVerify2fa = async () => {
     if (!twoFactorToken || otp.length < 6) return;
     setLoading(true);
@@ -172,6 +181,7 @@ export default function LoginScreen({ navigation, route }: any) {
     }
   };
 
+  /** Gửi lại mã OTP 2FA qua SMS khi bộ đếm 60 giây đã hết. */
   const handleResend2fa = async () => {
     if (!twoFactorToken || resendSeconds > 0) return;
     try {
@@ -188,6 +198,7 @@ export default function LoginScreen({ navigation, route }: any) {
     }
   };
 
+  /** Thoát bước nhập OTP 2FA để quay lại form nhập SĐT và mật khẩu. */
   const handleBackFrom2fa = () => {
     setIs2faStep(false);
     setTwoFactorToken(null);

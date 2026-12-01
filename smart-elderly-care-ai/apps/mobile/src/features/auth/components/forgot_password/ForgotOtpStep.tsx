@@ -1,3 +1,7 @@
+// ==============================================================================
+// ForgotOtpStep.tsx – Bước 2 Quên mật khẩu: Nhập mã xác minh OTP 6 chữ số
+// ==============================================================================
+
 import React, { useRef, useState, useEffect } from 'react';
 import {
   View,
@@ -8,14 +12,21 @@ import {
   Pressable,
 } from 'react-native';
 
+/** Props cấu hình cho bước nhập mã OTP khôi phục mật khẩu. */
 interface ForgotOtpStepProps {
+  /** Chuỗi mã OTP hiện tại (tối đa 6 chữ số). */
   otp: string;
+  /** Callback cập nhật mã OTP khi người dùng nhập hoặc dán. */
   onChangeOtp: (otp: string) => void;
+  /** Màu nhấn chủ đạo của viền ô đang focus và nút gửi lại mã. */
   primaryColor: string;
+  /** Callback yêu cầu gửi lại mã xác minh mới. */
   onResend: () => void;
+  /** Trạng thái đang gọi API, dùng để khóa nút gửi lại mã. */
   isLoading: boolean;
 }
 
+/** Hiển thị 6 ô nhập mã OTP cùng nút gửi lại mã xác minh. */
 export const ForgotOtpStep: React.FC<ForgotOtpStepProps> = ({
   otp,
   onChangeOtp,
@@ -23,6 +34,7 @@ export const ForgotOtpStep: React.FC<ForgotOtpStepProps> = ({
   onResend,
   isLoading,
 }) => {
+  // Ref trỏ tới TextInput ẩn để kích hoạt bàn phím số khi chạm vào dãy ô OTP
   const inputRef = useRef<any>(null);
   const [isFocused, setIsFocused] = useState(false);
 
@@ -34,12 +46,14 @@ export const ForgotOtpStep: React.FC<ForgotOtpStepProps> = ({
     return () => clearTimeout(timer);
   }, []);
 
+  /** Focus vào ô nhập ẩn khi người dùng chạm vào bất kỳ ô OTP nào. */
   const handleContainerPress = () => {
     inputRef.current?.focus();
   };
 
   return (
     <View>
+      {/* Dãy 6 ô hiển thị từng chữ số của mã OTP */}
       <Pressable onPress={handleContainerPress} style={styles.otpRow}>
         {[0, 1, 2, 3, 4, 5].map((index) => {
           const char = otp[index] || '';
@@ -66,6 +80,7 @@ export const ForgotOtpStep: React.FC<ForgotOtpStepProps> = ({
           ref={inputRef}
           value={otp}
           onChangeText={(text) => {
+            // Chỉ giữ lại ký tự số và giới hạn đúng 6 chữ số
             const cleaned = text.replace(/[^0-9]/g, '').slice(0, 6);
             onChangeOtp(cleaned);
           }}
@@ -79,6 +94,7 @@ export const ForgotOtpStep: React.FC<ForgotOtpStepProps> = ({
         />
       </Pressable>
 
+      {/* Nút yêu cầu gửi lại mã xác minh OTP */}
       <TouchableOpacity
         style={styles.resend}
         onPress={onResend}

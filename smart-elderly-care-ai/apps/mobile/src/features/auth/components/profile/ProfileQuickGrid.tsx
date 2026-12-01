@@ -1,21 +1,41 @@
+// ==============================================================================
+// ProfileQuickGrid – Lưới lối tắt chức năng (2 cột) trong tab Menu / Hồ sơ
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+/** Props của lưới lối tắt chức năng trong màn hình Menu. */
 interface ProfileQuickGridProps {
+  /** Bật/tắt giao diện Dark Mode. */
   isDarkMode: boolean;
+  /** Bảng màu theme hiện tại. */
   colors: any;
+  /** Tên căn nhà hiện tại của người dùng (nếu đã tham gia). */
   houseName: string;
+  /** Số lượng thành viên trong căn nhà. */
   membersCount: number;
+  /** Cho biết tài khoản đã liên kết với căn nhà nào hay chưa. */
   hasHouse?: boolean;
+  /** Trạng thái mở rộng hiển thị thêm các thẻ chức năng bổ sung. */
   showMore: boolean;
+  /** Chuyển đổi trạng thái Xem thêm / Ẩn bớt. */
   onToggleShowMore: () => void;
+  /** Điều hướng sang màn hình tương ứng theo tên route. */
   onNavigate: (screen: string) => void;
+  /** Callback tùy chọn mở trang hồ sơ cá nhân. */
   onOpenProfile?: () => void;
+  /** Callback mở luồng nhập mã mời khi người dùng chưa tham gia nhà nào. */
   onOpenJoinHouse?: () => void;
 }
 
+/**
+ * Hiển thị lưới các thẻ truy cập nhanh (Bệnh án, Nhà của tôi, Thiết bị, Cấu hình AI,
+ * Báo cáo sức khỏe, Đơn thuốc, Nhật ký cảnh báo, Multi-View Camera, Trợ lý Bác sĩ AI)
+ * kèm nút Xem thêm / Ẩn bớt.
+ */
 export const ProfileQuickGrid: React.FC<ProfileQuickGridProps> = ({
   isDarkMode,
   colors,

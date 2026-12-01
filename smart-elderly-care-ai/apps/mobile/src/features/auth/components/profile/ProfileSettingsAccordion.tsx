@@ -1,20 +1,38 @@
+// ==============================================================================
+// ProfileSettingsAccordion – Mục thu gọn/mở rộng "Cài đặt và quyền riêng tư" trong Menu
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+/** Props của khối accordion Cài đặt và quyền riêng tư. */
 interface ProfileSettingsAccordionProps {
+  /** Trạng thái đang mở rộng hay thu gọn danh sách mục cài đặt. */
   isExpanded: boolean;
+  /** Chuyển đổi trạng thái mở/đóng accordion. */
   onToggle: () => void;
+  /** Bật/tắt giao diện Dark Mode. */
   isDarkMode: boolean;
+  /** Bảng màu theme hiện tại. */
   colors: any;
+  /** Mở cài đặt thông báo & âm thanh. */
   onOpenNotifications: () => void;
+  /** Callback tùy chọn mở cài đặt cỡ chữ. */
   onOpenFontSize?: () => void;
+  /** Mở cài đặt chế độ giao diện Sáng / Tối. */
   onOpenAppearance: () => void;
+  /** Mở Trung tâm bảo mật (2FA, quản lý thiết bị, nhật ký đăng nhập). */
   onOpenSecurityCenter: () => void;
+  /** Mở modal đổi mật khẩu tài khoản. */
   onOpenChangePassword: () => void;
 }
 
+/**
+ * Thẻ accordion "Cài đặt và quyền riêng tư" gồm các mục:
+ * Thông báo & Âm thanh, Giao diện Sáng/Tối, Trung tâm bảo mật và Đổi mật khẩu.
+ */
 export const ProfileSettingsAccordion: React.FC<ProfileSettingsAccordionProps> = ({
   isExpanded,
   onToggle,
@@ -36,6 +54,7 @@ export const ProfileSettingsAccordion: React.FC<ProfileSettingsAccordionProps> =
         },
       ]}
     >
+      {/* Header accordion: bấm để mở rộng hoặc thu gọn */}
       <TouchableOpacity
         style={styles.fbAccordionHeader}
         activeOpacity={0.7}
@@ -63,6 +82,7 @@ export const ProfileSettingsAccordion: React.FC<ProfileSettingsAccordionProps> =
         />
       </TouchableOpacity>
 
+      {/* Danh sách các tùy chọn cài đặt khi accordion đang mở */}
       {isExpanded && (
         <View style={styles.fbAccordionBody}>
           {/* Cài đặt thông báo & Âm thanh */}

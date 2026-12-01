@@ -1,3 +1,7 @@
+// ==============================================================================
+// MenuSearchModal – Modal tìm kiếm nhanh tính năng & cài đặt trong màn Menu
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React, { useState, useMemo } from 'react';
 import {
@@ -11,6 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SlideRightModal } from '../settings/SlideRightModal';
 
+/** Cấu trúc một mục tính năng/cài đặt có thể tìm kiếm trong Menu. */
 export interface SearchableMenuItem {
   id: string;
   title: string;
@@ -22,19 +27,27 @@ export interface SearchableMenuItem {
   iconBg: string;
   badge?: string;
   badgeBg?: string;
+  /** Danh sách từ khóa bổ sung phục vụ tìm kiếm gần đúng. */
   keywords: string[];
+  /** Hành động điều hướng hoặc mở modal tương ứng khi chọn mục. */
   onPress: () => void;
 }
 
+/** Props của modal tìm kiếm Menu. */
 interface MenuSearchModalProps {
+  /** Trạng thái hiển thị modal. */
   visible: boolean;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Bật/tắt giao diện Dark Mode. */
   isDarkMode: boolean;
+  /** Bảng màu theme hiện tại. */
   colors: any;
+  /** Danh sách toàn bộ mục tính năng có thể tìm kiếm. */
   items: SearchableMenuItem[];
 }
 
-// Remove Vietnamese accents for fast fuzzy search
+/** Chuẩn hóa chuỗi tiếng Việt không dấu, chữ thường để hỗ trợ tìm kiếm nhanh không phân biệt dấu. */
 function removeVietnameseTones(str: string): string {
   return str
     .normalize('NFD')
@@ -45,6 +58,10 @@ function removeVietnameseTones(str: string): string {
     .trim();
 }
 
+/**
+ * Modal trượt ngang cung cấp thanh tìm kiếm theo từ khóa không dấu
+ * kết hợp bộ lọc theo danh mục (Sức khỏe, Thiết bị, Cài đặt, Hỗ trợ).
+ */
 export const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
   visible,
   onClose,
@@ -55,6 +72,7 @@ export const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
   const [keyword, setKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
+  // Danh sách thẻ lọc danh mục hiển thị dạng cuộn ngang
   const categories = [
     { id: 'all', label: 'Tất cả' },
     { id: 'health', label: 'Sức khỏe & Y tế' },
@@ -63,12 +81,13 @@ export const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
     { id: 'support', label: 'Hỗ trợ' },
   ];
 
+  // Lọc danh sách mục theo danh mục đang chọn và từ khóa (so khớp tiêu đề, mô tả, tên nhóm, keywords)
   const filteredItems = useMemo(() => {
     const rawSearch = keyword.trim();
     const cleanSearch = removeVietnameseTones(rawSearch);
 
     return items.filter((item) => {
-      // Category filter
+      // Lọc theo danh mục
       if (selectedCategory !== 'all' && item.category !== selectedCategory) {
         return false;
       }
@@ -91,6 +110,7 @@ export const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
     });
   }, [items, keyword, selectedCategory]);
 
+  /** Đóng modal tìm kiếm trước rồi mới thực thi hành động của mục đã chọn để tránh chồng animation. */
   const handleSelectItem = (item: SearchableMenuItem) => {
     onClose();
     setTimeout(() => {
@@ -98,6 +118,7 @@ export const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
     }, 150);
   };
 
+  /** Xóa nhanh nội dung ô tìm kiếm. */
   const handleClear = () => {
     setKeyword('');
   };
@@ -110,7 +131,7 @@ export const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
           isDarkMode && { backgroundColor: colors.background || '#0F172A' },
         ]}
       >
-        {/* Header Search Bar */}
+        {/* Thanh header chứa nút quay lại và ô nhập từ khóa tìm kiếm */}
         <View
           style={[
             styles.headerRow,
@@ -174,7 +195,7 @@ export const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
           </View>
         </View>
 
-        {/* Category Pills */}
+        {/* Thanh lọc nhanh theo danh mục */}
         <View style={styles.categoryContainer}>
           <FlatList
             horizontal
@@ -216,7 +237,7 @@ export const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
           />
         </View>
 
-        {/* Results List */}
+        {/* Danh sách kết quả tìm kiếm và trạng thái rỗng */}
         <FlatList
           data={filteredItems}
           keyExtractor={(item) => item.id}

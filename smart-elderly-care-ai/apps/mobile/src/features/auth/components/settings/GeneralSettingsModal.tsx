@@ -1,3 +1,7 @@
+// ==============================================================================
+// GeneralSettingsModal – Modal "Cài đặt chung" (Vùng, Ngôn ngữ, Chế độ tối)
+// ==============================================================================
+
 import React from "react";
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import {
@@ -11,16 +15,28 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 import { SlideRightModal } from "./SlideRightModal";
 
+/** Props của modal cài đặt chung. */
 interface GeneralSettingsModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Ngôn ngữ hiện tại (`vi` hoặc `en`). */
     languageMode: "vi" | "en";
+    /** Chế độ giao diện hiện tại (`light` hoặc `dark`). */
     appearanceMode: "light" | "dark";
+    /** Mở modal chọn ngôn ngữ. */
     onOpenLanguage: () => void;
+    /** Mở modal chọn chế độ giao diện Sáng / Tối. */
     onOpenAppearance: () => void;
+    /** Đóng modal cài đặt chung. */
     onClose: () => void;
 }
 
+/**
+ * Modal trượt ngang tổng hợp các thiết lập chung của ứng dụng:
+ * khu vực (Vietnam), ngôn ngữ hiển thị và chế độ giao diện sáng/tối.
+ */
 export const GeneralSettingsModal: React.FC<GeneralSettingsModalProps> = ({
     visible,
     isDarkMode,

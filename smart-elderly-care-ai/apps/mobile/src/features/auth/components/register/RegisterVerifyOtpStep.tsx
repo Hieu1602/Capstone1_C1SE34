@@ -20,17 +20,30 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
+/** Props của bước xác minh mã OTP đăng ký tài khoản. */
 interface RegisterVerifyOtpStepProps {
+    /** Số điện thoại đã nhận mã OTP SMS. */
     phone: string;
+    /** Chuỗi mã OTP hiện tại (tối đa 6 chữ số). */
     otp: string;
+    /** Cập nhật giá trị mã OTP. */
     setOtp: (val: string) => void;
+    /** Số giây đếm ngược trước khi cho phép gửi lại mã OTP. */
     resendSeconds: number;
+    /** Trạng thái đang gọi API xác minh hoặc gửi lại mã. */
     loading: boolean;
+    /** Thông báo lỗi khi mã OTP sai hoặc đăng ký thất bại. */
     errorMessage?: string | null;
+    /** Gửi lại mã OTP SMS. */
     onResendOtp: () => void;
+    /** Xác minh mã OTP và hoàn tất đăng ký. */
     onSubmit: () => void;
 }
 
+/**
+ * Bước 3 của luồng đăng ký: hiển thị 6 ô nhập mã OTP cùng bộ đếm gửi lại mã
+ * và nút xác minh tiếp tục.
+ */
 export const RegisterVerifyOtpStep: React.FC<RegisterVerifyOtpStepProps> = ({
     phone,
     otp,
@@ -52,6 +65,7 @@ export const RegisterVerifyOtpStep: React.FC<RegisterVerifyOtpStepProps> = ({
         return () => clearTimeout(timer);
     }, []);
 
+    /** Khi người dùng chạm vào bất kỳ ô OTP nào, focus vào TextInput ngầm để bật bàn phím số. */
     const handleContainerPress = () => {
         inputRef.current?.focus();
     };

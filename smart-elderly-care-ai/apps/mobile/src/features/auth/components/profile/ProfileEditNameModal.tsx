@@ -1,3 +1,7 @@
+// ==============================================================================
+// ProfileEditNameModal – Modal toàn màn hình để chỉnh sửa họ và tên người dùng
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from "react";
 import {
@@ -12,17 +16,30 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 
+/** Props của modal chỉnh sửa họ tên. */
 interface ProfileEditNameModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Giá trị họ tên đang nhập (nháp). */
     draftValue: string;
+    /** Cập nhật giá trị nháp khi người dùng gõ hoặc xóa nhanh. */
     setDraftValue: (val: string) => void;
+    /** Thông báo lỗi validate hoặc lỗi API (nếu có). */
     error: string | null;
+    /** Trạng thái đang gửi yêu cầu lưu họ tên. */
     isSaving: boolean;
+    /** Đóng modal chỉnh sửa. */
     onClose: () => void;
+    /** Xác nhận lưu họ tên mới. */
     onSave: () => void;
 }
 
+/**
+ * Modal chỉnh sửa họ và tên người dùng với ô nhập liệu tự focus,
+ * nút xóa nhanh, hiển thị lỗi validate và trạng thái loading khi lưu.
+ */
 export const ProfileEditNameModal: React.FC<ProfileEditNameModalProps> = ({
     visible,
     isDarkMode,
@@ -54,6 +71,7 @@ export const ProfileEditNameModal: React.FC<ProfileEditNameModalProps> = ({
                     ]}
                     onPress={() => {}}
                 >
+                    {/* Thanh tiêu đề gồm nút quay lại và tên màn hình */}
                     <View style={styles.editorHeader}>
                         <TouchableOpacity
                             style={[
@@ -85,6 +103,7 @@ export const ProfileEditNameModal: React.FC<ProfileEditNameModalProps> = ({
                         </Text>
                     </View>
 
+                    {/* Thẻ form nhập họ và tên mới */}
                     <View
                         style={[
                             styles.editorCard,
@@ -122,6 +141,7 @@ export const ProfileEditNameModal: React.FC<ProfileEditNameModalProps> = ({
                             </View>
                         </View>
 
+                        {/* Ô nhập liệu họ và tên kèm nút xóa nhanh */}
                         <View
                             style={[
                                 styles.editorInputWrap,
@@ -169,6 +189,7 @@ export const ProfileEditNameModal: React.FC<ProfileEditNameModalProps> = ({
                             )}
                         </View>
 
+                        {/* Khung hiển thị lỗi nếu tên không hợp lệ hoặc lưu thất bại */}
                         {error && (
                             <View
                                 style={[
@@ -196,6 +217,7 @@ export const ProfileEditNameModal: React.FC<ProfileEditNameModalProps> = ({
                             </View>
                         )}
 
+                        {/* Hàng nút Hủy / Lưu */}
                         <View style={styles.editorActions}>
                             <TouchableOpacity
                                 style={[

@@ -1,3 +1,7 @@
+// ==============================================================================
+// NotificationSettingsModal – Modal thiết lập thông báo, âm thanh & leo thang SOS
+// ==============================================================================
+
 import React from "react";
 import {
     View,
@@ -13,18 +17,32 @@ import { Colors } from "../../../../theme/colors";
 import { SlideRightModal } from "./SlideRightModal";
 import { useEscalationStore } from "../../../../store/useEscalationStore";
 
+/** Props của modal thiết lập thông báo và cảnh báo khẩn cấp. */
 interface NotificationSettingsModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Bật/tắt nhận thông báo cảnh báo sức khỏe. */
     notificationsEnabled: boolean;
+    /** Bật/tắt âm thanh khi có cảnh báo. */
     alertSoundEnabled: boolean;
+    /** Bật/tắt ưu tiên cảnh báo khẩn cấp (nguy hiểm). */
     criticalAlertEnabled: boolean;
+    /** Callback bật/tắt thông báo cảnh báo. */
     onToggleNotifications: (val: boolean) => void;
+    /** Callback bật/tắt âm thanh cảnh báo. */
     onToggleAlertSound: (val: boolean) => void;
+    /** Callback bật/tắt cảnh báo khẩn cấp. */
     onToggleCriticalAlert: (val: boolean) => void;
+    /** Callback đóng modal. */
     onClose: () => void;
 }
 
+/**
+ * Modal trượt ngang quản lý các công tắc nhận cảnh báo:
+ * thông báo đẩy, âm thanh, cảnh báo khẩn cấp và tự động gọi cấp cứu sau thời gian chờ SOS.
+ */
 export const NotificationSettingsModal: React.FC<
     NotificationSettingsModalProps
 > = ({
@@ -38,6 +56,7 @@ export const NotificationSettingsModal: React.FC<
     onToggleCriticalAlert,
     onClose,
 }) => {
+    // Đọc/cập nhật cấu hình tự động gọi cấp cứu khi không phản hồi cảnh báo SOS từ store
     const { autoCallEnabled, autoCallDelaySec, setAutoCallEnabled } = useEscalationStore();
     return (
         <SlideRightModal visible={visible} onClose={onClose} isDarkMode={isDarkMode}>

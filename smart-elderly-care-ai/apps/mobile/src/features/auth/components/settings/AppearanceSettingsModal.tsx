@@ -1,3 +1,7 @@
+// ==============================================================================
+// AppearanceSettingsModal – Modal chọn chế độ giao diện Sáng / Tối
+// ==============================================================================
+
 import React from "react";
 import {
     View,
@@ -11,14 +15,24 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 import { SlideRightModal } from "./SlideRightModal";
 
+/** Props của modal chọn chế độ giao diện. */
 interface AppearanceSettingsModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Chế độ giao diện đang áp dụng (`light` hoặc `dark`). */
     appearanceMode: "light" | "dark";
+    /** Callback lưu chế độ giao diện mới. */
     onSelectMode: (mode: "light" | "dark") => void;
+    /** Callback đóng modal. */
     onClose: () => void;
 }
 
+/**
+ * Modal trượt ngang cho phép chuyển đổi nhanh giữa giao diện Màu sáng và Tối,
+ * tự động đóng ngay sau khi người dùng chọn.
+ */
 export const AppearanceSettingsModal: React.FC<
     AppearanceSettingsModalProps
 > = ({ visible, isDarkMode, appearanceMode, onSelectMode, onClose }) => {

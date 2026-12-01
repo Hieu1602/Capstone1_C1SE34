@@ -1,3 +1,7 @@
+// ==============================================================================
+// ProfileUserCard – Thẻ thông tin người dùng, huy hiệu vai trò & hành động nhà
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React, { useEffect } from 'react';
 import { View, TouchableOpacity, StyleSheet, Image } from 'react-native';
@@ -6,17 +10,30 @@ import { Colors } from '../../../../theme/colors';
 import { useAuthStore } from '../../../../store/useAuthStore';
 import { useVitalStore } from '../../../../store/useVitalStore';
 
+/** Props của thẻ người dùng ở đầu màn hình Menu. */
 interface ProfileUserCardProps {
+  /** Tên hiển thị của người dùng. */
   displayName: string;
+  /** Đường dẫn ảnh đại diện (null nếu dùng icon mặc định). */
   avatarUri: string | null;
+  /** Bật/tắt giao diện Dark Mode. */
   isDarkMode: boolean;
+  /** Bảng màu theme hiện tại. */
   colors: any;
+  /** Mở modal xem và chỉnh sửa thông tin cá nhân. */
   onPressProfile: () => void;
+  /** Mở luồng thêm thành viên (hiển thị với Chủ hộ). */
   onPressAddMember?: () => void;
+  /** Mở luồng nhập mã mời tham gia nhà (hiển thị khi chưa liên kết nhà). */
   onPressJoinHouse?: () => void;
+  /** Nhãn vai trò truyền từ ngoài (nếu có sẽ ưu tiên hiển thị). */
   roleBadgeText?: string;
 }
 
+/**
+ * Thẻ hồ sơ nhanh hiển thị ảnh đại diện, tên, huy hiệu vai trò (Chủ hộ / Bác sĩ / Thành viên / Tài khoản mới)
+ * và nút hành động phụ tương ứng (Thêm thành viên hoặc Tham gia nhà).
+ */
 export const ProfileUserCard: React.FC<ProfileUserCardProps> = ({
   displayName,
   avatarUri,
@@ -30,17 +47,20 @@ export const ProfileUserCard: React.FC<ProfileUserCardProps> = ({
   const { permissions, userRole, role, fetchMyPermissions, household_id, has_house } = useAuthStore();
   const { house, fetchHouseFromBackend } = useVitalStore();
 
+  // Đồng bộ quyền hạn và thông tin căn nhà mới nhất khi thẻ được mount
   useEffect(() => {
     fetchMyPermissions?.();
     fetchHouseFromBackend?.();
   }, []);
 
+  // Kiểm tra người dùng đã thuộc về một căn nhà hợp lệ hay chưa
   const hasLinkedHouse = Boolean(
     (house?.id && house?.hasHouse !== false && house?.name && house.name.trim() !== '') ||
     (household_id && has_house) ||
     (permissions?.role_in_house && permissions?.role_in_house !== 'NEW_USER' && permissions?.role_in_house !== 'NONE')
   );
 
+  // Xác định vai trò: Chủ hộ (Owner/Admin) hoặc Bác sĩ gia đình (Doctor)
   const isOwner =
     permissions?.is_owner === true ||
     permissions?.role_in_house === 'OWNER' ||
@@ -56,6 +76,7 @@ export const ProfileUserCard: React.FC<ProfileUserCardProps> = ({
 
   const isActuallyInHouse = hasLinkedHouse && permissions?.role_in_house !== 'NEW_USER' && permissions?.role_in_house !== 'NONE';
 
+  // Chuỗi nhãn, icon và phối màu cho huy hiệu vai trò
   const resolvedRoleText =
     propRoleText ||
     (isOwner
@@ -101,6 +122,7 @@ export const ProfileUserCard: React.FC<ProfileUserCardProps> = ({
         },
       ]}
     >
+      {/* Hàng thông tin chính: avatar, họ tên, badge vai trò và mũi tên mở hồ sơ */}
       <TouchableOpacity
         style={styles.fbProfileInfoRow}
         activeOpacity={0.8}
@@ -134,6 +156,7 @@ export const ProfileUserCard: React.FC<ProfileUserCardProps> = ({
         </View>
       </TouchableOpacity>
 
+      {/* Hàng hành động phụ theo vai trò: Chủ hộ thêm thành viên, tài khoản mới nhập mã tham gia nhà */}
       {isOwner && Boolean(onPressAddMember) ? (
         <>
           <View

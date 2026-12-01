@@ -1,3 +1,7 @@
+// ==============================================================================
+// RegisterFormStep – Bước 2 đăng ký: Nhập thông tin cá nhân, mật khẩu và CCHN (nếu là Bác sĩ)
+// ==============================================================================
+
 import React from "react";
 import {
     View,
@@ -11,6 +15,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { sanitizeNameInput } from "../../utils/nameValidation";
 
+/** Kết quả xác minh Chứng chỉ hành nghề y tế (CCHN) cho tài khoản Bác sĩ gia đình. */
 export interface CchnVerifiedInfo {
     valid: boolean;
     official_name?: string;
@@ -20,7 +25,9 @@ export interface CchnVerifiedInfo {
     message?: string;
 }
 
+/** Props của bước nhập biểu mẫu đăng ký tài khoản. */
 interface RegisterFormStepProps {
+    /** Loại tài khoản đã chọn ở bước 1: Người thân (`user`) hoặc Bác sĩ (`doctor`). */
     accountType: "user" | "doctor";
     fullName: string;
     setFullName: (val: string) => void;
@@ -34,24 +41,40 @@ interface RegisterFormStepProps {
     setShowPassword: (val: boolean) => void;
     showConfirmPassword: boolean;
     setShowConfirmPassword: (val: boolean) => void;
+    /** Số chứng chỉ hành nghề (chỉ dùng khi `accountType === "doctor"`). */
     cchnNumber: string;
     setCchnNumber: (val: string) => void;
+    /** Nơi công tác của bác sĩ (Bệnh viện / Phòng khám). */
     workplace: string;
     setWorkplace: (val: string) => void;
+    /** Chuyên khoa của bác sĩ. */
     specialty: string;
     setSpecialty: (val: string) => void;
+    /** Trạng thái đang tra cứu xác minh CCHN. */
     verifyingCchn: boolean;
+    /** Kết quả tra cứu CCHN hiện tại. */
     cchnVerifiedInfo: CchnVerifiedInfo | null;
     setCchnVerifiedInfo: (val: CchnVerifiedInfo | null) => void;
+    /** Trạng thái đang gửi yêu cầu đăng ký / gửi OTP. */
     loading: boolean;
+    /** Thông báo lỗi tổng hợp hoặc theo từng trường. */
     errorMessage?: string | null;
+    /** Gọi API tra cứu số CCHN. */
     onCheckCchn: () => void;
+    /** Gửi biểu mẫu để chuyển sang bước xác minh OTP. */
     onSubmit: () => void;
+    /** Quay lại bước chọn vai trò tài khoản. */
     onChangeRole: () => void;
+    /** Điều hướng nhanh về màn hình Đăng nhập khi SĐT đã tồn tại. */
     onNavigateToLogin?: () => void;
+    /** Kiểm tra nhanh SĐT ngay khi rời khỏi ô nhập. */
     onBlurPhone?: () => void;
 }
 
+/**
+ * Biểu mẫu đăng ký tài khoản gồm chọn mã vùng, họ tên, thông tin bác sĩ (CCHN, nơi công tác, chuyên khoa),
+ * số điện thoại nhận OTP và mật khẩu kèm thanh kiểm tra độ mạnh theo thời gian thực.
+ */
 export const RegisterFormStep: React.FC<RegisterFormStepProps> = ({
     accountType,
     fullName,
@@ -83,15 +106,18 @@ export const RegisterFormStep: React.FC<RegisterFormStepProps> = ({
     onNavigateToLogin,
     onBlurPhone,
 }) => {
+    // Kiểm tra độ dài (8–16 ký tự) và độ phức tạp của mật khẩu theo thời gian thực
     const isLengthMet = password.length >= 8 && password.length <= 16;
     const hasComplexity =
         /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/.test(password);
     const isPasswordValid = isLengthMet && hasComplexity;
 
+    // Trạng thái khớp / lệch của ô xác nhận mật khẩu
     const isConfirmFilled = confirmPassword.length > 0;
     const isConfirmMatch = isConfirmFilled && confirmPassword === password;
     const isConfirmMismatch = isConfirmFilled && confirmPassword !== password;
 
+    // Phân loại lỗi chung vào từng ô nhập liệu để tô viền đỏ và hiển thị gợi ý đúng chỗ
     const hasPasswordError = Boolean(
         errorMessage &&
             (errorMessage.toLowerCase().includes("mật khẩu") ||

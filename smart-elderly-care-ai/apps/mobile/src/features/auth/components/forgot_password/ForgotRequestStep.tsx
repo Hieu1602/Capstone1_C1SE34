@@ -1,17 +1,26 @@
+// ==============================================================================
+// ForgotRequestStep.tsx – Bước 1 Quên mật khẩu: Nhập số điện thoại nhận mã OTP
+// ==============================================================================
+
 import React from 'react';
 import { View, TextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+/** Props đầu vào cho bước nhập số điện thoại khôi phục tài khoản. */
 interface ForgotRequestStepProps {
+  /** Số điện thoại người dùng đang nhập. */
   phone: string;
+  /** Callback cập nhật giá trị số điện thoại. */
   onChangePhone: (text: string) => void;
 }
 
+/** Hiển thị ô nhập số điện thoại có biểu tượng điện thoại ở đầu. */
 export const ForgotRequestStep: React.FC<ForgotRequestStepProps> = ({
   phone,
   onChangePhone,
 }) => {
   return (
+    /* Khung nhập số điện thoại tài khoản */
     <View style={styles.inputContainer}>
       <Ionicons name="call-outline" size={24} color="#333333" style={styles.inputIcon} />
       <TextInput

@@ -1,3 +1,7 @@
+// ==============================================================================
+// ProfileEditPhoneModal – Modal 2 bước đổi số điện thoại kèm xác thực OTP SMS
+// ==============================================================================
+
 import {
     LocalizedAlert as Alert,
     LocalizedText as Text,
@@ -17,14 +21,25 @@ import { Colors } from "../../../../theme/colors";
 import { authApi } from "../../../../services/api";
 import { validatePhoneNumber } from "../../utils/phoneValidation";
 
+/** Props của modal đổi số điện thoại. */
 interface ProfileEditPhoneModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Số điện thoại hiện tại của tài khoản (dùng để tránh nhập trùng). */
     currentPhone: string;
+    /** Đóng modal. */
     onClose: () => void;
+    /** Gửi số điện thoại mới và mã OTP lên backend để cập nhật, trả về true nếu thành công. */
     onSave: (newPhone: string, otpCode: string) => Promise<boolean>;
 }
 
+/**
+ * Modal đổi số điện thoại theo quy trình 2 bước:
+ * - Bước `PHONE`: nhập và kiểm tra số điện thoại mới, sau đó gửi mã OTP SMS.
+ * - Bước `OTP`: nhập mã OTP 6 chữ số (có đếm ngược 60s gửi lại) để xác nhận thay đổi.
+ */
 export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
     visible,
     isDarkMode,
@@ -32,6 +47,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
     onClose,
     onSave,
 }) => {
+    // Trạng thái bước hiện tại, số điện thoại nháp/chuẩn hóa và mã OTP
     const [step, setStep] = useState<"PHONE" | "OTP">("PHONE");
     const [draftPhone, setDraftPhone] = useState("");
     const [normalizedTargetPhone, setNormalizedTargetPhone] = useState("");
@@ -62,7 +78,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
         return () => clearInterval(timer);
     }, [countdown]);
 
-    // Bước 1: Gửi mã OTP tới số điện thoại mới
+    /** Bước 1: Kiểm tra hợp lệ SĐT mới (khác SĐT cũ) và gọi API gửi mã OTP SMS. */
     const handleSendOtp = async () => {
         setError(null);
         const clean = draftPhone.trim();
@@ -102,7 +118,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
         }
     };
 
-    // Gửi lại mã OTP
+    /** Gửi lại mã OTP SMS khi bộ đếm 60 giây đã kết thúc. */
     const handleResendOtp = async () => {
         if (countdown > 0 || isLoading) return;
         setError(null);
@@ -121,7 +137,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
         }
     };
 
-    // Bước 2: Xác nhận OTP và lưu SĐT mới
+    /** Bước 2: Kiểm tra định dạng OTP 6 chữ số và gọi callback `onSave` để cập nhật SĐT. */
     const handleConfirmOtp = async () => {
         setError(null);
         const cleanOtp = otpCode.trim();
@@ -173,6 +189,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                     ]}
                     onPress={() => {}}
                 >
+                    {/* Thanh header: quay lại bước trước (nếu ở OTP) hoặc đóng modal */}
                     <View style={styles.editorHeader}>
                         <TouchableOpacity
                             style={[
@@ -213,6 +230,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                         </Text>
                     </View>
 
+                    {/* Thẻ nội dung chính thay đổi theo bước PHONE / OTP */}
                     <View
                         style={[
                             styles.editorCard,
@@ -223,6 +241,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                         ]}
                     >
                         {step === "PHONE" ? (
+                            /* Bước 1: Nhập số điện thoại mới */
                             <>
                                 <View style={styles.editorFieldHeader}>
                                     <View
@@ -318,6 +337,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                                 </View>
                             </>
                         ) : (
+                            /* Bước 2: Nhập mã OTP 6 chữ số đã gửi về SĐT mới */
                             <>
                                 <View style={styles.editorFieldHeader}>
                                     <View
@@ -427,6 +447,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                             </>
                         )}
 
+                        {/* Khung thông báo lỗi chung cho cả 2 bước */}
                         {error && (
                             <View
                                 style={[
@@ -454,6 +475,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                             </View>
                         )}
 
+                        {/* Hàng nút điều hướng dưới cùng: Hủy/Quay lại và Gửi OTP/Xác nhận */}
                         <View style={styles.editorActions}>
                             <TouchableOpacity
                                 style={[
