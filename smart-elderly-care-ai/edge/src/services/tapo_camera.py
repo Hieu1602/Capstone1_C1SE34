@@ -788,6 +788,15 @@ def get_mqtt_client():
 
 
 
+AUDIO_FALL_WINDOW_SEC = 10.0  # va đập xảy ra lúc ngã, camera xác nhận sau >= 1.5s nằm thấp
+
+
+def recent_audio_event(audio_detector, at: float):
+    """Sự kiện âm thanh mạnh nhất trong AUDIO_FALL_WINDOW_SEC giây trước thời điểm xác nhận ngã."""
+    events = [e for e in getattr(audio_detector, "recent_events", ()) if 0 <= at - e.timestamp <= AUDIO_FALL_WINDOW_SEC]
+    return max(events, key=lambda e: e.confidence) if events else None
+
+
 class CameraFallDetector:
     """Giám sát và nhận diện té ngã AI trực tiếp trên luồng camera kết hợp Face Re-ID hồ sơ bệnh án."""
     def __init__(self, camera_driver, recorder, detector=None, mqtt=None):
@@ -835,23 +844,30 @@ class CameraFallDetector:
             LOG.warning("[FaceReID] Không thể nạp FaceReIDManager: %s", e)
             self.face_manager = None
 
-        self.backend_url = os.getenv("BACKEND_URL", "http://backend:8000")
+        self.backend_url = os.getenv("BACKEND_URL") or "http://backend:8000"
 
-    async def sync_enrolled_faces(self):
+    def sync_enrolled_faces(self):
         """Đồng bộ khuôn mặt từ hồ sơ bệnh án qua Backend API."""
         if not self.face_manager:
             return
         try:
             import urllib.request
+            from urllib.parse import quote
+            # Endpoint yêu cầu token ingest riêng của camera (cùng token với video archive).
+            cam_id, token = os.getenv("CAMERA_DEVICE_ID", ""), os.getenv("VIDEO_INGEST_TOKEN", "")
+            if not cam_id or not token:
+                LOG.warning("[FaceReID] Thiếu CAMERA_DEVICE_ID/VIDEO_INGEST_TOKEN; bỏ qua đồng bộ khuôn mặt.")
+                return
+            query = f"?device_id={quote(cam_id)}"
             urls = [
-                f"{self.backend_url}/api/v1/patients/enrolled-faces",
-                "http://127.0.0.1:8000/api/v1/patients/enrolled-faces",
-                "http://backend:8000/api/v1/patients/enrolled-faces",
+                f"{self.backend_url}/api/v1/patients/enrolled-faces{query}",
+                f"http://127.0.0.1:8000/api/v1/patients/enrolled-faces{query}",
+                f"http://backend:8000/api/v1/patients/enrolled-faces{query}",
             ]
             for url in urls:
                 try:
-                    req = urllib.request.Request(url, headers={"User-Agent": "TapoCameraFaceReID/1.0"})
-                    with urllib.request.urlopen(req, timeout=3) as response:
+                    req = urllib.request.Request(url, headers={"User-Agent": "TapoCameraFaceReID/1.0", "Authorization": f"Bearer {token}"})
+                    with urllib.request.urlopen(req, timeout=15) as response:  # endpoint truy vấn RDS ~3s
                         if response.status == 200:
                             data = json.loads(response.read().decode("utf-8"))
                             base_url = url.rsplit("/api/v1/", 1)[0]
@@ -870,6 +886,10 @@ class CameraFallDetector:
                                 emb = item.get("face_embedding")
                                 avatar = item.get("avatar_url")
                                 if not (eid and name):
+                                    continue
+                                known = self.face_manager.enrolled_elderly.get(eid)
+                                if known and known["name"] == name and known["avatar_url"] == (avatar or ""):
+                                    count += 1  # Ảnh hồ sơ không đổi: giữ embedding, không tải/tính lại mỗi 60s
                                     continue
                                 enrolled_from_img = False
                                 if avatar:
@@ -892,7 +912,8 @@ class CameraFallDetector:
                                                 enrolled_from_img = self.face_manager.enroll_from_image(eid, name, img, avatar)
                                     except Exception:
                                         pass
-                                if not enrolled_from_img and emb:
+                                # Embedding từ backend là HOG; không trộn vào không gian SFace.
+                                if not enrolled_from_img and emb and self.face_manager.model == "hog":
                                     self.face_manager.enroll_elderly(eid, name, emb, avatar)
                                     enrolled_from_img = True
                                 if enrolled_from_img:
@@ -926,10 +947,13 @@ class CameraFallDetector:
                         "drop_velocity_threshold": float(os.getenv("FALL_DROP_VELOCITY", "0.55")),
                         "fallen_angle_threshold": float(os.getenv("FALL_ANGLE_THRESHOLD", "55.0")),
                         "aspect_ratio_threshold": float(os.getenv("FALL_ASPECT_RATIO", "1.25")),
-                        "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "0.40")),
+                        "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "1.5")),
                         "face_cache_file": cache_file_str,
                     },
                 })
+                if self.face_manager is not None:
+                    # Dùng chung 1 manager để hồ sơ vừa đồng bộ được tracker nhận diện ngay, không chờ restart.
+                    self.detector.tracker.face_manager = self.face_manager
                 self.detector.load_model()
             except Exception as e:
                 LOG.warning("PoseDetector chưa sẵn sàng (%s); camera tiếp tục hoạt động.", e)
@@ -943,7 +967,8 @@ class CameraFallDetector:
         while True:
             try:
                 await asyncio.to_thread(lambda: None)
-                await self.sync_enrolled_faces()
+                # urllib + SFace chặn luồng: chạy ngoài event loop để không treo stream camera.
+                await asyncio.to_thread(self.sync_enrolled_faces)
                 await asyncio.sleep(60.0)
             except asyncio.CancelledError:
                 break
@@ -1179,6 +1204,16 @@ class CameraFallDetector:
                 "face_similarity": round(float(face_sim), 2) if face_sim else None,
                 "is_patient_matched": bool(is_patient_matched),
             }
+            sources = ["camera", "face_reid"]
+            audio = recent_audio_event(getattr(self, "audio_detector", None), timestamp)
+            if audio is not None:
+                # Tiếng va đập / kêu cứu ngay trước khi xác nhận ngã: nguồn xác nhận độc lập với camera.
+                from src.ai.audio.sound_classifier import CLASS_VI_LABELS
+                sources.append("audio_ai")
+                notes_dict["audio"] = {"class_name": audio.class_name, "category": audio.category,
+                                       "confidence": round(float(audio.confidence), 2),
+                                       "seconds_before": round(timestamp - audio.timestamp, 1)}
+                message = f"{message or 'Phát hiện té ngã (Camera AI)!'} | Âm thanh xác nhận: {CLASS_VI_LABELS.get(audio.class_name, audio.class_name)} ({int(audio.confidence * 100)}%)"
             payload = {
                 "id": event_id,
                 "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
@@ -1191,7 +1226,7 @@ class CameraFallDetector:
                 "thumbnail_path": str(thumb_path) if thumb_path else None,
                 "video_clip_url": cloud_video or f"/recordings/{clip_name}",
                 "clip_path": str(clip_path),
-                "sources": ["camera", "face_reid"],
+                "sources": sources,
                 "notes": json.dumps(notes_dict, ensure_ascii=False),
             }
             if patient_id:
@@ -1232,6 +1267,8 @@ class CameraAudioDetector:
         self.last_class: str | None = None
         self.last_category: str | None = None
         self.last_confidence: float | None = None
+        # Sự kiện âm thanh gần đây (cả khi bị debounce) để camera dùng xác nhận té ngã.
+        self.recent_events: deque = deque(maxlen=20)
         self.task = None
         self._proc = None
         self.classifier = None
@@ -1265,24 +1302,10 @@ class CameraAudioDetector:
                     continue
 
                 waveform = np.frombuffer(raw, dtype=np.float32)
-                rms = float(np.sqrt(np.mean(waveform ** 2)))
-                if rms <= 0.002:
-                    continue
-                results = await asyncio.to_thread(self.classifier.classify, waveform)
-                LOG.info("[YAMNet] rms=%.4f top2=%s", rms, [(n, round(s, 2)) for n, s in results[:2]])
-                event = None
-                from src.ai.audio.sound_classifier import AudioAlertEvent, IMPACT_CLASSES
-                for class_name, score in results[:10]:
-                    if class_name in self.classifier.alert_classes and score >= self.classifier.alert_threshold:
-                        event = AudioAlertEvent(
-                            timestamp=time.time(),
-                            class_name=class_name,
-                            confidence=score,
-                            category="IMPACT" if class_name in IMPACT_CLASSES else "DISTRESS",
-                            audio_snapshot=waveform,
-                        )
-                        break
+                # Toàn bộ luật lọc báo giả nằm trong SoundClassifier.classify_emergency.
+                event = await asyncio.to_thread(self.classifier.classify_emergency, waveform)
                 if event is not None:
+                    self.recent_events.append(event)
                     await self._handle_audio_event(event, CLASS_VI_LABELS)
             except asyncio.CancelledError:
                 break
@@ -1387,7 +1410,8 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             return camera
         # Tái sử dụng driver mặc định nếu cùng IP/nguồn để tránh mở 2 tiến trình ffmpeg cho 1 camera.
         cur_src = getattr(camera, "source", None)
-        if isinstance(cur_src, str) and camera.is_connected():
+        # Không chờ is_connected(): driver đang kết nối lại vẫn giữ phiên RTSP, mở thêm sẽ vượt giới hạn phiên của Tapo.
+        if isinstance(cur_src, str) and cur_src:
             if src == cur_src or (urlparse(src).hostname and urlparse(src).hostname == urlparse(cur_src).hostname):
                 return camera
         if src not in camera_pool:
@@ -1509,6 +1533,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     fall_detector.on_fall_alert = _trigger_siren_on_fall
     fall_detector.on_track_ptz = lambda dx, dy: get_tapo_control(getattr(get_active_driver(), "source", None)).call("moveMotor", dx, dy)
     audio_detector = CameraAudioDetector(camera, fall_detector)
+    fall_detector.audio_detector = audio_detector  # để cảnh báo té ngã kèm âm thanh xác nhận
 
     @web.middleware
     async def authentication(request, handler):
@@ -1916,7 +1941,9 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             seconds = (await body(request)).get("seconds", 30)
             if type(seconds) is not int or not 1 <= seconds <= 3600:
                 raise ValueError("seconds must be 1..3600")
-            src = request.query.get("src")
+            # Không có src thì ghi theo nguồn driver đang chạy (đã tự dò IP mới nếu DHCP đổi), không theo TAPO_HOST cũ.
+            cur = getattr(get_active_driver(), "source", None)
+            src = request.query.get("src") or (cur if isinstance(cur, str) else None)
             return web.json_response({"file": recorder.start(seconds, src), "status": "recording"}, status=202)
 
         ctrl = get_tapo_control(request.query.get("src"))

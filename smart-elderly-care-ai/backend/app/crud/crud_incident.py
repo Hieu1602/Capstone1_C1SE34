@@ -34,6 +34,14 @@ class CRUDIncident:
         payload["sources"] = json.dumps(data.get("sources", []))
         if not payload.get("video_clip_url") and data.get("video_url"):
             payload["video_clip_url"] = data["video_url"]
+        if event_id:
+            # Edge media can reach /camera/archive before this MQTT alert; link it now or it is never attached.
+            from app.models.camera_recording import CameraRecording
+            rows = await db.execute(select(CameraRecording.id, CameraRecording.kind).where(CameraRecording.incident_id == event_id))
+            for rec_id, kind in rows.all():
+                field = {"incident": "video_clip_url", "snapshot": "thumbnail_url"}.get(kind)
+                if field and (not payload.get(field) or str(payload[field]).startswith("/recordings/")):
+                    payload[field] = f"/api/v1/camera/archive/{rec_id}/playback"
         return await self.create(db, payload)
 
     async def get(self, db: AsyncSession, incident_id: UUID) -> Optional[Incident]:

@@ -223,9 +223,13 @@ def draw_pose(
             is_elderly = getattr(current_track, "is_elderly", False)
             person_name = getattr(current_track, "person_name", f"ID:{track_id}")
 
-            if state_val in ("FALLEN", "FALLING") or is_fall:
+            if state_val == "FALLEN" or is_fall:
                 color = color_fall
                 label = f"[{person_name}] [FALL DETECTED!]"
+            elif state_val == "FALLING":
+                # Mới nghi ngờ: chỉ báo động sau khi giữ tư thế thấp đủ min_fallen_duration.
+                color = (0, 165, 255)
+                label = f"[{person_name}] [FALLING? confirming...]"
             elif state_val == "IMMOBILE":
                 color = color_immobile
                 label = f"[{person_name}] [IMMOBILE / STROKE RISK]"

@@ -7,7 +7,7 @@ Vị trí: backend/app/api/v1/endpoints/patients.py
 from typing import Any, Dict, List, Optional
 from datetime import datetime, timezone
 import uuid
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status, UploadFile, File
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, status, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user_optional
@@ -542,16 +542,27 @@ async def enroll_patient_face(
 
 @router.get("/enrolled-faces")
 async def get_enrolled_faces(
+    device_id: uuid.UUID = Query(...),
+    authorization: str = Header(default=""),
     db: AsyncSession = Depends(get_db),
 ):
     """
     API cho Edge Hub đồng bộ danh sách khuôn mặt người cao tuổi trong nhà.
+    Dữ liệu sinh trắc học: chỉ camera có token ingest hợp lệ, và chỉ bệnh nhân cùng nhà với camera.
     """
     import json
     from sqlalchemy import select
+    from app.api.v1.endpoints.mobile.camera_archive import authenticate_ingest
+    from app.models.device import Device
     from app.models.elderly_profile import ElderlyProfile
 
-    res = await db.execute(select(ElderlyProfile).where(ElderlyProfile.face_embedding.isnot(None)))
+    authenticate_ingest(device_id, authorization)
+    camera = await db.get(Device, device_id)
+    if not camera or camera.device_type != "CAMERA" or not camera.house_id:
+        raise HTTPException(status_code=404, detail="Camera is not assigned to a house")
+
+    res = await db.execute(select(ElderlyProfile).where(
+        ElderlyProfile.face_embedding.isnot(None), ElderlyProfile.house_id == camera.house_id))
     profiles = res.scalars().all()
 
     return [
