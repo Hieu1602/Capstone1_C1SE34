@@ -566,9 +566,9 @@ export default function DoctorPatientDetailScreen() {
     const low = parseInt(hrLow, 10);
     const spo2 = parseInt(spo2Low, 10);
 
-    if (isNaN(high) || high < 60 || high > 220) return showPlatformAlert('Giá trị không hợp lệ', 'Nhịp tim tối đa phải nằm trong khoảng từ 60 đến 220 bpm.');
-    if (isNaN(low) || low < 30 || low >= high) return showPlatformAlert('Giá trị không hợp lệ', 'Nhịp tim tối thiểu phải từ 30 bpm và nhỏ hơn nhịp tim tối đa.');
-    if (isNaN(spo2) || spo2 < 70 || spo2 > 100) return showPlatformAlert('Giá trị không hợp lệ', 'Ngưỡng SpO₂ tối thiểu phải từ 70% đến 100%.');
+    if (isNaN(high) || high < 90 || high > 160) return showPlatformAlert('Giá trị không hợp lệ', 'Nhịp tim tối đa phải nằm trong khoảng từ 90 đến 160 bpm.');
+    if (isNaN(low) || low < 40 || low > 80 || low >= high) return showPlatformAlert('Giá trị không hợp lệ', 'Nhịp tim tối thiểu phải trong khoảng 40 - 80 bpm và nhỏ hơn nhịp tim tối đa.');
+    if (isNaN(spo2) || spo2 < 85 || spo2 > 98) return showPlatformAlert('Giá trị không hợp lệ', 'Ngưỡng SpO₂ tối thiểu phải từ 85% đến 98%.');
 
     setIsSavingThreshold(true);
     try {

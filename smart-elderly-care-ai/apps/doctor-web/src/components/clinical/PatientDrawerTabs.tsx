@@ -159,6 +159,18 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
 
   const handleSaveThresholds = async () => {
     if (!patientId) return;
+    if (hrLow < 40 || hrLow > 80) {
+      setThresholdMsg({ ok: false, text: 'Nhịp tim tối thiểu phải nằm trong khoảng 40 - 80 bpm.' });
+      return;
+    }
+    if (hrHigh < 90 || hrHigh > 160 || hrLow >= hrHigh) {
+      setThresholdMsg({ ok: false, text: 'Nhịp tim tối đa phải nằm trong khoảng 90 - 160 bpm và lớn hơn nhịp tim tối thiểu.' });
+      return;
+    }
+    if (spo2Low < 85 || spo2Low > 98) {
+      setThresholdMsg({ ok: false, text: 'SpO₂ tối thiểu phải nằm trong khoảng 85% - 98%.' });
+      return;
+    }
     setSavingThreshold(true);
     setThresholdMsg(null);
     try {
@@ -169,8 +181,12 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
       });
       onThresholdsSaved?.();
       setThresholdMsg({ ok: true, text: 'Đã lưu ngưỡng y tế & gửi thông báo cho bác sĩ, chủ nhà và người liên quan.' });
-    } catch {
-      setThresholdMsg({ ok: false, text: 'Không thể lưu cấu hình ngưỡng. Vui lòng thử lại.' });
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      setThresholdMsg({
+        ok: false,
+        text: typeof detail === 'string' ? detail : 'Không thể lưu cấu hình ngưỡng. Vui lòng thử lại.',
+      });
     } finally {
       setSavingThreshold(false);
     }
@@ -534,9 +550,9 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
-              { label: 'Nhịp tim tối đa (bpm)', val: hrHigh, set: setHrHigh, min: 70, max: 180, step: 5, ref: 'An toàn: 90 – 120' },
-              { label: 'Nhịp tim tối thiểu (bpm)', val: hrLow, set: setHrLow, min: 35, max: 90, step: 5, ref: 'An toàn: 45 – 65' },
-              { label: 'SpO₂ tối thiểu (%)', val: spo2Low, set: setSpo2Low, min: 80, max: 99, step: 1, ref: 'An toàn: 88 – 96' },
+              { label: 'Nhịp tim tối đa (bpm)', val: hrHigh, set: setHrHigh, min: 90, max: 160, step: 5, ref: 'An toàn: 90 – 160' },
+              { label: 'Nhịp tim tối thiểu (bpm)', val: hrLow, set: setHrLow, min: 40, max: 80, step: 5, ref: 'An toàn: 40 – 80' },
+              { label: 'SpO₂ tối thiểu (%)', val: spo2Low, set: setSpo2Low, min: 85, max: 98, step: 1, ref: 'An toàn: 85 – 98' },
             ].map((item) => (
               <div key={item.label} className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800/80">
                 <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">{item.label}</p>

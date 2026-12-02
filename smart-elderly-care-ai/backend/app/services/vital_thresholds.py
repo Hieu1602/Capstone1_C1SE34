@@ -28,6 +28,13 @@ DEFAULT_THRESHOLDS: Dict[str, Any] = {
     "spo2_threshold_low": 90,
 }
 
+# Giới hạn sinh lý an toàn cho người cao tuổi: (min, max, nhãn)
+THRESHOLD_BOUNDS: Dict[str, tuple[int, int, str]] = {
+    "hr_threshold_low": (40, 80, "Nhịp tim tối thiểu (bpm)"),
+    "hr_threshold_high": (90, 160, "Nhịp tim tối đa (bpm)"),
+    "spo2_threshold_low": (85, 98, "SpO2 tối thiểu (%)"),
+}
+
 
 def serialize_thresholds(cfg: Any) -> Dict[str, Any]:
     """Đọc toàn bộ ngưỡng hiện hành từ DeviceConfig (đã refresh) thành dict phẳng."""
@@ -47,7 +54,11 @@ def apply_thresholds(cfg: Any, updates: Dict[str, Any]) -> None:
 
 
 def validate_threshold_pairs(values: Dict[str, Any]) -> Optional[str]:
-    """Trả về thông báo lỗi nếu có cặp ngưỡng min >= max, ngược lại trả về None."""
+    """Kiểm tra ngưỡng nằm trong giới hạn y tế an toàn và min < max."""
+    for field, (lo, hi, label) in THRESHOLD_BOUNDS.items():
+        val = values.get(field)
+        if val is not None and not (lo <= val <= hi):
+            return f"{label} phải nằm trong khoảng {lo} - {hi} (nhận được: {val})."
     for low_f, high_f, label in THRESHOLD_PAIRS:
         low, high = values.get(low_f), values.get(high_f)
         if low is not None and high is not None and low >= high:

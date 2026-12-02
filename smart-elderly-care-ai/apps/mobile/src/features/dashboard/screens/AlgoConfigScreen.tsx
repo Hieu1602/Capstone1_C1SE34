@@ -112,6 +112,19 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     const newFallAngle = Number(fallAngle) || 60;
     const newImmobilitySec = Number(immobilitySec) || 30;
 
+    if (newMinHR < 40 || newMinHR > 80) {
+      LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Nhịp tim tối thiểu phải nằm trong khoảng 40 - 80 bpm.');
+      return;
+    }
+    if (newMaxHR < 90 || newMaxHR > 160 || newMinHR >= newMaxHR) {
+      LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Nhịp tim tối đa phải nằm trong khoảng 90 - 160 bpm và lớn hơn nhịp tim tối thiểu.');
+      return;
+    }
+    if (newMinSpO2 < 85 || newMinSpO2 > 98) {
+      LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Ngưỡng SpO₂ tối thiểu phải nằm trong khoảng 85% - 98%.');
+      return;
+    }
+
     updateAlgoSettings({
       maxHeartRate: newMaxHR,
       minHeartRate: newMinHR,
