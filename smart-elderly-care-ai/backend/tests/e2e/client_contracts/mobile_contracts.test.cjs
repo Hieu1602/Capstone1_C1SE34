@@ -88,7 +88,7 @@ function createWsHarness(initialIncidents = [], authOverrides = {}) {
 // ============================================================================
 
 test('T1-F12-01 AppointmentModals parses standard HH:mm slots without || 8 or || 30 falsy coercion', () => {
-  const { ts, sf, code } = parseTsAst(p('features/doctor/components/AppointmentModals.tsx'));
+  const { ts, sf, code } = parseTsAst(p('features/doctor/components/appointments/AppointmentFormModal.tsx'));
   const badFallbacks = findNodes(
     sf,
     (n) =>
@@ -129,7 +129,7 @@ test('T1-F12-05 notificationHelpers formatDate labels early-morning UTC+7 appoin
 });
 
 test('T2-F12-01 AppointmentModals preserves 00:00 and 08:00 without falsy fallback coercion', () => {
-  const { ts, sf, code } = parseTsAst(p('features/doctor/components/AppointmentModals.tsx'));
+  const { ts, sf, code } = parseTsAst(p('features/doctor/components/appointments/AppointmentFormModal.tsx'));
   const badFallbacks = findNodes(
     sf,
     (n) =>
@@ -142,7 +142,7 @@ test('T2-F12-01 AppointmentModals preserves 00:00 and 08:00 without falsy fallba
 });
 
 test('T2-F12-02 AppointmentModals validates customTimeInput HH:mm (00-23:00-59)', () => {
-  const { code } = parseTsAst(p('features/doctor/components/AppointmentModals.tsx'));
+  const { code } = parseTsAst(p('features/doctor/components/appointments/AppointmentFormPopovers.tsx'));
   assert.match(code, /customTimeInput[\s\S]*?(23|2\[0-3\]|hours\s*<\s*0|hours\s*>\s*23|\^\\d\{1,2\}:\\d\{2\}\$|RegExp)/);
 });
 

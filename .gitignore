@@ -92,15 +92,12 @@ smart-elderly-care-ai/edge/test_snapshot.jpg
 .agents/
 .specify/
 
-# Playwright & E2E Testing (Local)
+# Playwright & E2E Testing artifacts (Generated locally)
 test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
-docs/AUTOMATION_TESTING_GUIDE.md
-smart-elderly-care-ai/apps/mobile/.maestro/
-smart-elderly-care-ai/apps/web/e2e/
-smart-elderly-care-ai/apps/web/playwright.config.ts
+smart-elderly-care-ai/apps/web/e2e/screenshots/
 
 # Android binaries
 *.apk

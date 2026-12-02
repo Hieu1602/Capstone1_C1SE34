@@ -1,0 +1,16 @@
+appId: com.c1se34.smartelderlycare
+---
+# Flow 1: Kiểm tra giao diện và xử lý lỗi khi nhập trống thông tin đăng nhập
+- launchApp:
+    clearState: true
+
+# 1. Chờ màn hình đăng nhập hiển thị
+- assertVisible: "Chào mừng bạn trở lại"
+- assertVisible: "Nhập số điện thoại"
+- assertVisible: "Nhập mật khẩu"
+
+# 2. Thử nhấn Đăng nhập khi chưa điền thông tin
+- tapOn: "Đăng nhập"
+
+# 3. Kiểm tra thông báo lỗi hiển thị
+- assertVisible: ".*Vui lòng nhập.*"

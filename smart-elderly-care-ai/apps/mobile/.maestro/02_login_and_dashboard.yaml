@@ -1,0 +1,20 @@
+appId: com.c1se34.smartelderlycare
+---
+# Flow 2: Đăng nhập thành công và kiểm tra màn hình chính (Dashboard)
+- launchApp:
+    clearState: true
+
+# 1. Nhập thông tin tài khoản bác sĩ hoặc chủ nhà thử nghiệm
+- tapOn: "Nhập số điện thoại"
+- inputText: "0905111222"
+
+- tapOn: "Nhập mật khẩu"
+- inputText: "12345678"
+
+# 2. Nhấn đăng nhập
+- tapOn: "Đăng nhập"
+
+# 3. Xác thực vào màn hình Dashboard thành công
+- assertVisible:
+    text: ".*Ngôi nhà.*|.*Trang chủ.*|.*Sức khỏe.*|.*Thông báo.*"
+    timeout: 10000

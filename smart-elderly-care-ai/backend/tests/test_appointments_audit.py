@@ -25,7 +25,7 @@ from fastapi import FastAPI
 import httpx
 import pytest
 
-from app.api.deps import get_current_user_optional
+from app.api.deps import get_current_user, get_current_user_optional
 from app.api.v1.api import api_router
 from app.core.database import get_db
 from app.crud import crud_house
@@ -88,6 +88,7 @@ def _build_test_app(mock_db: AsyncMock, state: dict) -> FastAPI:
     app = FastAPI()
     app.include_router(api_router, prefix="/api/v1")
     app.dependency_overrides[get_db] = lambda: mock_db
+    app.dependency_overrides[get_current_user] = lambda: state["user"]
     app.dependency_overrides[get_current_user_optional] = lambda: state["user"]
     return app
 
@@ -647,13 +648,13 @@ async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards(
         # 7a. busy-slots returns minimal PII-free slot items for authorized family
         mock_db.execute.side_effect = [
             MagicMock(scalar_one_or_none=MagicMock(return_value=doc_user)),
-            MagicMock(all=MagicMock(return_value=[(other_apt_id, slot_time, 45, "HOME_VISIT")])),
+            MagicMock(all=MagicMock(return_value=[(other_apt_id, slot_time, 45, "HOME_VISIT", "UPCOMING", doc_id, uuid.uuid4())])),
         ]
         r_slots = await client.get(f"/api/v1/patients/{pat_id}/appointments/busy-slots")
         assert r_slots.status_code == 200
         slots = r_slots.json()
         assert len(slots) == 1
-        assert set(slots[0].keys()) == {"id", "scheduled_at", "duration_minutes", "visit_type"}
+        assert set(slots[0].keys()) == {"id", "scheduled_at", "duration_minutes", "visit_type", "kind", "is_own"}
         assert slots[0]["id"] == str(other_apt_id)
         assert slots[0]["duration_minutes"] == 45
         assert slots[0]["visit_type"] == "HOME_VISIT"
@@ -904,7 +905,7 @@ async def test_incident_list_hydrates_elderly_id_and_ack_preserves_patient_tag()
         MagicMock(fetchall=MagicMock(return_value=[(house_id,)])),
         MagicMock(fetchall=MagicMock(return_value=[(dev_id,)])),
         MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[inc])))),
-        MagicMock(fetchall=MagicMock(return_value=[(dev_id, pat_id)])),
+        MagicMock(fetchall=MagicMock(return_value=[(dev_id, pat_id, house_id)])),
     ]
     rows = await crud_incident.list(list_db, current_user_id=doc_id)
     assert len(rows) == 1
@@ -960,6 +961,7 @@ async def test_incident_list_doctor_analytics_keeps_high_alerts_and_excludes_sch
         MagicMock(fetchall=MagicMock(return_value=[(house_id,)])),
         MagicMock(fetchall=MagicMock(return_value=[(dev_id,)])),
         MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[high_hr_1, high_hr_2])))),
+        MagicMock(fetchall=MagicMock(return_value=[(dev_id, None, house_id)])),
     ]
     rows = await crud_incident.list(
         analytics_db,
@@ -968,7 +970,7 @@ async def test_incident_list_doctor_analytics_keeps_high_alerts_and_excludes_sch
         limit=500,
     )
     assert len(rows) == 2
-    select_sql = str(analytics_db.execute.call_args_list[-1].args[0].compile(compile_kwargs={"literal_binds": True}))
+    select_sql = str(analytics_db.execute.call_args_list[2].args[0].compile(compile_kwargs={"literal_binds": True}))
     assert "APPOINTMENT_SCHEDULED" in select_sql
     assert "PRESCRIPTION_CREATED" in select_sql
 

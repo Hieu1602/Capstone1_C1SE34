@@ -861,7 +861,7 @@ async def login(
                 detail=f"Tài khoản đã bị khóa. Lý do: {user.lock_reason or 'Vi phạm chính sách'}.",
             )
 
-        if not verify_password(form_data.password, user.hashed_password):
+        if not await run_in_threadpool(verify_password, form_data.password, user.hashed_password):
             # Tăng và lưu số lần nhập sai mật khẩu trực tiếp vào DB
             fail_count = int(getattr(user, "failed_login_attempts", 0) or 0) + 1
             user.failed_login_attempts = fail_count

@@ -1,0 +1,248 @@
+{
+  "info": {
+    "_postman_id": "seca-nfc01-performance-suite",
+    "name": "SECA - NFC01 Response Time & Performance Latency",
+    "description": "Bo test NFC01 cho Postman (VS Code / Desktop) va Newman CLI.\n- TC-NFC01-01: Login API (chay Collection Runner voi Iterations = 100)\n- TC-NFC01-02: Dashboard Vitals API (Iterations = 100)\n- TC-NFC01-03: Elderly Create + Update + Cleanup (Iterations = 50)\n- TC-NFC01-04: Household List Members + Invite Code (Iterations = 50)\n- TC-NFC01-06: Mobile 4G Check (Iterations = 30 tren mang 4G)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const sla = Number(pm.environment.get('sla_ms') || 1000);",
+          "if (!pm.info.requestName.includes('Cleanup')) {",
+          "  pm.test(`Status 2xx (${pm.info.requestName})`, function () {",
+          "    pm.expect(pm.response.code).to.be.within(200, 299);",
+          "  });",
+          "  pm.test(`Response time < ${sla}ms (actual: ${pm.response.responseTime}ms)`, function () {",
+          "    pm.expect(pm.response.responseTime).to.be.below(sla);",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "TC-NFC01-01 Login (100x)",
+      "item": [
+        {
+          "name": "POST Login Owner",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test('Has Bearer access_token', function () {",
+                  "    pm.expect(data.access_token).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "  pm.environment.set('access_token', data.access_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "{{owner_phone}}", "type": "text" },
+                { "key": "password", "value": "{{owner_password}}", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC01-02 Dashboard Vitals (100x)",
+      "item": [
+        {
+          "name": "GET Dashboard Current Vitals",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/vitals/current",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "vitals", "current"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC01-03 Elderly Create & Update (50+50)",
+      "item": [
+        {
+          "name": "01 Create Elderly Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('patient_id', body.id || body.elderly_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"NFC01 Perf Elderly {{$timestamp}}\",\n  \"birth_year\": 1948,\n  \"gender\": \"Nam\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "patients"]
+            }
+          }
+        },
+        {
+          "name": "02 Update Elderly Medical Record",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weight_kg\": 62,\n  \"dietary_notes\": \"NFC01 update iteration {{$timestamp}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/{{patient_id}}/medical-record",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "patients", "{{patient_id}}", "medical-record"]
+            }
+          }
+        },
+        {
+          "name": "03 Cleanup Elderly Profile",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/{{patient_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "patients", "{{patient_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC01-04 Household List & Invite (50+50)",
+      "item": [
+        {
+          "name": "01 List House Members",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/houses/current/members",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "houses", "current", "members"]
+            }
+          }
+        },
+        {
+          "name": "02 Get House Invite Code",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/houses/current/invite-code",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "houses", "current", "invite-code"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC01-06 Mobile 4G Check (30x)",
+      "item": [
+        {
+          "name": "01 Login (4G)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.environment.set('access_token', pm.response.json().access_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "{{owner_phone}}", "type": "text" },
+                { "key": "password", "value": "{{owner_password}}", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "02 Dashboard Vitals (4G)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/vitals/current",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "vitals", "current"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

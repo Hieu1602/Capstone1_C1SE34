@@ -7,11 +7,11 @@ Vị trí: backend/app/api/v1/endpoints/patients.py
 from typing import Any, Dict, List, Optional
 from datetime import datetime, timezone
 import uuid
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, status, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Query, status, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user_optional
-from app.core.database import get_db
+from app.core.database import AsyncSessionFactory, get_db
 from app.crud.crud_elderly import crud_elderly
 from app.crud.crud_house import crud_house
 from app.crud.crud_vital import crud_vital
@@ -279,18 +279,125 @@ async def get_patient_medical_record(
     )
 
 
+async def _notify_doctors_medical_record_background(
+    house_id: uuid.UUID,
+    record_id: str,
+    patient_name: str,
+    updater_id: Optional[uuid.UUID],
+    updater_name: str,
+    detail_parts: list[str],
+) -> None:
+    """Tạo thông báo Incident, WS và FCM cho bác sĩ phụ trách ở background để không chặn HTTP PUT."""
+    try:
+        import json
+        from sqlalchemy import select, or_
+        from app.models.device import Device
+        from app.models.incident import Incident
+        from app.models.house import HouseMember
+
+        async with AsyncSessionFactory() as db:
+            dev_res = await db.execute(select(Device.id).where(Device.house_id == house_id).limit(1))
+            device_id = dev_res.scalar_one_or_none()
+            if not device_id:
+                any_dev = await db.execute(select(Device.id).limit(1))
+                device_id = any_dev.scalar_one_or_none()
+            if not device_id:
+                return
+
+            doc_res = await db.execute(
+                select(User)
+                .join(HouseMember, HouseMember.user_id == User.id)
+                .where(
+                    HouseMember.house_id == house_id,
+                    or_(HouseMember.role_in_house == "DOCTOR", User.role == "doctor"),
+                )
+            )
+            doctors = list(doc_res.scalars().all())
+            if not doctors:
+                return
+
+            notif_msg = f"📋 {updater_name} đã cập nhật hồ sơ bệnh án của cụ {patient_name}."
+            if detail_parts:
+                notif_msg += f" ({'; '.join(detail_parts)})"
+
+            created_incidents: list[tuple[User, Incident]] = []
+            for doc in doctors:
+                if updater_id and doc.id == updater_id:
+                    continue
+                new_incident = Incident(
+                    device_id=device_id,
+                    alert_type="MEDICAL_RECORD_UPDATED",
+                    alert_level="LOW",
+                    message=notif_msg,
+                    is_acknowledged=False,
+                    notes=f"USER:{doc.id}|PATIENT:{record_id}",
+                )
+                db.add(new_incident)
+                created_incidents.append((doc, new_incident))
+
+            if not created_incidents:
+                return
+            await db.commit()
+
+            for doc, inc in created_incidents:
+                try:
+                    from app.api.websockets.vitals_ws import alert_clients
+                    ws_payload = json.dumps({
+                        "type": "ALERT_NEW",
+                        "alert_type": "MEDICAL_RECORD_UPDATED",
+                        "data": {
+                            "id": str(inc.id),
+                            "alert_type": "MEDICAL_RECORD_UPDATED",
+                            "alert_level": "LOW",
+                            "message": inc.message,
+                            "patient_id": record_id,
+                            "doctor_id": str(doc.id),
+                            "created_at": inc.created_at.isoformat() if inc.created_at else None,
+                        },
+                    }, ensure_ascii=False)
+                    for client_ws in list(alert_clients):
+                        try:
+                            await client_ws.send_text(ws_payload)
+                        except Exception:
+                            if client_ws in alert_clients:
+                                alert_clients.remove(client_ws)
+                except Exception:
+                    pass
+
+                if doc.fcm_token:
+                    try:
+                        # pyrefly: ignore[missing-module-attribute]
+                        from app.services.notification.fcm_service import send_fcm_notification
+                        await send_fcm_notification(
+                            fcm_token=doc.fcm_token,
+                            title="Hồ sơ bệnh án được cập nhật",
+                            body=notif_msg,
+                            data={
+                                "type": "MEDICAL_RECORD_UPDATED",
+                                "patient_id": record_id,
+                                "incident_id": str(inc.id),
+                            },
+                        )
+                    except Exception:
+                        pass
+    except Exception as notify_err:
+        import logging
+        logging.getLogger(__name__).warning("Lỗi dispatch thông báo cập nhật bệnh án: %s", notify_err)
+
+
 @router.put("/{patient_id}/medical-record", response_model=PatientMedicalRecordOut)
 @router.post("/{patient_id}/medical-record", response_model=PatientMedicalRecordOut)
 async def update_patient_medical_record(
     patient_id: str,
     update_in: PatientMedicalRecordUpdate,
+    background_tasks: BackgroundTasks,
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: AsyncSession = Depends(get_db),
 ):
     """Cập nhật thông tin hồ sơ bệnh án người cao tuổi."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import joinedload
     from app.models.elderly_profile import ElderlyProfile
-    from app.models.house import House
-    import uuid
 
     house_id = None
     patient_uuid = None
@@ -301,7 +408,12 @@ async def update_patient_medical_record(
 
     target_profile = None
     if patient_uuid:
-        target_profile = await db.get(ElderlyProfile, patient_uuid)
+        res_prof = await db.execute(
+            select(ElderlyProfile)
+            .options(joinedload(ElderlyProfile.house))
+            .where(ElderlyProfile.id == patient_uuid)
+        )
+        target_profile = res_prof.scalar_one_or_none()
         if target_profile:
             house_id = target_profile.house_id
 
@@ -316,7 +428,10 @@ async def update_patient_medical_record(
 
     if current_user and current_user.role not in ("admin", "doctor"):
         if house_id:
-            house = await db.get(House, house_id)
+            house = target_profile.house if (target_profile and target_profile.house_id == house_id) else None
+            if not house:
+                from app.models.house import House
+                house = await db.get(House, house_id)
             if house and house.owner_id != current_user.id:
                 member = await crud_house.get_member_by_user(db, house.id, current_user.id)
                 if not member or not member.can_manage_records:
@@ -359,115 +474,28 @@ async def update_patient_medical_record(
     except Exception:
         pass
 
-    # Gửi thông báo cho Bác sĩ phụ trách căn nhà
+    # Gửi thông báo cho Bác sĩ phụ trách căn nhà ở background (không chặn API phản hồi)
     if house_id:
-        try:
-            import json
-            from sqlalchemy import select, or_
-            from app.models.device import Device
-            from app.models.incident import Incident
-            from app.models.house import HouseMember
-            from app.models.user import User
-
-            # Tìm thiết bị trong nhà để gán incident
-            dev_stmt = select(Device.id).where(Device.house_id == house_id).limit(1)
-            dev_res = await db.execute(dev_stmt)
-            device_id = dev_res.scalar_one_or_none()
-            if not device_id:
-                any_dev = await db.execute(select(Device.id).limit(1))
-                device_id = any_dev.scalar_one_or_none()
-
-            # Tìm tất cả bác sĩ phụ trách căn nhà
-            doc_stmt = (
-                select(User)
-                .join(HouseMember, HouseMember.user_id == User.id)
-                .where(
-                    HouseMember.house_id == house_id,
-                    or_(HouseMember.role_in_house == "DOCTOR", User.role == "doctor"),
-                )
-            )
-            doc_res = await db.execute(doc_stmt)
-            doctors = list(doc_res.scalars().all())
-
-            updater_name = current_user.full_name if (current_user and current_user.full_name) else "Chủ nhà"
-            patient_name = res_record.name or "người cao tuổi"
-
-            detail_parts = []
-            if update_in.drug_allergies is not None and update_in.drug_allergies != "":
-                detail_parts.append(f"Dị ứng thuốc: {update_in.drug_allergies}")
-            if update_in.food_allergies is not None and update_in.food_allergies != "":
-                detail_parts.append(f"Dị ứng thức ăn: {update_in.food_allergies}")
-            if update_in.dietary_notes is not None and update_in.dietary_notes != "":
-                detail_parts.append(f"Chế độ ăn: {update_in.dietary_notes}")
-            if update_in.conditions is not None:
-                detail_parts.append(f"Tiền sử bệnh lý: {', '.join(c.name for c in update_in.conditions)}")
-
-            notif_msg = f"📋 {updater_name} đã cập nhật hồ sơ bệnh án của cụ {patient_name}."
-            if detail_parts:
-                notif_msg += f" ({'; '.join(detail_parts)})"
-
-            for doc in doctors:
-                if current_user and doc.id == current_user.id:
-                    continue
-
-                if device_id:
-                    new_incident = Incident(
-                        device_id=device_id,
-                        alert_type="MEDICAL_RECORD_UPDATED",
-                        alert_level="LOW",
-                        message=notif_msg,
-                        is_acknowledged=False,
-                        notes=f"USER:{doc.id}|PATIENT:{record_id}",
-                    )
-                    db.add(new_incident)
-                    await db.commit()
-                    await db.refresh(new_incident)
-
-                    # Bắn thời gian thực qua WebSocket
-                    try:
-                        from app.api.websockets.vitals_ws import alert_clients
-                        ws_payload = json.dumps({
-                            "type": "ALERT_NEW",
-                            "alert_type": "MEDICAL_RECORD_UPDATED",
-                            "data": {
-                                "id": str(new_incident.id),
-                                "alert_type": "MEDICAL_RECORD_UPDATED",
-                                "alert_level": "LOW",
-                                "message": new_incident.message,
-                                "patient_id": record_id,
-                                "doctor_id": str(doc.id),
-                                "created_at": new_incident.created_at.isoformat() if new_incident.created_at else None,
-                            }
-                        }, ensure_ascii=False)
-                        for client_ws in list(alert_clients):
-                            try:
-                                await client_ws.send_text(ws_payload)
-                            except Exception:
-                                if client_ws in alert_clients:
-                                    alert_clients.remove(client_ws)
-                    except Exception:
-                        pass
-
-                    # Bắn thông báo đẩy FCM nếu có token
-                    if doc.fcm_token:
-                        try:
-                            # pyrefly: ignore[missing-module-attribute]
-                            from app.services.notification.fcm_service import send_fcm_notification
-                            await send_fcm_notification(
-                                fcm_token=doc.fcm_token,
-                                title="Hồ sơ bệnh án được cập nhật",
-                                body=notif_msg,
-                                data={
-                                    "type": "MEDICAL_RECORD_UPDATED",
-                                    "patient_id": record_id,
-                                    "incident_id": str(new_incident.id),
-                                }
-                            )
-                        except Exception:
-                            pass
-        except Exception as notify_err:
-            import logging
-            logging.getLogger(__name__).warning("Lỗi dispatch thông báo cập nhật bệnh án: %s", notify_err)
+        updater_name = current_user.full_name if (current_user and current_user.full_name) else "Chủ nhà"
+        patient_name = res_record.name or "người cao tuổi"
+        detail_parts = []
+        if update_in.drug_allergies is not None and update_in.drug_allergies != "":
+            detail_parts.append(f"Dị ứng thuốc: {update_in.drug_allergies}")
+        if update_in.food_allergies is not None and update_in.food_allergies != "":
+            detail_parts.append(f"Dị ứng thức ăn: {update_in.food_allergies}")
+        if update_in.dietary_notes is not None and update_in.dietary_notes != "":
+            detail_parts.append(f"Chế độ ăn: {update_in.dietary_notes}")
+        if update_in.conditions is not None:
+            detail_parts.append(f"Tiền sử bệnh lý: {', '.join(c.name for c in update_in.conditions)}")
+        background_tasks.add_task(
+            _notify_doctors_medical_record_background,
+            house_id=house_id,
+            record_id=record_id,
+            patient_name=patient_name,
+            updater_id=current_user.id if current_user else None,
+            updater_name=updater_name,
+            detail_parts=detail_parts,
+        )
 
     return res_record
 

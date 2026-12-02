@@ -1,0 +1,17 @@
+appId: com.c1se34.smartelderlycare
+---
+# Flow 3: Kiểm tra luồng kích hoạt SOS khẩn cấp
+- launchApp
+
+# 1. Chờ xuất hiện nút SOS khẩn cấp hoặc tab Khẩn cấp
+- assertVisible:
+    text: ".*SOS.*|.*Khẩn cấp.*"
+    optional: false
+
+# 2. Nhấn vào nút SOS
+- tapOn: ".*SOS.*|.*Khẩn cấp.*"
+
+# 3. Kiểm tra các trường thông tin cấp cứu hiển thị
+- assertVisible:
+    text: ".*Người liên hệ.*|.*Vị trí.*|.*Gửi cảnh báo.*"
+    optional: true

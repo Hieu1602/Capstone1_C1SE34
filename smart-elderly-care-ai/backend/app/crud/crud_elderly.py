@@ -202,42 +202,24 @@ class CRUDElderly:
 
 
     async def get_medical_record(
-
         self, db: AsyncSession, patient_id_or_serial: str, house_id: Optional[UUID] = None
-
     ) -> PatientMedicalRecordOut:
-
         """
-
         Lấy hồ sơ y tế định dạng chi tiết cho màn hình PatientMedicalRecordScreen.
-
         Trả về dữ liệu thực tế từ DB (rỗng nếu chưa cập nhật), không dùng dữ liệu mẫu.
-
         """
-
         profile: Optional[ElderlyProfile] = None
 
-
-
         try:
-
             val_uuid = UUID(patient_id_or_serial)
-
             res = await db.execute(
-
                 select(ElderlyProfile)
                 .options(joinedload(ElderlyProfile.house), selectinload(ElderlyProfile.devices))
                 .where(ElderlyProfile.id == val_uuid)
-
             )
-
             profile = res.scalar_one_or_none()
-
         except (ValueError, TypeError):
-
             pass
-
-
 
         if not profile and house_id:
             res_house = await db.execute(
@@ -248,8 +230,14 @@ class CRUDElderly:
             )
             profile = res_house.scalars().first()
 
+        return await self._build_medical_record_out(db, profile, str(patient_id_or_serial))
+
+    async def _build_medical_record_out(
+        self, db: AsyncSession, profile: Optional[ElderlyProfile], fallback_id: str
+    ) -> PatientMedicalRecordOut:
+        """Dựng PatientMedicalRecordOut từ ElderlyProfile đã nạp sẵn, tránh truy vấn lặp."""
         if not profile or not profile.full_name or not profile.full_name.strip():
-            return PatientMedicalRecordOut(id=str(patient_id_or_serial))
+            return PatientMedicalRecordOut(id=fallback_id)
 
 
 
@@ -348,7 +336,7 @@ class CRUDElderly:
             getattr(__import__('app.crud.crud_doctor', fromlist=['_CLINICAL_STORE']), '_CLINICAL_STORE', {})
             .get(str(profile.id), {})
             or getattr(__import__('app.crud.crud_doctor', fromlist=['_CLINICAL_STORE']), '_CLINICAL_STORE', {})
-            .get(patient_id_or_serial, {})
+            .get(fallback_id, {})
             or {}
         )
 
@@ -572,11 +560,8 @@ class CRUDElderly:
 
             await db.commit()
 
-            await db.refresh(profile)
-
-
-
-        return await self.get_medical_record(db, patient_id_or_serial, house_id=house_id)
+        # expire_on_commit=False nên dùng trực tiếp profile đã nạp sẵn thay vì query lại từ DB
+        return await self._build_medical_record_out(db, profile, str(patient_id_or_serial))
 
 
 

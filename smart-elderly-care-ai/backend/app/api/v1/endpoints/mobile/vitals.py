@@ -34,7 +34,7 @@ async def get_current_vitals(
     Nếu người dùng đã đăng nhập, tự động lấy dữ liệu từ thiết bị Smartband trong căn nhà.
     """
     user_id = current_user.id if current_user else UUID("640e3d97-b4e1-4b08-b2d3-d949a0eb075c")
-    if current_user and current_user.role != "admin":
+    if current_user and current_user.role not in ("admin", "owner"):
         house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
         if not house:
             return VitalCurrentOut(

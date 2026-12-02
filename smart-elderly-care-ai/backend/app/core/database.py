@@ -4,6 +4,7 @@ Kết nối PostgreSQL (async SQLAlchemy) và Redis.
 Hỗ trợ TimescaleDB hypertable cho vital_signs.
 """
 
+import os
 from collections.abc import AsyncGenerator
 import logging
 
@@ -56,15 +57,17 @@ _connect_args: dict = {
     },
 }
 
+_sql_echo = os.getenv("SQL_ECHO", "").lower() in ("1", "true")
+
 engine = create_async_engine(
     _parsed_db_url,
-    echo=settings.DEBUG,
+    echo=_sql_echo,
     connect_args=_connect_args,
-    pool_size=5,
-    max_overflow=5,
+    pool_size=20,
+    max_overflow=20,
     pool_timeout=20,
     pool_recycle=120,
-    pool_pre_ping=True,
+    pool_pre_ping=False,
 )
 
 AsyncSessionFactory = async_sessionmaker(
