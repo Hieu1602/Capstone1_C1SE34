@@ -167,6 +167,8 @@ export function buildEffectiveCameraList(iotDevices: any[], camera: any) {
       name: normalizeCameraName(dev.name, 'Camera'),
       room: dev.location || 'Phòng giám sát',
       streamUrl: dev.streamUrl,
+      isSleep: Boolean(dev.config?.is_sleep ?? camera?.isSleep),
+      isAIProtect: Boolean(dev.config?.is_ai_protect ?? camera?.isAIProtect ?? true),
     }));
   }
   if (camera?.id || camera?.streamUrl) {

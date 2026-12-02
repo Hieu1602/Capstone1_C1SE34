@@ -1,18 +1,32 @@
+// ==============================================================================
+// ForgotResetStep.tsx – Bước 3 Quên mật khẩu: Nhập và xác nhận mật khẩu mới
+// ==============================================================================
+
 import React from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+/** Props quản lý hai ô nhập mật khẩu mới và trạng thái ẩn/hiện mật khẩu. */
 interface ForgotResetStepProps {
+  /** Giá trị mật khẩu mới. */
   password: string;
+  /** Callback cập nhật mật khẩu mới. */
   onChangePassword: (text: string) => void;
+  /** Giá trị ô xác nhận lại mật khẩu mới. */
   confirmPassword: string;
+  /** Callback cập nhật ô xác nhận mật khẩu. */
   onChangeConfirmPassword: (text: string) => void;
+  /** Cờ bật/tắt hiển thị ký tự ở ô mật khẩu mới. */
   showPassword: boolean;
+  /** Callback đảo trạng thái ẩn/hiện mật khẩu mới. */
   onToggleShowPassword: () => void;
+  /** Cờ bật/tắt hiển thị ký tự ở ô xác nhận mật khẩu. */
   showConfirmPassword: boolean;
+  /** Callback đảo trạng thái ẩn/hiện ô xác nhận mật khẩu. */
   onToggleShowConfirmPassword: () => void;
 }
 
+/** Hiển thị form thiết lập mật khẩu mới kèm hộp tiêu chuẩn bảo mật. */
 export const ForgotResetStep: React.FC<ForgotResetStepProps> = ({
   password,
   onChangePassword,

@@ -1,3 +1,7 @@
+// ==============================================================================
+// Login2FAStep.tsx – Bước xác minh bảo mật 2 lớp (2FA qua SMS OTP) khi đăng nhập
+// ==============================================================================
+
 import React, { useRef, useState, useEffect } from 'react';
 import {
   View,
@@ -12,18 +16,29 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/** Props điều khiển bước nhập mã OTP 2FA sau khi xác thực mật khẩu. */
 interface Login2FAStepProps {
+  /** Số điện thoại nhận mã OTP 2FA. */
   phone: string;
+  /** Chuỗi mã OTP 6 chữ số người dùng đang nhập. */
   otp: string;
+  /** Callback cập nhật chuỗi OTP. */
   setOtp: (val: string) => void;
+  /** Số giây còn lại trước khi cho phép bấm gửi lại mã. */
   resendSeconds: number;
+  /** Trạng thái đang gọi API xác thực hoặc gửi lại mã. */
   loading: boolean;
+  /** Thông báo lỗi hiển thị khi mã OTP sai hoặc hết hạn. */
   errorMessage?: string | null;
+  /** Callback gửi lại mã OTP 2FA qua SMS. */
   onResendOtp: () => void;
+  /** Callback xác nhận mã OTP và hoàn tất đăng nhập. */
   onSubmit: () => void;
+  /** Callback quay lại màn hình nhập mật khẩu. */
   onBack: () => void;
 }
 
+/** Giao diện xác minh 2FA gồm 6 ô nhập OTP, đếm ngược gửi lại mã và nút xác nhận. */
 export const Login2FAStep: React.FC<Login2FAStepProps> = ({
   phone,
   otp,
@@ -35,9 +50,11 @@ export const Login2FAStep: React.FC<Login2FAStepProps> = ({
   onSubmit,
   onBack,
 }) => {
+  // Ref trỏ tới TextInput ẩn để nhận thao tác gõ/dán mã OTP liên tục
   const inputRef = useRef<any>(null);
   const [isFocused, setIsFocused] = useState(false);
 
+  // Tự động mở bàn phím số sau khi component gắn vào cây giao diện
   useEffect(() => {
     const timer = setTimeout(() => {
       inputRef.current?.focus();
@@ -45,10 +62,12 @@ export const Login2FAStep: React.FC<Login2FAStepProps> = ({
     return () => clearTimeout(timer);
   }, []);
 
+  /** Kích hoạt focus vào ô nhập ẩn khi người dùng chạm vào vùng 6 ô OTP. */
   const handleContainerPress = () => {
     inputRef.current?.focus();
   };
 
+  // Che bớt các chữ số ở giữa số điện thoại để đảm bảo riêng tư khi hiển thị
   const maskedPhone =
     phone.length >= 6
       ? `${phone.slice(0, 4)}***${phone.slice(-3)}`

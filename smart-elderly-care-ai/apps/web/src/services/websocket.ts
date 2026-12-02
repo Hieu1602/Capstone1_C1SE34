@@ -13,10 +13,19 @@ class AdminWebSocketClient {
       return;
     }
 
-    const host = window.location.hostname || 'localhost';
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const explicitWs = import.meta.env.VITE_WS_URL;
+    const apiBase = import.meta.env.VITE_API_URL;
+    let wsBase = explicitWs;
+    if (!wsBase && apiBase && /^https?:\/\//i.test(apiBase)) {
+      wsBase = apiBase.replace(/^http/i, 'ws').replace(/\/api\/v1\/?$/i, '');
+    }
+    if (!wsBase) {
+      const host = window.location.hostname || 'localhost';
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      wsBase = `${protocol}//${host}:8000`;
+    }
     const token = typeof window !== 'undefined' ? localStorage.getItem('seca_admin_token') : null;
-    const wsUrl = `${protocol}//${host}:8000/ws/alerts${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    const wsUrl = `${wsBase.replace(/\/+$/, '')}/ws/alerts${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 
     this.isConnecting = true;
     try {

@@ -1,3 +1,10 @@
+// ==============================================================================
+// useProfileManager.ts – Custom hook quản lý trạng thái & nghiệp vụ Hồ sơ cá nhân
+// ------------------------------------------------------------------------------
+// Tập trung toàn bộ state modal, đồng bộ hồ sơ từ API, cập nhật tên/SĐT/mật khẩu,
+// tải ảnh đại diện (Camera/Thư viện), cỡ chữ, tùy chọn thông báo và gọi khẩn cấp.
+// ==============================================================================
+
 import { useState, useEffect, useCallback } from 'react';
 import { Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -12,6 +19,7 @@ import {
   SUPPORT_HOTLINE_NUMBER,
 } from '../../../services/emergency';
 
+/** Chuyển đối tượng ảnh từ `expo-image-picker` sang chuỗi Data URI (base64) để hiển thị và upload. */
 export const convertAssetToDataUri = async (
   asset: ImagePicker.ImagePickerAsset,
 ): Promise<string> => {
@@ -40,6 +48,7 @@ export const convertAssetToDataUri = async (
   }
 };
 
+/** Chuẩn hóa đường dẫn ảnh đại diện (giữ nguyên URL đầy đủ/data URI, ghép origin cho đường dẫn tương đối). */
 export const resolveAvatarUrl = (url: string | null | undefined): string | null => {
   if (!url) return null;
   const trimmed = url.trim();
@@ -57,8 +66,13 @@ export const resolveAvatarUrl = (url: string | null | undefined): string | null 
   return `${hostOrigin}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
 };
 
+/** 5 mức tỷ lệ cỡ chữ tùy chỉnh (tương ứng chỉ số 0..4). */
 export const FONT_SCALE_LEVELS = [0.85, 1, 1.15, 1.3, 1.5];
 
+/**
+ * Hook quản lý logic dùng chung cho `ProfileScreen` và `SettingsScreen`:
+ * tải & lưu thông tin cá nhân, avatar, mật khẩu, cài đặt cỡ chữ/thông báo, đăng xuất và gọi hỗ trợ.
+ */
 export function useProfileManager(navigation: any, route: any) {
   const {
     userId,
@@ -84,13 +98,14 @@ export function useProfileManager(navigation: any, route: any) {
     setFontSizeMode: setStoreFontSizeMode,
   } = useTheme();
 
+  // Trạng thái hiển thị hồ sơ và trạng thái thu gọn/mở rộng các khối trên màn Menu
   const [profileName, setProfileName] = useState(full_name || userName || '');
   const [profilePhone, setProfilePhone] = useState(phone_number || userPhone || '');
   const [showMoreGrid, setShowMoreGrid] = useState(false);
   const [isHelpExpanded, setIsHelpExpanded] = useState(false);
   const [isSettingsExpanded, setIsSettingsExpanded] = useState(false);
 
-  // Modal Visibility States
+  // Trạng thái đóng/mở các modal liên quan đến hồ sơ & cài đặt
   const [isUserMenuVisible, setUserMenuVisible] = useState(false);
   const [isAvatarPickerVisible, setAvatarPickerVisible] = useState(false);
   const [isLogoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
@@ -101,7 +116,7 @@ export function useProfileManager(navigation: any, route: any) {
   const [isNotificationSettingsVisible, setNotificationSettingsVisible] = useState(false);
   const [isAppearanceVisible, setAppearanceVisible] = useState(false);
 
-  // Settings States
+  // Trạng thái cài đặt thông báo, cỡ chữ và URI ảnh đại diện
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [alertSoundEnabled, setAlertSoundEnabled] = useState(true);
   const [criticalAlertEnabled, setCriticalAlertEnabled] = useState(true);
@@ -117,6 +132,7 @@ export function useProfileManager(navigation: any, route: any) {
     return null;
   });
 
+  // Đồng bộ tên và số điện thoại cục bộ khi auth store thay đổi
   useEffect(() => {
     if (full_name || userName) {
       setProfileName(full_name || userName || '');
@@ -126,6 +142,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   }, [userName, full_name, userPhone, phone_number]);
 
+  // Đồng bộ đường dẫn ảnh đại diện khi avatar trong auth store cập nhật
   useEffect(() => {
     const raw = avatarUrl || avatar_url;
     if (raw && !raw.startsWith('blob:')) {
@@ -135,6 +152,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   }, [avatarUrl, avatar_url]);
 
+  // Tự mở modal Hồ sơ cá nhân nếu được điều hướng kèm tham số `openUserMenu`
   useEffect(() => {
     if (route?.params?.openUserMenu) {
       setUserMenuVisible(true);
@@ -142,6 +160,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   }, [route?.params?.openUserMenu, navigation]);
 
+  // Tải thông tin hồ sơ & tùy chọn cài đặt mới nhất từ `/users/me` khi mount
   useEffect(() => {
     const fetchUserProfile = async () => {
       try {
@@ -193,6 +212,7 @@ export function useProfileManager(navigation: any, route: any) {
     void fetchUserProfile();
   }, [setProfile, setAvatar]);
 
+  /** Đăng xuất tài khoản, xóa storage lưu phiên và reset điều hướng về màn hình Login. */
   const performLogout = async () => {
     setLogoutConfirmVisible(false);
     setUserMenuVisible(false);
@@ -207,6 +227,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  /** Cập nhật họ tên mới lên backend và đồng bộ lại vào auth store. */
   const handleSaveName = async (newName: string): Promise<boolean> => {
     try {
       const res = await usersApi.updateMe({ full_name: newName });
@@ -236,6 +257,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  /** Cập nhật số điện thoại mới kèm mã xác thực OTP lên backend. */
   const handleSavePhone = async (newPhone: string, otpCode: string): Promise<boolean> => {
     try {
       const res = await usersApi.updateMe({ phone: newPhone, otp_code: otpCode });
@@ -261,6 +283,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  /** Gửi yêu cầu đổi mật khẩu lên API `/users/change-password`. */
   const handleChangePassword = async (
     currPass: string,
     newPass: string,
@@ -274,6 +297,7 @@ export function useProfileManager(navigation: any, route: any) {
     return true;
   };
 
+  /** Chuyển ảnh đã chọn sang base64, cập nhật UI tức thì và upload lên server (có fallback `updateMe`). */
   const handleSaveAvatar = async (asset: ImagePicker.ImagePickerAsset) => {
     try {
       const dataUri = await convertAssetToDataUri(asset);
@@ -311,6 +335,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  /** Xin quyền máy ảnh, chụp ảnh vuông (1:1) và lưu làm ảnh đại diện. */
   const pickAvatarFromCamera = async () => {
     setAvatarPickerVisible(false);
     try {
@@ -340,6 +365,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  /** Xin quyền thư viện ảnh (trên mobile), chọn ảnh và lưu làm ảnh đại diện. */
   const pickAvatarFromLibrary = async () => {
     setAvatarPickerVisible(false);
     try {
@@ -372,6 +398,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  /** Hiển thị hộp thoại chọn nguồn ảnh đại diện (trên Web mở thẳng thư viện). */
   const handleAvatarPress = async () => {
     if (Platform.OS === 'web') {
       await pickAvatarFromLibrary();
@@ -398,6 +425,7 @@ export function useProfileManager(navigation: any, route: any) {
     );
   };
 
+  /** Lưu cấu hình chế độ và mức cỡ chữ lên backend. */
   const saveFontPreferences = useCallback(
     async (mode: 'system' | 'custom', scale: number) => {
       try {
@@ -409,6 +437,7 @@ export function useProfileManager(navigation: any, route: any) {
     [],
   );
 
+  /** Chuyển đổi giữa chế độ cỡ chữ hệ thống (`system`) và tùy chỉnh (`custom`). */
   const applyFontScaleMode = (mode: 'system' | 'custom') => {
     setFontSizeMode(mode);
     setStoreFontSizeMode(mode);
@@ -416,12 +445,14 @@ export function useProfileManager(navigation: any, route: any) {
     void saveFontPreferences(mode, customFontScale);
   };
 
+  /** Cập nhật mức phóng to chữ tùy chỉnh theo chỉ số `0..4`. */
   const handleUpdateFontScale = (scaleIndex: number) => {
     setCustomFontScale(scaleIndex);
     setFontScale(FONT_SCALE_LEVELS[scaleIndex]);
     void saveFontPreferences('custom', scaleIndex);
   };
 
+  /** Bật/tắt một tùy chọn thông báo và đồng bộ lên backend. */
   const handleToggleNotification = async (
     key:
       | 'notifications_enabled'
@@ -440,6 +471,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  /** Mở trình quay số gọi cấp cứu y tế 115. */
   const callEmergencyService = async () => {
     try {
       await launchEmergencyCall();
@@ -449,6 +481,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  /** Mở trình quay số gọi tổng đài hỗ trợ kỹ thuật CSKH 24/7. */
   const callCustomerSupportService = async () => {
     try {
       await launchSupportCall('Hỗ trợ kết nối camera, vòng tay, hub AI');
@@ -461,6 +494,7 @@ export function useProfileManager(navigation: any, route: any) {
     }
   };
 
+  // Tên hiển thị fallback khi hồ sơ chưa có tên đầy đủ
   const resolvedDisplayName =
     profileName || full_name || userName || 'Người giám sát';
 

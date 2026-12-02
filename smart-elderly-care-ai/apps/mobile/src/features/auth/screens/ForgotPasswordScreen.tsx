@@ -38,11 +38,17 @@ import {
  * - 'newPassword': Nhập và xác nhận mật khẩu mới.
  */
 type Step = 'request' | 'verify' | 'newPassword';
+/** Thông điệp phản hồi hiển thị trong banner đầu màn hình. */
 type Feedback = { type: 'success' | 'error' | 'info' | 'complete'; message: string };
 
+/**
+ * Màn hình điều phối luồng Quên mật khẩu 3 bước (Nhập SĐT -> Xác minh OTP -> Đặt mật khẩu mới).
+ * Hỗ trợ mở cả từ màn Login lẫn bên trong modal Đổi mật khẩu khi người dùng đã đăng nhập.
+ */
 export default function ForgotPasswordScreen({ navigation }: any) {
   const { colors } = useTheme();
   const { accessToken, phone_number, userPhone } = useAuthStore();
+  // Kiểm tra người dùng đang đăng nhập hay chưa để điều chỉnh luồng điều hướng khi hoàn tất/thoát
   const isAuthenticated = Boolean(accessToken);
 
   const [step, setStep] = useState<Step>('request');
@@ -55,6 +61,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
   const [isLoading, setIsLoading] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
+  /** Trích xuất thông báo lỗi từ phản hồi FastAPI (hỗ trợ cả chuỗi lẫn mảng lỗi validate). */
   const getApiErrorMessage = (error: any, fallback: string) => {
     const detail = error?.response?.data?.detail;
     if (Array.isArray(detail)) {

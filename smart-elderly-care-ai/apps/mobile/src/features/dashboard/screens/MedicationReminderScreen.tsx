@@ -35,6 +35,11 @@ import { PrescriptionOrderDetailModal } from '../../alerts/components/Prescripti
 import { useAuthStore } from '../../../store/useAuthStore';
 import { remindersApi } from '../../../services/api';
 import { cameraApi } from '../../../services/camera';
+import { useDeviceStore } from '../../../store/useDeviceStore';
+import {
+  cameraSpeakerVolumeKey,
+  useCameraSpeakerVolumeStore,
+} from '../../../store/useCameraSpeakerVolumeStore';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 
 export default function MedicationReminderScreen({ navigation, route }: any) {
@@ -51,6 +56,13 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     setActivePatientId,
   } = usePatientStore();
   const { userRole, role, permissions, fetchMyPermissions, has_house, household_id } = useAuthStore();
+  const camera = useDeviceStore((state) => state.camera);
+  const iotDevices = useDeviceStore((state) => state.iotDevices);
+  const defaultCameraId = route?.params?.cameraId || camera?.id || iotDevices.find((device) => device.type === 'camera')?.id;
+  const cachedSpeakerVolume = useCameraSpeakerVolumeStore(
+    (state) => state.volumes[cameraSpeakerVolumeKey(defaultCameraId)],
+  );
+  const setCachedSpeakerVolume = useCameraSpeakerVolumeStore((state) => state.setVolume);
   const [checkingPerms, setCheckingPerms] = useState(true);
   const isSpecialUser = userRole === 'admin' || userRole === 'doctor' || role === 'admin' || role === 'doctor';
   const hasNoHouse = !isSpecialUser && (!household_id || has_house === false);
@@ -398,7 +410,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }
   };
 
-  const [speakerVolume, setSpeakerVolume] = useState<number>(80);
+  const [speakerVolume, setSpeakerVolume] = useState<number>(cachedSpeakerVolume ?? 80);
   const volumeTrackWidth = useRef(0);
   const volumeStartVal = useRef(80);
   const speakerVolumeRef = useRef(80);
@@ -406,16 +418,28 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
 
   useFocusEffect(
     useCallback(() => {
-      cameraApi.getSpeakerVolume().then((res) => {
-        if (typeof res.data?.volume === 'number') {
+      if (typeof cachedSpeakerVolume === 'number') {
+        setSpeakerVolume(cachedSpeakerVolume);
+        return;
+      }
+      let isFocused = true;
+      cameraApi.getSpeakerVolume(defaultCameraId).then((res) => {
+        if (isFocused && typeof res.data?.volume === 'number') {
           setSpeakerVolume(res.data.volume);
+          setCachedSpeakerVolume(defaultCameraId, res.data.volume);
         }
       }).catch(() => {});
-    }, [])
+      return () => { isFocused = false; };
+    }, [cachedSpeakerVolume, defaultCameraId, setCachedSpeakerVolume])
   );
 
+  useEffect(() => {
+    if (typeof cachedSpeakerVolume === 'number') setSpeakerVolume(cachedSpeakerVolume);
+  }, [cachedSpeakerVolume]);
+
   const persistSpeakerVolume = (vol: number) => {
-    cameraApi.setSpeakerVolume(vol).catch(() => {});
+    setCachedSpeakerVolume(defaultCameraId, vol);
+    cameraApi.setSpeakerVolume(vol, defaultCameraId).catch(() => {});
   };
 
   const volumeResponder = useRef(
@@ -454,7 +478,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
 
     setIsPlayingTestVoice(true);
     try {
-      await cameraApi.speak(textNotice, undefined, true, speakerVolume);
+      await cameraApi.speak(textNotice, defaultCameraId, true, speakerVolume);
       LocalizedAlert.alert('Loa camera đã phát', `📢 "${textNotice}"`);
     } catch (err: any) {
       const detail = err?.response?.data?.detail || err?.message || 'Không thể kết nối tới loa camera';

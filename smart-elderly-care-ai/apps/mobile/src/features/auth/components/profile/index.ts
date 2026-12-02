@@ -1,3 +1,7 @@
+// ==============================================================================
+// profile/index.ts – Barrel export các component thuộc màn hình Hồ sơ & Menu
+// ==============================================================================
+
 export * from "./LogoutConfirmModal";
 export * from "./CustomerSupportModal";
 export * from "./AvatarPickerModal";

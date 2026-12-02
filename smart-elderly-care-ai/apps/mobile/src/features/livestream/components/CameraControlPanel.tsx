@@ -9,6 +9,7 @@ import type { CameraIntercom } from "../hooks/useCameraIntercom";
 import CameraControlIcon from "./CameraControlIcon";
 import PanTiltControl, { PanTiltDirection } from "./PanTiltControl";
 import ControlActionButton, { ControlAction } from "./ControlActionButton";
+import CameraAudioLevelSlider from "./CameraAudioLevelSlider";
 
 export type CameraPanel = "talk" | "call" | "pan" | null;
 interface Props {
@@ -16,8 +17,11 @@ interface Props {
     onPanelChange: (panel: CameraPanel) => void;
     intercom: CameraIntercom;
     onMove: (direction: PanTiltDirection) => void;
-    onSettings: () => void;
     feedback: string | null;
+    onSpeakerVolumeChange: (volume: number) => void;
+    onCameraSpeakerVolumeChange: (volume: number) => void;
+    cameraSpeakerVolume: number;
+    canManageAudio: boolean;
 }
 const ACCENT = "#ff7a00";
 
@@ -31,6 +35,7 @@ export default function CameraControlPanel(props: Props) {
     const { colors } = useTheme();
     // Nhớ Talk/Voice Call gần nhất khi chuyển sang tab Pan/Tilt.
     const [audioTab, setAudioTab] = useState<"talk" | "call">("talk");
+    const [showAudioSettings, setShowAudioSettings] = useState(false);
     const fadeAnim = useRef(new Animated.Value(0)).current;
     const slideAnim = useRef(new Animated.Value(24)).current;
     const contentAnim = useRef(new Animated.Value(1)).current;
@@ -130,12 +135,47 @@ export default function CameraControlPanel(props: Props) {
                         </TouchableOpacity>
                     ))}
                 </View>
-                {action({
-                    label: "Cài đặt điều khiển",
-                    icon: "options-outline",
-                    onPress: props.onSettings,
-                })}
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={showAudioSettings ? "Ẩn cài đặt âm thanh" : "Điều chỉnh âm thanh camera"}
+                    accessibilityState={{ expanded: showAudioSettings }}
+                    onPress={() => setShowAudioSettings((visible) => !visible)}
+                    style={styles.audioSettingsButton}
+                >
+                    <View style={styles.optionsIcon}>
+                        <View style={styles.optionsLine}>
+                            <View style={styles.optionsKnobLeft} />
+                        </View>
+                        <View style={styles.optionsLine}>
+                            <View style={styles.optionsKnobRight} />
+                        </View>
+                        <View style={styles.optionsLine}>
+                            <View style={styles.optionsKnobCenter} />
+                        </View>
+                    </View>
+                </TouchableOpacity>
             </View>
+            {showAudioSettings && (
+                <View
+                    style={[
+                        styles.audioSettingsCard,
+                        { backgroundColor: colors.card },
+                    ]}
+                >
+                    <CameraAudioLevelSlider
+                        label="Loa của Camera"
+                        value={props.cameraSpeakerVolume}
+                        onChange={props.onCameraSpeakerVolumeChange}
+                        disabled={!props.canManageAudio}
+                        hint={!props.canManageAudio ? "Chỉ tài khoản quản lý được điều chỉnh loa camera" : undefined}
+                    />
+                    <CameraAudioLevelSlider
+                        label="Micrô của Camera (âm lượng nghe)"
+                        value={props.intercom.speakerVolume}
+                        onChange={props.onSpeakerVolumeChange}
+                    />
+                </View>
+            )}
             <Animated.View style={{ flex: 1, opacity: contentAnim }}>
             <ScrollView contentContainerStyle={styles.panelBody}>
                 {props.panel === "pan" ? (
@@ -278,6 +318,61 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         paddingHorizontal: 4,
+    },
+    audioSettingsButton: {
+        width: 52,
+        height: 52,
+        marginHorizontal: 2,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 18,
+    },
+    optionsIcon: { width: 26, gap: 5 },
+    optionsLine: {
+        height: 2,
+        borderRadius: 1,
+        backgroundColor: "#ff7a00",
+        justifyContent: "center",
+    },
+    optionsKnobLeft: {
+        width: 5,
+        height: 5,
+        marginLeft: 6,
+        borderRadius: 3,
+        borderWidth: 1.5,
+        borderColor: "#ff7a00",
+        backgroundColor: "#FFFFFF",
+    },
+    optionsKnobRight: {
+        width: 5,
+        height: 5,
+        marginLeft: 16,
+        borderRadius: 3,
+        borderWidth: 1.5,
+        borderColor: "#ff7a00",
+        backgroundColor: "#FFFFFF",
+    },
+    optionsKnobCenter: {
+        width: 5,
+        height: 5,
+        marginLeft: 11,
+        borderRadius: 3,
+        borderWidth: 1.5,
+        borderColor: "#ff7a00",
+        backgroundColor: "#FFFFFF",
+    },
+    audioSettingsCard: {
+        marginHorizontal: 10,
+        marginTop: 2,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        gap: 8,
+        borderRadius: 16,
+        shadowColor: "#64748B",
+        shadowOffset: { width: 0, height: 5 },
+        shadowOpacity: 0.1,
+        shadowRadius: 14,
+        elevation: 4,
     },
     tabs: { flex: 1, flexDirection: "row", justifyContent: "center" },
     tab: {

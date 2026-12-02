@@ -1,3 +1,7 @@
+// ==============================================================================
+// ViewAvatarModal – Modal xem ảnh đại diện phóng to (chế độ chỉ đọc + nút đổi ảnh)
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';
 import {
@@ -12,18 +16,30 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 
+/** Props của modal xem ảnh đại diện phóng to. */
 interface ViewAvatarModalProps {
+  /** Trạng thái hiển thị modal. */
   visible: boolean;
+  /** URI ảnh đại diện hiện tại (nếu null sẽ hiển thị chữ cái đầu của tên). */
   avatarUri: string | null;
+  /** Tên hiển thị của người dùng. */
   displayName: string;
+  /** Bật/tắt giao diện Dark Mode. */
   isDarkMode: boolean;
+  /** Đóng modal xem ảnh. */
   onClose: () => void;
+  /** Chuyển sang luồng chọn/chụp ảnh đại diện mới. */
   onEditAvatar: () => void;
 }
 
+// Kích thước vòng tròn hiển thị avatar tối đa 280px theo bề rộng màn hình
 const { width } = Dimensions.get('window');
 const AVATAR_SIZE = Math.min(width * 0.72, 280);
 
+/**
+ * Hộp thoại phóng to ảnh đại diện ở chế độ chỉ đọc; người dùng có thể bấm nút
+ * "Thay đổi ảnh đại diện" để mở bộ chọn ảnh mới.
+ */
 export const ViewAvatarModal: React.FC<ViewAvatarModalProps> = ({
   visible,
   avatarUri,

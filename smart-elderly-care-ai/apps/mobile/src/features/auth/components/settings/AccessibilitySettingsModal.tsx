@@ -1,3 +1,7 @@
+// ==============================================================================
+// AccessibilitySettingsModal – Modal cài đặt Khả năng tiếp cận (Cỡ chữ & Tương phản)
+// ==============================================================================
+
 import React from "react";
 import {
     View,
@@ -12,16 +16,28 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 import { SlideRightModal } from "./SlideRightModal";
 
+/** Props của modal cài đặt khả năng tiếp cận. */
 interface AccessibilitySettingsModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Chế độ kích thước phông chữ hiện tại (`system` hoặc `custom`). */
     fontSizeMode: "system" | "custom";
+    /** Trạng thái bật/tắt chế độ tăng độ tương phản. */
     highContrastEnabled: boolean;
+    /** Callback cập nhật trạng thái tăng độ tương phản. */
     onToggleHighContrast: (val: boolean) => void;
+    /** Callback mở modal tùy chỉnh kích thước phông chữ. */
     onOpenFontSize: () => void;
+    /** Callback đóng modal. */
     onClose: () => void;
 }
 
+/**
+ * Modal trượt ngang cấu hình khả năng tiếp cận dành cho người cao tuổi:
+ * chọn chế độ kích thước chữ và bật/tắt tăng độ tương phản.
+ */
 export const AccessibilitySettingsModal: React.FC<
     AccessibilitySettingsModalProps
 > = ({

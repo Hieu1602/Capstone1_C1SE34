@@ -1,3 +1,7 @@
+// ==============================================================================
+// LogoutConfirmModal – Hộp thoại xác nhận đăng xuất tài khoản
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from "react";
 import {
@@ -9,14 +13,24 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
+/** Props của hộp thoại xác nhận đăng xuất. */
 interface LogoutConfirmModalProps {
+    /** Trạng thái hiển thị hộp thoại. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Đóng hộp thoại mà không đăng xuất. */
     onClose: () => void;
+    /** Xác nhận đăng xuất khỏi tài khoản hiện tại. */
     onConfirm: () => void;
+    /** Bọc bằng native `<Modal>` (mặc định true) hoặc render overlay trực tiếp bên trong modal cha. */
     useModal?: boolean;
 }
 
+/**
+ * Hộp thoại xác nhận trước khi đăng xuất khỏi hệ thống Smart Elderly Care.
+ * Hỗ trợ chế độ `useModal={false}` để hiển thị lồng bên trên một modal khác mà không gây xung đột modal lồng nhau.
+ */
 export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
     visible,
     isDarkMode,
@@ -26,6 +40,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
 }) => {
     if (!visible) return null;
 
+    // Nội dung lớp phủ + thẻ xác nhận ở giữa màn hình
     const content = (
         <Pressable
             style={styles.confirmModalOverlay}
@@ -42,6 +57,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
                 ]}
                 onPress={(e) => e.stopPropagation()}
             >
+                {/* Biểu tượng cảnh báo đăng xuất */}
                 <View style={styles.confirmModalIconCircle}>
                     <Ionicons
                         name="log-out-outline"
@@ -49,6 +65,8 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
                         color="#EF4444"
                     />
                 </View>
+
+                {/* Tiêu đề và thông điệp xác nhận */}
                 <Text
                     style={[
                         styles.confirmModalTitle,
@@ -65,6 +83,8 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
                 >
                     Bạn có chắc chắn muốn đăng xuất khỏi hệ thống giám sát Smart Elderly Care?
                 </Text>
+
+                {/* Hàng nút hành động: Hủy hoặc Đăng xuất */}
                 <View style={styles.confirmModalButtonRow}>
                     <TouchableOpacity
                         style={[

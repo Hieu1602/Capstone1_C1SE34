@@ -247,8 +247,8 @@ class CRUDVital:
                     dev.last_heartbeat = func.now()
                     await db.flush()
 
-                    # Khi thiết bị đã kết nối lại (Trực tuyến) -> Tự động giải quyết sự cố ngoài vùng sóng cũ
-                    if dev.is_online:
+                    # Chỉ resolve sự cố ngoài vùng sóng khi thiết bị chuyển trạng thái từ offline sang online
+                    if prev_online is False and dev.is_online:
                         try:
                             await db.execute(
                                 update(Incident)
@@ -867,6 +867,13 @@ class CRUDVital:
                 "raw_payload": raw_payload,
             }
             await redis_service.set_latest_vitals(dev_str, payload)
+            try:
+                r = await redis_service._client()
+                stale_keys = await r.keys("cache:vitals:current:*")
+                if stale_keys:
+                    await r.delete(*stale_keys)
+            except Exception:
+                pass
         except Exception as exc:
             logger.warning("[CRUDVital] Không thể cập nhật Redis cache: %s", exc)
 
@@ -1021,21 +1028,28 @@ class CRUDVital:
         Tự động tìm kiếm thiết bị Vòng đeo tay BLE trong nhà của người dùng.
         """
         from app.models.house import House, HouseMember
+        from app.services.redis import redis_service
 
-        # 1. Tìm các căn nhà liên kết với user
-        house_res = await db.execute(
-            select(House.id).where(House.owner_id == user_id)
+        cache_key = f"cache:vitals:current:{user_id}"
+        try:
+            r = await redis_service._client()
+            cached_raw = await r.get(cache_key)
+            if cached_raw:
+                return json.loads(cached_raw)
+        except Exception:
+            pass
+
+        # 1. Tìm các căn nhà liên kết với user trong 1 truy vấn
+        member_houses_subq = select(HouseMember.house_id).where(
+            HouseMember.user_id == user_id,
+            HouseMember.status == "ACTIVE",
         )
-        house_ids = [r[0] for r in house_res.all()]
-        member_res = await db.execute(
-            select(HouseMember.house_id).where(
-                HouseMember.user_id == user_id,
-                HouseMember.status == "ACTIVE",
+        house_res = await db.execute(
+            select(House.id).where(
+                or_(House.owner_id == user_id, House.id.in_(member_houses_subq))
             )
         )
-        for r in member_res.all():
-            if r[0] not in house_ids:
-                house_ids.append(r[0])
+        house_ids = [r[0] for r in house_res.all()]
 
         smartband_cond = [Device.device_type == DeviceType.SMARTBAND]
         if house_ids:
@@ -1056,33 +1070,40 @@ class CRUDVital:
         )
         smartband_devices = list(result.scalars().all())
 
-        # Chọn thiết bị có dữ liệu sinh hiệu gần nhất
+        # Truy vấn 1 lần lấy bản ghi VitalSign mới nhất cho toàn bộ smartband của user (tránh N+1)
         smartband_device = None
         latest_vital = None
-        for dev in smartband_devices:
-            v = await self.get_latest(db, dev.id)
-            if v:
-                smartband_device = dev
-                latest_vital = v
-                break
+        if smartband_devices:
+            dev_map = {d.id: d for d in smartband_devices}
+            v_res = await db.execute(
+                select(VitalSign)
+                .where(VitalSign.device_id.in_(list(dev_map.keys())))
+                .order_by(VitalSign.time.desc())
+                .limit(1)
+            )
+            latest_vital = v_res.scalar_one_or_none()
+            smartband_device = dev_map.get(latest_vital.device_id) if latest_vital else smartband_devices[0]
 
-        if not smartband_device and smartband_devices:
-            smartband_device = smartband_devices[0]
-            latest_vital = await self.get_latest(db, smartband_device.id)
-
-        # Fallback tìm smartband bất kỳ trong hệ thống nếu user chưa có smartband nào
+        # Fallback tìm smartband bất kỳ có dữ liệu nếu user chưa có smartband nào
         if not smartband_device:
             res_any_band = await db.execute(
                 select(Device)
                 .where(Device.device_type == DeviceType.SMARTBAND)
                 .order_by(Device.is_online.desc(), Device.created_at.desc())
+                .limit(10)
             )
-            for dev in res_any_band.scalars().all():
-                v = await self.get_latest(db, dev.id)
-                if v:
-                    smartband_device = dev
-                    latest_vital = v
-                    break
+            any_bands = list(res_any_band.scalars().all())
+            if any_bands:
+                any_map = {d.id: d for d in any_bands}
+                v_any_res = await db.execute(
+                    select(VitalSign)
+                    .where(VitalSign.device_id.in_(list(any_map.keys())))
+                    .order_by(VitalSign.time.desc())
+                    .limit(1)
+                )
+                latest_vital = v_any_res.scalar_one_or_none()
+                if latest_vital:
+                    smartband_device = any_map.get(latest_vital.device_id)
 
         # Nếu không có smartband, tìm thiết bị bất kỳ
         device = smartband_device
@@ -1104,7 +1125,7 @@ class CRUDVital:
             latest_vital = res_latest_any.scalar_one_or_none()
 
         if not device and not latest_vital:
-            return {
+            empty_res = {
                 "heart_rate": None,
                 "spo2": None,
                 "skin_temp_max": None,
@@ -1119,6 +1140,12 @@ class CRUDVital:
                 "device_id": None,
                 "time": None,
             }
+            try:
+                r = await redis_service._client()
+                await r.set(cache_key, json.dumps(empty_res, ensure_ascii=False), ex=10)
+            except Exception:
+                pass
+            return empty_res
 
         # Kiểm tra tính tươi mới của dữ liệu: nếu bản ghi cuối cùng đã quá 90 giây
         # hoặc thiết bị không còn online, xem như thiết bị đã ngắt kết nối (offline)
@@ -1184,7 +1211,7 @@ class CRUDVital:
             except Exception:
                 cached_extra = {}
 
-        return {
+        result_payload = {
             "heart_rate": hr,
             "spo2": sp,
             "skin_temp_max": temp,
@@ -1197,12 +1224,18 @@ class CRUDVital:
             "bracelet_connected": is_band_connected,
             "edge_hub_connected": True,
             "device_id": device.device_id if device else (str(latest_vital.device_id) if latest_vital else None),
-            "time": v_time,
+            "time": v_time.isoformat() if v_time else None,
             "steps": cached_extra.get("steps") if is_fresh else None,
             "distance_m": cached_extra.get("distance_m") if is_fresh else None,
             "calories_kcal": cached_extra.get("calories_kcal") if is_fresh else None,
             "activity_state": cached_extra.get("activity_state") if is_fresh else None,
         }
+        try:
+            r = await redis_service._client()
+            await r.set(cache_key, json.dumps(result_payload, ensure_ascii=False), ex=10)
+        except Exception:
+            pass
+        return result_payload
 
     async def create_batch(self, db: AsyncSession, items: List[dict]) -> List[VitalSign]:
         """

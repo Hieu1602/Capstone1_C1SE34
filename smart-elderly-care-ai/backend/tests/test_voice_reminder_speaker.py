@@ -148,6 +148,7 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
             dosage="1 viên",
             instructions="Sau ăn",
             schedule_times=["08:00"],
+            enable_speaker_reminder=True,
         )
         rx2 = SimpleNamespace(
             id=uuid4(),
@@ -156,6 +157,7 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
             dosage="2 viên",
             instructions="",
             schedule_times=["08:00"],
+            enable_speaker_reminder=True,
         )
         profile = SimpleNamespace(id=patient_id, full_name="Nguyễn Văn A", gender="MALE", house_id=uuid4())
         cam = SimpleNamespace(id=uuid4(), config=SimpleNamespace(has_two_way_audio=True, is_sleep=False))
@@ -168,16 +170,22 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
             keys=AsyncMock(return_value=[]),
         )
 
-        # Fake DB session returning active prescriptions then profile
+        # Fake DB session returning active prescriptions / profile / empty device queries by SQL
+        def _fake_execute(stmt):
+            sql = str(stmt).lower()
+            if "from prescriptions" in sql:
+                items = [rx1, rx2]
+            elif "from elderly_profiles" in sql:
+                items = [profile]
+            else:
+                items = []
+            return SimpleNamespace(
+                scalars=lambda _items=items: SimpleNamespace(all=lambda _i=_items: _i),
+                scalar_one_or_none=lambda: None,
+            )
+
         fake_db = AsyncMock()
-        fake_db.execute.side_effect = [
-            SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [rx1, rx2])),
-            SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [profile])),
-            SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [rx1, rx2])),
-            SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [profile])),
-            SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [rx1, rx2])),
-            SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [profile])),
-        ]
+        fake_db.execute.side_effect = _fake_execute
         session_cm = AsyncMock()
         session_cm.__aenter__.return_value = fake_db
 

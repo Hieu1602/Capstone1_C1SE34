@@ -1,3 +1,7 @@
+// ==============================================================================
+// AvatarPickerModal – Bottom sheet chọn nguồn ảnh đại diện (Camera / Thư viện)
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from "react";
 import {
@@ -9,14 +13,24 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
+/** Props của modal chọn nguồn ảnh đại diện. */
 interface AvatarPickerModalProps {
+    /** Trạng thái hiển thị modal. */
     visible: boolean;
+    /** Bật/tắt giao diện nền tối. */
     isDarkMode: boolean;
+    /** Đóng modal khi bấm ra ngoài hoặc nhấn nút Back. */
     onClose: () => void;
+    /** Mở camera để chụp ảnh đại diện mới. */
     onPickFromCamera: () => void;
+    /** Mở thư viện ảnh trên thiết bị để chọn ảnh đại diện. */
     onPickFromLibrary: () => void;
 }
 
+/**
+ * Modal dạng bottom sheet cho phép người dùng chọn chụp ảnh mới
+ * hoặc chọn ảnh có sẵn từ thư viện để cập nhật ảnh đại diện.
+ */
 export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({
     visible,
     isDarkMode,
@@ -31,7 +45,9 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({
             animationType="fade"
             onRequestClose={onClose}
         >
+            {/* Lớp phủ nền mờ: bấm ra ngoài để đóng bottom sheet */}
             <Pressable style={styles.avatarPickerOverlay} onPress={onClose}>
+                {/* Thân bottom sheet: chặn sự kiện onPress lan ra overlay */}
                 <Pressable
                     style={[
                         styles.avatarPickerSheet,
@@ -44,6 +60,7 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({
                     onPress={() => {}}
                 >
                     <View style={styles.avatarPickerOptions}>
+                        {/* Tùy chọn 1: Chụp ảnh trực tiếp bằng camera */}
                         <TouchableOpacity
                             style={[
                                 styles.avatarPickerRow,
@@ -67,6 +84,7 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({
                             </Text>
                         </TouchableOpacity>
 
+                        {/* Tùy chọn 2: Chọn ảnh từ thư viện thiết bị */}
                         <TouchableOpacity
                             style={[
                                 styles.avatarPickerRow,

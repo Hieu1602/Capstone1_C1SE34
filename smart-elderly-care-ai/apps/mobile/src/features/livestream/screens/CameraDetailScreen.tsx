@@ -1,12 +1,11 @@
 /**
  * Ghép Header, Live View, thanh thao tác, lưới chức năng, danh sách Playback và SOS.
  */
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
     ActivityIndicator,
     Animated,
     Image,
-    Linking,
     Modal,
     Platform,
     ScrollView,
@@ -36,6 +35,10 @@ import CameraDetailHeader from "../components/CameraDetailHeader";
 import CameraSettings from "../components/CameraSettings";
 import CameraAiCareSettings from "../components/CameraAiCareSettings";
 import { useDeviceStore } from "../../../store/useDeviceStore";
+import {
+    cameraSpeakerVolumeKey,
+    useCameraSpeakerVolumeStore,
+} from "../../../store/useCameraSpeakerVolumeStore";
 import { devicesApi } from "../../../services/deviceService";
 import { StepCameraRtspConfig } from "../../dashboard/components/add-device/StepCameraRtspConfig";
 import { DeleteDeviceConfirmModal } from "../../dashboard/components/devices/DeleteDeviceConfirmModal";
@@ -60,6 +63,7 @@ interface Props {
             room?: string;
             streamUrl?: string;
             tab?: "playback";
+            initialPanel?: CameraPanel;
         };
     };
 }
@@ -144,11 +148,38 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
     const [quality, setQuality] = useState<VideoQuality>("auto");
     const connection = useCameraConnection(selectedCameraId, quality);
     const intercom = useCameraIntercom(connection, selectedCameraId);
-    const incidents = useAlertStore((state) => state.incidents);
+    const cachedCameraSpeakerVolume = useCameraSpeakerVolumeStore(
+        (state) => state.volumes[cameraSpeakerVolumeKey(selectedCameraId)],
+    );
+    const setCachedCameraSpeakerVolume = useCameraSpeakerVolumeStore((state) => state.setVolume);
+    const [cameraSpeakerVolume, setCameraSpeakerVolume] = useState(cachedCameraSpeakerVolume ?? 80);
+    const allIncidents = useAlertStore((state) => state.incidents);
+    // Chỉ sự cố có video ghi hình của camera đang xem.
+    const incidents = useMemo(
+        () => allIncidents.filter((i) => i.video_clip_url && (!effectiveCameraId || !i.device_id || i.device_id === effectiveCameraId)),
+        [allIncidents, effectiveCameraId],
+    );
+    const openIncidentVideo = (item: (typeof incidents)[number]) =>
+        navigation.navigate?.("IncidentDetail", {
+            incidentId: item.id,
+            id: item.id,
+            type: item.alert_type === "FALL_DETECTED" ? "FALL" : item.alert_type,
+            alert_type: item.alert_type,
+            alert_level: item.alert_level || "CRITICAL",
+            time: item.created_at ?? new Date().toISOString(),
+            created_at: item.created_at ?? new Date().toISOString(),
+            message: item.message,
+            clipAvailable: true,
+            thumbnail_url: item.thumbnail_url ?? null,
+            video_clip_url: item.video_clip_url ?? null,
+            is_acknowledged: item.is_acknowledged ?? false,
+        });
     // Panel Talk/Call/Pan-Tilt đang mở; null để hiện Function Grid.
     const [panel, setPanel] = useState<CameraPanel>(null);
     // Hiện/ẩn thanh kéo âm lượng khi nhấn nút loa trên QuickActionBar.
     const [showVolumeControl, setShowVolumeControl] = useState(false);
+    const cameraSpeakerVolumeSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pendingCameraSpeakerVolume = useRef<{ volume: number; cameraId?: string } | null>(null);
     // Modal cài đặt hoặc danh sách Playback đang hiển thị.
     const [sheet, setSheet] = useState<DetailSheet>(route?.params?.tab === "playback" ? "recordings" : null);
     const [recordingUri, setRecordingUri] = useState("");
@@ -176,6 +207,11 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             setSheet("recordings");
         }
     }, [route?.params]);
+    useEffect(() => {
+        if (route?.params?.initialPanel) {
+            setPanel(route.params.initialPanel);
+        }
+    }, [route?.params?.initialPanel]);
     useEffect(() => {
         setRecordingUri("");
         setPreviewImageUri("");
@@ -268,6 +304,60 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
     };
     // Thông báo xác nhận lệnh PTZ trong panel.
     const [feedback, setFeedback] = useState<string | null>(null);
+    useEffect(() => {
+        if (typeof cachedCameraSpeakerVolume === "number") {
+            setCameraSpeakerVolume(cachedCameraSpeakerVolume);
+            return;
+        }
+        let cancelled = false;
+        cameraApi.getSpeakerVolume?.(selectedCameraId)
+            .then((response) => {
+                const volume = response?.data?.volume;
+                if (!cancelled && typeof volume === "number") {
+                    const normalizedVolume = Math.max(0, Math.min(100, Math.round(volume)));
+                    setCameraSpeakerVolume(normalizedVolume);
+                    setCachedCameraSpeakerVolume(selectedCameraId, normalizedVolume);
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [cachedCameraSpeakerVolume, selectedCameraId, setCachedCameraSpeakerVolume]);
+
+    useEffect(() => {
+        if (typeof cachedCameraSpeakerVolume === "number") {
+            setCameraSpeakerVolume(cachedCameraSpeakerVolume);
+        }
+    }, [cachedCameraSpeakerVolume]);
+
+    const updateCameraSpeakerVolume = (volume: number) => {
+        if (!isOwnerOrAdmin) return;
+        const nextVolume = Math.max(0, Math.min(100, Math.round(volume)));
+        setCameraSpeakerVolume(nextVolume);
+        setCachedCameraSpeakerVolume(selectedCameraId, nextVolume);
+        pendingCameraSpeakerVolume.current = { volume: nextVolume, cameraId: selectedCameraId };
+        if (cameraSpeakerVolumeSaveTimer.current) {
+            clearTimeout(cameraSpeakerVolumeSaveTimer.current);
+        }
+        cameraSpeakerVolumeSaveTimer.current = setTimeout(() => {
+            const pending = pendingCameraSpeakerVolume.current;
+            if (!pending) return;
+            pendingCameraSpeakerVolume.current = null;
+            cameraSpeakerVolumeSaveTimer.current = null;
+            cameraApi.setSpeakerVolume?.(pending.volume, pending.cameraId).catch(() => {
+                LocalizedAlert.alert("Âm lượng loa camera", "Không lưu được âm lượng. Vui lòng thử lại.");
+            });
+        }, 250);
+    };
+    useEffect(() => () => {
+        if (cameraSpeakerVolumeSaveTimer.current) {
+            clearTimeout(cameraSpeakerVolumeSaveTimer.current);
+        }
+        const pending = pendingCameraSpeakerVolume.current;
+        pendingCameraSpeakerVolume.current = null;
+        if (pending) {
+            cameraApi.setSpeakerVolume?.(pending.volume, pending.cameraId).catch(() => {});
+        }
+    }, []);
     /**
      * Mở/đóng modal cài đặt hoặc Playback sau khi dừng audio.
      * @param next - settings, recordings hoặc null để đóng.
@@ -434,9 +524,10 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                     onPanelChange={changePanel}
                     intercom={intercom}
                     onMove={move}
-                    onSettings={isOwnerOrAdmin ? () => openSheet("settings") : () => {
-                        LocalizedAlert.alert("Quyền truy cập bị giới hạn", "Tài khoản Thành viên chỉ có quyền xem trực tiếp camera, không được phép thay đổi cài đặt.");
-                    }}
+                    onSpeakerVolumeChange={intercom.setListenVolume}
+                    onCameraSpeakerVolumeChange={updateCameraSpeakerVolume}
+                    cameraSpeakerVolume={cameraSpeakerVolume}
+                    canManageAudio={isOwnerOrAdmin}
                     feedback={feedback}
                 />
                 {!panel && (
@@ -484,10 +575,10 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                             <View style={styles.alertCardHeader}>
                                 <View style={styles.alertHeaderTitleGroup}>
                                     <View style={[styles.alertHeaderIconBadge, { backgroundColor: isDarkMode ? "rgba(239, 68, 68, 0.2)" : "#FEE2E2" }]}>
-                                        <Ionicons name="notifications" size={16} color="#EF4444" />
+                                        <Ionicons name="videocam" size={16} color="#EF4444" />
                                     </View>
                                     <Text style={[styles.sectionTitle, textStyle]}>
-                                        Cảnh báo gần đây
+                                        Video sự cố
                                     </Text>
                                     {incidents.length > 0 && (
                                         <View style={[styles.alertCountBadge, { backgroundColor: isDarkMode ? "rgba(239, 68, 68, 0.25)" : "#FEE2E2" }]}>
@@ -513,7 +604,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                 <View style={styles.alertEmptyState}>
                                     <Ionicons name="shield-checkmark" size={36} color="#10B981" />
                                     <Text style={[styles.alertEmptyText, { color: colors.textSecondary }]}>
-                                        Không có sự cố hoặc cảnh báo bất thường nào gần đây.
+                                        Chưa có video sự cố nào từ camera này.
                                     </Text>
                                 </View>
                             ) : (
@@ -622,16 +713,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                                                     : "#E0F2FE",
                                                             },
                                                         ]}
-                                                        onPress={() => {
-                                                            void Linking.openURL(
-                                                                incident.video_clip_url!,
-                                                            ).catch(() =>
-                                                                LocalizedAlert.alert(
-                                                                    "Video sự kiện",
-                                                                    "Không mở được video.",
-                                                                ),
-                                                            );
-                                                        }}
+                                                        onPress={() => openIncidentVideo(incident)}
                                                     >
                                                         <Ionicons
                                                             name="play-circle"

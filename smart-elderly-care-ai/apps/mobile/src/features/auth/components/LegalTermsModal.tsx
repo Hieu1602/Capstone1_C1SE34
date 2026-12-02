@@ -19,15 +19,25 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../theme/colors';
 
+/** Loại tài liệu pháp lý hiển thị trong hộp thoại: Điều khoản dịch vụ hoặc Quyền riêng tư. */
 export type LegalModalType = 'terms' | 'privacy';
 
+/** Props của hộp thoại Điều khoản dịch vụ & Chính sách quyền riêng tư. */
 interface LegalTermsModalProps {
+  /** Trạng thái hiển thị hộp thoại. */
   visible: boolean;
+  /** Tab mặc định khi mở modal (`terms` hoặc `privacy`). */
   initialType?: LegalModalType;
+  /** Callback đóng hộp thoại. */
   onClose: () => void;
+  /** Callback tùy chọn khi người dùng bấm "Tôi đồng ý". */
   onAgree?: () => void;
 }
 
+/**
+ * Hộp thoại hiển thị 2 tab Điều khoản dịch vụ và Chính sách quyền riêng tư,
+ * cho phép người dùng đọc nội dung pháp lý và xác nhận đồng ý.
+ */
 export const LegalTermsModal: React.FC<LegalTermsModalProps> = ({
   visible,
   initialType = 'terms',
@@ -36,12 +46,14 @@ export const LegalTermsModal: React.FC<LegalTermsModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<LegalModalType>(initialType);
 
+  // Đồng bộ tab đang chọn theo `initialType` mỗi khi modal được mở lại
   useEffect(() => {
     if (visible) {
       setActiveTab(initialType);
     }
   }, [visible, initialType]);
 
+  /** Xác nhận đồng ý điều khoản và đóng hộp thoại. */
   const handleAgree = () => {
     onAgree?.();
     onClose();

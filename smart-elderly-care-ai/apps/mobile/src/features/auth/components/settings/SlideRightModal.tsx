@@ -1,3 +1,7 @@
+// ==============================================================================
+// SlideRightModal – Container Modal dùng chung với hiệu ứng trượt từ phải sang trái
+// ==============================================================================
+
 import React, { useEffect, useRef, useState } from "react";
 import {
   Modal,
@@ -11,14 +15,24 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+/** Props của wrapper modal trượt ngang. */
 interface SlideRightModalProps {
+  /** Điều khiển trạng thái mở/đóng modal. */
   visible: boolean;
+  /** Callback gọi khi người dùng nhấn nút Back vật lý trên Android. */
   onClose: () => void;
+  /** Nội dung màn hình hiển thị bên trong modal. */
   children: React.ReactNode;
+  /** Bật/tắt màu nền Dark Mode cho container và SafeAreaView. */
   isDarkMode?: boolean;
+  /** Style tùy chỉnh bổ sung cho container trượt. */
   containerStyle?: StyleProp<ViewStyle>;
 }
 
+/**
+ * Component bọc `<Modal>` của React Native kèm animation `translateX` trượt từ cạnh phải
+ * (giống chuyển trang stack native) và đợi hoàn tất animation đóng trước khi unmount.
+ */
 export const SlideRightModal: React.FC<SlideRightModalProps> = ({
   visible,
   onClose,
@@ -29,6 +43,7 @@ export const SlideRightModal: React.FC<SlideRightModalProps> = ({
   const { width } = useWindowDimensions();
   const screenWidth = width || 450;
 
+  // `rendered` giữ Modal mount trong lúc chạy animation trượt ra; `renderedRef` tránh stale closure
   const [rendered, setRendered] = useState(visible);
   const renderedRef = useRef(visible);
   const translateX = useRef(new Animated.Value(visible ? 0 : screenWidth)).current;
@@ -39,6 +54,7 @@ export const SlideRightModal: React.FC<SlideRightModalProps> = ({
     let cancelled = false;
 
     if (visible) {
+      // Đưa về ngoài mép phải rồi đợi 2 frame để native Modal mount xong trước khi trượt vào
       translateX.stopAnimation();
       translateX.setValue(screenWidth);
       renderedRef.current = true;
@@ -57,6 +73,7 @@ export const SlideRightModal: React.FC<SlideRightModalProps> = ({
         });
       });
     } else if (renderedRef.current) {
+      // Chạy animation trượt ra mép phải, chỉ unmount Modal khi animation kết thúc
       translateX.stopAnimation();
       Animated.timing(translateX, {
         toValue: screenWidth,

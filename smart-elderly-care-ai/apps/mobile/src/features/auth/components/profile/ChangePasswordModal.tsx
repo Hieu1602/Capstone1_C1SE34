@@ -1,3 +1,7 @@
+// ==============================================================================
+// ChangePasswordModal – Modal trượt từ phải sang trái để đổi mật khẩu tài khoản
+// ==============================================================================
+
 import { LocalizedText as Text, LocalizedTextInput as TextInput } from '../../../../i18n/LocalizedComponents';
 import React, { useState } from 'react';
 import {
@@ -15,23 +19,34 @@ import { Colors } from '../../../../theme/colors';
 import { SlideRightModal } from '../settings/SlideRightModal';
 import ForgotPasswordScreen from '../../screens/ForgotPasswordScreen';
 
+/** Trạng thái banner phản hồi (thành công / lỗi) sau khi kiểm tra hoặc gửi yêu cầu đổi mật khẩu. */
 interface PasswordFeedback {
   type: 'success' | 'error';
   message: string;
 }
 
+/** Props của modal đổi mật khẩu. */
 interface ChangePasswordModalProps {
+  /** Trạng thái hiển thị modal. */
   visible: boolean;
+  /** Bật/tắt giao diện Dark Mode. */
   isDarkMode: boolean;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback gửi yêu cầu đổi mật khẩu lên API, trả về true nếu thành công. */
   onSubmit: (
     currentPass: string,
     newPass: string,
     confirmPass: string,
   ) => Promise<boolean>;
+  /** Callback tùy chọn khi người dùng bấm "Bạn quên mật khẩu ư?" (nếu không truyền sẽ mở ForgotPasswordScreen nội bộ). */
   onForgotPassword?: () => void;
 }
 
+/**
+ * Màn hình modal đổi mật khẩu gồm 3 ô nhập liệu (mật khẩu hiện tại, mật khẩu mới, xác nhận),
+ * hướng dẫn tạo mật khẩu mạnh, kiểm tra độ phức tạp và liên kết nhanh sang luồng Quên mật khẩu.
+ */
 export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   visible,
   isDarkMode,
@@ -39,17 +54,22 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   onSubmit,
   onForgotPassword,
 }) => {
+  // Giá trị 3 ô nhập mật khẩu
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // Trạng thái ẩn/hiện ký tự cho từng ô nhập mật khẩu
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // Trạng thái mở hộp gợi ý tạo mật khẩu mạnh và modal Quên mật khẩu
   const [showPasswordTips, setShowPasswordTips] = useState(false);
   const [isForgotPasswordVisible, setIsForgotPasswordVisible] = useState(false);
+  // Trạng thái đang gọi API và thông báo kết quả
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [feedback, setFeedback] = useState<PasswordFeedback | null>(null);
 
+  /** Đặt lại toàn bộ dữ liệu form và trạng thái phụ về mặc định. */
   const handleReset = () => {
     setCurrentPassword('');
     setNewPassword('');
@@ -59,11 +79,13 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     setIsForgotPasswordVisible(false);
   };
 
+  /** Reset form và đóng modal đổi mật khẩu. */
   const handleClose = () => {
     handleReset();
     onClose();
   };
 
+  /** Xử lý khi người dùng chọn Quên mật khẩu: ưu tiên callback bên ngoài, ngược lại mở modal nội bộ. */
   const handleForgotPress = () => {
     if (onForgotPassword) {
       onForgotPassword();
@@ -72,6 +94,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     setIsForgotPasswordVisible(true);
   };
 
+  /** Kiểm tra hợp lệ mật khẩu (đủ trường, 8–16 ký tự, đủ độ phức tạp, khớp xác nhận) rồi gọi API đổi mật khẩu. */
   const handleSave = async () => {
     if (!currentPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) {
       setFeedback({
@@ -89,6 +112,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       return;
     }
 
+    // Yêu cầu tối thiểu: 1 chữ thường, 1 chữ hoa, 1 chữ số và 1 ký tự đặc biệt
     const isComplex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/.test(newPassword);
     if (!isComplex) {
       setFeedback({
@@ -115,6 +139,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
           type: 'success',
           message: 'Mật khẩu của bạn đã được cập nhật thành công!',
         });
+        // Đợi ngắn để người dùng đọc thông báo thành công rồi tự động đóng modal
         setTimeout(() => {
           handleClose();
         }, 1400);
@@ -132,6 +157,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     }
   };
 
+  // Bảng màu theo chế độ sáng / tối
   const bgScreen = isDarkMode ? '#0B0F19' : '#FFFFFF';
   const textPrimary = isDarkMode ? '#F8FAFC' : '#111827';
   const textSecondary = isDarkMode ? '#94A3B8' : '#4B5563';
@@ -147,7 +173,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          {/* Minimal Back Arrow Bar */}
+          {/* Thanh điều hướng tối giản với nút quay lại */}
           <View style={styles.topBar}>
             <TouchableOpacity
               style={styles.backBtn}
@@ -164,7 +190,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* Title & Description */}
+            {/* Tiêu đề, mô tả và hộp gợi ý tạo mật khẩu mạnh */}
             <Text style={[styles.title, { color: textPrimary }]}>Đổi mật khẩu</Text>
             <Text style={[styles.subtitle, { color: textSecondary }]}>
               Bạn sẽ dùng mật khẩu này để đăng nhập vào Tài khoản SmartCare AI. Hãy sử dụng tối thiểu 8 chữ cái, chữ số và ký hiệu đặc biệt.
@@ -202,7 +228,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               </View>
             )}
 
-            {/* Error / Success Feedback */}
+            {/* Banner thông báo lỗi hoặc đổi mật khẩu thành công */}
             {feedback && (
               <View
                 accessibilityRole="alert"
@@ -235,7 +261,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               </View>
             )}
 
-            {/* 3 Clean Rounded Inputs */}
+            {/* Nhóm 3 ô nhập liệu mật khẩu (hiện tại, mới, xác nhận) */}
             <View style={styles.inputsGroup}>
               <View
                 style={[
@@ -328,7 +354,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               </View>
             </View>
 
-            {/* Forgot Password Link */}
+            {/* Liên kết mở luồng Quên mật khẩu */}
             <TouchableOpacity
               onPress={handleForgotPress}
               activeOpacity={0.7}
@@ -339,7 +365,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               </Text>
             </TouchableOpacity>
 
-            {/* Logout Other Devices Note */}
+            {/* Lưu ý bảo mật về đăng xuất trên các thiết bị khác */}
             <Text style={[styles.securityNote, { color: textSecondary }]}>
               Nếu người khác từng sử dụng tài khoản của bạn, hãy đăng xuất khỏi các thiết bị khác trong phần{' '}
               <Text style={[styles.securityNoteBold, { color: textPrimary }]}>
@@ -347,7 +373,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               </Text>
             </Text>
 
-            {/* Full-Width Pill Primary Button */}
+            {/* Nút chính xác nhận đổi mật khẩu */}
             <TouchableOpacity
               style={[
                 styles.submitBtn,

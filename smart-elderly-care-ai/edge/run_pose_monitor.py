@@ -98,7 +98,7 @@ def main():
     parser.add_argument("--source", type=str, default="", help="Nguồn video (RTSP URL, file mp4, hoặc index webcam)")
     parser.add_argument("--conf", type=float, default=float(os.getenv("POSE_CONF_THRESHOLD", "0.35")), help="Ngưỡng tin cậy (mặc định 0.35)")
     parser.add_argument("--drop-vel", type=float, default=float(os.getenv("FALL_DROP_VELOCITY", "0.55")), help="Ngưỡng vận tốc rơi hông (mặc định 0.55)")
-    parser.add_argument("--duration", type=float, default=float(os.getenv("FALL_MIN_DURATION", "0.40")), help="Thời gian tối thiểu nằm sàn để xác nhận ngã (mặc định 0.40s)")
+    parser.add_argument("--duration", type=float, default=float(os.getenv("FALL_MIN_DURATION", "1.5")), help="Thời gian tối thiểu nằm sàn để xác nhận ngã (mặc định 0.40s)")
     parser.add_argument("--spine-angle", type=float, default=float(os.getenv("FALL_ANGLE_THRESHOLD", "55.0")), help="Góc nghiêng cột sống ngưỡng ngã (mặc định 55.0 độ)")
     parser.add_argument("--aspect-ratio", type=float, default=float(os.getenv("FALL_ASPECT_RATIO", "1.25")), help="Tỷ lệ W/H bounding box ngưỡng ngã (mặc định 1.25)")
     args = parser.parse_args()
@@ -122,6 +122,8 @@ def main():
             "fallen_angle_threshold": args.spine_angle,
             "aspect_ratio_threshold": args.aspect_ratio,
             "min_fallen_duration": args.duration,
+            # Cùng cache khuôn mặt (SFace) với camera service, chạy được từ mọi thư mục.
+            "face_cache_file": os.getenv("FACE_CACHE_FILE") or str(EDGE_DIR / "config" / "enrolled_faces.json"),
         },
     })
     detector.load_model()
@@ -223,7 +225,10 @@ def main():
 
                 elapsed = time.time() - start_time
                 fps = frame_count / elapsed if elapsed > 0 else 0.0
-                info_text = f"FPS: {fps:.1f} | Người: {res.person_count} | Ngã: {'CÓ' if res.is_fall_detected else 'Không'}"
+                # is_fall_detected chỉ bật đúng 1 frame lúc xác nhận; hiển thị theo trạng thái track để nhìn kịp.
+                states = {getattr(t.posture_state, "value", str(t.posture_state)) for t in (res.tracks or [])}
+                fall_text = "CÓ" if res.is_fall_detected or "FALLEN" in states else ("Nghi ngờ..." if "FALLING" in states else "Không")
+                info_text = f"FPS: {fps:.1f} | Người: {res.person_count} | Ngã: {fall_text}"
                 draw_text_vi(vis_frame, info_text, (20, 35), color=(0, 255, 255), font_size=22)
 
                 h, w = vis_frame.shape[:2]

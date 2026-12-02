@@ -45,8 +45,13 @@ import {
 } from "../components/profile";
 import { useProfileManager } from "../hooks/useProfileManager";
 
+/** 5 mức tỷ lệ cỡ chữ tùy chỉnh (index 0..4). */
 const FONT_SCALE_LEVELS = [0.85, 1, 1.15, 1.3, 1.5];
 
+/**
+ * Màn hình Cài đặt hệ thống quản lý hồ sơ, ngôn ngữ (Việt/Anh), giao diện Sáng/Tối,
+ * cỡ chữ, thông báo cảnh báo, phản hồi rung và thông tin phiên bản ứng dụng.
+ */
 export default function SettingsScreen({ navigation, route }: any) {
     const profileMgr = useProfileManager(navigation, route);
     const {
@@ -57,7 +62,7 @@ export default function SettingsScreen({ navigation, route }: any) {
         setFontSizeMode: setStoreFontSizeMode,
     } = useTheme();
 
-    // Modal Visibility States
+    // Trạng thái đóng/mở từng modal cài đặt con
     const [isNotificationSettingsVisible, setNotificationSettingsVisible] =
         useState(false);
     const [isVibrationDetailVisible, setVibrationDetailVisible] = useState(false);
@@ -68,7 +73,7 @@ export default function SettingsScreen({ navigation, route }: any) {
     const [isFontSizeVisible, setFontSizeVisible] = useState(false);
     const [isAppearanceVisible, setAppearanceVisible] = useState(false);
 
-    // Configuration States
+    // State lưu cấu hình ngôn ngữ, cỡ chữ, tương phản, thông báo, rung và tài liệu phiên bản
     const [languageMode, setLanguageMode] = useState<"vi" | "en">(
         (i18n.language === "en" ? "en" : "vi") as "vi" | "en",
     );
@@ -83,8 +88,10 @@ export default function SettingsScreen({ navigation, route }: any) {
     const [criticalAlertEnabled, setCriticalAlertEnabled] = useState(true);
     const [docData, setDocData] = useState<any>(null);
 
+    // Ghi nhớ màn hình được mở trực tiếp từ tab Profile để tự quay lại sau khi đóng modal con
     const isFromProfileRef = useRef(false);
 
+    // Đồng bộ ngôn ngữ và mức cỡ chữ từ backend (`/users/me`) khi màn hình mount
     useEffect(() => {
         if (i18n.language === "en" || i18n.language === "vi") {
             setLanguageMode(i18n.language as "vi" | "en");
@@ -119,6 +126,7 @@ export default function SettingsScreen({ navigation, route }: any) {
             .catch(() => {});
     }, []);
 
+    // Mở thẳng modal tương ứng nếu được điều hướng kèm tham số `initialModal`
     useEffect(() => {
         const initialModal = route?.params?.initialModal;
         if (route?.params?.fromProfile || initialModal) {
@@ -144,6 +152,7 @@ export default function SettingsScreen({ navigation, route }: any) {
         });
     }, [route?.params?.initialModal, route?.params?.fromProfile, navigation]);
 
+    /** Đóng modal con; nếu đi thẳng từ Profile thì quay về Profile ngay. */
     const closeWithProfileReturn = useCallback(
         (closeFn?: () => void) => {
             if (closeFn) closeFn();
@@ -155,6 +164,7 @@ export default function SettingsScreen({ navigation, route }: any) {
         [navigation],
     );
 
+    // Tải lười (lazy-load) thông tin phiên bản/tài liệu dự án khi người dùng mở mục Thông tin
     useEffect(() => {
         if (isAboutInfoVisible && !docData) {
             supportApi
@@ -173,6 +183,7 @@ export default function SettingsScreen({ navigation, route }: any) {
         }
     }, [isAboutInfoVisible, docData]);
 
+    /** Đổi ngôn ngữ i18n, lưu AsyncStorage và đồng bộ lên hồ sơ người dùng trên server. */
     const handleLanguageChange = async (lang: "vi" | "en") => {
         try {
             setLanguageMode(lang);
@@ -194,6 +205,7 @@ export default function SettingsScreen({ navigation, route }: any) {
         }
     };
 
+    /** Lưu tùy chọn chế độ và mức cỡ chữ lên backend. */
     const saveFontPreferences = useCallback(
         async (mode: "system" | "custom", scale: number) => {
             try {
@@ -208,6 +220,7 @@ export default function SettingsScreen({ navigation, route }: any) {
         [],
     );
 
+    /** Áp dụng chế độ cỡ chữ (`system` hoặc `custom`) vào theme store và lưu backend. */
     const applyFontScaleMode = (mode: "system" | "custom") => {
         setFontSizeMode(mode);
         setStoreFontSizeMode(mode);
@@ -215,12 +228,14 @@ export default function SettingsScreen({ navigation, route }: any) {
         void saveFontPreferences(mode, customFontScale);
     };
 
+    /** Cập nhật chỉ số cỡ chữ tùy chỉnh (0..4) vào theme store và lưu backend. */
     const handleUpdateFontScale = (scaleIndex: number) => {
         setCustomFontScale(scaleIndex);
         setFontScale(FONT_SCALE_LEVELS[scaleIndex]);
         void saveFontPreferences("custom", scaleIndex);
     };
 
+    /** Bật/tắt phản hồi rung (rung thử 80ms khi bật để người dùng cảm nhận trực tiếp). */
     const handleVibrationToggle = (value: boolean) => {
         setVibrationEnabled(value);
         if (value) {
@@ -230,6 +245,7 @@ export default function SettingsScreen({ navigation, route }: any) {
         }
     };
 
+    /** Bật/tắt từng tùy chọn cảnh báo thông báo và đồng bộ lên backend. */
     const handleToggleNotification = async (
         key:
             | "notifications_enabled"

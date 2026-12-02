@@ -23,9 +23,20 @@ logger = logging.getLogger(__name__)
 DISTRESS_CLASSES = frozenset({
     "Screaming", "Shout", "Yell", "Crying, sobbing", "Wail, moan", "Groan", "Whimper"
 })
+# Bỏ "Tap", "Knock", "Slam", "Glass": gõ cửa, đóng cửa, chạm ly xảy ra hằng ngày, gây báo động giả.
 IMPACT_CLASSES = frozenset({
-    "Thump, thud", "Smash, crash", "Glass", "Shatter", "Breaking", "Bang", "Slam", "Knock", "Tap"
+    "Thump, thud", "Smash, crash", "Shatter", "Breaking", "Bang"
 })
+# Ngưỡng riêng: lớp dễ nhầm với sinh hoạt (nói to, TV) cần điểm cao hơn.
+CLASS_THRESHOLDS = {
+    "Screaming": 0.30, "Crying, sobbing": 0.35, "Wail, moan": 0.35, "Groan": 0.35, "Whimper": 0.40,
+    "Shout": 0.45, "Yell": 0.45,
+    "Thump, thud": 0.35, "Smash, crash": 0.35, "Shatter": 0.35, "Breaking": 0.40, "Bang": 0.45,
+}
+# Âm thanh phát từ loa/TV: tiếng hét trong phim không phải người thật kêu cứu.
+MEDIA_CLASSES = frozenset({"Music", "Television", "Radio"})
+# Kêu cứu đạt điểm này báo ngay; thấp hơn phải lặp lại trong cửa sổ xác nhận.
+DISTRESS_INSTANT_SCORE = 0.60
 
 CLASS_VI_LABELS = {
     "Screaming": "Tiếng hét thất thanh",
@@ -75,6 +86,10 @@ class SoundClassifier:
             "alert_classes", sorted(DISTRESS_CLASSES | IMPACT_CLASSES)
         )
         self.alert_threshold: float = float(config.get("alert_confidence_threshold", 0.25))
+        # Cổng âm lượng trên tín hiệu gốc (trước auto-gain): nền phòng đo được peak ~0.001-0.013.
+        self.min_peak: float = float(config.get("min_peak", os.getenv("AUDIO_MIN_PEAK", "0.03")))
+        self.confirm_window_sec: float = float(config.get("distress_confirm_window_sec", 4.0))
+        self._distress_hits: List[float] = []
 
         self._ort_session = None
         self._ort_input_name: Optional[str] = None
@@ -158,19 +173,36 @@ class SoundClassifier:
         results.sort(key=lambda x: x[1], reverse=True)
         return results
 
-    def classify_emergency(self, audio_chunk: np.ndarray) -> Optional[AudioAlertEvent]:
-        """Kiểm tra chunk có chứa âm thanh Va đập hoặc Kêu cứu vượt ngưỡng không."""
-        results = self.classify(audio_chunk)
+    def classify_emergency(self, audio_chunk: np.ndarray, now: Optional[float] = None) -> Optional[AudioAlertEvent]:
+        """Kiểm tra chunk có chứa âm thanh Va đập hoặc Kêu cứu thật sự không.
+
+        Lọc báo giả: cổng âm lượng gốc, ngưỡng riêng từng lớp, bỏ qua khi đang phát TV/nhạc,
+        "Shout/Yell" phải nổi trội hơn "Speech", kêu cứu yếu phải lặp lại trong cửa sổ xác nhận.
+        """
+        now = time.time() if now is None else now
+        waveform = np.asarray(audio_chunk, dtype=np.float32)
+        peak = float(np.max(np.abs(waveform))) if waveform.size else 0.0
+        if peak < self.min_peak:
+            return None  # quá nhỏ: va đập/kêu cứu thật luôn to hơn nhiều so với nền phòng
+        results = self.classify(waveform)
+        scores = dict(results)
+        logger.info("[SoundClassifier] peak=%.3f top3=%s", peak, [(n, round(s, 2)) for n, s in results[:3]])
+        is_media = bool(results) and results[0][0] in MEDIA_CLASSES
+
         for class_name, score in results[:10]:
-            if class_name in self.alert_classes and score >= self.alert_threshold:
-                category = "IMPACT" if class_name in IMPACT_CLASSES else "DISTRESS"
-                return AudioAlertEvent(
-                    timestamp=time.time(),
-                    class_name=class_name,
-                    confidence=score,
-                    category=category,
-                    audio_snapshot=audio_chunk,
-                )
+            if class_name not in self.alert_classes:
+                continue
+            if score < max(self.alert_threshold, CLASS_THRESHOLDS.get(class_name, 0.0)):
+                continue
+            if class_name in IMPACT_CLASSES:
+                return AudioAlertEvent(now, class_name, score, "IMPACT", waveform)
+            if is_media or score <= scores.get("Speech", 0.0):
+                continue  # TV/nhạc, hoặc chỉ là nói to
+            self._distress_hits = [t for t in self._distress_hits if now - t <= self.confirm_window_sec] + [now]
+            if score >= DISTRESS_INSTANT_SCORE or len(self._distress_hits) >= 2:
+                self._distress_hits = []
+                return AudioAlertEvent(now, class_name, score, "DISTRESS", waveform)
+            return None
         return None
 
     async def start(self, on_alert: Callable[[AudioAlertEvent], None]) -> None:

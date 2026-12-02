@@ -70,6 +70,7 @@ async def get_current_user(
             user.lock_reason = None
             user.lock_until = None
             user.locked_at = None
+            user.failed_login_attempts = 0
             db.add(user)
             await db.commit()
             await db.refresh(user)

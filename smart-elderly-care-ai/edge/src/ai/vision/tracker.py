@@ -50,6 +50,7 @@ class TrackedPerson:
     is_elderly: bool = False
     elderly_id: Optional[str] = None
     face_similarity: float = 0.0
+    face_checked_at: float = 0.0
 
 
 class PersonTracker:
@@ -235,9 +236,11 @@ class PersonTracker:
         track.missed_frames = 0
 
         # Nhận diện khuôn mặt người cao tuổi từ 5 keypoints đầu (cho phép cập nhật nếu thấy góc mặt rõ hơn)
-        if raw_frame is not None and (not track.is_elderly or track.face_similarity < 0.85):
+        # SFace tốn ~10-30ms/lần: thử tối đa 2 lần/giây/người, dừng khi đã khớp chắc chắn (>= 0.6).
+        if raw_frame is not None and now - track.face_checked_at >= 0.5 and (not track.is_elderly or track.face_similarity < 0.6):
             face_crop = extract_face_roi(raw_frame, float_kps)
             if face_crop is not None:
+                track.face_checked_at = now
                 e_id, name, score = self.face_manager.identify_face(face_crop)
                 if e_id is not None and name is not None and score >= self.face_manager.similarity_threshold:
                     if not track.is_elderly or score > track.face_similarity + 0.05:

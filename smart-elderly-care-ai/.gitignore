@@ -7,3 +7,7 @@ data/video-spool/
 .local/video-tls/
 **/__pycache__/
 **/.pytest_cache/
+
+# Dữ liệu sinh trắc học khuôn mặt bệnh nhân (ảnh + embedding), không commit
+edge/config/enrolled_faces.json
+backend/static/faces/

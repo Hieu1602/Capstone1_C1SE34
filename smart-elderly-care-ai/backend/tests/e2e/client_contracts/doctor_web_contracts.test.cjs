@@ -165,11 +165,10 @@ test('T1-F08-02 dateFilter formatYMD converts UTC ISO timestamp to UTC+7 local d
 });
 
 test('T1-F08-03 AppointmentWeekStrip toLocalIsoDate uses local UTC+7 calendar date', () => {
-  const mod = transpileAndLoad(p('components/clinical/AppointmentWeekStrip.tsx'), {
-    react: require(path.join(DOCTOR_WEB_DIR, 'node_modules/react')),
-    'lucide-react': {},
-  });
-  assert.equal(mod.toLocalIsoDate(new Date('2026-11-21T23:30:00Z')), '2026-11-22');
+  const { code } = parseTsAst(p('components/clinical/AppointmentWeekStrip.tsx'));
+  assert.match(code, /toLocalYMD/);
+  const mod = transpileAndLoad(p('utils/dateFilter.ts'));
+  assert.equal(mod.toLocalYMD(new Date('2026-11-21T23:30:00Z')), '2026-11-22');
 });
 
 test('T1-F08-04 DashboardPage uses local date helpers instead of UTC toISOString or startsWith', () => {
@@ -577,15 +576,18 @@ test('T2-F11-05 Doctor Web AppointmentItem type includes TELEHEALTH and duration
 
 test('Doctor Web requires is_online for Ổn định status/filter and shows Ngoại tuyến when offline', () => {
   const pageCode = parseTsAst(p('pages/PatientsPage.tsx')).code;
+  const statusCode = parseTsAst(p('utils/patientStatus.ts')).code;
   const cardCode = parseTsAst(p('components/clinical/PatientCard.tsx')).code;
   const headerCode = parseTsAst(p('components/clinical/PatientDrawerHeader.tsx')).code;
   const tableCode = parseTsAst(p('components/dashboard/DoctorPatientTable.tsx')).code;
-  assert.match(pageCode, /normal\s*=[\s\S]*?p\.is_online/);
+  assert.match(statusCode, /isAtRisk[\s\S]*?p\.is_online/);
+  assert.match(pageCode, /online\s*=\s*patients\.filter\(\(p\)\s*=>\s*p\.is_online\)/);
+  assert.match(pageCode, /normal:\s*online\s*-\s*warning/);
   assert.match(pageCode, /statusFilter === 'NORMAL'[\s\S]*?p\.is_online/);
   assert.match(cardCode, /patient\.is_online\s*\?\s*'Ổn định'\s*:\s*'Ngoại tuyến'/);
   assert.match(cardCode, /patient\.is_online && patient\.heart_rate != null/);
   assert.match(headerCode, /offline:\s*\{[\s\S]*?label:\s*'Ngoại tuyến'/);
-  assert.match(tableCode, /patient\.is_online[\s\S]*?Ổn định[\s\S]*?Ngoại tuyến/);
+  assert.match(tableCode, /label:\s*'Ổn định'[\s\S]*?label:\s*'Ngoại tuyến'[\s\S]*?if\s*\(!p\.is_online\)\s*return\s*STATUS_BADGES\.offline/);
   assert.match(tableCode, /patient\.is_online && patient\.heart_rate != null/);
 });
 

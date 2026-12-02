@@ -4,6 +4,7 @@ Kết nối PostgreSQL (async SQLAlchemy) và Redis.
 Hỗ trợ TimescaleDB hypertable cho vital_signs.
 """
 
+import os
 from collections.abc import AsyncGenerator
 import logging
 
@@ -56,15 +57,17 @@ _connect_args: dict = {
     },
 }
 
+_sql_echo = os.getenv("SQL_ECHO", "").lower() in ("1", "true")
+
 engine = create_async_engine(
     _parsed_db_url,
-    echo=settings.DEBUG,
+    echo=_sql_echo,
     connect_args=_connect_args,
-    pool_size=5,
-    max_overflow=5,
+    pool_size=20,
+    max_overflow=20,
     pool_timeout=20,
     pool_recycle=120,
-    pool_pre_ping=True,
+    pool_pre_ping=False,
 )
 
 AsyncSessionFactory = async_sessionmaker(
@@ -147,6 +150,7 @@ async def init_db() -> None:
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_by UUID;"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS lock_until TIMESTAMPTZ;"))
+                await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0;"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER DEFAULT 1;"))
                 await conn.execute(text("UPDATE users SET status = 'locked_admin' WHERE is_active = FALSE AND (status IS NULL OR status = 'active');"))
                 await conn.execute(text("UPDATE users SET status = 'active' WHERE status IS NULL;"))

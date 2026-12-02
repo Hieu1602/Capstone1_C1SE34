@@ -175,6 +175,11 @@ export const cameraApi = {
      */
     setPrivacy: (enabled: boolean, cameraId?: string) =>
         api.post("/camera/privacy", { enabled }, sourceConfig(cameraId)),
+    /** Đồng bộ cờ privacy vào cấu hình thiết bị để Home và CameraDetail dùng chung trạng thái. */
+    updatePrivacyConfig: (enabled: boolean, cameraId?: string) =>
+        cameraId
+            ? api.patch(`/devices/${cameraId}/config`, { is_sleep: enabled })
+            : Promise.resolve(),
     /**
      * Đọc cài đặt phát hiện chuyển động Tapo.
      * @returns Promise chứa enabled dạng on/off.

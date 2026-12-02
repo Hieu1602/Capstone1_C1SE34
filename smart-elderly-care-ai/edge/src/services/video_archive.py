@@ -238,15 +238,8 @@ class VideoArchive:
                     return
                 manifest = None
                 try:
-                    raw_txt = path.read_text(encoding="utf-8").strip()
-                    try:
-                        manifest = json.loads(raw_txt)
-                    except Exception:
-                        r_idx = raw_txt.rfind("}")
-                        if r_idx != -1:
-                            manifest = json.loads(raw_txt[:r_idx + 1])
-                        else:
-                            raise
+                    # raw_decode ignores trailing garbage (e.g. "}e}") left by an interrupted rewrite.
+                    manifest = json.JSONDecoder().raw_decode(path.read_text(encoding="utf-8").strip())[0]
                     if manifest["next_retry"] > time.time():
                         continue
                     self._deliver(manifest)

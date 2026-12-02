@@ -1,3 +1,7 @@
+// ==============================================================================
+// CustomerSupportModal – Hộp thoại xác nhận gọi tổng đài hỗ trợ kỹ thuật CSKH 24/7
+// ==============================================================================
+
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from "react";
 import {
@@ -10,14 +14,24 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
 
+/** Props của hộp thoại gọi tổng đài hỗ trợ kỹ thuật. */
 interface CustomerSupportModalProps {
+    /** Trạng thái hiển thị hộp thoại. */
     visible: boolean;
+    /** Bật/tắt giao diện Dark Mode. */
     isDarkMode: boolean;
+    /** Số điện thoại tổng đài hiển thị và gọi tới. */
     hotlineNumber: string;
+    /** Đóng hộp thoại. */
     onClose: () => void;
+    /** Thực hiện gọi điện tới số tổng đài sau khi xác nhận. */
     onCall: () => void;
 }
 
+/**
+ * Hộp thoại xác nhận kết nối trực tiếp đến tổng đài CSKH 24/7
+ * để hỗ trợ camera, vòng đeo tay và thiết bị hub AI.
+ */
 export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
     visible,
     isDarkMode,
@@ -32,7 +46,9 @@ export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
             animationType="fade"
             onRequestClose={onClose}
         >
+            {/* Lớp nền tối mờ: chạm ra ngoài để đóng */}
             <Pressable style={styles.customerSupportOverlay} onPress={onClose}>
+                {/* Thẻ hộp thoại chính ở giữa màn hình */}
                 <Pressable
                     style={[
                         styles.customerSupportDialog,
@@ -61,6 +77,8 @@ export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
                     >
                         {`Kết nối trực tiếp tổng đài hỗ trợ kết nối camera, vòng tay, hub AI qua số ${hotlineNumber}?`}
                     </Text>
+
+                    {/* Hàng nút hành động: Hủy hoặc Gọi ngay */}
                     <View style={styles.customerSupportActions}>
                         <TouchableOpacity
                             style={[

@@ -8,7 +8,7 @@ import logging
 import math
 from datetime import datetime, timezone
 from typing import List, Optional, Union
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, or_, and_
@@ -556,7 +556,6 @@ async def get_house_invite_code(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Không tìm thấy căn nhà.",
         )
-
     code = f"CARE-{uuid4().hex[:4].upper()}"
     try:
         from app.core.database import get_redis

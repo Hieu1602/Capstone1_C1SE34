@@ -162,8 +162,8 @@ class DoctorVitalsAnalytics(BaseModel):
 
 class ThresholdsUpdate(BaseModel):
     """Cập nhật cấu hình ngưỡng y tế khuyến nghị (chỉ các trường được gửi mới bị thay đổi)."""
-    hr_threshold_high: Optional[int] = Field(None, ge=70, le=220)
-    hr_threshold_low: Optional[int] = Field(None, ge=30, le=100)
-    spo2_threshold_low: Optional[int] = Field(None, ge=70, le=99)
+    hr_threshold_high: Optional[int] = Field(None, ge=90, le=160)
+    hr_threshold_low: Optional[int] = Field(None, ge=40, le=80)
+    spo2_threshold_low: Optional[int] = Field(None, ge=85, le=98)
 
 

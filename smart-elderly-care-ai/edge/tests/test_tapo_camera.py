@@ -144,6 +144,17 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.camera.get_latest_frame.return_value = None
         self.assertEqual((await self.client.get("/snapshot.jpg", auth=self.auth)).status, 503)
 
+    async def test_snapshot_waits_for_frame_after_reconnect(self):
+        self.camera.get_latest_frame.return_value = None
+        self.camera.get_frame_id.return_value = 4
+        self.camera.wait_for_frame.side_effect = [
+            (None, 4),
+            (np.zeros((32, 32, 3), dtype=np.uint8), 5),
+        ]
+        response = await self.client.get("/snapshot.jpg", auth=self.auth)
+        self.assertEqual(response.status, 200)
+        self.assertTrue((await response.read()).startswith(b"\xff\xd8"))
+
     async def test_mjpeg(self):
         response = await self.client.get("/live.mjpg", auth=self.auth)
         self.assertEqual(response.status, 200)

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import math
 import re
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Any
@@ -24,7 +25,15 @@ from app.crud.crud_user_terminal import crud_user_terminal
 from app.models.user import User
 from app.schemas.user import Token, UserCreate, UserLoginHistoryOut, UserOut, UserTerminalOut
 from app.services.doctor import verify_doctor_cchn
-from app.services.notification.otp_service import is_recently_verified, send_otp, verify_otp
+from app.services.notification.otp_service import (
+    OTPLockoutError,
+    OTPRateLimitError,
+    clear_verified_status,
+    get_otp_remaining_attempts,
+    is_recently_verified,
+    send_otp,
+    verify_otp,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +163,54 @@ async def check_phone_endpoint(
     }
 
 
+def _handle_send_otp_runtime_error(exc: RuntimeError, default_msg: str) -> HTTPException:
+    """Chuyển đổi lỗi rate-limit / khóa 10 phút khi gửi OTP thành HTTP 429, lỗi khác thành 500."""
+    error_msg = str(exc)
+    if isinstance(exc, (OTPLockoutError, OTPRateLimitError)) or any(
+        kw in error_msg.lower() for kw in ("chờ", "rate", "khóa", "quá")
+    ):
+        return HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=error_msg,
+        )
+    return HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail=error_msg or default_msg,
+    )
+
+
+async def _verify_otp_or_raise(
+    phone: str,
+    otp_code: str,
+    *,
+    allow_recent_verified: bool = True,
+) -> None:
+    """Xác thực OTP dùng chung; ném HTTP 429 khi bị khóa 10 phút hoặc HTTP 400 kèm số lần thử còn lại."""
+    try:
+        valid = await run_in_threadpool(verify_otp, phone, otp_code, allow_recent_verified)
+    except (OTPLockoutError, OTPRateLimitError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Lỗi xác thực mã OTP: {str(exc)}",
+        ) from exc
+
+    if not valid:
+        remaining = get_otp_remaining_attempts(phone)
+        lock_mins = max(1, math.ceil(getattr(settings, "OTP_LOCK_SECONDS", 600) / 60))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Mã xác minh không chính xác hoặc đã hết hạn. "
+                f"Bạn còn {remaining} lần thử trước khi bị tạm khóa {lock_mins} phút."
+            ),
+        )
+
+
 @router.post("/request-otp")
 async def request_otp(
     payload: OTPRequest,
@@ -176,16 +233,9 @@ async def request_otp(
     try:
         await run_in_threadpool(send_otp, phone, "register")
     except RuntimeError as exc:
-        error_msg = str(exc)
-        # Phân biệt lỗi rate-limit vs lỗi hệ thống
-        if "chờ" in error_msg.lower() or "rate" in error_msg.lower():
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=error_msg,
-            ) from exc
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=error_msg or "Không thể gửi mã xác minh SMS. Vui lòng kiểm tra lại số điện thoại.",
+        raise _handle_send_otp_runtime_error(
+            exc,
+            "Không thể gửi mã xác minh SMS. Vui lòng kiểm tra lại số điện thoại.",
         ) from exc
     return {"message": "Mã xác minh đã được gửi thành công qua SMS."}
 
@@ -194,24 +244,7 @@ async def request_otp(
 async def verify_otp_endpoint(payload: OTPVerifyRequest):
     """Xác thực mã OTP 6 chữ số."""
     phone = normalize_phone(payload.phone)
-    try:
-        valid = await run_in_threadpool(verify_otp, phone, payload.otp_code)
-    except RuntimeError as exc:
-        # Xử lý lỗi khóa tạm do nhập sai quá nhiều lần
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=str(exc),
-        ) from exc
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Lỗi xác thực mã OTP: {str(exc)}",
-        ) from exc
-    if not valid:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Mã xác minh không chính xác hoặc đã hết hạn.",
-        )
+    await _verify_otp_or_raise(phone, payload.otp_code, allow_recent_verified=True)
     return {"verified": True}
 
 
@@ -258,16 +291,7 @@ async def request_password_reset_otp(
     try:
         await run_in_threadpool(send_otp, phone, "reset_password")
     except RuntimeError as exc:
-        error_msg = str(exc)
-        if "chờ" in error_msg.lower() or "rate" in error_msg.lower():
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=error_msg,
-            ) from exc
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=error_msg or "Không thể gửi mã xác minh SMS.",
-        ) from exc
+        raise _handle_send_otp_runtime_error(exc, "Không thể gửi mã xác minh SMS.") from exc
     return {"message": "Mã xác minh đặt lại mật khẩu đã được gửi qua SMS."}
 
 
@@ -284,18 +308,7 @@ async def complete_password_reset(
 
     # Xác thực mã OTP (cho phép nếu đã xác thực qua /auth/verify-otp ngay trước đó)
     if not is_recently_verified(phone):
-        try:
-            valid = await run_in_threadpool(verify_otp, phone, payload.otp_code)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Lỗi xác thực mã OTP: {str(exc)}",
-            ) from exc
-        if not valid:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Mã xác minh không chính xác hoặc đã hết hạn.",
-            )
+        await _verify_otp_or_raise(phone, payload.otp_code, allow_recent_verified=True)
 
     # Tìm user và cập nhật mật khẩu mới
     user = await crud_user.get_by_phone(db, phone=phone)
@@ -307,6 +320,7 @@ async def complete_password_reset(
 
     from app.core.security import hash_password
     user.hashed_password = hash_password(payload.new_password)
+    user.failed_login_attempts = 0
     try:
         await db.commit()
         await db.refresh(user)
@@ -318,6 +332,7 @@ async def complete_password_reset(
             detail="Không thể cập nhật mật khẩu. Vui lòng thử lại.",
         ) from exc
 
+    clear_verified_status(phone)
     logger.info("[password/reset] Đặt lại mật khẩu thành công cho %s", phone)
     return {"message": "Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập lại."}
 
@@ -358,18 +373,7 @@ async def register(
     # Cho phép đăng ký nếu đã xác thực OTP gần đây (qua /auth/verify-otp) hoặc truyền otp_code hợp lệ
     if not is_recently_verified(user_in.phone):
         if user_in.otp_code:
-            try:
-                valid = await run_in_threadpool(verify_otp, user_in.phone, user_in.otp_code)
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Lỗi xác thực mã OTP: {str(exc)}",
-                ) from exc
-            if not valid:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Mã xác minh OTP không đúng hoặc đã hết hạn.",
-                )
+            await _verify_otp_or_raise(user_in.phone, user_in.otp_code, allow_recent_verified=True)
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -386,6 +390,7 @@ async def register(
             detail="Tài khoản với thông tin này đã tồn tại.",
         ) from exc
 
+    clear_verified_status(user_in.phone)
     return user
 
 
@@ -412,18 +417,7 @@ async def register_doctor(
     # 1. Xác thực OTP qua otp_service (hỗ trợ eSMS / Twilio / Mock)
     if not is_recently_verified(doctor_in.phone):
         if doctor_in.otp_code:
-            try:
-                valid = await run_in_threadpool(verify_otp, doctor_in.phone, doctor_in.otp_code)
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Lỗi xác thực mã OTP: {str(exc)}",
-                ) from exc
-            if not valid:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Mã xác minh OTP không đúng hoặc đã hết hạn.",
-                )
+            await _verify_otp_or_raise(doctor_in.phone, doctor_in.otp_code, allow_recent_verified=True)
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -462,6 +456,7 @@ async def register_doctor(
             detail="Số điện thoại hoặc CCHN đã được đăng ký trong hệ thống.",
         ) from exc
 
+    clear_verified_status(doctor_in.phone)
     return doctor_user
 
 
@@ -825,10 +820,10 @@ async def login(
 
         now = datetime.now(timezone.utc)
 
-        # Kiểm tra tự hết hạn khóa tự động (15-30 phút)
+        # Kiểm tra tự hết hạn khóa tự động (10 phút)
         if getattr(user, "status", "active") == "locked_auto":
             if user.lock_until and user.lock_until > now:
-                mins_left = max(1, int((user.lock_until - now).total_seconds() // 60))
+                mins_left = max(1, math.ceil((user.lock_until - now).total_seconds() / 60))
                 asyncio.create_task(_record_failed_login_background(
                     event="TỪ CHỐI ĐĂNG NHẬP: Tài khoản đang bị khóa tạm thời",
                     user_name=f"{user.full_name or user.phone} ({user.role})",
@@ -838,7 +833,10 @@ async def login(
                 ))
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Tài khoản bị tạm khóa tự động còn {mins_left} phút do nhập sai mật khẩu quá 5 lần.",
+                    detail=(
+                        f"Tài khoản bị tạm khóa tự động còn {mins_left} phút "
+                        f"do nhập sai mật khẩu quá {settings.AUTO_LOCK_MAX_FAILED_ATTEMPTS} lần."
+                    ),
                 )
             else:
                 user.status = "active"
@@ -846,6 +844,7 @@ async def login(
                 user.lock_reason = None
                 user.lock_until = None
                 user.locked_at = None
+                user.failed_login_attempts = 0
                 db.add(user)
                 await db.commit()
 
@@ -862,48 +861,73 @@ async def login(
                 detail=f"Tài khoản đã bị khóa. Lý do: {user.lock_reason or 'Vi phạm chính sách'}.",
             )
 
-        if not verify_password(form_data.password, user.hashed_password):
-            # Tăng số lần thử sai mật khẩu
-            fail_count = getattr(user, "_failed_attempts", 0) + 1
-            setattr(user, "_failed_attempts", fail_count)
-            # Khóa tự động khi nhập sai quá 5 lần
-            if fail_count >= settings.AUTO_LOCK_MAX_FAILED_ATTEMPTS:
+        if not await run_in_threadpool(verify_password, form_data.password, user.hashed_password):
+            # Tăng và lưu số lần nhập sai mật khẩu trực tiếp vào DB
+            fail_count = int(getattr(user, "failed_login_attempts", 0) or 0) + 1
+            user.failed_login_attempts = fail_count
+            max_attempts = settings.AUTO_LOCK_MAX_FAILED_ATTEMPTS
+            lock_minutes = settings.AUTO_LOCK_MINUTES
+
+            # Khóa tự động 10 phút khi nhập sai đủ 5 lần
+            if fail_count >= max_attempts:
                 user.status = "locked_auto"
                 user.is_active = False
                 user.locked_at = now
-                user.lock_until = now + timedelta(minutes=settings.AUTO_LOCK_MINUTES)
-                user.lock_reason = f"Tự động khóa {settings.AUTO_LOCK_MINUTES} phút do nhập sai mật khẩu {fail_count} lần liên tiếp"
+                user.lock_until = now + timedelta(minutes=lock_minutes)
+                user.lock_reason = (
+                    f"Tự động khóa {lock_minutes} phút do nhập sai mật khẩu {fail_count} lần liên tiếp"
+                )
                 db.add(user)
                 await db.commit()
                 asyncio.create_task(_record_failed_login_background(
                     event="TỰ ĐỘNG KHÓA TÀI KHOẢN (BRUTE-FORCE)",
                     user_name=f"{user.full_name or user.phone} ({user.role})",
                     client_ip=client_ip,
-                    details=f"Đã tạm khóa tài khoản {settings.AUTO_LOCK_MINUTES} phút do nhập sai mật khẩu {fail_count} lần liên tiếp.",
+                    details=f"Đã tạm khóa tài khoản {lock_minutes} phút do nhập sai mật khẩu {fail_count} lần liên tiếp.",
                     severity="critical",
                 ))
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Tài khoản đã bị tạm khóa tự động {settings.AUTO_LOCK_MINUTES} phút do nhập sai mật khẩu quá 5 lần.",
+                    detail=(
+                        f"Tài khoản đã bị tạm khóa tự động {lock_minutes} phút "
+                        f"do nhập sai mật khẩu quá {max_attempts} lần."
+                    ),
                 )
 
+            db.add(user)
+            await db.commit()
+            remaining = max(1, max_attempts - fail_count)
             asyncio.create_task(_record_failed_login_background(
                 event="ĐĂNG NHẬP THẤT BẠI: Sai mật khẩu",
                 user_name=f"{user.full_name or user.phone} ({user.role})",
                 client_ip=client_ip,
-                details=f"Nhập sai mật khẩu (Lần {fail_count}/{settings.AUTO_LOCK_MAX_FAILED_ATTEMPTS}).",
+                details=f"Nhập sai mật khẩu (Lần {fail_count}/{max_attempts}).",
                 severity="medium",
             ))
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Mật khẩu không chính xác. Vui lòng kiểm tra lại.",
+                detail=(
+                    f"Mật khẩu không chính xác. Bạn còn {remaining} lần thử "
+                    f"trước khi tài khoản bị tạm khóa {lock_minutes} phút."
+                ),
             )
+
+        # Đăng nhập đúng mật khẩu -> reset bộ đếm sai mật khẩu về 0
+        if int(getattr(user, "failed_login_attempts", 0) or 0) > 0:
+            user.failed_login_attempts = 0
+            db.add(user)
+            await db.commit()
 
         # KIỂM TRA LUỒNG XÁC MINH 2 BƯỚC (2FA QUA SMS OTP)
         if getattr(user, "two_factor_enabled", False) and user.phone:
-            # Gửi mã OTP xác thực đăng nhập qua SMS
+            # Gửi mã OTP xác thực đăng nhập qua SMS (chặn ngay nếu OTP đang bị khóa 10 phút)
             try:
                 await run_in_threadpool(send_otp, user.phone, "login_2fa")
+            except OTPLockoutError as otp_lock_err:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=str(otp_lock_err),
+                ) from otp_lock_err
             except Exception as otp_err:
                 logger.warning("[login 2FA] Không thể gửi OTP SMS: %s", otp_err)
 
@@ -967,20 +991,8 @@ async def verify_login_2fa(
             detail="Phiên xác thực 2 bước đã hết hạn. Vui lòng đăng nhập lại.",
         )
 
-    # Xác thực mã OTP qua otp_service (hỗ trợ Redis / cache / DEV codes)
-    try:
-        valid = await run_in_threadpool(verify_otp, phone_in_token, payload.otp_code)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Lỗi xác thực mã OTP: {str(exc)}",
-        ) from exc
-
-    if not valid:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Mã OTP không chính xác hoặc đã hết hạn. Vui lòng thử lại.",
-        )
+    # Xác thực mã OTP qua otp_service (bắt buộc nhập mã mới cho 2FA, khóa 10 phút nếu sai 5 lần)
+    await _verify_otp_or_raise(phone_in_token, payload.otp_code, allow_recent_verified=False)
 
     row = await _fetch_user_and_house_row(db, user_id=user_id)
     if not row:
@@ -1020,17 +1032,8 @@ async def resend_login_2fa_otp(
 
     try:
         await run_in_threadpool(send_otp, phone, "login_2fa")
-    except Exception as exc:
-        error_msg = str(exc)
-        if "chờ" in error_msg.lower() or "rate" in error_msg.lower():
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=error_msg,
-            ) from exc
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=error_msg or "Không thể gửi lại mã xác minh SMS.",
-        ) from exc
+    except RuntimeError as exc:
+        raise _handle_send_otp_runtime_error(exc, "Không thể gửi lại mã xác minh SMS.") from exc
 
     return {"message": "Mã xác minh mới đã được gửi qua SMS."}
 
