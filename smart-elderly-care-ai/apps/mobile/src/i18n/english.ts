@@ -1623,6 +1623,8 @@ const english: Record<string, string> = {
   'Không kết nối được dịch vụ camera': 'Unable to connect to camera service',
   'Kết nối lại': 'Reconnect',
   'Cảnh báo gần đây': 'Recent alerts',
+  'Video sự cố': 'Incident videos',
+  'Chưa có video sự cố nào từ camera này.': 'No incident videos from this camera yet.',
   'Xem tất cả': 'View all',
   'Thay đổi số điện thoại': 'Change phone number',
   'Số điện thoại mới': 'New phone number',

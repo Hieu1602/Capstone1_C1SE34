@@ -25,7 +25,7 @@ ai:
       horizontal_ratio_threshold: 0.5
       immobility_alert_sec: 15.0
       max_missed_frames: 25
-      min_fallen_duration: 0.4
+      min_fallen_duration: 1.5
       motion_energy_threshold: 8.0
       stitching_distance_threshold: 120.0
       tracker_iou_threshold: 0.3

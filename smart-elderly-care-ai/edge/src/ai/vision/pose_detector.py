@@ -198,11 +198,11 @@ class PoseDetector:
 
         for track in active_tracks:
             track_confidences.append(track.confidence)
+            # Chỉ báo khi kinematics đã xác nhận FALLEN (giữ tư thế thấp đủ min_fallen_duration);
+            # FALLING chỉ là nghi ngờ, cúi người nhanh cũng vào trạng thái này.
             if track.is_fall_alerted:
                 is_fall_detected = True
                 track.is_fall_alerted = False  # Reset cờ kích hoạt sau khi đọc
-            elif track.posture_state in (PostureState.FALLEN, PostureState.FALLING):
-                is_fall_detected = True
 
             if track.is_stroke_alerted or track.posture_state == PostureState.IMMOBILE:
                 is_immobile_detected = True

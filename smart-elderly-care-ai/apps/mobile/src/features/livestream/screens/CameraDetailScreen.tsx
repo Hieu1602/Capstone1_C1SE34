@@ -1,12 +1,11 @@
 /**
  * Ghép Header, Live View, thanh thao tác, lưới chức năng, danh sách Playback và SOS.
  */
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
     ActivityIndicator,
     Animated,
     Image,
-    Linking,
     Modal,
     Platform,
     ScrollView,
@@ -154,7 +153,27 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
     );
     const setCachedCameraSpeakerVolume = useCameraSpeakerVolumeStore((state) => state.setVolume);
     const [cameraSpeakerVolume, setCameraSpeakerVolume] = useState(cachedCameraSpeakerVolume ?? 80);
-    const incidents = useAlertStore((state) => state.incidents);
+    const allIncidents = useAlertStore((state) => state.incidents);
+    // Chỉ sự cố có video ghi hình của camera đang xem.
+    const incidents = useMemo(
+        () => allIncidents.filter((i) => i.video_clip_url && (!effectiveCameraId || !i.device_id || i.device_id === effectiveCameraId)),
+        [allIncidents, effectiveCameraId],
+    );
+    const openIncidentVideo = (item: (typeof incidents)[number]) =>
+        navigation.navigate?.("IncidentDetail", {
+            incidentId: item.id,
+            id: item.id,
+            type: item.alert_type === "FALL_DETECTED" ? "FALL" : item.alert_type,
+            alert_type: item.alert_type,
+            alert_level: item.alert_level || "CRITICAL",
+            time: item.created_at ?? new Date().toISOString(),
+            created_at: item.created_at ?? new Date().toISOString(),
+            message: item.message,
+            clipAvailable: true,
+            thumbnail_url: item.thumbnail_url ?? null,
+            video_clip_url: item.video_clip_url ?? null,
+            is_acknowledged: item.is_acknowledged ?? false,
+        });
     // Panel Talk/Call/Pan-Tilt đang mở; null để hiện Function Grid.
     const [panel, setPanel] = useState<CameraPanel>(null);
     // Hiện/ẩn thanh kéo âm lượng khi nhấn nút loa trên QuickActionBar.
@@ -556,10 +575,10 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                             <View style={styles.alertCardHeader}>
                                 <View style={styles.alertHeaderTitleGroup}>
                                     <View style={[styles.alertHeaderIconBadge, { backgroundColor: isDarkMode ? "rgba(239, 68, 68, 0.2)" : "#FEE2E2" }]}>
-                                        <Ionicons name="notifications" size={16} color="#EF4444" />
+                                        <Ionicons name="videocam" size={16} color="#EF4444" />
                                     </View>
                                     <Text style={[styles.sectionTitle, textStyle]}>
-                                        Cảnh báo gần đây
+                                        Video sự cố
                                     </Text>
                                     {incidents.length > 0 && (
                                         <View style={[styles.alertCountBadge, { backgroundColor: isDarkMode ? "rgba(239, 68, 68, 0.25)" : "#FEE2E2" }]}>
@@ -585,7 +604,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                 <View style={styles.alertEmptyState}>
                                     <Ionicons name="shield-checkmark" size={36} color="#10B981" />
                                     <Text style={[styles.alertEmptyText, { color: colors.textSecondary }]}>
-                                        Không có sự cố hoặc cảnh báo bất thường nào gần đây.
+                                        Chưa có video sự cố nào từ camera này.
                                     </Text>
                                 </View>
                             ) : (
@@ -694,16 +713,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                                                     : "#E0F2FE",
                                                             },
                                                         ]}
-                                                        onPress={() => {
-                                                            void Linking.openURL(
-                                                                incident.video_clip_url!,
-                                                            ).catch(() =>
-                                                                LocalizedAlert.alert(
-                                                                    "Video sự kiện",
-                                                                    "Không mở được video.",
-                                                                ),
-                                                            );
-                                                        }}
+                                                        onPress={() => openIncidentVideo(incident)}
                                                     >
                                                         <Ionicons
                                                             name="play-circle"

@@ -13,6 +13,7 @@ import json
 import logging
 import math
 import os
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
@@ -199,6 +200,53 @@ def compute_face_embedding(face_bgr: np.ndarray, target_dim: int = 128) -> np.nd
     return embedding
 
 
+_MODEL_DIR = Path(os.getenv("FACE_MODEL_DIR", str(Path(__file__).resolve().parent / "models")))
+_YUNET = "face_detection_yunet_2023mar.onnx"
+_SFACE = "face_recognition_sface_2021dec.onnx"
+SFACE_THRESHOLD = 0.363  # Ngưỡng cosine chính thức của SFace (OpenCV Zoo)
+_sface_models = None
+_sface_lock = threading.Lock()
+
+
+def _load_sface():
+    """Nạp YuNet (phát hiện mặt + 5 điểm mốc) và SFace (embedding) một lần; None nếu thiếu model."""
+    global _sface_models
+    if _sface_models is None:
+        try:
+            import cv2  # type: ignore
+            det = cv2.FaceDetectorYN.create(str(_MODEL_DIR / _YUNET), "", (320, 320), 0.7)
+            rec = cv2.FaceRecognizerSF.create(str(_MODEL_DIR / _SFACE), "")
+            _sface_models = (det, rec)
+            logger.info("[FaceReID] Dùng YuNet + SFace để nhận diện khuôn mặt.")
+        except Exception as e:  # thiếu file model hoặc OpenCV < 4.8
+            logger.warning("[FaceReID] Không nạp được YuNet/SFace (%s); dùng đặc trưng HOG cũ.", e)
+            _sface_models = False
+    return _sface_models or None
+
+
+def sface_embedding(image_bgr: np.ndarray, min_face_px: int = 20) -> Optional[np.ndarray]:
+    """Phát hiện mặt rõ nhất trong ảnh, căn chỉnh theo 5 điểm mốc và trả embedding SFace 128-D đã chuẩn hóa."""
+    models = _load_sface()
+    if models is None or image_bgr is None or image_bgr.size == 0:
+        return None
+    import cv2  # type: ignore
+    det, rec = models
+    # Ảnh cắt sát mặt từ keypoints: thêm viền để YuNet (huấn luyện trên ảnh có ngữ cảnh) bắt được mặt.
+    pad = max(8, int(0.3 * max(image_bgr.shape[:2])))
+    img = cv2.copyMakeBorder(image_bgr, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
+    with _sface_lock:  # setInputSize/detect không an toàn đa luồng
+        det.setInputSize((img.shape[1], img.shape[0]))
+        _, faces = det.detect(img)
+        if faces is None or len(faces) == 0:
+            return None
+        face = max(faces, key=lambda f: float(f[-1]))
+        if min(face[2], face[3]) < min_face_px:
+            return None
+        emb = rec.feature(rec.alignCrop(img, face)).flatten().astype(np.float32)
+    norm = np.linalg.norm(emb)
+    return emb / norm if norm > 1e-6 else None
+
+
 def cosine_similarity(v1: np.ndarray, v2: np.ndarray) -> float:
     """Tính độ tương đồng Cosine giữa 2 vector đặc trưng khuôn mặt (khoảng từ -1.0 đến 1.0)."""
     norm1 = np.linalg.norm(v1)
@@ -217,9 +265,13 @@ class FaceReIDManager:
     def __init__(
         self,
         cache_file: Optional[str] = None,
-        similarity_threshold: float = 0.82,
+        similarity_threshold: Optional[float] = None,
+        model: Optional[str] = None,
     ):
-        self.similarity_threshold = similarity_threshold
+        # "sface" khi có model YuNet/SFace, ngược lại "hog" (đặc trưng gradient cũ). Hai loại không so sánh được với nhau.
+        self.model = model or ("sface" if _load_sface() is not None else "hog")
+        default_threshold = float(os.getenv("FACE_MATCH_THRESHOLD", SFACE_THRESHOLD)) if self.model == "sface" else 0.82
+        self.similarity_threshold = similarity_threshold if similarity_threshold is not None else default_threshold
         self.cache_file = Path(cache_file) if cache_file else Path("config/enrolled_faces.json")
         # { elderly_id: {"name": str, "embedding": np.ndarray, "avatar_url": str} }
         self.enrolled_elderly: Dict[str, Dict[str, Any]] = {}
@@ -246,6 +298,12 @@ class FaceReIDManager:
         self.save_cache()
         logger.info("[FaceReID] Da dang ky khuon mat thanh cong cho: %s (ID: %s)", name, elderly_id)
 
+    def embed(self, image_bgr: np.ndarray, portrait: bool = False) -> Optional[np.ndarray]:
+        """Embedding theo model đang dùng; None nếu SFace không thấy khuôn mặt rõ."""
+        if self.model == "sface":
+            return sface_embedding(image_bgr)
+        return compute_face_embedding(detect_face_in_portrait(image_bgr) if portrait else image_bgr)
+
     def enroll_from_image(
         self,
         elderly_id: str,
@@ -257,8 +315,10 @@ class FaceReIDManager:
         if image_bgr is None or image_bgr.size == 0:
             return False
 
-        face_crop = detect_face_in_portrait(image_bgr)
-        embedding = compute_face_embedding(face_crop)
+        embedding = self.embed(image_bgr, portrait=True)
+        if embedding is None:
+            logger.warning("[FaceReID] Ảnh hồ sơ của %s không có khuôn mặt rõ; chưa đăng ký.", name)
+            return False
         self.enroll_elderly(elderly_id, name, embedding, avatar_url)
         return True
 
@@ -278,13 +338,15 @@ class FaceReIDManager:
         if min(face_crop.shape[:2]) < 20:
             return None, "Khách / Người nhà", 0.0
 
-        target_emb = compute_face_embedding(face_crop)
+        target_emb = self.embed(face_crop)
+        if target_emb is None:
+            return None, "Khách / Người nhà", 0.0
         best_id: Optional[str] = None
         best_name = "Khách / Người nhà"
         best_sim = 0.0
         second_sim = 0.0
 
-        for e_id, info in self.enrolled_elderly.items():
+        for e_id, info in list(self.enrolled_elderly.items()):  # sync chạy ở thread khác có thể sửa dict
             sim = cosine_similarity(target_emb, info["embedding"])
             if sim > best_sim:
                 second_sim = best_sim
@@ -309,6 +371,7 @@ class FaceReIDManager:
                 data_to_save[e_id] = {
                     "name": info["name"],
                     "avatar_url": info["avatar_url"],
+                    "model": self.model,
                     "embedding": info["embedding"].tolist(),
                 }
             with open(self.cache_file, "w", encoding="utf-8") as f:
@@ -324,6 +387,9 @@ class FaceReIDManager:
             with open(self.cache_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
             for e_id, info in data.items():
+                # Bỏ embedding của model khác (vd HOG cũ khi đã chuyển SFace); sync sẽ đăng ký lại từ ảnh hồ sơ.
+                if info.get("model", "hog") != self.model:
+                    continue
                 self.enrolled_elderly[e_id] = {
                     "name": info.get("name", "Người cao tuổi"),
                     "avatar_url": info.get("avatar_url", ""),

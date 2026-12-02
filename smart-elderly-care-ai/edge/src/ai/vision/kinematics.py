@@ -147,6 +147,19 @@ class KinematicFallEngine:
         return 0.0, 0.0
 
     @staticmethod
+    def legs_upright(kps: List[Tuple[float, float, float]]) -> bool:
+        """Cả hai chân (hông -> cổ chân) gần thẳng đứng: đang cúi/ngồi xổm, chưa nằm trên sàn.
+        Thiếu keypoint thì trả False để giữ nguyên hành vi cũ."""
+        if len(kps) < 17:
+            return False
+        angles = [
+            math.degrees(math.atan2(abs(ankle[0] - hip[0]), ankle[1] - hip[1]))
+            for hip, ankle in ((kps[11], kps[15]), (kps[12], kps[16]))
+            if hip[2] > 0.4 and ankle[2] > 0.4 and ankle[1] > hip[1]
+        ]
+        return len(angles) == 2 and max(angles) < 30.0
+
+    @staticmethod
     def estimate_body_height(kps: List[Tuple[float, float, float]], bbox: Tuple[float, float, float, float]) -> float:
         """Ước tính chiều cao cơ thể theo keypoints hoặc bounding box."""
         h_bbox = bbox[3] - bbox[1]
@@ -265,7 +278,7 @@ class KinematicFallEngine:
         is_low_posture = (
             (aspect_ratio >= self.aspect_ratio_threshold and curr_snap.spine_angle_deg >= self.fallen_angle_threshold)
             or (aspect_ratio >= 1.45 and curr_snap.spine_angle_deg >= 45.0)
-        )
+        ) and not self.legs_upright(curr_snap.keypoints)
 
         # 3. Tính năng lượng chuyển động (Motion Energy) để phát hiện bất động
         recent_movement = 0.0

@@ -62,6 +62,16 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(manifest["attempt"], 1)
         self.assertGreater(manifest["next_retry"], time.time())
 
+    def test_manifest_with_trailing_garbage_is_still_delivered(self):
+        path = Path(self.temp.name) / "x.json"
+        path.write_text('{"metadata": {}, "attempt": 0, "next_retry": 0}e}')
+        def deliver(manifest):
+            self.archive.upload_stop.set()
+            self.assertEqual(manifest["attempt"], 0)
+        with patch.object(self.archive, "_deliver", side_effect=deliver) as sent:
+            self.archive._upload()
+        sent.assert_called_once()
+
     def test_evidence_types_are_persisted_independently(self):
         self.archive.incident(str(uuid4()), [np.zeros((8, 8, 3), dtype=np.uint8)])
         self.archive.stopping.set()

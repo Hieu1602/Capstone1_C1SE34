@@ -140,6 +140,7 @@ class ArchiveTests(unittest.IsolatedAsyncioTestCase):
         crud = CRUDIncident()
         crud.get = AsyncMock(return_value=None)
         crud.create = AsyncMock()
+        self.db.execute.return_value = SimpleNamespace(all=lambda: [])
         event_id = str(uuid4())
         await crud.create_from_edge(self.db, {"id": event_id, "device_id": self.device.id,
             "alert_type": "FALL_DETECTED", "alert_level": "HIGH", "message": "Fall",
@@ -148,6 +149,18 @@ class ArchiveTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(str(payload["id"]), event_id)
         self.assertEqual(json.loads(payload["sources"]), ["camera"])
         self.assertNotIn("clip_path", payload)
+
+    async def test_edge_alert_links_media_ingested_before_it(self):
+        crud = CRUDIncident()
+        crud.get = AsyncMock(return_value=None)
+        crud.create = AsyncMock()
+        clip_id, snap_id = uuid4(), uuid4()
+        self.db.execute.return_value = SimpleNamespace(all=lambda: [(clip_id, "incident"), (snap_id, "snapshot")])
+        await crud.create_from_edge(self.db, {"id": str(uuid4()), "device_id": self.device.id, "alert_type": "FALL_DETECTED",
+            "video_clip_url": "/recordings/x.mp4", "thumbnail_url": "/recordings/x.jpg"})
+        payload = crud.create.call_args.args[1]
+        self.assertEqual(payload["video_clip_url"], f"/api/v1/camera/archive/{clip_id}/playback")
+        self.assertEqual(payload["thumbnail_url"], f"/api/v1/camera/archive/{snap_id}/playback")
 
     async def test_ingest_updates_incident_media_over_local_placeholder(self):
         incident_id = str(uuid4())

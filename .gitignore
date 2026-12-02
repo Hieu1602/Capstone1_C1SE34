@@ -71,6 +71,17 @@ smart-elderly-care-ai/edge/test_snapshot.jpg
 *.pth
 *.tflite
 *.pkl
+# Model Edge AI cần để chạy (thiếu thì tính năng tắt im lặng), nên được commit:
+# - YuNet (MIT) + SFace (Apache-2.0): nhận diện khuôn mặt, nguồn OpenCV Zoo
+# - YOLOv8n-pose (AGPL-3.0, Ultralytics): phát hiện tư thế/té ngã; .pt là bản gốc để export ONNX
+# - YAMNet (Apache-2.0, Google): nhận diện âm thanh
+# - fall_classifier.pkl: nhóm tự train (edge/training/train_fall_detector.py), pickle chỉ nạp file của nhóm
+!smart-elderly-care-ai/edge/src/ai/vision/models/face_detection_yunet_2023mar.onnx
+!smart-elderly-care-ai/edge/src/ai/vision/models/face_recognition_sface_2021dec.onnx
+!smart-elderly-care-ai/edge/src/ai/vision/models/yolov8n-pose.onnx
+!smart-elderly-care-ai/edge/src/ai/vision/models/fall_classifier.pkl
+!smart-elderly-care-ai/edge/src/ai/audio/models/yamnet.onnx
+!smart-elderly-care-ai/yolov8n-pose.pt
 
 # Firebase credentials
 *firebase-service-account*.json

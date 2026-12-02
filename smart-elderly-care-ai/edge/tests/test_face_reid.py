@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from src.ai.vision import face_reid
 from src.ai.vision.face_reid import (
     FaceReIDManager,
     compute_face_embedding,
@@ -85,7 +86,7 @@ class FaceReIDTests(unittest.TestCase):
 
     def test_identify_face_distinguishes_enrolled_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:
-            mgr = FaceReIDManager(cache_file=str(Path(tmp) / "faces.json"), similarity_threshold=0.65)
+            mgr = FaceReIDManager(cache_file=str(Path(tmp) / "faces.json"), similarity_threshold=0.65, model="hog")
             face_a = _draw_synthetic_face(160, variant=0)
             face_b = _draw_synthetic_face(160, variant=1)
             mgr.enroll_from_image("id-a", "Cu An", face_a)
@@ -97,6 +98,25 @@ class FaceReIDTests(unittest.TestCase):
             self.assertEqual(eid, "id-a")
             self.assertEqual(name, "Cu An")
             self.assertGreaterEqual(score, 0.65)
+
+    def test_cache_drops_embeddings_from_other_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "faces.json")
+            old = FaceReIDManager(cache_file=path, model="hog")
+            old.enroll_elderly("id-a", "Cu An", [1.0] * 128)
+            self.assertIn("id-a", FaceReIDManager(cache_file=path, model="hog").enrolled_elderly)
+            self.assertEqual(FaceReIDManager(cache_file=path, model="sface").enrolled_elderly, {})
+
+    @unittest.skipUnless(face_reid._load_sface(), "Thiếu model YuNet/SFace")
+    def test_sface_rejects_images_without_a_real_face(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = FaceReIDManager(cache_file=str(Path(tmp) / "faces.json"))
+            self.assertEqual(mgr.model, "sface")
+            self.assertAlmostEqual(mgr.similarity_threshold, face_reid.SFACE_THRESHOLD)
+            blank = np.full((200, 200, 3), 128, dtype=np.uint8)
+            self.assertFalse(mgr.enroll_from_image("id-a", "Cu An", blank))
+            mgr.enroll_elderly("id-a", "Cu An", np.ones(128, dtype=np.float32))
+            self.assertEqual(mgr.identify_face(blank), (None, "Khách / Người nhà", 0.0))
 
 
 if __name__ == "__main__":

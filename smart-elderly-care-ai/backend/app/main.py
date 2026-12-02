@@ -111,6 +111,12 @@ async def lifespan(app: FastAPI):
                             except Exception as up_err:
                                 logger.warning("[Lifespan] Không thể upload ảnh lên Object Storage: %s", up_err)
 
+                    if payload.get("alert_type") in ("FALL_DETECTED", "AI_FALL_DETECTED"):
+                        try:
+                            from app.services.fall_watch_fusion import fuse_fall_with_watch
+                            await fuse_fall_with_watch(session, payload)
+                        except Exception as fuse_err:
+                            logger.warning("[Lifespan] Không kết hợp được dữ liệu đồng hồ: %s", fuse_err)
                     incident = await crud_incident.create_from_edge(session, payload)
                     await session.commit()
                     try:
@@ -196,9 +202,9 @@ async def lifespan(app: FastAPI):
                             from app.services.storage import video_storage
                             from sqlalchemy import select, or_
 
-                            # Chờ tối đa 6s để VideoArchive trên Edge upload snapshot + clip 5s lên S3 và cập nhật DB
+                            # Chờ tối đa 20s để VideoArchive trên Edge upload snapshot + clip 5s lên S3 (đo thực tế ~17s) và cập nhật DB
                             if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED"):
-                                for _ in range(12):
+                                for _ in range(40):
                                     has_clip = bool(incident.video_clip_url) and not incident.video_clip_url.startswith("/recordings/")
                                     has_thumb = bool(incident.thumbnail_url) and not incident.thumbnail_url.startswith("/recordings/")
                                     if has_clip and has_thumb:
