@@ -24,3 +24,9 @@ def test_inverted_pair_is_rejected():
     apply_thresholds(cfg, {"hr_threshold_low": 100, "hr_threshold_high": 90})
     assert validate_threshold_pairs(serialize_thresholds(cfg)) is not None
     assert validate_threshold_pairs(serialize_thresholds(_cfg())) is None
+
+
+def test_out_of_physiological_bounds_is_rejected():
+    assert validate_threshold_pairs({"hr_threshold_low": 30, "hr_threshold_high": 220, "spo2_threshold_low": 90}) is not None
+    assert validate_threshold_pairs({"hr_threshold_low": 50, "hr_threshold_high": 120, "spo2_threshold_low": 70}) is not None
+    assert validate_threshold_pairs({"hr_threshold_low": 40, "hr_threshold_high": 160, "spo2_threshold_low": 85}) is None

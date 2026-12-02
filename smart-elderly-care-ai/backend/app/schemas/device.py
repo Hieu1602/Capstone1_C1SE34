@@ -43,9 +43,9 @@ class DeviceConfigUpdate(BaseModel):
     is_sleep: Optional[bool] = None
     is_ai_protect: Optional[bool] = None
     has_two_way_audio: Optional[bool] = None
-    hr_threshold_high: Optional[int] = None
-    hr_threshold_low: Optional[int] = None
-    spo2_threshold_low: Optional[int] = None
+    hr_threshold_high: Optional[int] = Field(default=None, ge=90, le=160)
+    hr_threshold_low: Optional[int] = Field(default=None, ge=40, le=80)
+    spo2_threshold_low: Optional[int] = Field(default=None, ge=85, le=98)
     bp_systolic_high: Optional[int] = None
     bp_systolic_low: Optional[int] = None
     bp_diastolic_high: Optional[int] = None
