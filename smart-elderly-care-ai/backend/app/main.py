@@ -2,7 +2,7 @@
 main.py
 FastAPI Application Entry Point – Smart Elderly Care AI Backend.
 
-Microservices Architecture:
+Architecture:
 - REST API (v1) với authentication, vitals, incidents, reports
 - WebSocket cho real-time vital signs
 - MQTT Subscriber nhận dữ liệu từ Edge Hub
