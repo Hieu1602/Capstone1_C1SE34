@@ -243,6 +243,12 @@ class NotificationService {
   isCriticalAlert(payload: NotificationPayload): boolean {
     const { title, data } = payload;
     const alertType = String(data?.alert_type || data?.type || '').toUpperCase();
+    const alertLevel = String(data?.alert_level || data?.level || '').toUpperCase();
+
+    // Té ngã mức HIGH (đồng hồ bình thường, không có tiếng kêu cứu): chỉ kêu ting ting, không hú còi gắt
+    if ((alertType === 'FALL_DETECTED' || alertType === 'AI_FALL_DETECTED') && alertLevel && alertLevel !== 'CRITICAL') {
+      return false;
+    }
 
     // 1. Danh sách thông báo bình thường chắc chắn chỉ kêu "ting ting" nhẹ trên thanh thông báo Android (không hú còi báo động)
     const normalTypes = [

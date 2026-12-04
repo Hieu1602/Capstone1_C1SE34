@@ -128,13 +128,17 @@ async def lifespan(app: FastAPI):
                     # Real-time WebSocket broadcast & Auto-Escalation (45s)
                     try:
                         from app.api.websockets.vitals_ws import manager, alert_clients
-                        from app.services.escalation_service import schedule_auto_escalation, DEFAULT_ESCALATION_DELAY_SECONDS
+                        from app.services.escalation_service import (
+                            get_fall_escalation_delay,
+                            schedule_auto_escalation,
+                        )
                         is_escalatable = (
                             incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE")
                             or incident.alert_level == "CRITICAL"
                         )
+                        escalation_delay = get_fall_escalation_delay(incident)
                         if is_escalatable:
-                            schedule_auto_escalation(incident.id, DEFAULT_ESCALATION_DELAY_SECONDS)
+                            schedule_auto_escalation(incident.id, escalation_delay)
 
                         ws_data = {
                             "type": "incident_alert",
@@ -147,7 +151,7 @@ async def lifespan(app: FastAPI):
                             "device_id": str(incident.device_id),
                             "notes": incident.notes,
                             "patient_name": payload.get("patient_name"),
-                            "escalation_seconds": DEFAULT_ESCALATION_DELAY_SECONDS if is_escalatable else None,
+                            "escalation_seconds": escalation_delay if is_escalatable else None,
                         }
                         await manager.broadcast_to_device(str(incident.device_id), ws_data)
 
@@ -177,7 +181,7 @@ async def lifespan(app: FastAPI):
                                 "video_clip_url": incident.video_clip_url,
                                 "thumbnail_url": incident.thumbnail_url,
                                 "created_at": incident.created_at.isoformat() if incident.created_at else None,
-                                "escalation_seconds": DEFAULT_ESCALATION_DELAY_SECONDS if is_escalatable else None,
+                                "escalation_seconds": escalation_delay if is_escalatable else None,
                             },
                         }, ensure_ascii=False)
                         for client_ws in list(alert_clients):

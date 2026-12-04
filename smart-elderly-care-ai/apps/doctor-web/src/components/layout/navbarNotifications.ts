@@ -81,7 +81,9 @@ export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Pro
       if (isDeviceOp) return;
 
       const isCritical =
-        inc.alert_level === 'CRITICAL' || inc.alert_type === 'FALL_DETECTED' || inc.alert_type === 'LOW_SPO2';
+        inc.alert_level === 'CRITICAL' ||
+        (!inc.alert_level && inc.alert_type === 'FALL_DETECTED') ||
+        inc.alert_type === 'LOW_SPO2';
       const isHouseInvite =
         inc.alert_type === 'HOUSE_INVITE_PENDING' ||
         Boolean(inc.notes?.includes('HOUSE_INVITE_PENDING')) ||

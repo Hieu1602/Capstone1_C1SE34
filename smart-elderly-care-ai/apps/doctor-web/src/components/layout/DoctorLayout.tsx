@@ -163,6 +163,7 @@ export const DoctorLayout: React.FC = () => {
         useDoctorDataStore.getState().fetchAllData(true);
 
         const aType = String(event.alert_type || event.data?.alert_type || '').toUpperCase();
+        const aLevel = String(event.alert_level || event.data?.alert_level || '').toUpperCase();
         const isNonClinicalEvent =
           aType.startsWith('PRESCRIPTION_') ||
           aType.startsWith('APPOINTMENT_') ||
@@ -176,14 +177,19 @@ export const DoctorLayout: React.FC = () => {
           return;
         }
 
-        const alertTitle =
-          aType === 'FALL_DETECTED' || aType === 'AI_FALL_DETECTED'
+        const isFallType = aType === 'FALL_DETECTED' || aType === 'AI_FALL_DETECTED';
+        const isSoftFall = isFallType && aLevel !== '' && aLevel !== 'CRITICAL';
+        const alertTitle = isSoftFall
+          ? '⚠️ NGHI NGỜ TÉ NGÃ (CẦN KIỂM TRA)'
+          : isFallType
             ? '🚨 BÁO ĐỘNG ĐỎ: PHÁT HIỆN TÉ NGÃ!'
             : '⚠️ CẢNH BÁO LÂM SÀNG KHẨN CẤP';
         const alertBody = event.message || event.data?.message || 'Phát hiện bất thường sinh hiệu hoặc sự cố nguy kịch!';
 
-        // 1. Luôn phát âm thanh còi y tế báo động nếu là cảnh báo khẩn cấp
-        playEmergencyAlarmSound(4);
+        // 1. Chỉ phát âm thanh còi y tế báo động khi thực sự khẩn cấp (bỏ qua còi gắt với té ngã mức HIGH)
+        if (!isSoftFall) {
+          playEmergencyAlarmSound(4);
+        }
 
         // 2. Bắn thông báo đẩy Desktop lên hệ điều hành (hiển thị kể cả khi ẩn Chrome hoặc chuyển tab)
         showBrowserNotification({
