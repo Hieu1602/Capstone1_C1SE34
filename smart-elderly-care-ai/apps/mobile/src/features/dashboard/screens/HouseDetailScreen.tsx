@@ -25,6 +25,7 @@ import * as Clipboard from 'expo-clipboard';
 import { householdApi } from '../../../services/api';
 import { alertsWS } from '../../../services/websocket';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
+import { validatePhoneNumber, normalizePhone } from '../../auth/utils/phoneValidation';
 import {
   HouseMemberRow,
   HousePermissionModal,
@@ -426,6 +427,15 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     const phoneToSubmit = newMemberPhone.trim();
     if (!phoneToSubmit) {
       triggerToast('Vui lòng nhập số điện thoại người thân hoặc bác sĩ.', 'error');
+      return;
+    }
+    if (!validatePhoneNumber(phoneToSubmit).isValid) {
+      triggerToast('Số điện thoại không đúng.', 'error');
+      return;
+    }
+    const ownPhone = phone_number || userPhone;
+    if (ownPhone && normalizePhone(phoneToSubmit) === normalizePhone(ownPhone)) {
+      triggerToast('Bạn không thể tự mời số điện thoại của chính mình.', 'error');
       return;
     }
 

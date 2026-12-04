@@ -74,14 +74,14 @@ export function validatePhoneNumber(rawPhone: string): PhoneValidationResult {
     if (!/^\+?[0-9]{9,15}$/.test(formatted)) {
         return {
             isValid: false,
-            message: "Số điện thoại chỉ được chứa các chữ số (9 - 11 chữ số).",
+            message: "Số điện thoại không hợp lệ, vui lòng nhập đúng 10 chữ số (VD: 0912345678).",
         };
     }
 
     // Kiểm tra độ dài hợp lệ của đầu số Việt Nam (+84xxxxxxxxx có 12 ký tự: +84 và 9 số)
     if (formatted.startsWith("+84")) {
         const localPart = formatted.slice(3);
-        if (localPart.length !== 9 && localPart.length !== 10) {
+        if (localPart.length !== 9) {
             return {
                 isValid: false,
                 message: "Số điện thoại Việt Nam hợp lệ cần có 10 chữ số (VD: 0912345678).",

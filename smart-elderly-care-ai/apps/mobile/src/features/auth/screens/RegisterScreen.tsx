@@ -76,14 +76,15 @@ export default function RegisterScreen({ route, navigation }: any) {
     const [loading, setLoading] = useState(false);
     const [resendSeconds, setResendSeconds] = useState(0);
 
-    // Đếm ngược thời gian chờ gửi lại OTP mỗi giây
+    // Đếm ngược thời gian chờ gửi lại OTP mỗi giây (giữ nguyên một interval duy nhất trong suốt 60s)
+    const isCountingDown = resendSeconds > 0;
     useEffect(() => {
-        if (resendSeconds <= 0) return undefined;
+        if (!isCountingDown) return undefined;
         const timer = setInterval(() => {
-            setResendSeconds((prev) => Math.max(prev - 1, 0));
+            setResendSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
         }, 1000);
         return () => clearInterval(timer);
-    }, [resendSeconds]);
+    }, [isCountingDown]);
 
     /** Bắt đầu đếm ngược 60 giây cho nút gửi lại mã OTP. */
     const startResendCountdown = () => setResendSeconds(60);
