@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import logging
 import math
 import re
@@ -38,6 +39,15 @@ from app.services.notification.otp_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+async def _safe_refresh(db: AsyncSession, instance: Any) -> None:
+    """Refresh ORM attributes after commit without breaking mocked unit-test sessions."""
+    refresh_fn = getattr(db, "refresh", None)
+    if callable(refresh_fn):
+        res = refresh_fn(instance)
+        if inspect.isawaitable(res):
+            await res
 
 
 class OTPRequest(BaseModel):
@@ -819,8 +829,8 @@ async def login(
                 severity="medium",
             ))
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Số điện thoại chưa tồn tại trong hệ thống. Vui lòng kiểm tra lại hoặc đăng ký tài khoản mới.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Số điện thoại hoặc mật khẩu không chính xác.",
             )
 
         user: User = row[0]
@@ -833,8 +843,8 @@ async def login(
                 severity="medium",
             ))
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Số điện thoại chưa tồn tại trong hệ thống. Vui lòng kiểm tra lại hoặc đăng ký tài khoản mới.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Số điện thoại hoặc mật khẩu không chính xác.",
             )
 
         now = datetime.now(timezone.utc)
@@ -866,6 +876,7 @@ async def login(
                 user.failed_login_attempts = 0
                 db.add(user)
                 await db.commit()
+                await _safe_refresh(db, user)
 
         if not user.is_active:
             asyncio.create_task(_record_failed_login_background(
@@ -898,6 +909,7 @@ async def login(
                 )
                 db.add(user)
                 await db.commit()
+                await _safe_refresh(db, user)
                 asyncio.create_task(_record_failed_login_background(
                     event="TỰ ĐỘNG KHÓA TÀI KHOẢN (BRUTE-FORCE)",
                     user_name=f"{user.full_name or user.phone} ({user.role})",
@@ -915,6 +927,7 @@ async def login(
 
             db.add(user)
             await db.commit()
+            await _safe_refresh(db, user)
             remaining = max(1, max_attempts - fail_count)
             asyncio.create_task(_record_failed_login_background(
                 event="ĐĂNG NHẬP THẤT BẠI: Sai mật khẩu",
@@ -925,10 +938,7 @@ async def login(
             ))
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=(
-                    f"Mật khẩu không chính xác. Bạn còn {remaining} lần thử "
-                    f"trước khi tài khoản bị tạm khóa {lock_minutes} phút."
-                ),
+                detail="Số điện thoại hoặc mật khẩu không chính xác.",
             )
 
         # Đăng nhập đúng mật khẩu -> reset bộ đếm sai mật khẩu về 0
@@ -936,6 +946,7 @@ async def login(
             user.failed_login_attempts = 0
             db.add(user)
             await db.commit()
+            await _safe_refresh(db, user)
 
         # KIỂM TRA LUỒNG XÁC MINH 2 BƯỚC (2FA QUA SMS OTP)
         if getattr(user, "two_factor_enabled", False) and user.phone:

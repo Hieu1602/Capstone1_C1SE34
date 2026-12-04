@@ -21,10 +21,11 @@ import {
   generateHouseInviteCode30m,
 } from '../components/house';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
+import { validatePhoneNumber, normalizePhone } from '../../auth/utils/phoneValidation';
 
 export default function HouseInviteScreen({ navigation, route }: any) {
   const { house, fetchHouseFromBackend } = useVitalStore();
-  const { household_id } = useAuthStore();
+  const { household_id, phone_number, userPhone } = useAuthStore();
   const { isDarkMode } = useTheme();
 
   const [selectedInviteRole] = useState<'MEMBER' | 'ADMIN'>('MEMBER');
@@ -57,6 +58,15 @@ export default function HouseInviteScreen({ navigation, route }: any) {
     const phoneToSubmit = newMemberPhone.trim();
     if (!phoneToSubmit) {
       triggerToast('Vui lòng nhập số điện thoại người thân hoặc bác sĩ.', 'error');
+      return;
+    }
+    if (!validatePhoneNumber(phoneToSubmit).isValid) {
+      triggerToast('Số điện thoại không đúng.', 'error');
+      return;
+    }
+    const ownPhone = phone_number || userPhone;
+    if (ownPhone && normalizePhone(phoneToSubmit) === normalizePhone(ownPhone)) {
+      triggerToast('Bạn không thể tự mời số điện thoại của chính mình.', 'error');
       return;
     }
 
