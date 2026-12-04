@@ -12,6 +12,14 @@
 import { create } from 'zustand';
 import { incidentsApi } from '../services/api';
 
+const APPOINTMENT_NOTIFICATION_TYPES = [
+  'APPOINTMENT_SCHEDULED',
+  'APPOINTMENT_CONFIRMED',
+  'APPOINTMENT_CANCELLED',
+  'APPOINTMENT_RESCHEDULED',
+  'APPOINTMENT_COMPLETED',
+] as const;
+
 // ---- Định nghĩa kiểu dữ liệu (Types) ----
 export interface Incident {
   id: string;
@@ -85,10 +93,18 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
 
   fetchNotifications: async () => {
     try {
-      const res = await incidentsApi.list();
+      // Thông báo lịch khám được tải riêng: nhà có nhiều nhắc thuốc/cảnh báo sẽ đẩy chúng ra khỏi 100 bản ghi mới nhất
+      const [res, aptRes] = await Promise.all([
+        incidentsApi.list(),
+        incidentsApi.list(undefined, 100, APPOINTMENT_NOTIFICATION_TYPES).catch(() => null),
+      ]);
       if (res.data && Array.isArray(res.data)) {
+        const aptItems: Incident[] = Array.isArray(aptRes?.data) ? aptRes.data : [];
+        const merged: Incident[] = [...res.data, ...aptItems].sort(
+          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
         const seen = new Set<string>();
-        const unique = res.data.filter((item: Incident) => {
+        const unique = merged.filter((item: Incident) => {
           if (!item.id || seen.has(item.id)) return false;
           seen.add(item.id);
           return true;
@@ -127,7 +143,7 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
         return state;
       }
       return {
-        incidents: [incident, ...state.incidents].slice(0, 100),
+        incidents: [incident, ...state.incidents].slice(0, 200),
         sirenActive: incident.alert_level === 'CRITICAL' ? true : state.sirenActive,
       };
     }),
