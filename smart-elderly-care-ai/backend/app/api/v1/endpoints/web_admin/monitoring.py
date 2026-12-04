@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_admin, get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.services.redis.redis_service import redis_service
@@ -41,7 +41,10 @@ async def _probe_tcp_port(host: str, port: int, timeout: float = 1.0) -> Dict[st
 
 
 @router.get("/services-health", summary="Kiểm tra trạng thái của các vi dịch vụ backend")
-async def get_services_health(db: AsyncSession = Depends(get_db)) -> List[Dict[str, Any]]:
+async def get_services_health(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+) -> List[Dict[str, Any]]:
     """
     Giám sát sức khỏe 5 vi dịch vụ cốt lõi:
     1. FastAPI Core ASGI

@@ -17,7 +17,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Res
 from sqlalchemy import desc, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_admin, get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.services.redis.redis_service import redis_service
@@ -85,7 +85,7 @@ DEFAULT_POLICIES = [
 @router.get("/policies", summary="Lấy danh sách các chính sách bảo mật hệ thống")
 async def get_policies(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ) -> List[Dict[str, Any]]:
     """Trả về danh sách 6 chính sách an ninh mạng và bảo vệ dữ liệu y tế."""
     try:

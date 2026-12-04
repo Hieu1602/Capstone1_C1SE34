@@ -149,8 +149,14 @@ class CheckPhoneRequest(BaseModel):
     phone: str = Field(min_length=9, max_length=20)
 
 
+_CHECK_PHONE_HITS: dict[str, list[float]] = {}
+_CHECK_PHONE_WINDOW_SEC = 60.0
+_CHECK_PHONE_MAX_HITS = 10
+
+
 @router.post("/check-phone")
 async def check_phone_endpoint(
+    request: Request,
     payload: CheckPhoneRequest,
     db: AsyncSession = Depends(get_db),
 ):
@@ -158,6 +164,19 @@ async def check_phone_endpoint(
     Kiểm tra nhanh số điện thoại đã tồn tại trên hệ thống hay chưa.
     Trả về exists: True/False để ứng dụng thông báo trực tiếp trên màn hình.
     """
+    import time
+    client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    now = time.monotonic()
+    hits = [t for t in _CHECK_PHONE_HITS.get(client_ip, []) if now - t < _CHECK_PHONE_WINDOW_SEC]
+    if len(hits) >= _CHECK_PHONE_MAX_HITS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Quá nhiều yêu cầu kiểm tra số điện thoại. Vui lòng thử lại sau 1 phút.",
+            headers={"Retry-After": "60"},
+        )
+    hits.append(now)
+    _CHECK_PHONE_HITS[client_ip] = hits
+
     clean = normalize_phone(payload.phone)
     existing_user = await crud_user.get_by_phone(db, phone=clean)
     if existing_user:
@@ -1066,7 +1085,7 @@ async def refresh_token(
             algorithms=["HS256"],
         )
         sub = decoded.get("sub")
-        if not sub:
+        if not sub or decoded.get("type") != "refresh":
             raise HTTPException(status_code=401, detail="Refresh token không hợp lệ")
         uid = UUID(sub)
     except (JWTError, ValueError):
