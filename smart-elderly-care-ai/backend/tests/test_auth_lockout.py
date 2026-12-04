@@ -127,7 +127,7 @@ def test_login_locks_for_10_minutes_after_5_wrong_passwords_and_auto_unlocks():
                         db=db,
                     )
                 assert exc_info.value.status_code == 401
-                assert f"còn {5 - attempt} lần thử" in exc_info.value.detail
+                assert "không chính xác" in exc_info.value.detail
                 assert user.failed_login_attempts == attempt
                 assert user.status == "active"
 

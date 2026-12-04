@@ -7,6 +7,30 @@
   },
   "event": [
     {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const isLogin = pm.info.requestName.includes('Login');",
+          "if (!isLogin && !pm.environment.get('access_token')) {",
+          "  const baseUrl = pm.environment.get('baseUrl') || 'http://127.0.0.1:8000';",
+          "  const username = pm.environment.get('owner_phone') || '+84905123456';",
+          "  const password = pm.environment.get('owner_password') || '12345678';",
+          "  pm.sendRequest({",
+          "    url: `${baseUrl}/api/v1/auth/login`,",
+          "    method: 'POST',",
+          "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+          "    body: { mode: 'urlencoded', urlencoded: [{ key: 'username', value: username }, { key: 'password', value: password }] }",
+          "  }, function (err, res) {",
+          "    if (!err && res && res.code === 200) {",
+          "      pm.environment.set('access_token', res.json().access_token);",
+          "    }",
+          "  });",
+          "}"
+        ]
+      }
+    },
+    {
       "listen": "test",
       "script": {
         "type": "text/javascript",

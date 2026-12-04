@@ -212,6 +212,12 @@ class CRUDHouse:
                 detail=f"Số điện thoại {phone} chưa được đăng ký tài khoản trong hệ thống. Vui lòng tạo tài khoản trước khi mời vào nhà.",
             )
 
+        if house.owner_id == user.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Bạn không thể tự mời chính mình vào căn nhà này.",
+            )
+
         # Kiểm tra xem đã là thành viên chưa
         existing = await self.get_member_by_user(db, house.id, user.id)
         is_doctor = (getattr(user, "role", "") == "doctor" or "bác sĩ" in (obj_in.role_in_house or "").lower() or (obj_in.role or "").lower() == "doctor")

@@ -64,14 +64,6 @@ export const AlertsListHeader: React.FC<AlertsListHeaderProps> = ({
       activeColor: undefined,
     },
     {
-      key: 'VITAL' as FilterType,
-      label: t('Sức khoẻ'),
-      activePill: styles.filterPillActive,
-      darkBg: 'rgba(255, 107, 0, 0.15)',
-      darkBorder: '#FF6B00',
-      activeColor: undefined,
-    },
-    {
       key: 'APPOINTMENT' as FilterType,
       label: `🗓️ ${t('Lịch khám')}`,
       activePill: styles.filterPillActive,

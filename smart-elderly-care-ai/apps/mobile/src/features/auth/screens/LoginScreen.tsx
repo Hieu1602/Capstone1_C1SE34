@@ -24,7 +24,7 @@ import { useThemeStore } from '../../../store/useThemeStore';
 import api, { authApi, usersApi } from '../../../services/api';
 import { LocalizedAlert as Alert } from '../../../i18n/LocalizedComponents';
 import { LoginPhotoCollage, LoginFormSection, Login2FAStep } from '../components/login';
-import { normalizePhone } from '../utils/phoneValidation';
+import { normalizePhone, validatePhoneNumber } from '../utils/phoneValidation';
 import { LegalTermsModal, LegalModalType } from '../components/LegalTermsModal';
 import * as Location from 'expo-location';
 
@@ -211,17 +211,23 @@ export default function LoginScreen({ navigation, route }: any) {
     if (!isAgreed) {
       const msg = 'Vui lòng tích chọn đồng ý với Điều khoản dịch vụ & Chính sách quyền riêng tư.';
       setErrorMessage(msg);
-      Alert.alert('Thông báo', msg);
       return;
     }
 
-    const normalizedAccount = normalizePhone(phone);
-    if (!normalizedAccount || !password.trim()) {
+    const trimmedPhone = phone.trim();
+    if (!trimmedPhone || !password.trim()) {
       const msg = 'Vui lòng nhập số điện thoại và mật khẩu.';
       setErrorMessage(msg);
-      Alert.alert('Thông báo', msg);
       return;
     }
+
+    const phoneCheck = validatePhoneNumber(trimmedPhone);
+    if (!phoneCheck.isValid) {
+      setErrorMessage('Số điện thoại hoặc mật khẩu không chính xác.');
+      return;
+    }
+
+    const normalizedAccount = phoneCheck.formattedPhone || normalizePhone(trimmedPhone);
 
     setLoading(true);
     setErrorMessage(null);
@@ -269,35 +275,6 @@ export default function LoginScreen({ navigation, route }: any) {
         return;
       }
 
-      // Xử lý rõ ràng: Số điện thoại chưa được đăng ký (chưa tồn tại)
-      if (
-        status === 404 ||
-        (typeof detailMsg === 'string' &&
-          (detailMsg.toLowerCase().includes('chưa tồn tại') ||
-            detailMsg.toLowerCase().includes('chưa được đăng ký')))
-      ) {
-        const notFoundMsg = 'Số điện thoại này chưa được đăng ký tài khoản trong hệ thống. Bạn có muốn đăng ký tài khoản mới không?';
-        setErrorMessage('Số điện thoại chưa tồn tại trong hệ thống.');
-        Alert.alert(
-          'Số điện thoại chưa tồn tại',
-          notFoundMsg,
-          [
-            {
-              text: 'Đăng ký ngay',
-              onPress: () =>
-                navigation.navigate('Register', {
-                  phone: phone.trim(),
-                }),
-            },
-            {
-              text: 'Thử lại',
-              style: 'cancel',
-            },
-          ]
-        );
-        return;
-      }
-
       if (status === 403) {
         const msg = detailMsg || 'Tài khoản đã bị tạm khóa do nhập sai mật khẩu quá 5 lần.';
         setErrorMessage(msg);
@@ -305,9 +282,10 @@ export default function LoginScreen({ navigation, route }: any) {
         return;
       }
 
-      const msg = detailMsg || 'Mật khẩu không chính xác. Vui lòng kiểm tra lại.';
-      setErrorMessage(msg);
-      Alert.alert('Đăng nhập thất bại', msg);
+      // Chống User Enumeration (TC-FC02-03): cả sai mật khẩu (401) và SĐT chưa đăng ký (404)
+      // đều hiển thị cùng một thông báo lỗi chung inline (noticeBox), không hiện popup Alert che form.
+      const genericMsg = 'Số điện thoại hoặc mật khẩu không chính xác.';
+      setErrorMessage(genericMsg);
     } finally {
       setLoading(false);
     }
@@ -358,7 +336,7 @@ export default function LoginScreen({ navigation, route }: any) {
             <LoginFormSection
               phone={phone}
               onChangePhone={(value) => {
-                setPhone(value);
+                setPhone(value.replace(/[^0-9+\s]/g, ''));
                 setErrorMessage(null);
                 setSuccessMessage(null);
               }}

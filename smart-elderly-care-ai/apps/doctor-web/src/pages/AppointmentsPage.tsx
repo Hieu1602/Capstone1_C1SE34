@@ -203,9 +203,6 @@ export const AppointmentsPage: React.FC = () => {
 
   const activeTotal = counts.ALL - counts.CANCELLED;
   const completionRate = activeTotal > 0 ? Math.round((counts.COMPLETED / activeTotal) * 100) : 0;
-  const hubEnabledCount = appointments.filter(
-    (a) => a.status !== 'CANCELLED' && a.enable_speaker_reminder !== false
-  ).length;
 
   return (
     <div className="space-y-6">
@@ -382,10 +379,6 @@ export const AppointmentsPage: React.FC = () => {
         <AppointmentSidebar
           counts={counts}
           completionRate={completionRate}
-          hubEnabledCount={hubEnabledCount}
-          onTestHubSpeaker={() =>
-            showToast('Chưa hỗ trợ phát loa trực tiếp từ Web — hệ thống tự động phát trước 24 giờ & 2 giờ.')
-          }
         />
       </div>
 

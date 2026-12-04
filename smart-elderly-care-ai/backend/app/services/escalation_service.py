@@ -28,6 +28,24 @@ logger = logging.getLogger("escalation_service")
 
 # Cấu hình thời gian chờ leo thang (chuẩn lâm sàng 45s, có thể ghi đè qua env ESCALATION_DELAY_SECONDS)
 DEFAULT_ESCALATION_DELAY_SECONDS = int(os.environ.get("ESCALATION_DELAY_SECONDS", "45"))
+HIGH_IMPACT_FALL_ESCALATION_DELAY_SECONDS = int(os.environ.get("HIGH_IMPACT_FALL_ESCALATION_DELAY_SECONDS", "60"))
+HIGH_FALL_ESCALATION_DELAY_SECONDS = int(os.environ.get("HIGH_FALL_ESCALATION_DELAY_SECONDS", "90"))
+
+
+def get_fall_escalation_delay(incident) -> int:
+    """Trả 45s cho té ngã CRITICAL; 60s (có va đập IMPACT) hoặc 90s cho té ngã HIGH."""
+    if incident.alert_type not in ("FALL_DETECTED", "AI_FALL_DETECTED") or incident.alert_level == "CRITICAL":
+        return DEFAULT_ESCALATION_DELAY_SECONDS
+    try:
+        notes_obj = json.loads(incident.notes) if isinstance(incident.notes, str) else (incident.notes or {})
+        delay = (notes_obj.get("fusion") or {}).get("recheck_delay_sec")
+        if delay:
+            return int(delay)
+        if (notes_obj.get("fusion") or {}).get("impact_audio"):
+            return HIGH_IMPACT_FALL_ESCALATION_DELAY_SECONDS
+    except (ValueError, TypeError):
+        pass
+    return HIGH_FALL_ESCALATION_DELAY_SECONDS
 ESCALATION_TARGET_PHONE = "0898230852"
 ESCALATION_TAG = "ESCALATED_AUTO_CALL"
 
@@ -82,7 +100,9 @@ async def recheck_vitals_recovery(session, incident) -> tuple[bool, str]:
     Trả về: (is_recovered: bool, reason: str)
     """
     if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED"):
-        return False, "Sự cố té ngã: Bắt buộc kích hoạt chuỗi khẩn cấp (Không hủy bằng sinh hiệu)."
+        if incident.alert_level == "CRITICAL":
+            return False, "Sự cố té ngã CRITICAL: Bắt buộc kích hoạt chuỗi khẩn cấp (Không hủy bằng sinh hiệu)."
+        return await _recheck_high_fall_with_watch(session, incident)
 
     from app.models.vital_sign import VitalSign
 
@@ -146,6 +166,64 @@ async def recheck_vitals_recovery(session, incident) -> tuple[bool, str]:
         return True, "Tam chứng nguy kịch đã ổn định."
 
     return False, f"Sự cố {alert_type}: Duy trì leo thang an toàn."
+
+
+async def _recheck_high_fall_with_watch(session, incident) -> tuple[bool, str]:
+    """Recheck đồng hồ cho té ngã mức HIGH: ổn định thì STOOD_DOWN, bất thường/mất tín hiệu thì nâng CRITICAL và gọi."""
+    from app.models.vital_sign import VitalSign
+    from app.services.fall_watch_fusion import (
+        HR_DELTA_THRESHOLD,
+        HR_HIGH,
+        HR_LOW,
+        SPO2_DROP_THRESHOLD,
+        SPO2_LOW,
+    )
+
+    fusion = {}
+    try:
+        notes_obj = json.loads(incident.notes) if isinstance(incident.notes, str) else (incident.notes or {})
+        fusion = notes_obj.get("fusion") or {}
+    except (ValueError, TypeError):
+        pass
+
+    watch_id_str = fusion.get("watch_device_id")
+    target_device_id = UUID(watch_id_str) if watch_id_str else incident.device_id
+    watch_meta = fusion.get("watch") or {}
+    baseline_hr = watch_meta.get("baseline_hr")
+    baseline_spo2 = watch_meta.get("baseline_spo2")
+
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=60)
+    stmt = (
+        select(VitalSign)
+        .where(VitalSign.device_id == target_device_id, VitalSign.time >= cutoff)
+        .order_by(VitalSign.time.desc())
+        .limit(10)
+    )
+    vitals = (await session.execute(stmt)).scalars().all()
+    valid_samples = [v for v in vitals if (v.heart_rate or 0) > 0]
+    if not valid_samples:
+        return False, "Mất tín hiệu đồng hồ sau khi camera phát hiện té ngã."
+
+    for v in valid_samples[:5]:
+        hr, spo2 = v.heart_rate, v.spo2
+        reason = None
+        if hr is not None:
+            if not (HR_LOW <= hr <= HR_HIGH):
+                reason = f"nhịp tim {hr} bpm"
+            elif baseline_hr is not None and abs(hr - baseline_hr) >= HR_DELTA_THRESHOLD:
+                reason = f"nhịp tim biến động {int(round(hr - baseline_hr)):+d} bpm"
+        if not reason and spo2 is not None:
+            if spo2 < SPO2_LOW:
+                reason = f"SpO2 {spo2}%"
+            elif baseline_spo2 is not None and (baseline_spo2 - spo2) >= SPO2_DROP_THRESHOLD:
+                reason = f"SpO2 tụt {int(round(baseline_spo2 - spo2))}%"
+        if reason:
+            incident.alert_level = "CRITICAL"
+            return False, f"Sinh hiệu đồng hồ chuyển bất thường sau té ngã ({reason})."
+
+    latest = valid_samples[0]
+    spo2_txt = f", SpO2: {latest.spo2}%" if latest.spo2 is not None else ""
+    return True, f"Sinh hiệu đồng hồ tiếp tục ổn định sau té ngã (HR: {latest.heart_rate} bpm{spo2_txt})."
 
 
 async def execute_escalation_decision(incident_id: str | UUID, force_escalate: bool = False, custom_reason: Optional[str] = None) -> dict | None:
@@ -271,6 +349,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
                         "incident_id": str(incident.id),
                         "device_id": str(incident.device_id) if incident.device_id else "",
                         "alert_type": incident.alert_type,
+                        "alert_level": incident.alert_level,
                         "target_phone": ESCALATION_TARGET_PHONE,
                         "url": "/notifications",
                     },
@@ -287,6 +366,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
                 "id": str(incident.id),
                 "device_id": str(incident.device_id),
                 "alert_type": incident.alert_type,
+                "alert_level": incident.alert_level,
                 "escalation_status": ESCALATION_TAG,
                 "target_phone": ESCALATION_TARGET_PHONE,
                 "escalated_at": datetime.now(timezone.utc).isoformat(),

@@ -211,7 +211,10 @@ export function buildNotificationItems(
       Boolean(inc.alert_type?.startsWith('BATTERY_') || inc.alert_type?.startsWith('DEVICE_'));
     if (isDeviceOp) return;
 
-    const isCrit = inc.alert_level === 'CRITICAL' || inc.alert_type === 'FALL_DETECTED' || inc.alert_type === 'LOW_SPO2';
+    const isCrit =
+      inc.alert_level === 'CRITICAL' ||
+      (!inc.alert_level && inc.alert_type === 'FALL_DETECTED') ||
+      inc.alert_type === 'LOW_SPO2';
     const isHouseInvite =
       inc.alert_type === 'HOUSE_INVITE_PENDING' ||
       Boolean(inc.notes?.includes('HOUSE_INVITE_PENDING')) ||

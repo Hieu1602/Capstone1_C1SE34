@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import logging
 import math
 import re
@@ -38,6 +39,15 @@ from app.services.notification.otp_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+async def _safe_refresh(db: AsyncSession, instance: Any) -> None:
+    """Refresh ORM attributes after commit without breaking mocked unit-test sessions."""
+    refresh_fn = getattr(db, "refresh", None)
+    if callable(refresh_fn):
+        res = refresh_fn(instance)
+        if inspect.isawaitable(res):
+            await res
 
 
 class OTPRequest(BaseModel):
@@ -139,8 +149,14 @@ class CheckPhoneRequest(BaseModel):
     phone: str = Field(min_length=9, max_length=20)
 
 
+_CHECK_PHONE_HITS: dict[str, list[float]] = {}
+_CHECK_PHONE_WINDOW_SEC = 60.0
+_CHECK_PHONE_MAX_HITS = 10
+
+
 @router.post("/check-phone")
 async def check_phone_endpoint(
+    request: Request,
     payload: CheckPhoneRequest,
     db: AsyncSession = Depends(get_db),
 ):
@@ -148,6 +164,19 @@ async def check_phone_endpoint(
     Kiểm tra nhanh số điện thoại đã tồn tại trên hệ thống hay chưa.
     Trả về exists: True/False để ứng dụng thông báo trực tiếp trên màn hình.
     """
+    import time
+    client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    now = time.monotonic()
+    hits = [t for t in _CHECK_PHONE_HITS.get(client_ip, []) if now - t < _CHECK_PHONE_WINDOW_SEC]
+    if len(hits) >= _CHECK_PHONE_MAX_HITS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Quá nhiều yêu cầu kiểm tra số điện thoại. Vui lòng thử lại sau 1 phút.",
+            headers={"Retry-After": "60"},
+        )
+    hits.append(now)
+    _CHECK_PHONE_HITS[client_ip] = hits
+
     clean = normalize_phone(payload.phone)
     existing_user = await crud_user.get_by_phone(db, phone=clean)
     if existing_user:
@@ -800,8 +829,8 @@ async def login(
                 severity="medium",
             ))
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Số điện thoại chưa tồn tại trong hệ thống. Vui lòng kiểm tra lại hoặc đăng ký tài khoản mới.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Số điện thoại hoặc mật khẩu không chính xác.",
             )
 
         user: User = row[0]
@@ -814,8 +843,8 @@ async def login(
                 severity="medium",
             ))
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Số điện thoại chưa tồn tại trong hệ thống. Vui lòng kiểm tra lại hoặc đăng ký tài khoản mới.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Số điện thoại hoặc mật khẩu không chính xác.",
             )
 
         now = datetime.now(timezone.utc)
@@ -847,6 +876,7 @@ async def login(
                 user.failed_login_attempts = 0
                 db.add(user)
                 await db.commit()
+                await _safe_refresh(db, user)
 
         if not user.is_active:
             asyncio.create_task(_record_failed_login_background(
@@ -879,6 +909,7 @@ async def login(
                 )
                 db.add(user)
                 await db.commit()
+                await _safe_refresh(db, user)
                 asyncio.create_task(_record_failed_login_background(
                     event="TỰ ĐỘNG KHÓA TÀI KHOẢN (BRUTE-FORCE)",
                     user_name=f"{user.full_name or user.phone} ({user.role})",
@@ -896,6 +927,7 @@ async def login(
 
             db.add(user)
             await db.commit()
+            await _safe_refresh(db, user)
             remaining = max(1, max_attempts - fail_count)
             asyncio.create_task(_record_failed_login_background(
                 event="ĐĂNG NHẬP THẤT BẠI: Sai mật khẩu",
@@ -906,10 +938,7 @@ async def login(
             ))
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=(
-                    f"Mật khẩu không chính xác. Bạn còn {remaining} lần thử "
-                    f"trước khi tài khoản bị tạm khóa {lock_minutes} phút."
-                ),
+                detail="Số điện thoại hoặc mật khẩu không chính xác.",
             )
 
         # Đăng nhập đúng mật khẩu -> reset bộ đếm sai mật khẩu về 0
@@ -917,6 +946,7 @@ async def login(
             user.failed_login_attempts = 0
             db.add(user)
             await db.commit()
+            await _safe_refresh(db, user)
 
         # KIỂM TRA LUỒNG XÁC MINH 2 BƯỚC (2FA QUA SMS OTP)
         if getattr(user, "two_factor_enabled", False) and user.phone:
@@ -1055,7 +1085,7 @@ async def refresh_token(
             algorithms=["HS256"],
         )
         sub = decoded.get("sub")
-        if not sub:
+        if not sub or decoded.get("type") != "refresh":
             raise HTTPException(status_code=401, detail="Refresh token không hợp lệ")
         uid = UUID(sub)
     except (JWTError, ValueError):

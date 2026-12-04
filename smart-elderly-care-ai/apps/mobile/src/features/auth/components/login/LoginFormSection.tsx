@@ -68,13 +68,11 @@ export const LoginFormSection: React.FC<LoginFormSectionProps> = ({
   onNavigateRegister,
   onOpenLegal,
 }) => {
-  // Kiểm tra xem lỗi trả về có liên quan tới số điện thoại chưa tồn tại để tô đỏ ô SĐT & gợi ý đăng ký
+  const lowerErr = (errorMessage || '').toLowerCase();
+  // Kiểm tra xem lỗi trả về có liên quan tới số điện thoại để tô đỏ ô SĐT
   const hasPhoneError = Boolean(
     errorMessage &&
-      (errorMessage.toLowerCase().includes('số điện thoại') ||
-        errorMessage.toLowerCase().includes('sđt') ||
-        errorMessage.toLowerCase().includes('chưa tồn tại') ||
-        errorMessage.toLowerCase().includes('chưa được đăng ký')),
+      (lowerErr.includes('số điện thoại') || lowerErr.includes('sđt')),
   );
 
   return (
@@ -110,17 +108,6 @@ export const LoginFormSection: React.FC<LoginFormSectionProps> = ({
           <Ionicons name="alert-circle-outline" size={18} color="#B42318" />
           <View style={{ flex: 1 }}>
             <LocalizedText style={styles.noticeText}>{errorMessage}</LocalizedText>
-            {hasPhoneError ? (
-              <TouchableOpacity
-                onPress={onNavigateRegister}
-                activeOpacity={0.8}
-                style={{ marginTop: 4 }}
-              >
-                <LocalizedText style={{ fontSize: 13, fontWeight: '700', color: Colors.primary, textDecorationLine: 'underline' }}>
-                  Đăng ký tài khoản ngay →
-                </LocalizedText>
-              </TouchableOpacity>
-            ) : null}
           </View>
         </View>
       ) : null}
@@ -139,7 +126,7 @@ export const LoginFormSection: React.FC<LoginFormSectionProps> = ({
             placeholderTextColor="#94A3B8"
             keyboardType="phone-pad"
             value={phone}
-            onChangeText={onChangePhone}
+            onChangeText={(text) => onChangePhone(text.replace(/[^0-9+\s]/g, ''))}
             autoCapitalize="none"
           />
         </View>

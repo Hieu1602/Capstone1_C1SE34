@@ -1,0 +1,473 @@
+{
+  "info": {
+    "_postman_id": "a7b4f12e-9c31-4d5a-8e21-20261204nfc15",
+    "name": "SECA Security & Vulnerability Resistance (NFC15)",
+    "description": "Defensive API security verification collection for Smart Elderly Care AI (SECA) covering NFC15 (Input Validation, IDOR/RBAC, JWT/Session, Security Headers/CORS, Rate Limiting). Run against a staging/local instance; avoid running aggressive bursts against production.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://16.178.128.42:8000/api/v1", "type": "string" },
+    { "key": "apiRoot", "value": "http://16.178.128.42:8000", "type": "string" },
+    { "key": "webHostingUrl", "value": "https://smart-elderly-care-ai-cap1.web.app", "type": "string" },
+    { "key": "adminPhone", "value": "+84900000000", "type": "string" },
+    { "key": "adminPassword", "value": "12345678", "type": "string" },
+    { "key": "memberPhone", "value": "0905123456", "type": "string" },
+    { "key": "memberPassword", "value": "12345678", "type": "string" },
+    { "key": "adminToken", "value": "", "type": "string" },
+    { "key": "memberToken", "value": "", "type": "string" },
+    { "key": "otherHouseId", "value": "00000000-0000-0000-0000-000000000001", "type": "string" },
+    { "key": "otherIncidentId", "value": "00000000-0000-0000-0000-000000000001", "type": "string" },
+    { "key": "otherPatientId", "value": "00000000-0000-0000-0000-000000000001", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "0. Auth Setup",
+      "item": [
+        {
+          "name": "Login Admin (save adminToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login returns 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('adminToken', json.access_token || '');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "{{adminPhone}}", "type": "text" },
+                { "key": "password", "value": "{{adminPassword}}", "type": "text" }
+              ]
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login Member User (save memberToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Member login returns 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('memberToken', json.access_token || '');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "{{memberPhone}}", "type": "text" },
+                { "key": "password", "value": "{{memberPassword}}", "type": "text" }
+              ]
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC15-03 Input Validation & JSON Content-Type",
+      "item": [
+        {
+          "name": "Malformed OTP format returns 422 JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Malformed OTP is rejected with 422 JSON', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"phone\": \"0905123456\", \"otp_code\": \"<x>\"}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/verify-otp", "host": ["{{baseUrl}}"], "path": ["auth", "verify-otp"] }
+          }
+        },
+        {
+          "name": "Weak password registration rejected (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Weak password rejected with 422', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"phone\": \"0905999888\", \"full_name\": \"<b>Test</b>\", \"password\": \"weak\"}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC15-04 Broken Access Control (IDOR & RBAC)",
+      "item": [
+        {
+          "name": "Non-admin calling /system/services-health should return 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin endpoint rejects member token with 403', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{memberToken}}" }],
+            "url": { "raw": "{{baseUrl}}/system/services-health", "host": ["{{baseUrl}}"], "path": ["system", "services-health"] }
+          }
+        },
+        {
+          "name": "Non-admin calling /users should return 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin users list rejects member token with 403', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{memberToken}}" }],
+            "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] }
+          }
+        },
+        {
+          "name": "Non-admin calling /security/policies should return 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Security policies endpoint rejects member token with 403', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{memberToken}}" }],
+            "url": { "raw": "{{baseUrl}}/security/policies", "host": ["{{baseUrl}}"], "path": ["security", "policies"] }
+          }
+        },
+        {
+          "name": "Unauthenticated GET /incidents/{id} should return 401/403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unauthenticated incident lookup should be denied (401/403)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([401, 403]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/incidents/{{otherIncidentId}}", "host": ["{{baseUrl}}"], "path": ["incidents", "{{otherIncidentId}}"] }
+          }
+        },
+        {
+          "name": "Foreign House Members GET /houses/{otherHouseId}/members should be denied",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Foreign house access returns 403 or 404', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([403, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{memberToken}}" }],
+            "url": { "raw": "{{baseUrl}}/houses/{{otherHouseId}}/members", "host": ["{{baseUrl}}"], "path": ["houses", "{{otherHouseId}}", "members"] }
+          }
+        },
+        {
+          "name": "Unauthenticated GET /patients/{id}/medical-record should return 401/403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Medical record requires authorization (401/403)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([401, 403]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/patients/{{otherPatientId}}/medical-record", "host": ["{{baseUrl}}"], "path": ["patients", "{{otherPatientId}}", "medical-record"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC15-05 JWT & Session Attacks",
+      "item": [
+        {
+          "name": "Tampered JWT signature rejected (401)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tok = pm.collectionVariables.get('memberToken') || 'a.b.c';",
+                  "const tampered = tok.slice(0, -4) + (tok.endsWith('aaaa') ? 'bbbb' : 'aaaa');",
+                  "pm.variables.set('tamperedToken', tampered);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tampered JWT rejected with 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tamperedToken}}" }],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "Unsigned JWT (alg=none) rejected (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unsigned alg=none JWT rejected with 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJ0eXBlIjoiYWNjZXNzIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+              }
+            ],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "Demo bypass token fake-jwt-token-demo should be rejected (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hardcoded demo token must return 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer fake-jwt-token-demo" }],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "Refresh endpoint should reject access token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('POST /auth/refresh must reject access_token with 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refresh_token\": \"{{memberToken}}\"}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC15-06 Security Headers, CORS & TLS",
+      "item": [
+        {
+          "name": "Check EC2 API Security Headers & Error CORS Origin Reflection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('API URL uses HTTPS', function () {",
+                  "  pm.expect(pm.request.url.protocol).to.eql('https');",
+                  "});",
+                  "pm.test('Security headers present (HSTS, CSP, X-Content-Type-Options, X-Frame-Options)', function () {",
+                  "  pm.expect(pm.response.headers.get('Strict-Transport-Security')).to.be.ok;",
+                  "  pm.expect(pm.response.headers.get('Content-Security-Policy')).to.be.ok;",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "  pm.expect(pm.response.headers.get('X-Frame-Options')).to.be.ok;",
+                  "});",
+                  "pm.test('Untrusted Origin is NOT reflected on 401 response', function () {",
+                  "  pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.not.eql('https://untrusted.example');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Origin", "value": "https://untrusted.example" }],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "Check Firebase Hosting Security Headers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Firebase Hosting serves HSTS, CSP, X-Content-Type-Options, X-Frame-Options', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Strict-Transport-Security')).to.be.ok;",
+                  "  pm.expect(pm.response.headers.get('Content-Security-Policy')).to.be.ok;",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "  pm.expect(pm.response.headers.get('X-Frame-Options')).to.be.ok;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{webHostingUrl}}", "host": ["{{webHostingUrl}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-NFC15-07 Rate Limit Check (Single Probe)",
+      "item": [
+        {
+          "name": "Check /auth/check-phone for X-RateLimit headers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rate limit headers or 429 protection configured (use Collection Runner carefully on staging only)', function () {",
+                  "  const hasLimitHdr = pm.response.headers.has('X-RateLimit-Limit') || pm.response.headers.has('Retry-After');",
+                  "  pm.expect(hasLimitHdr || pm.response.code === 429).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"phone\": \"0999000001\"}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/check-phone", "host": ["{{baseUrl}}"], "path": ["auth", "check-phone"] }
+          }
+        }
+      ]
+    }
+  ]
+}
