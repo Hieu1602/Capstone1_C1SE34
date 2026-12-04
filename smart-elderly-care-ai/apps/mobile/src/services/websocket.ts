@@ -661,13 +661,16 @@ class AlertsWebSocket {
           data: { incident_id: newIncident.id, alert_type: newIncident.alert_type },
         });
       } else if (alertType === 'FALL_DETECTED' || alertType === 'AI_FALL_DETECTED') {
+        const isCriticalFall = newIncident.alert_level === 'CRITICAL';
         store.setVitals({
-          fall_detected: true,
-          acoustic_status: 'Phát hiện sự cố té ngã!',
+          fall_detected: isCriticalFall,
+          acoustic_status: isCriticalFall ? 'Phát hiện sự cố té ngã!' : 'Nghi ngờ té ngã (Sinh hiệu ổn)',
         });
-        store.setSirenActive(true);
+        if (isCriticalFall) {
+          store.setSirenActive(true);
+        }
 
-        // Kích hoạt Modal Đếm ngược Khẩn cấp Tự động (Auto-Escalation 30s)
+        // Kích hoạt Modal Đếm ngược Khẩn cấp Tự động (45s CRITICAL / 90s HIGH)
         useEscalationStore.getState().triggerEscalation({
           incidentId: newIncident.id,
           alertType,
@@ -675,15 +678,19 @@ class AlertsWebSocket {
           location: incData.location || incData.house_address || 'Nhà riêng đang giám sát',
           message: newIncident.message,
           thumbnailUrl: newIncident.thumbnail_url,
-          delaySeconds: incData.escalation_seconds || 30,
+          delaySeconds: incData.escalation_seconds || (isCriticalFall ? 45 : 90),
           createdAt: newIncident.created_at,
         });
 
         // Bắn thông báo khẩn cấp cục bộ té ngã
         notificationService.triggerEmergencyNotification({
-          title: '🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP',
+          title: isCriticalFall ? '🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP' : '⚠️ NGHI NGỜ TÉ NGÃ (SINH HIỆU ỔN)',
           body: newIncident.message,
-          data: { incident_id: newIncident.id, alert_type: newIncident.alert_type },
+          data: {
+            incident_id: newIncident.id,
+            alert_type: newIncident.alert_type,
+            alert_level: newIncident.alert_level,
+          },
         });
       } else {
         // Cảnh báo sinh hiệu: Nhịp tim, SpO2, Sốt cao, Loạn nhịp
@@ -759,7 +766,7 @@ class AlertsWebSocket {
       }
       // Kiểm tra lại nếu không còn sự cố Critical chưa xử lý nào thì tắt còi & tắt cờ té ngã
       const remainingCritical = useVitalStore.getState().incidents.some(
-        (i: any) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || i.alert_type === 'FALL_DETECTED')
+        (i: any) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || (!i.alert_level && i.alert_type === 'FALL_DETECTED'))
       );
       if (!remainingCritical) {
         store.setVitals({ fall_detected: false, acoustic_status: 'Bình thường' });
@@ -773,6 +780,9 @@ class AlertsWebSocket {
       if (incId) {
         const incKey = String(incId);
         useEscalationStore.getState().markEscalated(incId);
+        if ((event.data as any)?.alert_level === 'CRITICAL') {
+          store.setSirenActive(true);
+        }
         if (Platform.OS !== 'web' && !_autoDialedIncidentIds.has(incKey)) {
           _autoDialedIncidentIds.add(incKey);
           const targetPhone = (event.data as any)?.target_phone || EMERGENCY_TEST_PHONE;

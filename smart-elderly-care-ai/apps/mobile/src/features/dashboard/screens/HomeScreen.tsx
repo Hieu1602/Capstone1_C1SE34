@@ -148,7 +148,7 @@ export default function HomeScreen({ navigation }: any) {
   }, [alarmSnooze, cancelAlarmSnooze]);
 
   const criticalIncidents = incidents.filter(
-    (i) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || i.alert_type === 'FALL_DETECTED')
+    (i) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || (!i.alert_level && i.alert_type === 'FALL_DETECTED'))
   );
   const activeEmergency = criticalIncidents[0];
   const hasEmergency = Boolean(activeEmergency || (currentVitals.fall_detected && criticalIncidents.length > 0));

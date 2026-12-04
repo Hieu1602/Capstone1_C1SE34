@@ -76,6 +76,8 @@ class KinematicFallEngine:
         self.aspect_ratio_threshold: float = cfg.get("aspect_ratio_threshold", 1.1)
         # Thời gian tối thiểu người đó phải nằm bất động ở tư thế thấp để xác nhận FALLEN (giây)
         self.min_fallen_duration: float = cfg.get("min_fallen_duration", 0.5)
+        # Nằm thấp nhưng vẫn cử động (giãy giụa) quá lâu thì vẫn báo ngã để không bỏ sót (giây)
+        self.max_fallen_wait_sec: float = cfg.get("max_fallen_wait_sec", 5.0)
         # Thời gian bất động kéo dài sau ngã để cảnh báo nguy cơ đột quỵ/bất tỉnh (giây)
         self.immobility_alert_sec: float = cfg.get("immobility_alert_sec", 15.0)
         # Ngưỡng dịch chuyển keypoint trung bình để xác định có cử động (pixel)
@@ -386,10 +388,13 @@ class KinematicFallEngine:
                         new_state = PostureState.STANDING
 
         elif current_state == PostureState.FALLING:
-            # Nếu duy trì tư thế thấp trên sàn đủ lâu -> xác nhận đã ngã
+            # Xác nhận ngã = rơi nhanh (đã qua ở FALLING) + nằm thấp đủ lâu + bất động
+            # (hoặc nằm thấp quá max_fallen_wait_sec dù còn cử động)
             fallen_duration = now - state_enter_time
             if is_low_posture:
-                if fallen_duration >= self.min_fallen_duration:
+                if fallen_duration >= self.min_fallen_duration and (
+                    is_immobile or fallen_duration >= self.max_fallen_wait_sec
+                ):
                     new_state = PostureState.FALLEN
                     is_fall_event = True  # Kích hoạt báo động ngã khẩn cấp
             else:

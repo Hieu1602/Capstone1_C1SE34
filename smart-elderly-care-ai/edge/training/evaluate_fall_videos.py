@@ -1,0 +1,145 @@
+"""
+evaluate_fall_videos.py
+Chạy toàn bộ pipeline YOLOv8-Pose + ByteTrack + luật té ngã trên từng video
+và báo cáo theo loại hoạt động:
+- fall: tỉ lệ phát hiện (recall) - video có ít nhất 1 cảnh báo ngã
+- các loại còn lại (adl, sleeping, bending, sitting, ...): tỉ lệ báo nhầm
+
+Ví dụ (chạy từ thư mục gốc repo hoặc smart-elderly-care-ai/):
+    python edge/training/evaluate_fall_videos.py --dataset-dir data/raw/custom data/raw/GMDCSA-24
+    python edge/training/evaluate_fall_videos.py --rule-only      # tắt model ML, chỉ đánh giá luật
+"""
+
+import argparse
+import json
+import logging
+import os
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import cv2
+
+EDGE_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(EDGE_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fall_dataset import list_videos  # noqa: E402
+from src.ai.vision.pose_detector import PoseDetector  # noqa: E402
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("FallEval")
+
+
+def build_config(rule_only: bool) -> dict:
+    """Giống cấu hình camera service (tapo_camera.py) để kết quả phản ánh lúc triển khai."""
+    fall_cfg = {
+        "horizontal_ratio_threshold": 0.5,
+        "consecutive_frames": 3,
+        "drop_velocity_threshold": float(os.getenv("FALL_DROP_VELOCITY", "0.55")),
+        "fallen_angle_threshold": float(os.getenv("FALL_ANGLE_THRESHOLD", "55.0")),
+        "aspect_ratio_threshold": float(os.getenv("FALL_ASPECT_RATIO", "1.25")),
+        "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "1.5")),
+    }
+    if rule_only:
+        fall_cfg["classifier_model"] = ""
+    return {
+        "model_path": str(EDGE_ROOT / "src/ai/vision/models/yolov8n-pose.rknn"),
+        "fallback_model": str(EDGE_ROOT / "src/ai/vision/models/yolov8n-pose.onnx"),
+        "confidence_threshold": float(os.getenv("POSE_CONF_THRESHOLD", "0.35")),
+        "face_blurring": False,
+        "fall_detection": fall_cfg,
+    }
+
+
+def evaluate_video(video: Path, cfg: dict, model, backend) -> dict:
+    # Detector mới cho mỗi video để tracker/trạng thái không dính từ video trước; dùng lại model đã load.
+    detector = PoseDetector(cfg)
+    detector.model, detector.backend = model, backend
+    detector.tracker.face_manager.identify_face = lambda crop: (None, None, 0.0)  # không cần Face Re-ID khi đánh giá
+
+    cap = cv2.VideoCapture(str(video))
+    if not cap.isOpened():
+        return {"error": "không mở được video"}
+    fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+    frame_idx, alerts = 0, []
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        t = frame_idx / fps
+        if detector.detect(frame, now=t).is_fall_detected:
+            alerts.append(round(t, 2))
+        frame_idx += 1
+    cap.release()
+    return {"frames": frame_idx, "fall_alert": bool(alerts), "alert_times_sec": alerts}
+
+
+def summarize(results: list) -> dict:
+    by_cat = defaultdict(lambda: {"videos": 0, "alerted": 0})
+    for r in results:
+        if "error" in r:
+            continue
+        c = by_cat[r["category"]]
+        c["videos"] += 1
+        c["alerted"] += int(r["fall_alert"])
+    for cat, c in by_cat.items():
+        key = "recall" if cat == "fall" else "false_alarm_rate"
+        c[key] = round(c["alerted"] / c["videos"], 3)
+    return dict(sorted(by_cat.items()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Đánh giá phát hiện té ngã trên thư mục video")
+    parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/custom", "data/raw/GMDCSA-24"])
+    parser.add_argument("--output", default="data/processed/eval_report.json")
+    parser.add_argument("--rule-only", action="store_true", help="Tắt model ML, chỉ đánh giá luật động học")
+    args = parser.parse_args()
+
+    project_root = Path("smart-elderly-care-ai") if Path("smart-elderly-care-ai").exists() else Path(".")
+    videos = []
+    for d in args.dataset_dir:
+        root = project_root / d
+        if root.exists():
+            videos += list_videos(root)
+        else:
+            logger.warning("Bỏ qua thư mục không tồn tại: %s", root)
+    if not videos:
+        logger.error("Không tìm thấy video nào.")
+        sys.exit(1)
+
+    cfg = build_config(args.rule_only)
+    loader = PoseDetector(cfg)
+    loader.load_model()
+
+    results = []
+    for i, (video, label, category) in enumerate(videos, 1):
+        r = {"video": str(video), "label": label, "category": category}
+        r.update(evaluate_video(video, cfg, loader.model, loader.backend))
+        results.append(r)
+        logger.info("[%d/%d] %-10s %s -> %s", i, len(videos), category, video.name,
+                    r.get("error") or ("BÁO NGÃ" if r["fall_alert"] else "không báo"))
+
+    summary = summarize(results)
+    out = project_root / args.output
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"rule_only": args.rule_only, "summary": summary, "videos": results},
+                              ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print("\n" + "=" * 60)
+    print(f"{'Loại':<14}{'Video':>7}{'Báo ngã':>9}   Chỉ số")
+    print("-" * 60)
+    for cat, c in summary.items():
+        metric = f"recall {c['recall']:.1%}" if cat == "fall" else f"báo nhầm {c['false_alarm_rate']:.1%}"
+        print(f"{cat:<14}{c['videos']:>7}{c['alerted']:>9}   {metric}")
+    print("=" * 60)
+    print(f"Chi tiết từng video: {out}\n")
+
+
+if __name__ == "__main__":
+    main()
