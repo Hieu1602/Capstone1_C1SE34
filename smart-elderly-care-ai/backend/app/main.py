@@ -367,11 +367,47 @@ app = FastAPI(
 )
 
 
+_EXACT_ALLOWED_ORIGINS = {
+    "http://localhost:8081",
+    "http://127.0.0.1:8081",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3001",
+    "http://127.0.0.1:3001",
+    "https://smart-elderly-care-doctor.web.app",
+    "https://smart-elderly-care-doctor.firebaseapp.com",
+    "https://smart-elderly-care-ai-cap1.web.app",
+    "https://smart-elderly-care-ai-cap1.firebaseapp.com",
+    *settings.ALLOWED_ORIGINS,
+}
+_ALLOWED_ORIGIN_REGEX = __import__("re").compile(
+    r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.\d+\.\d+\.\d+|.*\.web\.app|.*\.firebaseapp\.com)(:\d+)?$"
+)
+
+
+def _cors_headers_for(request: Request) -> dict[str, str]:
+    origin = request.headers.get("origin") or ""
+    if origin and (origin in _EXACT_ALLOWED_ORIGINS or _ALLOWED_ORIGIN_REGEX.match(origin)):
+        return {
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Credentials": "true",
+            "Access-Control-Allow-Methods": "*",
+            "Access-Control-Allow-Headers": "*",
+        }
+    return {}
+
+
 @app.middleware("http")
 async def localize_api_messages(request: Request, call_next):
-    """Set request language."""
+    """Set request language and attach HTTP security headers."""
     request.state.language = normalize_language(request.headers.get("accept-language"))
-    return await call_next(request)
+    response = await call_next(request)
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    response.headers.setdefault("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
 
 
 @app.exception_handler(HTTPException)
@@ -382,12 +418,8 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         content = translate_payload(content, language)
     except Exception:
         pass
-    origin = request.headers.get("origin") or "*"
     headers = dict(exc.headers or {})
-    headers["Access-Control-Allow-Origin"] = origin
-    headers["Access-Control-Allow-Credentials"] = "true"
-    headers["Access-Control-Allow-Methods"] = "*"
-    headers["Access-Control-Allow-Headers"] = "*"
+    headers.update(_cors_headers_for(request))
     return JSONResponse(
         status_code=exc.status_code,
         content=content,
@@ -403,35 +435,23 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     loc = " -> ".join(str(l) for l in first_err.get("loc", []))
     msg = first_err.get("msg", "Dữ liệu không hợp lệ.")
     error_msg = f"Dữ liệu không hợp lệ tại [{loc}]: {msg}"
-    origin = request.headers.get("origin") or "*"
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "detail": error_msg,
             "errors": jsonable_encoder(errors, custom_encoder={Exception: str}),
         },
-        headers={
-            "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Credentials": "true",
-            "Access-Control-Allow-Methods": "*",
-            "Access-Control-Allow-Headers": "*",
-        },
+        headers=_cors_headers_for(request),
     )
 
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
     logger.exception("[App] Unhandled server error: %s", exc)
-    origin = request.headers.get("origin") or "*"
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": f"Lỗi máy chủ nội bộ: {str(exc)}"},
-        headers={
-            "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Credentials": "true",
-            "Access-Control-Allow-Methods": "*",
-            "Access-Control-Allow-Headers": "*",
-        },
+        headers=_cors_headers_for(request),
     )
 
 

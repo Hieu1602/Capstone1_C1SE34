@@ -28,14 +28,6 @@ async def get_current_user(
         detail="Không thể xác thực thông tin đăng nhập.",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    if token == "fake-jwt-token-demo":
-        admin = await crud_user.get_by_phone(db, phone="+84905123456")
-        if admin:
-            if not request.headers.get("accept-language"):
-                from app.core.i18n import normalize_language
-
-                request.state.language = normalize_language(admin.preferred_language)
-            return admin
 
     try:
         payload = decode_token(token)
@@ -110,3 +102,15 @@ async def get_current_user_optional(
         return await get_current_user(token=token, db=db, request=request)
     except Exception:
         return None
+
+
+async def get_current_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Chỉ cho phép Quản trị viên (role == 'admin') truy cập."""
+    if (getattr(current_user, "role", "") or "").lower() != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền quản trị viên để thực hiện thao tác này.",
+        )
+    return current_user

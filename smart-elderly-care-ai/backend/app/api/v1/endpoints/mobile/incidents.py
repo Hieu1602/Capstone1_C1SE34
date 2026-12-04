@@ -182,6 +182,7 @@ async def acknowledge_all_incidents(
 @router.get("/{incident_id}", response_model=IncidentOut)
 async def get_incident(
     incident_id: UUID,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Lấy chi tiết một sự kiện cụ thể kèm URL clip video 5 giây."""
@@ -191,6 +192,19 @@ async def get_incident(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Incident not found",
         )
+    if (getattr(current_user, "role", "") or "").lower() not in ("admin", "doctor"):
+        from app.crud.crud_house import crud_house
+        from app.models.device import Device
+        from app.models.house import House
+
+        dev = await db.get(Device, incident.device_id) if getattr(incident, "device_id", None) else None
+        house = await db.get(House, dev.house_id) if (dev and getattr(dev, "house_id", None)) else None
+        if not house:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Không có quyền truy cập sự kiện này.")
+        if house.owner_id != current_user.id:
+            member = await crud_house.get_member_by_user(db, house.id, current_user.id)
+            if not member or getattr(member, "status", "ACTIVE") != "ACTIVE":
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Không có quyền truy cập sự kiện này.")
     return incident
 
 

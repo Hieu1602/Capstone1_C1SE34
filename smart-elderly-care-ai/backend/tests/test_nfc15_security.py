@@ -113,26 +113,25 @@ async def test_tc_nfc15_04_idor_checks_on_incidents_houses_and_patients():
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            # 1. GET /incidents/{id} has NO auth dependency and NO house check -> returns 200
+            # 1. GET /incidents/{id} requires auth -> 401 when unauthenticated
             with patch.object(incidents_ep.crud_incident, "get", AsyncMock(return_value=incident_a)):
                 r_inc = await client.get(f"/api/v1/incidents/{incident_a_id}")
-                assert r_inc.status_code == 200
-                assert r_inc.json()["video_clip_url"] == "https://example.com/private-clip.mp4"
+                assert r_inc.status_code == 401
 
-            # 2. GET /houses/{house_a_id}/members allows User B via UUID without membership check
+            # 2. GET /houses/{house_a_id}/members rejects User B (non-member) -> 403
             tok_b = create_access_token(user_b.id, token_version=1)
             with (
                 patch("app.api.deps.crud_user.get", AsyncMock(return_value=user_b)),
                 patch.object(houses_ep.crud_house, "get_by_id", AsyncMock(return_value=house_a)),
-                patch.object(houses_ep.crud_house, "get_members", AsyncMock(return_value=[])),
+                patch.object(houses_ep.crud_house, "get_member_by_user", AsyncMock(return_value=None)),
             ):
                 r_house = await client.get(
                     f"/api/v1/houses/{house_a_id}/members",
                     headers={"Authorization": f"Bearer {tok_b}"},
                 )
-                assert r_house.status_code == 200
+                assert r_house.status_code == 403
 
-            # 3. GET /patients/{patient_a_id}/medical-record allows unauthenticated request -> 200
+            # 3. GET /patients/{patient_a_id}/medical-record rejects unauthenticated -> 401
             fake_db.get = AsyncMock(return_value=patient_a)
             with patch.object(
                 patients_ep.crud_elderly,
@@ -140,7 +139,7 @@ async def test_tc_nfc15_04_idor_checks_on_incidents_houses_and_patients():
                 AsyncMock(return_value={"id": str(patient_a_id), "name": "Cụ A"}),
             ):
                 r_pat = await client.get(f"/api/v1/patients/{patient_a_id}/medical-record")
-                assert r_pat.status_code == 200
+                assert r_pat.status_code == 401
     finally:
         app.dependency_overrides.clear()
 
@@ -183,14 +182,14 @@ async def test_tc_nfc15_05_jwt_and_session_vulnerabilities():
                     r = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {bad_tok}"})
                     assert r.status_code == 401
 
-                # Real gap #1 (deps.py:31): hardcoded "fake-jwt-token-demo" returns HTTP 200
+                # Hardcoded "fake-jwt-token-demo" must be rejected -> 401
                 r_demo = await client.get("/api/v1/auth/me", headers={"Authorization": "Bearer fake-jwt-token-demo"})
-                assert r_demo.status_code == 200
+                assert r_demo.status_code == 401
 
-            # Real gap #2 (auth.py:1052): /auth/refresh accepts an access token (no type == 'refresh' check)
+            # /auth/refresh must reject an access token (type != 'refresh') -> 401
             with patch.object(auth_ep.crud_user, "get", AsyncMock(return_value=user)):
                 r_ref = await client.post("/api/v1/auth/refresh", json={"refresh_token": valid_tok_v1})
-                assert r_ref.status_code == 200
+                assert r_ref.status_code == 401
     finally:
         app.dependency_overrides.clear()
 
@@ -203,21 +202,21 @@ async def test_tc_nfc15_06_security_headers_and_cors_error_reflection():
         r_ok = await client.get("/health")
         assert r_ok.status_code == 200
         lower_headers = {k.lower(): v for k, v in r_ok.headers.items()}
-        assert "strict-transport-security" not in lower_headers
-        assert "content-security-policy" not in lower_headers
-        assert "x-content-type-options" not in lower_headers
-        assert "x-frame-options" not in lower_headers
+        assert "strict-transport-security" in lower_headers
+        assert "content-security-policy" in lower_headers
+        assert lower_headers.get("x-content-type-options") == "nosniff"
+        assert lower_headers.get("x-frame-options") == "DENY"
 
-        # Exception handler reflects arbitrary Origin with Allow-Credentials=true (main.py:381-385)
+        # Exception handler must NOT reflect arbitrary untrusted Origin
         r_err = await client.get("/api/v1/auth/me", headers={"Origin": "https://untrusted.example"})
         assert r_err.status_code == 401
-        assert r_err.headers.get("access-control-allow-origin") == "https://untrusted.example"
-        assert r_err.headers.get("access-control-allow-credentials") == "true"
+        assert "access-control-allow-origin" not in {k.lower() for k in r_err.headers.keys()}
 
 
 @pytest.mark.asyncio
 async def test_tc_nfc15_07_check_phone_has_no_global_rate_limit():
-    """Verify rapid requests to /auth/check-phone succeed without HTTP 429 rate limiting."""
+    """Verify rapid requests to /auth/check-phone are rate-limited with HTTP 429."""
+    auth_ep._CHECK_PHONE_HITS.clear()
     fake_db = AsyncMock()
     app.dependency_overrides[get_db] = lambda: fake_db
     try:
@@ -228,7 +227,6 @@ async def test_tc_nfc15_07_check_phone_has_no_global_rate_limit():
                 for _ in range(15):
                     r = await client.post("/api/v1/auth/check-phone", json={"phone": "0905123456"})
                     statuses.append(r.status_code)
-                assert all(s == 200 for s in statuses)
-                assert 429 not in statuses
+                assert 429 in statuses
     finally:
         app.dependency_overrides.clear()

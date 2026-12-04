@@ -51,6 +51,13 @@ async def _resolve_house(db: AsyncSession, house_id: str, current_user: User) ->
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Căn nhà không tồn tại.",
                 )
+            if (getattr(current_user, "role", "") or "").lower() != "admin" and house.owner_id != current_user.id:
+                member = await crud_house.get_member_by_user(db, house.id, current_user.id)
+                if not member or getattr(member, "status", "ACTIVE") != "ACTIVE":
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Bạn không có quyền truy cập căn nhà này.",
+                    )
             return house
         except ValueError:
             pass

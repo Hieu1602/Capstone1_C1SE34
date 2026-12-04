@@ -51,7 +51,8 @@ class ChatbotRAGService:
         self.llm_client: MultiModelLLMClient = MultiModelLLMClient()
         self.resolver: MedicalEntityResolver = get_medical_entity_resolver()
         self.enable_critic: bool = getattr(settings, 'ENABLE_AI_CRITIC', True)
-        self.critic_timeout: float = float(getattr(settings, 'LLM_CRITIC_TIMEOUT', 4.0))
+        self.generator_timeout: float = float(getattr(settings, 'LLM_GENERATOR_TIMEOUT', 1.2))
+        self.critic_timeout: float = float(getattr(settings, 'LLM_CRITIC_TIMEOUT', 0.8))
 
     @staticmethod
     def _is_simple_greeting(question: str) -> bool:
@@ -761,8 +762,18 @@ class ChatbotRAGService:
             chat_history=filtered_chat_history,
         )
 
-        # 4.1. AI 1: Generator sinh bản thảo câu trả lời
-        llm_result = await self.llm_client.generate_response(system_prompt, user_prompt)
+        # 4.1. AI 1: Generator sinh bản thảo câu trả lời (có giới hạn timeout để đảm bảo SLA < 3.0s)
+        llm_result = None
+        try:
+            llm_result = await asyncio.wait_for(
+                self.llm_client.generate_response(system_prompt, user_prompt),
+                timeout=self.generator_timeout,
+            )
+        except asyncio.TimeoutError:
+            logger.warning(
+                "AI 1 (Generator) quá hạn %.1fs, fallback sang Pure RAG Local Synthesizer.",
+                self.generator_timeout,
+            )
 
         if llm_result:
             draft_text, generator_model = llm_result

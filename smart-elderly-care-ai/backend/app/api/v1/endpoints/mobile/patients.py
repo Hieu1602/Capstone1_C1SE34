@@ -10,7 +10,7 @@ import uuid
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Query, status, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user_optional
+from app.api.deps import get_current_user, get_current_user_optional
 from app.core.database import AsyncSessionFactory, get_db
 from app.crud.crud_elderly import crud_elderly
 from app.crud.crud_house import crud_house
@@ -234,7 +234,7 @@ async def delete_patient(
 @router.get("/{patient_id}/medical-record", response_model=PatientMedicalRecordOut)
 async def get_patient_medical_record(
     patient_id: str,
-    current_user: Optional[User] = Depends(get_current_user_optional),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
