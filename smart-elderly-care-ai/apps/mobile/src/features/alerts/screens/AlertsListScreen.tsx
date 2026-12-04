@@ -286,7 +286,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
     acknowledgeIncident(item.id, 'Đã kiểm tra an toàn từ danh sách sự kiện', handler);
 
     const remainingCritical = updated.some(
-      (i) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || i.alert_type === 'FALL_DETECTED')
+      (i) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || (!i.alert_level && i.alert_type === 'FALL_DETECTED'))
     );
     if (!remainingCritical) {
       try {

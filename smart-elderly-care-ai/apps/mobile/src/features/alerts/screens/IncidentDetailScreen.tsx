@@ -185,7 +185,7 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
     setFeedbackBanner('REOPENED');
     reopenIncident(incident.id, 'Chưa an toàn - Người nhà đã mở lại cảnh báo khẩn cấp');
 
-    if (incident.alert_level === 'CRITICAL' || incident.alert_type === 'FALL_DETECTED') {
+    if (incident.alert_level === 'CRITICAL' || (!incident.alert_level && incident.alert_type === 'FALL_DETECTED')) {
       setSirenActive(true);
       try { useVitalStore.getState().setVitals({ fall_detected: incident.alert_type === 'FALL_DETECTED' }); } catch {}
     }

@@ -26,8 +26,11 @@ interface NotificationRowProps {
 export const NotificationRow: React.FC<NotificationRowProps> = ({ item, onSelect, onToggleRead }) => {
   const isAdmin = item.type === 'ADMIN';
   const isCrit =
-    item.alertLevel === 'CRITICAL' || item.alertType === 'FALL_DETECTED' || item.badgeLabel === 'Khẩn cấp';
-  const isWarn = !isCrit && (item.alertLevel === 'WARNING' || item.badgeLabel === 'Cảnh báo');
+    item.alertLevel === 'CRITICAL' ||
+    (!item.alertLevel && item.alertType === 'FALL_DETECTED') ||
+    item.badgeLabel === 'Khẩn cấp';
+  const isWarn =
+    !isCrit && (item.alertLevel === 'HIGH' || item.alertLevel === 'WARNING' || item.badgeLabel === 'Cảnh báo');
 
   const borderL = isAdmin
     ? 'border-l-4 border-l-sky-500 bg-sky-50/20 dark:bg-sky-950/20'

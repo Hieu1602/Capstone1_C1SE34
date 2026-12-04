@@ -1,10 +1,11 @@
 """
 tracker.py
-Lightweight Multi-Person Tracker with Causal Track Stitching for Fall Detection.
-Inspired by ByteTrack & ElderCare Vision causal track stitcher.
+Multi-Person Tracker: ByteTrack + Causal Track Stitching for Fall Detection.
 
 Responsibilities:
-- Assign consistent track IDs to detected persons across video frames.
+- Assign consistent track IDs to detected persons across video frames (ByteTrack):
+  Kalman filter dự đoán bbox, ghép Hungarian 2 vòng (detection điểm cao, rồi điểm thấp
+  để giữ track khi người bị che khuất).
 - Re-stitch tracks when a person falls and their bounding box changes abruptly or is briefly lost.
 - Maintain temporal keypoint history for each track (up to 30 frames / 2.0s).
 """
@@ -13,7 +14,9 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+import cv2
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 from .face_reid import FaceReIDManager, extract_face_roi
 from .kinematics import (
@@ -52,6 +55,10 @@ class TrackedPerson:
     face_similarity: float = 0.0
     face_checked_at: float = 0.0
 
+    # ByteTrack: Kalman filter (cx, cy, w, h, vx, vy, vw, vh) và bbox dự đoán cho frame hiện tại
+    kf: Any = field(default=None, repr=False)
+    pred_bbox: Optional[Tuple[float, float, float, float]] = None
+
 
 class PersonTracker:
     """
@@ -66,8 +73,12 @@ class PersonTracker:
         sedentary_threshold_sec: float = 3600.0,  # Ngồi liên tục > 60 phút cảnh báo lười vận động
         face_cache_file: Optional[str] = None,
         kinematic_config: Optional[dict] = None,
+        high_score_threshold: float = 0.6,
+        low_iou_threshold: float = 0.5,
     ):
         self.iou_threshold = iou_threshold
+        self.high_score_threshold = high_score_threshold
+        self.low_iou_threshold = low_iou_threshold
         self.max_missed_frames = max_missed_frames
         self.stitching_distance_threshold = stitching_distance_threshold
         self.sedentary_threshold_sec = sedentary_threshold_sec
@@ -98,12 +109,63 @@ class PersonTracker:
     def _get_center(box: Tuple[float, float, float, float]) -> Tuple[float, float]:
         return ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
 
+    @staticmethod
+    def _init_kf(bbox: Tuple[float, float, float, float]) -> Any:
+        """Kalman vận tốc không đổi; nhiễu tỉ lệ theo chiều cao người như ByteTrack."""
+        cx, cy = PersonTracker._get_center(bbox)
+        w, h = bbox[2] - bbox[0], max(bbox[3] - bbox[1], 1.0)
+        kf = cv2.KalmanFilter(8, 4)
+        F = np.eye(8, dtype=np.float32)
+        F[:4, 4:] = np.eye(4, dtype=np.float32)
+        kf.transitionMatrix = F
+        kf.measurementMatrix = np.eye(4, 8, dtype=np.float32)
+        # shortcut: nhiễu cố định theo chiều cao lúc tạo track, đủ cho camera trong nhà; nâng cấp nếu người đi xa/gần camera nhiều
+        pos_var, vel_var = (h / 20.0) ** 2, (h / 160.0) ** 2
+        kf.processNoiseCov = np.diag([pos_var] * 4 + [vel_var] * 4).astype(np.float32)
+        kf.measurementNoiseCov = np.diag([pos_var] * 4).astype(np.float32)
+        kf.errorCovPost = np.diag([pos_var * 4] * 4 + [vel_var * 100] * 4).astype(np.float32)
+        kf.statePost = np.array([cx, cy, w, h, 0, 0, 0, 0], dtype=np.float32).reshape(8, 1)
+        return kf
+
+    @staticmethod
+    def _kf_predict(track: TrackedPerson) -> Tuple[float, float, float, float]:
+        if track.kf is None:
+            return track.bbox
+        cx, cy, w, h = track.kf.predict().ravel()[:4]
+        w, h = max(float(w), 1.0), max(float(h), 1.0)
+        return (float(cx) - w / 2, float(cy) - h / 2, float(cx) + w / 2, float(cy) + h / 2)
+
+    def _associate(
+        self,
+        track_ids: List[int],
+        det_indices: List[int],
+        detections: Sequence[Tuple[float, float, float, float]],
+        iou_threshold: float,
+    ) -> Tuple[List[Tuple[int, int]], List[int], List[int]]:
+        """Ghép tối ưu (Hungarian) theo IoU giữa bbox dự đoán của track và detection."""
+        if not track_ids or not det_indices:
+            return [], list(track_ids), list(det_indices)
+        iou = np.array([
+            [self._compute_iou(detections[d], self.tracks[t].pred_bbox or self.tracks[t].bbox) for d in det_indices]
+            for t in track_ids
+        ])
+        rows, cols = linear_sum_assignment(-iou)
+        matches = [(track_ids[r], det_indices[c]) for r, c in zip(rows, cols) if iou[r, c] > iou_threshold]
+        matched_t = {t for t, _ in matches}
+        matched_d = {d for _, d in matches}
+        return (
+            matches,
+            [t for t in track_ids if t not in matched_t],
+            [d for d in det_indices if d not in matched_d],
+        )
+
     def update(
         self,
         detections: Sequence[Tuple[float, float, float, float]],
         keypoints_list: Sequence[Sequence[Tuple[Union[float, int], ...]]],
         now: Optional[float] = None,
         raw_frame: Optional[np.ndarray] = None,
+        scores: Optional[Sequence[float]] = None,
     ) -> List[TrackedPerson]:
         """
         Cập nhật danh sách phát hiện mới vào bộ theo dõi.
@@ -113,6 +175,7 @@ class PersonTracker:
             keypoints_list: Danh sách 17 keypoint tương ứng
             now: Thời gian timestamp hiện tại
             raw_frame: Khung hình gốc để nhận diện khuôn mặt người cao tuổi
+            scores: Điểm tin cậy từng detection (None = coi tất cả là điểm cao)
 
         Returns:
             Danh sách TrackedPerson hiện đang hoạt động
@@ -122,32 +185,32 @@ class PersonTracker:
             now = time.time()
 
         num_det = len(detections)
+        if scores is None:
+            scores = [1.0] * num_det
         matched_tracks = set()
         matched_detections = set()
 
-        # 1. Khớp nối theo IoU cao nhất (ưu tiên)
-        for det_idx in range(num_det):
-            det_box = detections[det_idx]
-            best_iou = self.iou_threshold
-            best_track_id = None
+        for track in self.tracks.values():
+            track.pred_bbox = self._kf_predict(track)
 
-            for track_id, track in self.tracks.items():
-                if track_id in matched_tracks:
-                    continue
-                iou = self._compute_iou(det_box, track.bbox)
-                if iou > best_iou:
-                    best_iou = iou
-                    best_track_id = track_id
+        high_dets = [i for i in range(num_det) if scores[i] >= self.high_score_threshold]
+        low_dets = [i for i in range(num_det) if scores[i] < self.high_score_threshold]
 
-            if best_track_id is not None:
-                matched_tracks.add(best_track_id)
-                matched_detections.add(det_idx)
-                self._update_track(
-                    self.tracks[best_track_id], det_box, keypoints_list[det_idx], now, raw_frame=raw_frame
-                )
+        # 1. ByteTrack vòng 1: detection điểm cao <-> mọi track đang active
+        matches, remaining_tracks, unmatched_dets = self._associate(
+            list(self.tracks.keys()), high_dets, detections, self.iou_threshold
+        )
+        # 1b. ByteTrack vòng 2: detection điểm thấp (bị che khuất/mờ) <-> track còn lại
+        low_matches, _, _ = self._associate(remaining_tracks, low_dets, detections, self.low_iou_threshold)
 
-        # 2. Causal Track Stitching: Với detection chưa khớp, thử ghép với track active chưa khớp hoặc track vừa mất
-        unmatched_dets = [i for i in range(num_det) if i not in matched_detections]
+        for track_id, det_idx in matches + low_matches:
+            matched_tracks.add(track_id)
+            matched_detections.add(det_idx)
+            self._update_track(
+                self.tracks[track_id], detections[det_idx], keypoints_list[det_idx], now, raw_frame=raw_frame
+            )
+
+        # 2. Causal Track Stitching: detection điểm cao chưa khớp, thử ghép với track active chưa khớp hoặc track vừa mất
         candidates_to_stitch = [
             t for t_id, t in self.tracks.items() if t_id not in matched_tracks
         ] + [
@@ -181,12 +244,13 @@ class PersonTracker:
                 matched_tracks.add(stitched_track.track_id)
                 matched_detections.add(det_idx)
                 candidates_to_stitch.remove(stitched_track)
+                stitched_track.kf = None  # bbox nhảy đột ngột (ngã) -> khởi tạo lại Kalman
                 self._update_track(
                     stitched_track, det_box, keypoints_list[det_idx], now, raw_frame=raw_frame
                 )
 
-        # 3. Tạo track mới cho các detection còn lại
-        for det_idx in range(num_det):
+        # 3. Tạo track mới cho detection điểm cao còn lại (detection điểm thấp không khớp thì bỏ)
+        for det_idx in high_dets:
             if det_idx not in matched_detections:
                 new_track = TrackedPerson(
                     track_id=self.next_track_id,
@@ -230,6 +294,11 @@ class PersonTracker:
             (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 1.0)
             for p in keypoints
         ]
+        if track.kf is None:
+            track.kf = self._init_kf(bbox)
+        else:
+            cx, cy = self._get_center(bbox)
+            track.kf.correct(np.array([cx, cy, bbox[2] - bbox[0], bbox[3] - bbox[1]], dtype=np.float32).reshape(4, 1))
         track.bbox = bbox
         track.keypoints = float_kps
         track.last_seen_time = now

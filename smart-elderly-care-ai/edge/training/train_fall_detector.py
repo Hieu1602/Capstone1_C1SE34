@@ -1,6 +1,7 @@
 """
 train_fall_detector.py
-Huấn luyện mô hình phân loại Té ngã (Fall Classifier) từ bộ dữ liệu GMDCSA-24.
+Huấn luyện mô hình phân loại Té ngã (Fall Classifier) từ GMDCSA-24 và video tự quay
+(kể cả hard negative: nằm ngủ, cúi nhặt đồ, ngồi xuống ghế - xem data/README.md).
 Sử dụng YOLOv8-Pose trích xuất 17 điểm khớp xương (Keypoints) kết hợp
 Đặc trưng Động học (Kinematic Features) và thuật toán Random Forest / Gradient Boosting.
 
@@ -11,7 +12,6 @@ Sử dụng YOLOv8-Pose trích xuất 17 điểm khớp xương (Keypoints) kế
 """
 
 import argparse
-import glob
 import json
 import logging
 import os
@@ -30,13 +30,15 @@ import joblib
 import numpy as np
 from sklearn.ensemble import ExtraTreesClassifier, GradientBoostingClassifier, RandomForestClassifier, VotingClassifier
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score, precision_score, recall_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 
 # Đảm bảo import được module của edge
 EDGE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(EDGE_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.ai.vision.pose_detector import PoseDetector
+from fall_dataset import list_videos
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("FallTrainer")
@@ -124,34 +126,37 @@ def compute_kinematic_features(
 # ---------------------------------------------------------------------------
 
 def extract_features_from_dataset(
-    dataset_dir: Path,
+    dataset_dirs: List[Path],
     pose_detector: PoseDetector,
     max_videos_per_class: Optional[int] = None,
     sample_stride: int = 2,
-) -> Tuple[np.ndarray, np.ndarray, List[str]]:
+) -> Tuple[np.ndarray, np.ndarray, List[str], List[str]]:
     """
-    Duyệt qua các Subject trong GMDCSA-24, trích xuất vector đặc trưng và nhãn.
-    Nhãn: 1 = Fall (Té ngã), 0 = ADL (Sinh hoạt bình thường).
+    Duyệt video trong các thư mục dataset, trích xuất vector đặc trưng và nhãn.
+    Nhãn: 1 = Fall (Té ngã), 0 = ADL / hard negative (Sinh hoạt bình thường).
+    Trả về (X, y, video nguồn của từng mẫu, loại hoạt động của từng mẫu).
     """
     x_list: List[np.ndarray] = []
     y_list: List[int] = []
     video_sources: List[str] = []
+    categories: List[str] = []
 
-    fall_videos = sorted(glob.glob(str(dataset_dir / "Subject *" / "Fall" / "*.mp4")))
-    adl_videos = sorted(glob.glob(str(dataset_dir / "Subject *" / "ADL" / "*.mp4")))
+    videos = [v for d in dataset_dirs for v in list_videos(d)]
+    fall_videos = [v for v in videos if v[1] == 1]
+    adl_videos = [v for v in videos if v[1] == 0]
 
     if max_videos_per_class:
         fall_videos = fall_videos[:max_videos_per_class]
         adl_videos = adl_videos[:max_videos_per_class]
 
-    logger.info("Tìm thấy %d video Fall và %d video ADL.", len(fall_videos), len(adl_videos))
+    logger.info("Tìm thấy %d video Fall và %d video không ngã.", len(fall_videos), len(adl_videos))
 
-    all_tasks = [(v, 1) for v in fall_videos] + [(v, 0) for v in adl_videos]
+    all_tasks = fall_videos + adl_videos
     total_tasks = len(all_tasks)
 
-    for idx, (video_path, label) in enumerate(all_tasks, 1):
-        rel_name = Path(video_path).relative_to(dataset_dir)
-        cap = cv2.VideoCapture(video_path)
+    for idx, (video_path, label, category) in enumerate(all_tasks, 1):
+        rel_name = video_path
+        cap = cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
             logger.warning("Không thể mở video: %s", video_path)
             continue
@@ -172,9 +177,9 @@ def extract_features_from_dataset(
 
             # Chạy PoseDetector
             raw_out = pose_detector._infer_onnx(pose_detector._preprocess(frame))
-            bboxes, kps_list = pose_detector._postprocess(raw_out, frame.shape)
+            bboxes, kps_list, scores = pose_detector._postprocess(raw_out, frame.shape)
 
-            if not bboxes or not kps_list:
+            if not bboxes or scores[0] < pose_detector.conf_threshold:
                 prev_hip_y = None
                 continue
 
@@ -182,22 +187,24 @@ def extract_features_from_dataset(
             bbox = bboxes[0]
             kps_tuples = [(kp.x, kp.y, kp.confidence) for kp in kps_list[0]]
 
-            feat, hip_y = compute_kinematic_features(kps_tuples, bbox, prev_hip_y, fps)
+            # prev_hip_y cách sample_stride frame -> chia fps để vận tốc đúng đơn vị /giây như lúc chạy thật
+            feat, hip_y = compute_kinematic_features(kps_tuples, bbox, prev_hip_y, fps / sample_stride)
             prev_hip_y = hip_y
 
             if feat is not None:
                 x_list.append(feat)
                 y_list.append(label)
                 video_sources.append(str(rel_name))
+                categories.append(category)
                 extracted_count += 1
 
         cap.release()
         logger.info("[%d/%d] Đã xử lý %s: %d mẫu trích xuất (Nhãn: %s)",
-                    idx, total_tasks, rel_name, extracted_count, "FALL" if label == 1 else "ADL")
+                    idx, total_tasks, rel_name, extracted_count, category)
 
     X = np.array(x_list, dtype=np.float32)
     y = np.array(y_list, dtype=np.int64)
-    return X, y, video_sources
+    return X, y, video_sources, categories
 
 
 # ---------------------------------------------------------------------------
@@ -207,18 +214,20 @@ def extract_features_from_dataset(
 def train_and_evaluate(
     X: np.ndarray,
     y: np.ndarray,
+    groups: np.ndarray,
+    categories: np.ndarray,
     output_model_path: Path,
     metrics_path: Path,
 ) -> Dict:
     """
-    Chia tập train/test (80/20), huấn luyện Random Forest & Extra Trees,
-    đánh giá ma trận nhầm lẫn và lưu model.
+    Chia train/test ~80/20 THEO VIDEO (frame của 1 video không nằm ở cả 2 tập),
+    huấn luyện ensemble, đánh giá ma trận nhầm lẫn + báo nhầm theo loại hoạt động, lưu model.
     """
-    logger.info("Tổng số mẫu huấn luyện: %d (Fall: %d, ADL: %d)", len(y), (y == 1).sum(), (y == 0).sum())
+    logger.info("Tổng số mẫu huấn luyện: %d (Fall: %d, không ngã: %d) từ %d video",
+                len(y), (y == 1).sum(), (y == 0).sum(), len(set(groups)))
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.20, random_state=42, stratify=y
-    )
+    train_idx, test_idx = next(StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42).split(X, y, groups))
+    X_train, X_test, y_train, y_test = X[train_idx], X[test_idx], y[train_idx], y[test_idx]
 
     # 1. Khởi tạo mô hình Ensemble (Random Forest + Extra Trees + Gradient Boosting)
     clf = VotingClassifier(
@@ -263,6 +272,13 @@ def train_and_evaluate(
 
     report = classification_report(y_test, y_pred, target_names=["ADL", "FALL"], output_dict=True)
 
+    # Tỉ lệ frame bị đoán nhầm là ngã theo từng loại hoạt động không ngã (adl, sleeping, bending, sitting...)
+    test_cats = categories[test_idx]
+    false_fall_by_category = {
+        str(cat): round(float(y_pred[test_cats == cat].mean()), 4)
+        for cat in sorted(set(test_cats)) if cat != "fall"
+    }
+
     importances = np.mean([est.feature_importances_ for est in clf.estimators_], axis=0)
     metrics = {
         "accuracy": round(float(acc) * 100, 2),
@@ -279,6 +295,9 @@ def train_and_evaluate(
         "total_samples": len(y),
         "train_samples": len(y_train),
         "test_samples": len(y_test),
+        "train_videos": len(set(groups[train_idx])),
+        "test_videos": len(set(groups[test_idx])),
+        "false_fall_rate_by_category": false_fall_by_category,
         "feature_importances": {
             "aspect_ratio": round(float(importances[0]), 4),
             "norm_hip_y": round(float(importances[1]), 4),
@@ -311,12 +330,13 @@ def train_and_evaluate(
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="Huấn luyện mô hình Phát hiện Té ngã GMDCSA-24")
-    parser.add_argument("--dataset-dir", type=str, default="data/raw/GMDCSA-24", help="Đường dẫn đến thư mục dataset")
+    parser = argparse.ArgumentParser(description="Huấn luyện mô hình Phát hiện Té ngã (GMDCSA-24 + video tự quay)")
+    parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/GMDCSA-24", "data/raw/custom"],
+                        help="Các thư mục dataset (bỏ qua thư mục không tồn tại)")
     parser.add_argument("--model-path", type=str, default="edge/src/ai/vision/models/yolov8n-pose.onnx", help="Đường dẫn YOLOv8-pose ONNX")
     parser.add_argument("--output-model", type=str, default="edge/src/ai/vision/models/fall_classifier.pkl", help="Đường dẫn xuất file mô hình")
     parser.add_argument("--output-metrics", type=str, default="data/processed/training_metrics.json", help="Đường dẫn xuất metrics")
-    parser.add_argument("--max-videos", type=int, default=15, help="Số video tối đa mỗi lớp để train nhanh (0 để chạy toàn bộ)")
+    parser.add_argument("--max-videos", type=int, default=0, help="Số video tối đa mỗi lớp để train nhanh (0 để chạy toàn bộ)")
     parser.add_argument("--stride", type=int, default=2, help="Khoảng bước frame khi trích xuất")
     parser.add_argument("--from-cache", action="store_true", help="Huấn luyện trực tiếp từ data/processed/features_cache.npz")
     args = parser.parse_args()
@@ -325,7 +345,7 @@ def main():
     if not project_root.exists():
         project_root = Path(".")
 
-    dataset_path = project_root / args.dataset_dir
+    dataset_paths = [project_root / d for d in args.dataset_dir if (project_root / d).exists()]
     pose_model_path = project_root / args.model_path
     output_model = project_root / args.output_model
     output_metrics = project_root / args.output_metrics
@@ -336,11 +356,14 @@ def main():
             logger.error("Không tìm thấy cache đặc trưng tại: %s", features_cache)
             sys.exit(1)
         cached = np.load(features_cache)
-        X, y = cached["X"], cached["y"]
+        if "groups" not in cached.files:
+            logger.error("Cache cũ không có thông tin video nguồn (cần để chia theo video). Chạy lại không dùng --from-cache.")
+            sys.exit(1)
+        X, y, groups, categories = cached["X"], cached["y"], cached["groups"], cached["categories"]
         logger.info("Đã nạp %d mẫu từ cache: %s", len(X), features_cache)
     else:
-        if not dataset_path.exists():
-            logger.error("Không tìm thấy thư mục dataset tại: %s", dataset_path)
+        if not dataset_paths:
+            logger.error("Không tìm thấy thư mục dataset nào trong: %s", args.dataset_dir)
             sys.exit(1)
 
         logger.info("Khởi tạo PoseDetector với mô hình: %s", pose_model_path)
@@ -349,23 +372,25 @@ def main():
         detector.load_model()
 
         max_vids = None if args.max_videos <= 0 else args.max_videos
-        logger.info("Bắt đầu trích xuất đặc trưng từ GMDCSA-24 (max %s video/class, stride=%d)...", max_vids, args.stride)
+        logger.info("Bắt đầu trích xuất đặc trưng từ %s (max %s video/class, stride=%d)...",
+                    [str(p) for p in dataset_paths], max_vids, args.stride)
         
         t_start = time.time()
-        X, y, sources = extract_features_from_dataset(dataset_path, detector, max_videos_per_class=max_vids, sample_stride=args.stride)
+        X, y, sources, cats = extract_features_from_dataset(dataset_paths, detector, max_videos_per_class=max_vids, sample_stride=args.stride)
+        groups, categories = np.array(sources), np.array(cats)
         extract_time = time.time() - t_start
         logger.info("Trích xuất xong %d mẫu trong %.1f giây.", len(X), extract_time)
 
         # Lưu cache đặc trưng
         features_cache.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(features_cache, X=X, y=y)
+        np.savez_compressed(features_cache, X=X, y=y, groups=groups, categories=categories)
         logger.info("Đã lưu cache đặc trưng vào: %s", features_cache)
 
     # Huấn luyện mô hình
-    metrics = train_and_evaluate(X, y, output_model, output_metrics)
+    metrics = train_and_evaluate(X, y, groups, categories, output_model, output_metrics)
 
     print("\n" + "=" * 60)
-    print("           KẾT QUẢ HUẤN LUYỆN MÔ HÌNH TÉ NGÃ GMDCSA-24")
+    print("           KẾT QUẢ HUẤN LUYỆN MÔ HÌNH TÉ NGÃ")
     print("=" * 60)
     print(f"  * Tổng số khung hình (Samples):    {metrics['total_samples']}")
     print(f"  * Độ chính xác (Accuracy):          {metrics['accuracy']}%")
@@ -378,6 +403,11 @@ def main():
     print(f"      - Báo động nhầm (False Fall):       {metrics['confusion_matrix']['false_fall']}")
     print(f"      - Bỏ sót ca ngã (False ADL):        {metrics['confusion_matrix']['false_adl']}")
     print(f"      - Đoán đúng Té ngã (True Fall):     {metrics['confusion_matrix']['true_fall']}")
+    print("-" * 60)
+    print(f"  * Train/Test theo video:           {metrics['train_videos']}/{metrics['test_videos']} video")
+    print("  * Tỉ lệ frame báo nhầm theo loại hoạt động:")
+    for cat, rate in metrics["false_fall_rate_by_category"].items():
+        print(f"      - {cat:18s}: {rate:.1%}")
     print("-" * 60)
     print("  * Mức độ quan trọng của đặc trưng (Feature Importances):")
     for feat_name, imp in sorted(metrics['feature_importances'].items(), key=lambda x: x[1], reverse=True):

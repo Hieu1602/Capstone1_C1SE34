@@ -182,7 +182,7 @@ export function buildUnifiedNotifications(params: {
 
   // 1. Cảnh báo khẩn cấp & Thông báo hệ thống từ incidents (đồng bộ bộ lọc với Web)
   incidents.forEach((inc) => {
-    const isCritical = inc.alert_level === 'CRITICAL' || inc.alert_type === 'FALL_DETECTED' || inc.alert_type === 'LOW_SPO2';
+    const isCritical = inc.alert_level === 'CRITICAL' || (!inc.alert_level && inc.alert_type === 'FALL_DETECTED') || inc.alert_type === 'LOW_SPO2';
     const rawMsg = inc.message || '';
     const msgLower = rawMsg.toLowerCase();
 

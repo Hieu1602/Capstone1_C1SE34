@@ -75,6 +75,9 @@ const DEFAULT_SNOOZE: AlarmSnoozeInfo = {
 export const isUrgentIncident = (inc?: { alert_level?: string | null } | null) =>
   inc?.alert_level === 'HIGH' || inc?.alert_level === 'CRITICAL';
 
+export const isCriticalIncident = (inc?: { alert_level?: string | null; alert_type?: string | null } | null) =>
+  Boolean(inc && (inc.alert_level === 'CRITICAL' || (!inc.alert_level && inc.alert_type === 'FALL_DETECTED')));
+
 export const useAlertStore = create<AlertState>()((set, _get) => ({
   incidents: [],
   alarmSnooze: { ...DEFAULT_SNOOZE },
@@ -152,7 +155,7 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
       );
 
       const hasOtherCritical = updatedIncidents.some(
-        (inc) => !inc.is_acknowledged && (inc.alert_level === 'CRITICAL' || inc.alert_type === 'FALL_DETECTED')
+        (inc) => !inc.is_acknowledged && isCriticalIncident(inc)
       );
 
       return {
@@ -218,9 +221,7 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
       );
 
       const reopened = updatedIncidents.find((i) => i.id === incidentId);
-      const isCritical = Boolean(
-        reopened && (reopened.alert_level === 'CRITICAL' || reopened.alert_type === 'FALL_DETECTED')
-      );
+      const isCritical = isCriticalIncident(reopened);
 
       return {
         incidents: updatedIncidents,

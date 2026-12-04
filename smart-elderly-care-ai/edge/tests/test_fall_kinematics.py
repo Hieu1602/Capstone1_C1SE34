@@ -46,6 +46,15 @@ class FallKinematicsTests(unittest.TestCase):
         frames += [snapshot(1.3 + i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(10)]
         self.assertFalse(run(frames))
 
+    def test_moving_on_floor_waits_before_alert(self):
+        # Ngã xuống nhưng vẫn cử động (chân dịch 20px mỗi frame): chưa báo trong 3s, báo khi quá 5s
+        def lying_moving(n, t0):
+            return [snapshot(t0 + i * 0.1, 360.0, 160 - 20 * (i % 2), 10, (20, 320, 300, 400)) for i in range(n)]
+
+        standing = [snapshot(i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(5)]
+        self.assertFalse(run(standing + lying_moving(30, 0.5)))
+        self.assertTrue(run(standing + lying_moving(60, 0.5)))
+
 
 if __name__ == "__main__":
     unittest.main()

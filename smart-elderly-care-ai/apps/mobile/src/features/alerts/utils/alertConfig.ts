@@ -406,11 +406,11 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   let severityColor = '#2563EB';
   let severityBg = '#EFF6FF';
 
-  if (level === 'CRITICAL' || type === 'FALL_DETECTED' || type === 'CRITICAL_TRIAD' || type === 'CARDIO_COLLAPSE') {
+  if (level === 'CRITICAL' || (!item.alert_level && type === 'FALL_DETECTED') || type === 'CRITICAL_TRIAD' || type === 'CARDIO_COLLAPSE') {
     severityLabel = 'Khẩn cấp - Cực kỳ nguy hiểm';
     severityColor = '#DC2626';
     severityBg = '#FEE2E2';
-  } else if (level === 'HIGH' || type === 'HIGH_HEART_RATE' || type === 'LOW_SPO2' || type === 'ACOUSTIC_DISTRESS') {
+  } else if (level === 'HIGH' || type === 'FALL_DETECTED' || type === 'HIGH_HEART_RATE' || type === 'LOW_SPO2' || type === 'ACOUSTIC_DISTRESS') {
     severityLabel = 'Cảnh báo mức độ cao';
     severityColor = '#EA580C';
     severityBg = '#FFF7ED';

@@ -70,6 +70,8 @@ class PoseDetector:
         self.backend = None  # 'rknn' | 'onnx'
         self.input_shape = (640, 640)
         self.conf_threshold: float = config.get("confidence_threshold", 0.60)
+        # ByteTrack: detection điểm thấp (low..conf) vẫn được giữ để cứu track bị che khuất
+        self.track_low_threshold: float = min(config.get("track_low_threshold", 0.10), self.conf_threshold)
         fall_cfg = config.get("fall_detection", {})
         self.horizontal_ratio_threshold: float = fall_cfg.get(
             "horizontal_ratio_threshold", 0.5
@@ -90,6 +92,7 @@ class PoseDetector:
             stitching_distance_threshold=fall_cfg.get("stitching_distance_threshold", 120.0),
             sedentary_threshold_sec=sedentary_alert_sec,
             kinematic_config=fall_cfg,
+            high_score_threshold=self.conf_threshold,
         )
 
 
@@ -166,9 +169,10 @@ class PoseDetector:
     # Inference
     # ------------------------------------------------------------------
 
-    def detect(self, frame: np.ndarray) -> PoseResult:
+    def detect(self, frame: np.ndarray, now: Optional[float] = None) -> PoseResult:
         """
         Chạy inference trên một frame BGR numpy array.
+        now: timestamp của frame (giây); mặc định time.time(). Truyền vào khi đọc video file.
         Trả về PoseResult.
         """
         if self.model is None:
@@ -181,15 +185,21 @@ class PoseDetector:
         else:
             raw_output = self._infer_onnx(preprocessed)
 
-        bboxes, keypoints_list = self._postprocess(raw_output, frame.shape)
-        now = time.time()
+        all_bboxes, all_keypoints, scores = self._postprocess(raw_output, frame.shape)
+        if now is None:
+            now = time.time()
 
-        # Cập nhật bộ theo dõi Multi-Person Tracker với Causal Track Stitching
+        # ByteTrack: tracker nhận cả detection điểm thấp, phần còn lại chỉ dùng detection điểm cao
         kps_tuples = [
             [(kp.x, kp.y, kp.confidence) for kp in kps]
-            for kps in keypoints_list
+            for kps in all_keypoints
         ]
-        active_tracks = self.tracker.update(bboxes, kps_tuples, now=now, raw_frame=frame)
+        active_tracks = self.tracker.update(
+            all_bboxes, kps_tuples, now=now, raw_frame=frame, scores=scores
+        )
+        high = [i for i, s in enumerate(scores) if s >= self.conf_threshold]
+        bboxes = [all_bboxes[i] for i in high]
+        keypoints_list = [all_keypoints[i] for i in high]
 
         # Đánh giá sự kiện ngã & bất động kéo dài từ các track
         is_fall_detected = False
@@ -215,7 +225,7 @@ class PoseDetector:
         # Làm mờ khuôn mặt thời gian thực (bảo vệ quyền riêng tư người cao tuổi)
         anonymized = None
         if self.enable_face_blur:
-            anonymized = blur_faces(frame, keypoints_list)
+            anonymized = blur_faces(frame, all_keypoints)
 
         max_conf = max(
             track_confidences
@@ -265,21 +275,23 @@ class PoseDetector:
         self,
         raw_output: List,
         original_shape: Tuple,
-    ) -> Tuple[List, List]:
+    ) -> Tuple[List, List, List[float]]:
         """
-        Parse YOLOv8-Pose output thành danh sách bounding boxes và keypoints chuẩn xác.
+        Parse YOLOv8-Pose output thành (bboxes, keypoints, scores), giữ mọi detection
+        có score >= track_low_threshold, sắp xếp theo score giảm dần.
         """
         import cv2  # type: ignore
 
         bboxes: List[Tuple[float, float, float, float]] = []
         keypoints_list: List[List[Keypoint]] = []
+        det_scores: List[float] = []
 
         if raw_output is None or len(raw_output) == 0:
-            return bboxes, keypoints_list
+            return bboxes, keypoints_list, det_scores
 
         output = raw_output[0]  # shape: (1, 56, 8400)
         if output is None or len(output) == 0:
-            return bboxes, keypoints_list
+            return bboxes, keypoints_list, det_scores
 
         h_orig, w_orig = original_shape[:2]
         h_in, w_in = self.input_shape
@@ -287,11 +299,11 @@ class PoseDetector:
         # Transpose từ (56, 8400) sang (8400, 56)
         preds = np.transpose(output[0])
         scores = preds[:, 4]
-        mask = scores >= self.conf_threshold
+        mask = scores >= self.track_low_threshold
         filtered_preds = preds[mask]
 
         if len(filtered_preds) == 0:
-            return bboxes, keypoints_list
+            return bboxes, keypoints_list, det_scores
 
         raw_boxes = []
         confidences = []
@@ -300,9 +312,9 @@ class PoseDetector:
             raw_boxes.append([int(cx - w / 2), int(cy - h / 2), int(w), int(h)])
             confidences.append(float(row[4]))
 
-        nms_indices = cv2.dnn.NMSBoxes(raw_boxes, confidences, self.conf_threshold, 0.45)
+        nms_indices = cv2.dnn.NMSBoxes(raw_boxes, confidences, self.track_low_threshold, 0.45)
         if len(nms_indices) == 0:
-            return bboxes, keypoints_list
+            return bboxes, keypoints_list, det_scores
 
         for i in nms_indices:
             row = filtered_preds[i]
@@ -314,6 +326,7 @@ class PoseDetector:
             x2 = min(float(w_orig), float(cx + w / 2) * w_orig / w_in)
             y2 = min(float(h_orig), float(cy + h / 2) * h_orig / h_in)
             bboxes.append((x1, y1, x2, y2))
+            det_scores.append(float(row[4]))
 
             # 17 keypoints (x, y, conf)
             kps: List[Keypoint] = []
@@ -325,7 +338,7 @@ class PoseDetector:
                 kps.append(Keypoint(x=kp_x, y=kp_y, confidence=kp_conf))
             keypoints_list.append(kps)
 
-        return bboxes, keypoints_list
+        return bboxes, keypoints_list, det_scores
 
     # ------------------------------------------------------------------
     # Fall Detection Logic
