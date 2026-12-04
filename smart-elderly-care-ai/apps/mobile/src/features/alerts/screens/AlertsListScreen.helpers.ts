@@ -13,7 +13,6 @@ export type FilterType = 'ALL' | 'CRITICAL' | 'VITAL' | 'MEDICATION' | 'APPOINTM
 export const VALID_FILTERS: readonly FilterType[] = [
   'ALL',
   'CRITICAL',
-  'VITAL',
   'MEDICATION',
   'APPOINTMENT',
 ];

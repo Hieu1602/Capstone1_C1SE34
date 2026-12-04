@@ -417,8 +417,10 @@ export const patientApi = {
 
 // 5. Notifications & Incidents API
 export const incidentsApi = {
-  list: (deviceId?: string, limit = 100) =>
-    api.get('/notifications', { params: { device_id: deviceId, limit } }),
+  list: (deviceId?: string, limit = 100, alertTypes?: readonly string[]) =>
+    api.get('/notifications', {
+      params: { device_id: deviceId, limit, alert_type: alertTypes?.length ? alertTypes.join(',') : undefined },
+    }),
   get: (id: string) => api.get(`/incidents/${id}`),
   acknowledge: (id: string, notes?: string) =>
     api.post(`/incidents/${id}/acknowledge`, null, { params: { note: notes } }),

@@ -80,10 +80,13 @@ class CRUDIncident:
         offset: int = 0,
         current_user_id: Optional[UUID] = None,
         target_role: Optional[str] = None,
+        alert_types: Optional[List[str]] = None,
     ) -> List[Incident]:
         query = select(Incident).options(selectinload(Incident.acknowledged_user)).order_by(Incident.created_at.desc())
         if device_id:
             query = query.where(Incident.device_id == device_id)
+        if alert_types:
+            query = query.where(Incident.alert_type.in_(alert_types))
         if alert_level:
             query = query.where(Incident.alert_level == alert_level)
 

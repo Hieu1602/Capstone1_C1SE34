@@ -29,6 +29,7 @@ async def list_incidents(
     device_id: str | None = Query(default=None),
     alert_level: str | None = Query(default=None),
     target_role: str | None = Query(default=None, description="Lọc đối tượng nhận: doctor | doctor_analytics | family | caregiver"),
+    alert_type: str | None = Query(default=None, description="Lọc theo loại cảnh báo, nhiều loại cách nhau bởi dấu phẩy"),
     limit: int = Query(default=20, le=500),
     offset: int = Query(default=0),
     db: AsyncSession = Depends(get_db),
@@ -41,7 +42,9 @@ async def list_incidents(
     """
     curr_uid = current_user.id if current_user else None
     effective_target_role = target_role or ("doctor" if (current_user and current_user.role == "doctor") else None)
-    cache_key = f"cache:incidents:u_{str(curr_uid)}:r_{effective_target_role or 'all'}:d_{device_id or 'all'}:l_{alert_level or 'all'}:lim_{limit}:off_{offset}"
+    alert_types = sorted({t.strip() for t in (alert_type or "").split(",") if t.strip()}) or None
+    types_key = ",".join(alert_types) if alert_types else "all"
+    cache_key = f"cache:incidents:u_{str(curr_uid)}:r_{effective_target_role or 'all'}:d_{device_id or 'all'}:l_{alert_level or 'all'}:t_{types_key}:lim_{limit}:off_{offset}"
 
     # 1. Thử lấy từ Redis Cache (< 1ms)
     from app.services.redis import redis_service
@@ -65,6 +68,7 @@ async def list_incidents(
         offset=offset,
         current_user_id=curr_uid,
         target_role=effective_target_role,
+        alert_types=alert_types,
     )
 
     serialized = [IncidentOut.model_validate(inc).model_dump(mode="json") for inc in incidents]
