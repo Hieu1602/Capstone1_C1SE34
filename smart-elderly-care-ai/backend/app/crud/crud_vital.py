@@ -622,6 +622,24 @@ class CRUDVital:
                         alerts_to_create.sort(key=lambda x: ALERT_PRIORITY.get(x[0], 0), reverse=True)
                         alerts_to_create = [alerts_to_create[0]]
 
+                # Tránh tạo cảnh báo sinh hiệu trùng lặp khi camera cùng nhà vừa báo té ngã trong 60s gần nhất
+                if alerts_to_create and dev and dev.house_id:
+                    recent_fall = (await db.execute(
+                        select(Incident.id)
+                        .join(Device, Incident.device_id == Device.id)
+                        .where(
+                            Device.house_id == dev.house_id,
+                            Incident.alert_type.in_(("FALL_DETECTED", "AI_FALL_DETECTED")),
+                            Incident.is_acknowledged.is_(False),
+                            Incident.created_at >= datetime.now(timezone.utc) - timedelta(seconds=60),
+                        )
+                        .limit(1)
+                    )).scalar_one_or_none()
+                    if recent_fall:
+                        alerts_to_create = [
+                            a for a in alerts_to_create if a[0] in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")
+                        ]
+
                 for alert_type, alert_level, alert_msg, dedup_mins in alerts_to_create:
                     # 1. Chống lặp thông báo PIN (LOW_BATTERY / DEVICE_BATTERY_DEAD):
                     # Nếu sự cố pin tương ứng trên thiết bị đang chưa xử lý, TUYỆT ĐỐI không tạo mới lặp lại

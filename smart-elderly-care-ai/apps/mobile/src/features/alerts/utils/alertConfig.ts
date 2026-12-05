@@ -422,7 +422,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
 
   // 2. Trích xuất chỉ số sinh tồn & ngưỡng cảnh báo từ message / item
   const hrMatch = msg.match(/(\d{2,3})\s*(?:bpm|nhịp\/phút)/i);
-  const spo2Match = msg.match(/(\d{2,3})\s*%(?:\s*(?:SpO2|oxy))?/i);
+  const spo2Match = msg.match(/(?:SpO[2₂]|oxy)\s*(?:máu\s*)?(?:tụt(?:\s+sâu)?\s*)?\(?\s*(\d{2,3})\s*%|(\d{2,3})\s*%\s*(?:SpO[2₂]|oxy)/i);
   const tempMatch = msg.match(/(\d{2}(?:\.\d)?)\s*°?C/i);
   const hrThresholdMatch = msg.match(/(?:vượt|dưới|trên|ngưỡng(?:\s+an\s+toàn)?)\s*\(?\s*(\d{2,3})\s*(?:bpm|nhịp\/phút)/i);
   const spo2ThresholdMatch = msg.match(/(?:vượt|dưới|ngưỡng(?:\s+an\s+toàn)?)\s*\(?\s*(\d{2,3})\s*%/i);
@@ -430,7 +430,8 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   const spo2Threshold = spo2ThresholdMatch ? parseInt(spo2ThresholdMatch[1], 10) : null;
 
   const isFall = type === 'FALL_DETECTED' || type === 'AI_FALL_DETECTED';
-  const vitals = isFall ? currentVitals : null;
+  const hasNoWatch = /chưa có dữ liệu đồng hồ/i.test(msg);
+  const vitals = isFall && !hasNoWatch ? currentVitals : null;
 
   const hrVal = hrMatch
     ? parseInt(hrMatch[1], 10)
@@ -438,7 +439,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
     ? Math.round(vitals.heart_rate)
     : null;
   const spo2Val = spo2Match
-    ? parseInt(spo2Match[1], 10)
+    ? parseInt(spo2Match[1] || spo2Match[2], 10)
     : vitals?.spo2 != null && vitals.spo2 > 0
     ? Math.round(vitals.spo2)
     : null;
@@ -505,6 +506,24 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
       icon: 'videocam',
       status: 'danger',
     });
+
+    // Hiển thị thêm ô Âm thanh AI nếu sự cố có kèm audio_ai / notes.audio / thông điệp âm thanh xác nhận
+    let parsedAudio: any = null;
+    try {
+      const notesObj = typeof item.notes === 'string' ? JSON.parse(item.notes) : item.notes;
+      parsedAudio = notesObj?.audio || null;
+    } catch {}
+    const sourcesStr = Array.isArray(item.sources) ? item.sources.join(',') : String(item.sources || '');
+    const audioMatch = msg.match(/Âm thanh xác nhận:\s*([^|(]+)/i);
+    if (sourcesStr.includes('audio_ai') || parsedAudio || audioMatch) {
+      const isImpact = String(parsedAudio?.category || '').toUpperCase() === 'IMPACT';
+      metrics.push({
+        label: 'Âm thanh AI',
+        value: audioMatch ? audioMatch[1].trim() : isImpact ? 'Tiếng va đập' : 'Tiếng kêu cứu',
+        icon: 'volume-high',
+        status: isImpact ? 'warning' : 'danger',
+      });
+    }
   } else if (type === 'ACOUSTIC_DISTRESS') {
     metrics.push({
       label: 'AI YAMNet',
@@ -576,13 +595,26 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   };
 }
 
-export function getAlertConfig(alertType: string, notes?: string, message?: string): AlertConfig {
+export function getAlertConfig(alertType: string, notes?: string, message?: string, alertLevel?: string): AlertConfig {
   if (
     alertType === 'APPOINTMENT_REQUESTED' ||
     (alertType === 'APPOINTMENT_SCHEDULED' &&
       (notes?.includes('APPOINTMENT_REQUESTED') || message?.includes('đã đặt lịch khám')))
   ) {
     return ALERT_CONFIG_MAP.APPOINTMENT_REQUESTED;
+  }
+
+  if ((alertType === 'FALL_DETECTED' || alertType === 'AI_FALL_DETECTED') && alertLevel === 'HIGH') {
+    return {
+      title: 'NGHI NGỜ TÉ NGÃ (SINH HIỆU ỔN)',
+      badgeText: 'MỨC ĐỘ CAO',
+      badgeBg: '#FFF7ED',
+      badgeColor: '#EA580C',
+      iconName: 'warning',
+      iconColor: '#EA580C',
+      iconBg: '#FFEDD5',
+      isCritical: false,
+    };
   }
 
   return (

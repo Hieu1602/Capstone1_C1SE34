@@ -18,6 +18,8 @@ from typing import Callable, List, Optional
 
 import numpy as np
 
+from .keyword_spotter import VietnameseKeywordSpotter, normalize_audio_gain
+
 logger = logging.getLogger(__name__)
 
 DISTRESS_CLASSES = frozenset({
@@ -89,6 +91,14 @@ class SoundClassifier:
         # Cổng âm lượng trên tín hiệu gốc (trước auto-gain): nền phòng đo được peak ~0.001-0.013.
         self.min_peak: float = float(config.get("min_peak", os.getenv("AUDIO_MIN_PEAK", "0.03")))
         self.confirm_window_sec: float = float(config.get("distress_confirm_window_sec", 4.0))
+        self.speech_gate_threshold: float = float(
+            config.get("speech_gate_threshold", os.getenv("VN_SPEECH_GATE", "0.25"))
+        )
+        kw_env = os.getenv("VN_KEYWORD_ENABLED", "true").lower() in ("1", "true", "yes")
+        self.keyword_enabled: bool = bool(config.get("keyword_detection_enabled", kw_env))
+        self._keyword_spotter: Optional[VietnameseKeywordSpotter] = (
+            VietnameseKeywordSpotter(config) if self.keyword_enabled else None
+        )
         self._distress_hits: List[float] = []
 
         self._ort_session = None
@@ -109,6 +119,8 @@ class SoundClassifier:
                 self.model_path = onnx_path
                 self._class_names = self._load_class_names()
                 logger.info("[SoundClassifier] YAMNet ONNX loaded: %s (%d classes)", onnx_path, len(self._class_names))
+                if self._keyword_spotter is not None:
+                    self._keyword_spotter.load_model()
                 return
 
         try:
@@ -124,6 +136,8 @@ class SoundClassifier:
         self._interpreter.allocate_tensors()
         self._class_names = self._load_class_names()
         logger.info("[SoundClassifier] YAMNet TFLite loaded: %s", self.model_path)
+        if self._keyword_spotter is not None:
+            self._keyword_spotter.load_model()
 
     def _load_class_names(self) -> List[str]:
         """Load YAMNet class map CSV cạnh model file bằng csv.reader."""
@@ -144,14 +158,7 @@ class SoundClassifier:
         if self._ort_session is None and self._interpreter is None:
             raise RuntimeError("Model chưa load. Gọi load_model() trước.")
 
-        waveform = np.asarray(audio_chunk, dtype=np.float32)
-        if waveform.ndim > 1:
-            waveform = waveform.mean(axis=1)
-        rms = float(np.sqrt(np.mean(waveform ** 2))) if waveform.size else 0.0
-        peak = float(np.max(np.abs(waveform))) if waveform.size else 0.0
-        if rms > 0.002 and 0 < peak < 0.35:
-            waveform = waveform * min(0.5 / peak, 15.0)
-        waveform = np.clip(waveform, -1.0, 1.0)
+        waveform = normalize_audio_gain(audio_chunk)
 
         if self._ort_session is not None and self._ort_input_name:
             scores = self._ort_session.run(None, {self._ort_input_name: waveform})[0]
@@ -202,7 +209,14 @@ class SoundClassifier:
             if score >= DISTRESS_INSTANT_SCORE or len(self._distress_hits) >= 2:
                 self._distress_hits = []
                 return AudioAlertEvent(now, class_name, score, "DISTRESS", waveform)
-            return None
+            break
+
+        if not is_media and self._keyword_spotter is not None and self._keyword_spotter.ready:
+            top_class = results[0][0] if results else ""
+            if top_class == "Speech" or scores.get("Speech", 0.0) >= self.speech_gate_threshold:
+                kw = self._keyword_spotter.detect(waveform, now=now)
+                if kw:
+                    return AudioAlertEvent(now, f"Từ khóa: {kw}", 0.90, "DISTRESS", waveform)
         return None
 
     async def start(self, on_alert: Callable[[AudioAlertEvent], None]) -> None:

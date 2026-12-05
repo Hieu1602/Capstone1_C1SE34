@@ -1457,32 +1457,30 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     alarm_state = {"enabled": False, "task": None, "volume": 80}
 
     async def _synthesize_siren_mp3() -> bytes:
+        # Ghép sẵn 14.4s (18 cặp 960Hz/720Hz) trong 1 clip để không bị khựng giữa các nhịp gọi go2rtc
+        filter_graph = "[0:a][1:a]" * 18 + "concat=n=36:v=0:a=1"
         proc = await asyncio.create_subprocess_exec(
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-f", "lavfi", "-i", "sine=frequency=960:duration=0.4",
             "-f", "lavfi", "-i", "sine=frequency=720:duration=0.4",
-            "-filter_complex", "[0:a][1:a][0:a][1:a][0:a][1:a]concat=n=6:v=0:a=1",
+            "-filter_complex", filter_graph,
             "-f", "mp3", "pipe:1",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        audio_bytes, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+        audio_bytes, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
         return audio_bytes if proc.returncode == 0 else b""
 
     async def _siren_speaker_loop():
         try:
             siren_bytes = await _synthesize_siren_mp3()
-            if not siren_bytes:
+            if not siren_bytes or not alarm_state["enabled"]:
                 return
-            for _ in range(6):
-                if not alarm_state["enabled"]:
-                    break
-                await _dispatch_speaker_audio(
-                    siren_bytes,
-                    dst="tapo_intercom",
-                    volume=alarm_state["volume"],
-                )
-                await asyncio.sleep(2.6)
+            await _dispatch_speaker_audio(
+                siren_bytes,
+                dst="tapo_intercom",
+                volume=alarm_state["volume"],
+            )
         except asyncio.CancelledError:
             pass
         except Exception as err:
@@ -1850,15 +1848,16 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 alarm_state["volume"] = max(0, min(100, int(data["volume"])))
             except (TypeError, ValueError):
                 raise ValueError("volume must be 0..100") from None
-        if "enabled" not in data:
-            return web.json_response({"enabled": alarm_state["enabled"], "volume": alarm_state["volume"]})
-        enabled = data.get("enabled")
-        if type(enabled) is not bool:
-            raise ValueError("enabled must be boolean")
-        alarm_state["enabled"] = enabled
         src = request.query.get("src") if hasattr(request, "query") else None
-        if not enabled:
-            await _stop_camera_siren_async(src)
+        if "enabled" in data:
+            enabled = data.get("enabled")
+            if type(enabled) is not bool:
+                raise ValueError("enabled must be boolean")
+            alarm_state["enabled"] = enabled
+            if not enabled:
+                await _stop_camera_siren_async(src)
+        if data.get("trigger") is True and alarm_state["enabled"]:
+            await _play_camera_siren_async(src)
         return web.json_response({"enabled": alarm_state["enabled"], "volume": alarm_state["volume"]})
 
     async def video_mode(request):

@@ -144,6 +144,7 @@ export const CriticalEscalationModal: React.FC = () => {
 
   const isEscalatedState =
     activeEscalation.status === 'ESCALATED' || (autoCallEnabled && secondsLeft === 0);
+  const isWarningLevel = !isEscalatedState && (activeEscalation.delaySeconds || 0) >= 90;
 
   return (
     <Modal
@@ -153,16 +154,26 @@ export const CriticalEscalationModal: React.FC = () => {
       statusBarTranslucent
       onRequestClose={() => {}}
     >
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={[styles.container, isWarningLevel && { backgroundColor: '#B45309' }]}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {/* Huy hiệu cảnh báo khẩn cấp */}
           <View style={styles.topBadge}>
             <View style={styles.liveDot} />
-            <Text style={styles.topBadgeText}>CẢNH BÁO KHẨN CẤP • AUTO-ESCALATION SOS</Text>
+            <Text style={styles.topBadgeText}>
+              {isWarningLevel
+                ? 'CẢNH BÁO NGHI NGỜ • CHỜ XÁC NHẬN'
+                : 'CẢNH BÁO KHẨN CẤP • AUTO-ESCALATION SOS'}
+            </Text>
           </View>
 
           {/* Vòng tròn Icon & Đồng hồ đếm ngược */}
-          <Animated.View style={[styles.pulseCircle, { transform: [{ scale: pulseAnim }] }]}>
+          <Animated.View
+            style={[
+              styles.pulseCircle,
+              isWarningLevel && { backgroundColor: '#D97706' },
+              { transform: [{ scale: pulseAnim }] },
+            ]}
+          >
             <Ionicons name="warning" size={44} color="#FFFFFF" />
             {autoCallEnabled && !isEscalatedState && (
               <Text style={styles.countdownNumber}>{secondsLeft}s</Text>
@@ -171,7 +182,9 @@ export const CriticalEscalationModal: React.FC = () => {
 
           <Text style={styles.mainTitle}>
             {activeEscalation.alertType.includes('FALL')
-              ? 'PHÁT HIỆN TÉ NGÃ KHẨN CẤP!'
+              ? isWarningLevel
+                ? 'NGHI NGỜ TÉ NGÃ (SINH HIỆU ỔN)'
+                : 'PHÁT HIỆN TÉ NGÃ KHẨN CẤP!'
               : 'BÁO ĐỘNG ĐỎ SINH HIỆU!'}
           </Text>
 
@@ -217,8 +230,8 @@ export const CriticalEscalationModal: React.FC = () => {
               activeOpacity={0.85}
               onPress={handleCallNow}
             >
-              <Ionicons name="call" size={22} color="#DC2626" />
-              <Text style={styles.callNowText}>Gọi ngay 115</Text>
+              <Ionicons name="call" size={22} color={isWarningLevel ? '#B45309' : '#DC2626'} />
+              <Text style={[styles.callNowText, isWarningLevel && { color: '#B45309' }]}>Gọi ngay 115</Text>
             </TouchableOpacity>
 
             <TouchableOpacity

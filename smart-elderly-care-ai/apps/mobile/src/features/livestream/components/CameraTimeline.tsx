@@ -269,26 +269,6 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         };
     }, [cameraId, day.getTime()]);
 
-    const initialChecked = useRef(false);
-    useEffect(() => {
-        if (initialChecked.current) return;
-        initialChecked.current = true;
-        const now = new Date();
-        const past = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
-        cameraApi.timeline?.(past.toISOString(), now.toISOString(), cameraId)
-            ?.then(({ data }) => {
-                if (data?.items && data.items.length > 0) {
-                    const latestItem = data.items[0];
-                    const latestDate = new Date(latestItem.started_at);
-                    if (!sameLocalDay(latestDate, now)) {
-                        setDay(new Date(latestDate.getFullYear(), latestDate.getMonth(), latestDate.getDate()));
-                        setPlayhead(latestDate);
-                    }
-                }
-            })
-            ?.catch(() => {});
-    }, [cameraId]);
-
     useEffect(() => {
         if (viewport) requestAnimationFrame(() => scrollTo(playhead));
     }, [viewport, day.getTime(), zoomIndex]);

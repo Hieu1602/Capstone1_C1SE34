@@ -837,12 +837,14 @@ async def intercom_offer(request: Request, body: IntercomOffer, context=Depends(
                     rtsp_stream = device.config.stream_url
                     if "#transport=tcp" not in rtsp_stream:
                         rtsp_stream = f"{rtsp_stream}#transport=tcp"
+                    # Ưu tiên stream2 (sub-stream nhẹ, cùng audio PCMA/8000) để tránh tranh chấp stream1 với AI camera
+                    listen_primary = rtsp_stream.replace("/stream1", "/stream2") if "/stream1" in rtsp_stream else rtsp_stream
                     params = [
                         ("name", target_src),
-                        ("src", rtsp_stream),
+                        ("src", listen_primary),
                     ]
-                    if "/stream1" in rtsp_stream:
-                        params.append(("src", rtsp_stream.replace("/stream1", "/stream2")))
+                    if listen_primary != rtsp_stream:
+                        params.append(("src", rtsp_stream))
                     elif "/stream2" in rtsp_stream:
                         params.append(("src", rtsp_stream.replace("/stream2", "/stream1")))
                     params.append(("src", f"ffmpeg:{target_src}#audio=opus"))
@@ -1080,15 +1082,19 @@ class SpeakReminderRequest(BaseModel):
 
 class SpeakerVolumeRequest(BaseModel):
     volume: int = Field(ge=0, le=100)
+    enabled: bool | None = None
 
 
 @router.get("/speaker/volume")
 async def get_speaker_volume(context=Depends(viewer)):
-    """Đọc mức âm lượng loa nhắc nhở đã cấu hình cho camera (0-100)."""
+    """Đọc mức âm lượng và trạng thái bật/tắt loa nhắc nhở đã cấu hình cho camera."""
     _, (device, _) = context
     cfg = getattr(device, "config", None)
     extra = (cfg.extra_settings or {}) if cfg else {}
-    return {"volume": int(extra.get("speaker_volume", 80))}
+    return {
+        "volume": int(extra.get("speaker_volume", 80)),
+        "enabled": bool(extra.get("speaker_enabled", True)),
+    }
 
 
 @router.put("/speaker/volume")
@@ -1097,7 +1103,7 @@ async def set_speaker_volume(
     context=Depends(viewer),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lưu mức âm lượng loa nhắc nhở cho camera (0-100)."""
+    """Lưu mức âm lượng và trạng thái bật/tắt loa nhắc nhở cho camera."""
     _, (device, permissions) = context
     if not permissions["can_manage_devices"]:
         raise HTTPException(403, "Bạn không có quyền điều chỉnh âm lượng loa camera")
@@ -1105,17 +1111,23 @@ async def set_speaker_volume(
     cfg = getattr(device, "config", None)
     if cfg is None and hasattr(db, "get"):
         cfg = await db.get(DeviceConfig, device.id)
+    new_extra = {"speaker_volume": body.volume}
+    if body.enabled is not None:
+        new_extra["speaker_enabled"] = body.enabled
     if cfg is None:
-        cfg = DeviceConfig(device_id=device.id, extra_settings={"speaker_volume": body.volume})
+        cfg = DeviceConfig(device_id=device.id, extra_settings=new_extra)
         db.add(cfg)
     else:
-        cfg.extra_settings = {**(cfg.extra_settings or {}), "speaker_volume": body.volume}
+        cfg.extra_settings = {**(cfg.extra_settings or {}), **new_extra}
     await db.commit()
     try:
         await forward_camera(context, "/alarm", {"volume": body.volume})
     except Exception:
         pass
-    return {"volume": body.volume}
+    return {
+        "volume": body.volume,
+        "enabled": bool((cfg.extra_settings or {}).get("speaker_enabled", True)),
+    }
 
 
 @router.post("/speaker/speak")

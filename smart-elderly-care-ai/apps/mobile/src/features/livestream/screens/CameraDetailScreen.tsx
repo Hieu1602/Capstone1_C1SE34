@@ -614,6 +614,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                             incident.alert_type,
                                             (incident.notes || incident.note) ?? undefined,
                                             incident.message,
+                                            incident.alert_level,
                                         );
                                         const friendlyTime = formatFriendlyTime(
                                             incident.created_at,
