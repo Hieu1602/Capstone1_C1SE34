@@ -157,8 +157,10 @@ class PoseDetector:
             sess_options.inter_op_num_threads = 1
             sess_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            avail = ort.get_available_providers()
+            providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in avail] or ["CPUExecutionProvider"]
             self.model = ort.InferenceSession(
-                model_path, sess_options=sess_options, providers=["CPUExecutionProvider"]
+                model_path, sess_options=sess_options, providers=providers
             )
             return True
         except Exception as exc:  # noqa: BLE001

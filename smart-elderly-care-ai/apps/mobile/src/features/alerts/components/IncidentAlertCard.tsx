@@ -43,7 +43,7 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
     return () => { active = false; };
   }, [inc.thumbnail_url, inc.device_id]);
 
-  const config = getAlertConfig(inc.alert_type, inc.notes || inc.note, inc.message);
+  const config = getAlertConfig(inc.alert_type, inc.notes || inc.note, inc.message, inc.alert_level);
   const isCriticalActive = config.isCritical && !inc.is_acknowledged;
   const isHandled = Boolean(inc.is_acknowledged);
   const friendlyTime = formatFriendlyTime(inc.created_at, (key, count) =>

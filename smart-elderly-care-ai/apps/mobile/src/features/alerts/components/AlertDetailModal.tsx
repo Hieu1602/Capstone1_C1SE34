@@ -87,7 +87,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
   if (!item) return null;
 
   const assessment = analyzeAlertDetails(item, currentVitals);
-  const cfg = getAlertConfig(item.alert_type, item.notes, item.message);
+  const cfg = getAlertConfig(item.alert_type, item.notes, item.message, item.alert_level);
   const patientName = resolveAlertPatientName(item, patientsList, devices);
   const formatTime = (ts: any) =>
     formatFriendlyTime(ts, (k, c) => (c === undefined ? t(k) : t(k, { count: c })));

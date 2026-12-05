@@ -11,6 +11,7 @@ EDGE_DIR = Path(__file__).resolve().parents[1]
 if str(EDGE_DIR) not in sys.path:
     sys.path.insert(0, str(EDGE_DIR))
 
+from src.ai.audio.keyword_spotter import VietnameseKeywordSpotter, normalize_vi_text  # noqa: E402
 from src.ai.audio.sound_classifier import (  # noqa: E402
     DISTRESS_CLASSES,
     IMPACT_CLASSES,
@@ -105,3 +106,60 @@ class FallAudioWindowTests(unittest.TestCase):
         self.assertEqual(recent_audio_event(det, 100.0).class_name, "Screaming")
         self.assertIsNone(recent_audio_event(SimpleNamespace(recent_events=[]), 100.0))
         self.assertIsNone(recent_audio_event(None, 100.0))
+
+
+class VietnameseKeywordSpotterTests(unittest.TestCase):
+    def test_normalize_vi_text_handles_tones_and_keeps_vowels(self):
+        self.assertEqual(normalize_vi_text("  Đau quá, cứu tôi với! "), "đau qua cưu tôi vơi")
+        self.assertNotEqual(normalize_vi_text("đầu quá"), normalize_vi_text("đau quá"))
+
+    def test_match_keyword_respects_word_boundaries(self):
+        spotter = VietnameseKeywordSpotter({"vi_keywords": ["ngã rồi", "đau quá"]})
+        self.assertEqual(spotter.match_keyword("Trời ơi tôi bị ngã rồi"), "ngã rồi")
+        self.assertIsNone(spotter.match_keyword("Đi qua ngã tư đường"))
+        self.assertIsNone(spotter.match_keyword("bắt đầu quá trình"))
+
+    def test_rolling_window_and_cooldown(self):
+        spotter = VietnameseKeywordSpotter({"vi_keywords": ["cứu tôi"], "keyword_cooldown_sec": 4.0})
+        spotter._recognizer = object()
+        transcripts = iter(["cứu", "cứu tôi với", "cứu tôi với"])
+        spotter._transcribe = lambda buf: next(transcripts)
+
+        self.assertIsNone(spotter.detect(LOUD, now=10.0))
+        self.assertEqual(spotter.detect(LOUD, now=11.0), "cứu tôi")
+        # Trong thời gian cooldown không lặp lại báo động
+        self.assertIsNone(spotter.detect(LOUD, now=12.0))
+
+    def test_sound_classifier_gates_keyword_spotting_by_speech_and_media(self):
+        clf = SoundClassifier({"alert_confidence_threshold": 0.25})
+        clf._class_names = ["Television", "Speech", "Silence"]
+        clf._ort_input_name = "waveform"
+        clf._ort_session = MagicMock()
+
+        spotter = VietnameseKeywordSpotter({"vi_keywords": ["cứu tôi"]})
+        spotter._recognizer = object()
+        spotter._transcribe = lambda buf: "CỨU TÔI VỚI"
+        clf._keyword_spotter = spotter
+
+        # Khi top class là Television -> bỏ qua cả keyword spotting
+        clf._ort_session.run.return_value = [np.array([[0.85, 0.40, 0.05]], dtype=np.float32)]
+        self.assertIsNone(clf.classify_emergency(LOUD, now=10.0))
+
+        # Khi là tiếng nói bình thường (YAMNet không bắt Screaming) -> keyword spotter bắt "cứu tôi"
+        clf._ort_session.run.return_value = [np.array([[0.05, 0.85, 0.10]], dtype=np.float32)]
+        ev = clf.classify_emergency(LOUD, now=11.0)
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev.category, "DISTRESS")
+        self.assertEqual(ev.class_name, "Từ khóa: cứu tôi")
+
+    def test_real_zipformer_end_to_end_if_model_present(self):
+        import wave
+        model_dir = EDGE_DIR / "src" / "ai" / "audio" / "models" / "zipformer-vi"
+        wav_path = model_dir / "test_wavs" / "2.wav"
+        if not wav_path.is_file():
+            self.skipTest("zipformer-vi model/test_wavs not present")
+        spotter = VietnameseKeywordSpotter({"keyword_model_dir": str(model_dir), "vi_keywords": ["âm lượng"]})
+        self.assertTrue(spotter.load_model())
+        with wave.open(str(wav_path), "rb") as wf:
+            samples = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
+        self.assertEqual(spotter.detect(samples, now=50.0), "âm lượng")
