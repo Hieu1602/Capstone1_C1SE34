@@ -115,6 +115,25 @@ async def lifespan(app: FastAPI):
                         try:
                             from app.services.fall_watch_fusion import fuse_fall_with_watch
                             await fuse_fall_with_watch(session, payload)
+                            fusion_meta = (json.loads(payload.get("notes") or "{}").get("fusion") or {})
+                            if (fusion_meta.get("watch") or {}).get("abnormal") and fusion_meta.get("watch_device_id"):
+                                from datetime import datetime, timedelta, timezone
+                                from uuid import UUID
+                                from sqlalchemy import delete
+                                from app.models.incident import Incident
+
+                                await session.execute(
+                                    delete(Incident).where(
+                                        Incident.device_id == UUID(fusion_meta["watch_device_id"]),
+                                        Incident.is_acknowledged.is_(False),
+                                        Incident.alert_type.in_((
+                                            "CRITICAL_TRIAD", "CARDIO_COLLAPSE", "EXERTION_HYPOXIA",
+                                            "HIGH_HEART_RATE", "LOW_HEART_RATE", "LOW_SPO2",
+                                            "SUDDEN_HR_SPIKE", "SUDDEN_HR_DROP", "FEVER_TACHYCARDIA",
+                                        )),
+                                        Incident.created_at >= datetime.now(timezone.utc) - timedelta(seconds=15),
+                                    )
+                                )
                         except Exception as fuse_err:
                             logger.warning("[Lifespan] Không kết hợp được dữ liệu đồng hồ: %s", fuse_err)
                     incident = await crud_incident.create_from_edge(session, payload)
@@ -124,6 +143,14 @@ async def lifespan(app: FastAPI):
                         await redis_service.invalidate_incidents_cache()
                     except Exception:
                         pass
+
+                    if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED") and incident.alert_level == "CRITICAL":
+                        try:
+                            from app.api.v1.endpoints.mobile.camera import extra_sources, forward
+                            cam_id = str(incident.device_id)
+                            await forward("/alarm", {"trigger": True}, camera_id=cam_id if cam_id in extra_sources() else None)
+                        except Exception as siren_err:
+                            logger.debug("[Lifespan] Camera siren trigger skipped: %s", siren_err)
 
                     # Real-time WebSocket broadcast & Auto-Escalation (45s)
                     try:
@@ -207,7 +234,7 @@ async def lifespan(app: FastAPI):
                             from sqlalchemy import select, or_
 
                             # Chờ tối đa 20s để VideoArchive trên Edge upload snapshot + clip 5s lên S3 (đo thực tế ~17s) và cập nhật DB
-                            if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED"):
+                            if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED") and incident.alert_level == "CRITICAL":
                                 for _ in range(40):
                                     has_clip = bool(incident.video_clip_url) and not incident.video_clip_url.startswith("/recordings/")
                                     has_thumb = bool(incident.thumbnail_url) and not incident.thumbnail_url.startswith("/recordings/")

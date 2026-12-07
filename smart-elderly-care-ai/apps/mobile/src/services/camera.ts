@@ -272,9 +272,13 @@ export const cameraApi = {
             { ...sourceConfig(cameraId), timeout: 25000 },
         ),
     getSpeakerVolume: (cameraId?: string) =>
-        api.get<{ volume: number }>("/camera/speaker/volume", sourceConfig(cameraId)),
-    setSpeakerVolume: (volume: number, cameraId?: string) =>
-        api.put<{ volume: number }>("/camera/speaker/volume", { volume }, sourceConfig(cameraId)),
+        api.get<{ volume: number; enabled?: boolean }>("/camera/speaker/volume", sourceConfig(cameraId)),
+    setSpeakerVolume: (volume: number, cameraId?: string, enabled?: boolean) =>
+        api.put<{ volume: number; enabled?: boolean }>(
+            "/camera/speaker/volume",
+            { volume, ...(enabled !== undefined ? { enabled } : {}) },
+            sourceConfig(cameraId),
+        ),
     // WebView/trình duyệt không giữ mật khẩu camera hoặc JWT đăng nhập.
     /**
      * Xin ticket ngắn hạn cho một tài nguyên và ghép URL để trình phát mở.

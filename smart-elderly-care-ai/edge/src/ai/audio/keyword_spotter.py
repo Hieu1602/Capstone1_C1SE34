@@ -1,0 +1,166 @@
+"""
+keyword_spotter.py
+Offline Vietnamese emergency keyword spotting using sherpa-onnx Zipformer ASR.
+
+Runs only when YAMNet detects speech (gated) to keep Edge CPU usage minimal.
+Gracefully disables itself if sherpa-onnx or model files are unavailable.
+"""
+
+from collections import deque
+import logging
+import os
+from pathlib import Path
+import re
+import time
+import unicodedata
+from typing import Deque, List, Optional, Tuple
+
+import numpy as np
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_VI_KEYWORDS: Tuple[str, ...] = (
+    "cứu tôi",
+    "cứu với",
+    "giúp tôi",
+    "cứu cứu",
+    "đau quá",
+    "ngã rồi",
+    "té rồi",
+    "gọi cấp cứu",
+    "gọi bác sĩ",
+    "không thở được",
+    "khó thở quá",
+    "chóng mặt quá",
+)
+
+
+def normalize_audio_gain(audio_chunk: np.ndarray) -> np.ndarray:
+    """Chuẩn hóa float32 mono và khuếch đại nhẹ khi tín hiệu nói nhỏ."""
+    waveform = np.asarray(audio_chunk, dtype=np.float32)
+    if waveform.ndim > 1:
+        waveform = waveform.mean(axis=1)
+    rms = float(np.sqrt(np.mean(waveform ** 2))) if waveform.size else 0.0
+    peak = float(np.max(np.abs(waveform))) if waveform.size else 0.0
+    if rms > 0.002 and 0 < peak < 0.35:
+        waveform = waveform * min(0.5 / peak, 15.0)
+    return np.clip(waveform, -1.0, 1.0)
+
+
+_TONE_MARKS = frozenset("\u0300\u0301\u0303\u0309\u0323")
+
+
+def normalize_vi_text(text: str) -> str:
+    """Chuẩn hóa tiếng Việt về chữ thường, bỏ thanh điệu nhưng giữ nguyên nguyên âm/đ để tránh khớp nhầm."""
+    if not text:
+        return ""
+    decomposed = unicodedata.normalize("NFD", text.lower())
+    no_tones = unicodedata.normalize("NFC", "".join(ch for ch in decomposed if ch not in _TONE_MARKS))
+    cleaned = re.sub(r"[^\w\s]|_", " ", no_tones, flags=re.UNICODE)
+    return " ".join(cleaned.split())
+
+
+class VietnameseKeywordSpotter:
+    """Nhận diện cụm từ khóa khẩn cấp tiếng Việt offline từ luồng PCM 16kHz."""
+
+    def __init__(self, config: Optional[dict] = None):
+        cfg = config or {}
+        default_dir = Path(__file__).resolve().parent / "models" / "zipformer-vi"
+        self.model_dir = Path(
+            cfg.get("keyword_model_dir")
+            or os.getenv("VN_KEYWORD_MODEL_DIR")
+            or str(default_dir)
+        )
+        self.sample_rate: int = int(cfg.get("sample_rate", 16000))
+        self.window_sec: float = float(cfg.get("keyword_window_sec", 3.5))
+        self.cooldown_sec: float = float(cfg.get("keyword_cooldown_sec", 4.0))
+        self.num_threads: int = max(1, int(cfg.get("keyword_num_threads", os.getenv("AI_NUM_THREADS", "2"))))
+
+        raw_keywords = cfg.get("vi_keywords") or os.getenv("VN_EMERGENCY_KEYWORDS", "")
+        if isinstance(raw_keywords, str):
+            phrases = [p.strip() for p in raw_keywords.split(",") if p.strip()] or list(DEFAULT_VI_KEYWORDS)
+        else:
+            phrases = [str(p).strip() for p in raw_keywords if str(p).strip()] or list(DEFAULT_VI_KEYWORDS)
+
+        self.keywords: List[Tuple[str, str]] = [
+            (p, normalize_vi_text(p)) for p in phrases if normalize_vi_text(p)
+        ]
+        self._recognizer = None
+        self._chunks: Deque[Tuple[float, np.ndarray]] = deque()
+        self._last_trigger_at: float = -1e9
+
+    @property
+    def ready(self) -> bool:
+        return self._recognizer is not None
+
+    def load_model(self) -> bool:
+        """Nạp mô hình Zipformer tiếng Việt; trả False nếu thiếu thư viện hoặc file model."""
+        required = ("tokens.txt", "encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx")
+        if not all((self.model_dir / name).is_file() for name in required):
+            logger.info("[KeywordSpotter] Chưa có model tại %s — bỏ qua bắt từ khóa tiếng Việt.", self.model_dir)
+            return False
+        try:
+            import sherpa_onnx  # type: ignore
+            self._recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+                tokens=str(self.model_dir / "tokens.txt"),
+                encoder=str(self.model_dir / "encoder.int8.onnx"),
+                decoder=str(self.model_dir / "decoder.onnx"),
+                joiner=str(self.model_dir / "joiner.int8.onnx"),
+                num_threads=self.num_threads,
+                sample_rate=self.sample_rate,
+                feature_dim=80,
+                decoding_method="greedy_search",
+            )
+            logger.info("[KeywordSpotter] Zipformer tiếng Việt sẵn sàng (%d từ khóa).", len(self.keywords))
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[KeywordSpotter] Không nạp được sherpa-onnx (%s) — chỉ chạy YAMNet.", exc)
+            self._recognizer = None
+            return False
+
+    def match_keyword(self, transcript: str) -> Optional[str]:
+        """Trả về từ khóa gốc đầu tiên khớp theo ranh giới từ trong transcript."""
+        norm_text = normalize_vi_text(transcript)
+        if not norm_text:
+            return None
+        padded = f" {norm_text} "
+        for display_kw, norm_kw in self.keywords:
+            if f" {norm_kw} " in padded:
+                return display_kw
+        return None
+
+    def _transcribe(self, waveform: np.ndarray) -> str:
+        if self._recognizer is None:
+            return ""
+        stream = self._recognizer.create_stream()
+        stream.accept_waveform(self.sample_rate, waveform)
+        self._recognizer.decode_stream(stream)
+        return str(stream.result.text or "")
+
+    def detect(self, audio_chunk: np.ndarray, now: Optional[float] = None) -> Optional[str]:
+        """Đưa chunk 16kHz vào cửa sổ trượt và kiểm tra từ khóa khẩn cấp tiếng Việt."""
+        if not self.ready or audio_chunk is None or audio_chunk.size == 0:
+            return None
+        now = time.time() if now is None else now
+        if now - self._last_trigger_at < self.cooldown_sec:
+            return None
+
+        wav = np.asarray(audio_chunk, dtype=np.float32)
+        if wav.ndim > 1:
+            wav = wav.mean(axis=1)
+
+        self._chunks.append((now, wav))
+        while self._chunks and (now - self._chunks[0][0]) > self.window_sec:
+            self._chunks.popleft()
+
+        buf = normalize_audio_gain(np.concatenate([chunk for _, chunk in self._chunks]))
+
+        transcript = self._transcribe(buf)
+        if transcript:
+            logger.debug("[KeywordSpotter] Transcript: %s", transcript)
+        matched = self.match_keyword(transcript)
+        if matched:
+            self._chunks.clear()
+            self._last_trigger_at = now
+            return matched
+        return None

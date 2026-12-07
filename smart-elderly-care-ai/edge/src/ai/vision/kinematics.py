@@ -125,14 +125,16 @@ class KinematicFallEngine:
         l_sh, r_sh = kps[5], kps[6]
         l_hip, r_hip = kps[11], kps[12]
 
-        # Kiểm tra độ tin cậy
-        if min(l_sh[2], r_sh[2], l_hip[2], r_hip[2]) < 0.2:
+        # Dùng các khớp vai/hông đủ tin cậy (tránh trả về 0° khi người nằm nghiêng làm khuất 1 bên)
+        sh_pts = [p for p in (l_sh, r_sh) if p[2] >= 0.2]
+        hip_pts = [p for p in (l_hip, r_hip) if p[2] >= 0.2]
+        if not sh_pts or not hip_pts:
             return 0.0
 
-        sh_x = (l_sh[0] + r_sh[0]) / 2.0
-        sh_y = (l_sh[1] + r_sh[1]) / 2.0
-        hip_x = (l_hip[0] + r_hip[0]) / 2.0
-        hip_y = (l_hip[1] + r_hip[1]) / 2.0
+        sh_x = sum(p[0] for p in sh_pts) / len(sh_pts)
+        sh_y = sum(p[1] for p in sh_pts) / len(sh_pts)
+        hip_x = sum(p[0] for p in hip_pts) / len(hip_pts)
+        hip_y = sum(p[1] for p in hip_pts) / len(hip_pts)
 
         dx = abs(sh_x - hip_x)
         dy = abs(sh_y - hip_y)
@@ -270,35 +272,39 @@ class KinematicFallEngine:
 
         for past_snap in reversed(list(history)[:-1]):
             dt = now - past_snap.timestamp
-            if 0.2 <= dt <= 0.6:
-                dy = curr_snap.hip_center_y - past_snap.hip_center_y
-                drop_velocity = (dy / body_h) / dt
+            if dt > 0.85:
                 break
+            if dt >= 0.2:
+                dy = curr_snap.hip_center_y - past_snap.hip_center_y
+                drop_velocity = max(drop_velocity, (dy / body_h) / dt)
 
         # 2. Đánh giá tư thế thấp / nằm trên mặt phẳng (Low posture)
-        # Bắt buộc người phải nằm ngang (aspect_ratio) VÀ trục cột sống nghiêng (spine_angle)
+        # Bắt buộc người phải nằm ngang (aspect_ratio) VÀ trục cột sống nghiêng (spine_angle),
+        # hoặc khung bao rất dẹt ngang (aspect_ratio >= 1.8) khi keypoint bị khuất lúc nằm trên sàn.
         is_low_posture = (
             (aspect_ratio >= self.aspect_ratio_threshold and curr_snap.spine_angle_deg >= self.fallen_angle_threshold)
-            or (aspect_ratio >= 1.45 and curr_snap.spine_angle_deg >= 45.0)
+            or (aspect_ratio >= 1.45 and curr_snap.spine_angle_deg >= 30.0)
+            or (aspect_ratio >= 1.8)
         ) and not self.legs_upright(curr_snap.keypoints)
 
-        # 3. Tính năng lượng chuyển động (Motion Energy) để phát hiện bất động
+        # 3. Tính năng lượng chuyển động (Motion Energy) trên trung bình trượt 3 frame để lọc nhiễu rung keypoint của YOLO
         recent_movement = 0.0
         if len(history) >= 5:
             snaps = list(history)[-5:]
-            diffs = []
-            for s1, s2 in zip(snaps[:-1], snaps[1:]):
-                k1 = s1.keypoints
-                k2 = s2.keypoints
-                pt_diff = [
-                    math.hypot(p1[0] - p2[0], p1[1] - p2[1])
-                    for p1, p2 in zip(k1, k2)
-                    if p1[2] > 0.3 and p2[2] > 0.3
-                ]
-                if pt_diff:
-                    diffs.append(sum(pt_diff) / len(pt_diff))
-            if diffs:
-                recent_movement = sum(diffs) / len(diffs)
+            n_kps = min(len(s.keypoints) for s in snaps)
+            pt_diff = []
+            for i in range(n_kps):
+                w1 = [s.keypoints[i] for s in snaps[:3] if s.keypoints[i][2] > 0.3]
+                w2 = [s.keypoints[i] for s in snaps[2:] if s.keypoints[i][2] > 0.3]
+                if w1 and w2:
+                    x1 = sum(p[0] for p in w1) / len(w1)
+                    y1 = sum(p[1] for p in w1) / len(w1)
+                    x2 = sum(p[0] for p in w2) / len(w2)
+                    y2 = sum(p[1] for p in w2) / len(w2)
+                    # Chia 2 vì tâm 2 cửa sổ (snaps[:3] và snaps[2:]) cách nhau 2 bước frame
+                    pt_diff.append(math.hypot(x2 - x1, y2 - y1) / 2.0)
+            if pt_diff:
+                recent_movement = sum(pt_diff) / len(pt_diff)
 
         is_immobile = recent_movement < self.motion_energy_threshold
 
@@ -357,25 +363,33 @@ class KinematicFallEngine:
         is_fall_event = False
         is_stroke_alert = False
 
-        if current_state in (PostureState.STANDING, PostureState.SITTING, PostureState.DRINKING, PostureState.LYING):
+        if current_state == PostureState.LYING:
+            # Khi đã ở tư thế nằm, chuẩn hóa vận tốc theo chiều dài cơ thể để tránh bbox dẹt làm nhiễu dv
+            eff_drop_v = drop_velocity * (body_h / max(body_h, w, 1.0))
+            if eff_drop_v >= self.drop_velocity_threshold and is_low_posture:
+                new_state = PostureState.FALLING
+            elif not is_low_posture and curr_snap.spine_angle_deg < 45.0:
+                knee_angle = self.calculate_knee_angle(curr_snap.keypoints)
+                if knee_angle < 135.0 or aspect_ratio > 0.55:
+                    new_state = PostureState.SITTING
+                else:
+                    new_state = PostureState.STANDING
+
+        elif current_state in (PostureState.STANDING, PostureState.SITTING, PostureState.DRINKING):
             # A. Kiểm tra nguy cơ té ngã (kết hợp Động học và Machine Learning)
+            # Nhánh ML vẫn phải đi kèm pha rơi xuống (drop_velocity >= 0.35) để tránh báo nhầm khi nằm ngủ.
             is_ml_fall = ml_fall_prob is not None and ml_fall_prob >= 0.65
-            if (drop_velocity >= self.drop_velocity_threshold and is_low_posture) or (is_ml_fall and is_low_posture):
+            if is_low_posture and (
+                drop_velocity >= self.drop_velocity_threshold
+                or (is_ml_fall and drop_velocity >= 0.35)
+            ):
                 new_state = PostureState.FALLING
             elif is_low_posture and aspect_ratio > 1.4 and drop_velocity > 0.45:
                 # Trượt ngã có gia tốc rơi đáng kể
                 new_state = PostureState.FALLING
-            elif current_state != PostureState.LYING and is_low_posture and drop_velocity < 0.35 and not is_ml_fall:
+            elif is_low_posture and drop_velocity < 0.35:
                 # Nằm xuống giường/sofa từ từ nghỉ ngơi hoặc ngủ (không phải ngã)
                 new_state = PostureState.LYING
-            elif current_state == PostureState.LYING:
-                # Đang nằm bình thường: kiểm tra khi nào ngồi dậy hoặc đứng dậy
-                if not is_low_posture and curr_snap.spine_angle_deg < 45.0:
-                    knee_angle = self.calculate_knee_angle(curr_snap.keypoints)
-                    if knee_angle < 135.0 or aspect_ratio > 0.55:
-                        new_state = PostureState.SITTING
-                    else:
-                        new_state = PostureState.STANDING
             else:
                 # B. Phân loại sinh hoạt thường nhật (ADL)
                 if self.is_hand_to_mouth_gesture(curr_snap.keypoints):
@@ -397,8 +411,8 @@ class KinematicFallEngine:
                 ):
                     new_state = PostureState.FALLEN
                     is_fall_event = True  # Kích hoạt báo động ngã khẩn cấp
-            else:
-                # Người đó đứng lên hoặc ngồi dậy ngay -> Báo giả hoặc phục hồi
+            elif curr_snap.spine_angle_deg < 35.0 and aspect_ratio < 0.9:
+                # Chỉ hủy FALLING khi người đó thực sự đứng/ngồi thẳng dậy (tránh nhiễu 1 frame làm mất trạng thái)
                 new_state = PostureState.STANDING
 
         elif current_state == PostureState.FALLEN:

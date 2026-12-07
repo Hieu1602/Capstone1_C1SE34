@@ -32,9 +32,9 @@ ai:
     fallback_model: src/ai/vision/models/yolov8n-pose.onnx
     model_path: src/ai/vision/models/yolov8n-pose.rknn
 ble:
-  auth_key: 7d964ff812ce46b4b1c0656e6438f0f0
+  auth_key: 30DDC66A5D5F6854B3EADA09B4F50884
   characteristic_uuid: 00002a37-0000-1000-8000-00805f9b34fb
-  device_mac: CC:EB:B4:44:D1:ED
+  device_mac: E7:B4:03:7F:56:17
   device_name: Xiaomi Smart Band 7 7713
   enabled: true
   poll_interval_sec: 5

@@ -336,6 +336,8 @@ async def speak_to_camera(
         return {"ok": False, "skipped": True, "reason": "Camera đang bật chế độ riêng tư (is_sleep)"}
 
     extra = (cfg.extra_settings or {}) if cfg else {}
+    if not force and extra.get("speaker_enabled") is False:
+        return {"ok": False, "skipped": True, "reason": "Loa thông minh Hub đang tắt"}
     resolved_vol = 80 if volume is None and extra.get("speaker_volume") is None else int(volume if volume is not None else extra.get("speaker_volume", 80))
     resolved_vol = max(0, min(100, resolved_vol))
     if resolved_vol <= 0:

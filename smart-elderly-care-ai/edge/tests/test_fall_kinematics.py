@@ -47,13 +47,47 @@ class FallKinematicsTests(unittest.TestCase):
         self.assertFalse(run(frames))
 
     def test_moving_on_floor_waits_before_alert(self):
-        # Ngã xuống nhưng vẫn cử động (chân dịch 20px mỗi frame): chưa báo trong 3s, báo khi quá 5s
+        # Ngã xuống nhưng vẫn cử động chân (dịch chuyển 20px/frame): chưa báo trong 3s, báo khi quá 5s
         def lying_moving(n, t0):
-            return [snapshot(t0 + i * 0.1, 360.0, 160 - 20 * (i % 2), 10, (20, 320, 300, 400)) for i in range(n)]
+            return [snapshot(t0 + i * 0.1, 360.0, 160 + 20 * i, 10, (20, 320, 300, 400)) for i in range(n)]
 
         standing = [snapshot(i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(5)]
         self.assertFalse(run(standing + lying_moving(30, 0.5)))
         self.assertTrue(run(standing + lying_moving(60, 0.5)))
+
+    def test_lying_with_high_ml_prob_does_not_false_alarm(self):
+        # Đang nằm ngủ (không có pha rơi nhanh) dù ML dự đoán xác suất ngã cao vẫn không báo ngã
+        class AlwaysFallML:
+            def predict_proba(self, _feats):
+                return [[0.05, 0.95]]
+
+        engine = KinematicFallEngine({"min_fallen_duration": 1.5, "drop_velocity_threshold": 0.55})
+        engine.ml_classifier = AlwaysFallML()
+        history, state, entered, fired = deque(maxlen=30), PostureState.LYING, 0.0, False
+        for i in range(30):
+            snap = snapshot(i * 0.1, 360.0, 160, 10, (20, 320, 300, 400))
+            history.append(snap)
+            new_state, _, is_fall, _ = engine.analyze_track(history, state, entered)
+            if new_state != state:
+                state, entered = new_state, snap.timestamp
+            fired = fired or is_fall
+        self.assertFalse(fired)
+
+    def test_occluded_side_while_lying_flat_still_confirms_fall(self):
+        # Khi ngã nằm nghiêng bị khuất 1 bên vai/hông, góc cột sống và aspect_ratio >= 1.8 vẫn giữ trạng thái nằm để xác nhận ngã
+        kps = [(0.0, 0.0, 0.0)] * 17
+        kps[5] = (50.0, 350.0, 0.9)   # vai trái thấy rõ
+        kps[6] = (50.0, 350.0, 0.05)  # vai phải bị khuất
+        kps[11] = (150.0, 355.0, 0.9) # hông trái thấy rõ
+        kps[12] = (150.0, 355.0, 0.05)# hông phải bị khuất
+        self.assertGreater(KinematicFallEngine.calculate_spine_angle(kps), 80.0)
+
+        standing = [snapshot(i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(5)]
+        occluded_floor = [
+            FrameKeypointSnapshot(0.5 + i * 0.1, kps, (20, 320, 300, 400), 355.0, spine_angle_deg=0.0, aspect_ratio=3.5)
+            for i in range(25)
+        ]
+        self.assertTrue(run(standing + occluded_floor))
 
 
 if __name__ == "__main__":

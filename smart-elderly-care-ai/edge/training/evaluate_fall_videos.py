@@ -45,6 +45,7 @@ def build_config(rule_only: bool) -> dict:
         "fallen_angle_threshold": float(os.getenv("FALL_ANGLE_THRESHOLD", "55.0")),
         "aspect_ratio_threshold": float(os.getenv("FALL_ASPECT_RATIO", "1.25")),
         "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "1.5")),
+        "max_fallen_wait_sec": float(os.getenv("FALL_MAX_WAIT_SEC", "2.2")),
     }
     if rule_only:
         fall_cfg["classifier_model"] = ""
@@ -57,7 +58,7 @@ def build_config(rule_only: bool) -> dict:
     }
 
 
-def evaluate_video(video: Path, cfg: dict, model, backend) -> dict:
+def evaluate_video(video: Path, cfg: dict, model, backend, target_fps: float = 0.0) -> dict:
     # Detector mới cho mỗi video để tracker/trạng thái không dính từ video trước; dùng lại model đã load.
     detector = PoseDetector(cfg)
     detector.model, detector.backend = model, backend
@@ -67,17 +68,20 @@ def evaluate_video(video: Path, cfg: dict, model, backend) -> dict:
     if not cap.isOpened():
         return {"error": "không mở được video"}
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    frame_idx, alerts = 0, []
+    step = max(1, round(fps / target_fps)) if target_fps > 0 else 1
+    frame_idx, processed, alerts = 0, 0, []
     while True:
         ok, frame = cap.read()
         if not ok:
             break
-        t = frame_idx / fps
-        if detector.detect(frame, now=t).is_fall_detected:
-            alerts.append(round(t, 2))
+        if frame_idx % step == 0:
+            t = frame_idx / fps
+            if detector.detect(frame, now=t).is_fall_detected:
+                alerts.append(round(t, 2))
+            processed += 1
         frame_idx += 1
     cap.release()
-    return {"frames": frame_idx, "fall_alert": bool(alerts), "alert_times_sec": alerts}
+    return {"frames": processed, "fall_alert": bool(alerts), "alert_times_sec": alerts}
 
 
 def summarize(results: list) -> dict:
@@ -99,6 +103,7 @@ def main():
     parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/custom", "data/raw/GMDCSA-24"])
     parser.add_argument("--output", default="data/processed/eval_report.json")
     parser.add_argument("--rule-only", action="store_true", help="Tắt model ML, chỉ đánh giá luật động học")
+    parser.add_argument("--target-fps", type=float, default=0.0, help="Lấy mẫu về N fps (vd 15) để đánh giá nhanh hơn")
     args = parser.parse_args()
 
     project_root = Path("smart-elderly-care-ai") if Path("smart-elderly-care-ai").exists() else Path(".")
@@ -120,7 +125,7 @@ def main():
     results = []
     for i, (video, label, category) in enumerate(videos, 1):
         r = {"video": str(video), "label": label, "category": category}
-        r.update(evaluate_video(video, cfg, loader.model, loader.backend))
+        r.update(evaluate_video(video, cfg, loader.model, loader.backend, target_fps=args.target_fps))
         results.append(r)
         logger.info("[%d/%d] %-10s %s -> %s", i, len(videos), category, video.name,
                     r.get("error") or ("BÁO NGÃ" if r["fall_alert"] else "không báo"))

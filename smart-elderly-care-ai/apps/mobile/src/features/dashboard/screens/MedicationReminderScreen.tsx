@@ -63,6 +63,10 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     (state) => state.volumes[cameraSpeakerVolumeKey(defaultCameraId)],
   );
   const setCachedSpeakerVolume = useCameraSpeakerVolumeStore((state) => state.setVolume);
+  const cachedSpeakerEnabled = useCameraSpeakerVolumeStore(
+    (state) => state.enabledByCamera[cameraSpeakerVolumeKey(defaultCameraId)],
+  );
+  const setCachedSpeakerEnabled = useCameraSpeakerVolumeStore((state) => state.setEnabled);
   const [checkingPerms, setCheckingPerms] = useState(true);
   const isSpecialUser = userRole === 'admin' || userRole === 'doctor' || role === 'admin' || role === 'doctor';
   const hasNoHouse = !isSpecialUser && (!household_id || has_house === false);
@@ -125,7 +129,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     );
 
   // Trạng thái bật/tắt phát giọng nói nhắc nhở qua Loa thông minh Edge Hub (FR12)
-  const [hubVoiceReminderEnabled, setHubVoiceReminderEnabled] = useState(true);
+  const [hubVoiceReminderEnabled, setHubVoiceReminderEnabled] = useState(cachedSpeakerEnabled ?? true);
   const [isPlayingTestVoice, setIsPlayingTestVoice] = useState(false);
 
   // Bộ lọc hiển thị theo buổi: Buổi sáng | Buổi trưa | Buổi chiều | Buổi tối
@@ -416,30 +420,39 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const speakerVolumeRef = useRef(80);
   speakerVolumeRef.current = speakerVolume;
 
+  const speakerRequestSeq = useRef(0);
+
   useFocusEffect(
     useCallback(() => {
-      if (typeof cachedSpeakerVolume === 'number') {
-        setSpeakerVolume(cachedSpeakerVolume);
-        return;
-      }
+      const seq = ++speakerRequestSeq.current;
       let isFocused = true;
       cameraApi.getSpeakerVolume(defaultCameraId).then((res) => {
-        if (isFocused && typeof res.data?.volume === 'number') {
+        if (!isFocused || seq !== speakerRequestSeq.current) return;
+        if (typeof res.data?.volume === 'number') {
           setSpeakerVolume(res.data.volume);
           setCachedSpeakerVolume(defaultCameraId, res.data.volume);
         }
+        if (typeof res.data?.enabled === 'boolean') {
+          setHubVoiceReminderEnabled(res.data.enabled);
+          setCachedSpeakerEnabled(defaultCameraId, res.data.enabled);
+        }
       }).catch(() => {});
       return () => { isFocused = false; };
-    }, [cachedSpeakerVolume, defaultCameraId, setCachedSpeakerVolume])
+    }, [defaultCameraId, setCachedSpeakerEnabled, setCachedSpeakerVolume])
   );
 
   useEffect(() => {
     if (typeof cachedSpeakerVolume === 'number') setSpeakerVolume(cachedSpeakerVolume);
   }, [cachedSpeakerVolume]);
 
+  useEffect(() => {
+    if (typeof cachedSpeakerEnabled === 'boolean') setHubVoiceReminderEnabled(cachedSpeakerEnabled);
+  }, [cachedSpeakerEnabled]);
+
   const persistSpeakerVolume = (vol: number) => {
+    speakerRequestSeq.current += 1;
     setCachedSpeakerVolume(defaultCameraId, vol);
-    cameraApi.setSpeakerVolume(vol, defaultCameraId).catch(() => {});
+    cameraApi.setSpeakerVolume(vol, defaultCameraId, hubVoiceReminderEnabled).catch(() => {});
   };
 
   const volumeResponder = useRef(
@@ -801,7 +814,10 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                   LocalizedAlert.alert('Không có quyền thay đổi', 'Chỉ Chủ hộ hoặc người được ủy quyền mới có thể cấu hình loa nhắc nhở.');
                   return;
                 }
+                speakerRequestSeq.current += 1;
                 setHubVoiceReminderEnabled(val);
+                setCachedSpeakerEnabled(defaultCameraId, val);
+                cameraApi.setSpeakerVolume(speakerVolume, defaultCameraId, val).catch(() => {});
               }}
               disabled={!canManageRecords}
               trackColor={{ false: isDarkMode ? '#334155' : '#CBD5E1', true: Colors.primary }}
