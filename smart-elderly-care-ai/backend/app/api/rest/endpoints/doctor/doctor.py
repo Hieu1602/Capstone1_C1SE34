@@ -1,6 +1,6 @@
 """
 doctor.py – Endpoints nghiệp vụ y khoa dành cho Bác sĩ gia đình.
-Vị trí: backend/app/api/v1/endpoints/doctor.py
+Vị trí: backend/app/api/rest/endpoints/doctor.py
 """
 
 from datetime import datetime, timezone

@@ -15,10 +15,10 @@ import pytest
 from jose import jwt
 
 from app.api.deps import get_db
-from app.api.v1.endpoints.mobile import auth as auth_ep
-from app.api.v1.endpoints.mobile import houses as houses_ep
-from app.api.v1.endpoints.mobile import incidents as incidents_ep
-from app.api.v1.endpoints.mobile import patients as patients_ep
+from app.api.rest.endpoints.auth import auth as auth_ep
+from app.api.rest.endpoints.care import houses as houses_ep
+from app.api.rest.endpoints.care import incidents as incidents_ep
+from app.api.rest.endpoints.care import patients as patients_ep
 from app.core.config import settings
 from app.core.security import create_access_token, hash_password
 from app.main import app

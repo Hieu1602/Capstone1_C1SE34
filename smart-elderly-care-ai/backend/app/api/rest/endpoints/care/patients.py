@@ -1,7 +1,7 @@
 """
 patients.py – API quản lý Hồ sơ người cao tuổi & Bệnh án chi tiết.
 Tương thích hoàn toàn với PatientMedicalRecordScreen trên Mobile App.
-Vị trí: backend/app/api/v1/endpoints/patients.py
+Vị trí: backend/app/api/rest/endpoints/patients.py
 """
 
 from typing import Any, Dict, List, Optional
@@ -608,7 +608,7 @@ async def get_enrolled_faces(
     """
     import json
     from sqlalchemy import select
-    from app.api.v1.endpoints.mobile.camera_archive import authenticate_ingest
+    from app.api.rest.endpoints.camera.camera_archive import authenticate_ingest
     from app.models.device import Device
     from app.models.elderly_profile import ElderlyProfile
 

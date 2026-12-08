@@ -1,6 +1,6 @@
 """
 houses.py – Endpoints quản lý Căn nhà, Chế độ an ninh và Phân quyền Thành viên (House Members RBAC).
-Vị trí: backend/app/api/v1/endpoints/mobile/houses.py
+Vị trí: backend/app/api/rest/endpoints/care/houses.py
 """
 
 import json

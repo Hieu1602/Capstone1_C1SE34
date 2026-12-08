@@ -22,7 +22,7 @@ from fastapi.exceptions import RequestValidationError
 from httpx import ASGITransport
 from sqlalchemy import delete, or_, select
 
-from app.api.v1.api import api_router
+from app.api.rest.api import api_router
 from app.api.websockets.vitals_ws import alert_clients, ws_router
 from app.core import database as db_mod
 from app.core.database import AsyncSessionFactory, engine, get_redis

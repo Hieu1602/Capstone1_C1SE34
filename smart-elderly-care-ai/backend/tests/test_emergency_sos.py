@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.endpoints.mobile import emergency
+from app.api.rest.endpoints.care import emergency
 from app.models.user import User
 from app.schemas.emergency import EmergencySOSRequest
 

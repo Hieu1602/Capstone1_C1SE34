@@ -675,7 +675,7 @@ asyncio.run(check())
 import asyncio, uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import HTTPException
-from app.api.v1.endpoints.mobile.houses import list_house_members
+from app.api.rest.endpoints.care.houses import list_house_members
 from app.crud.crud_house import crud_house
 
 async def run():

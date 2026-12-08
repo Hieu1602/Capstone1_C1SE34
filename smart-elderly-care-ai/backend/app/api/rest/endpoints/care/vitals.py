@@ -4,7 +4,7 @@ Hỗ trợ:
 - Lấy sinh hiệu hiện tại chuẩn hóa cho Dashboard (/vitals/current).
 - Tra cứu chỉ số mới nhất, lịch sử và thống kê theo mã phần cứng (VD: 'BLE_BAND_001') hoặc UUID.
 - Tiếp nhận dữ liệu đo mới (POST) và tự động đồng bộ sang TimescaleDB, Redis và WebSocket.
-Vị trí: backend/app/api/v1/endpoints/vitals.py
+Vị trí: backend/app/api/rest/endpoints/vitals.py
 """
 
 from datetime import datetime

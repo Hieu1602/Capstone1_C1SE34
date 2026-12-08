@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.api.v1.endpoints.mobile.devices import register_device
+from app.api.rest.endpoints.care.devices import register_device
 from app.crud.crud_device import crud_device
 from app.crud.crud_house import crud_house
 from app.schemas.device import DeviceConfigBase, DeviceConfigUpdate, DeviceCreate

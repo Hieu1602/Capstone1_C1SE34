@@ -11,7 +11,7 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI
 
-from app.api.v1.endpoints.mobile import camera_archive as archive
+from app.api.rest.endpoints.camera import camera_archive as archive
 from app.crud.crud_incident import CRUDIncident
 from app.models.camera_recording import CameraRecording
 

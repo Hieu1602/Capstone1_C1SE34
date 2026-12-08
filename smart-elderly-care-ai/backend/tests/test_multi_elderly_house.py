@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.api.v1.endpoints.mobile.patients import create_patient, delete_patient
+from app.api.rest.endpoints.care.patients import create_patient, delete_patient
 from app.crud.crud_elderly import crud_elderly
 from app.crud.crud_house import crud_house
 from app.schemas.patient import ElderlyProfileCreate
@@ -108,7 +108,7 @@ def test_crud_elderly_delete_profile_logic():
 
 # Kiểm tra endpoint lấy danh sách lời mời tham gia căn nhà đang chờ xác nhận.
 def test_get_my_house_invitations_returns_pending_invites():
-    from app.api.v1.endpoints.mobile.houses import get_my_house_invitations
+    from app.api.rest.endpoints.care.houses import get_my_house_invitations
 
     user = SimpleNamespace(id=uuid4(), role="doctor")
     member_id = uuid4()

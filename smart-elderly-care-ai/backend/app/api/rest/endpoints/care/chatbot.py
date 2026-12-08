@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 chatbot.py – Endpoint API Trợ lý AI SmartCare (UC.0 – Chatbot AI).
-Vị trí: backend/app/api/v1/endpoints/mobile/chatbot.py
+Vị trí: backend/app/api/rest/endpoints/care/chatbot.py
 
 Use Case UC.0 Compliance:
   Pre-conditions : Người dùng đã đăng nhập (get_current_user bắt buộc trên mọi endpoint nhạy cảm).

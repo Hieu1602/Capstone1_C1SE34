@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints.web_admin.users.admin import (
+from app.api.rest.endpoints.admin.users.admin import (
     router as admin_router,
     list_users,
     create_user_by_admin,
@@ -13,13 +13,13 @@ from app.api.v1.endpoints.web_admin.users.admin import (
     update_user_by_admin,
     delete_user_by_admin,
 )
-from app.api.v1.endpoints.web_admin.users.dormant import (
+from app.api.rest.endpoints.admin.users.dormant import (
     router as dormant_router,
     preview_dormant_users,
     execute_dormant_batch_action,
     dissolve_or_transfer_house,
 )
-from app.api.v1.endpoints.web_admin.users.helpers import (
+from app.api.rest.endpoints.admin.users.helpers import (
     DORMANCY_THRESHOLDS,
     DORMANT_DAYS_MAP,
     ROLE_GROUPS,
@@ -32,7 +32,7 @@ from app.api.v1.endpoints.web_admin.users.helpers import (
     get_user_dormancy_level,
     invalidate_users_cache,
 )
-from app.api.v1.endpoints.web_admin.users.profile import (
+from app.api.rest.endpoints.admin.users.profile import (
     router as profile_router,
     TwoFactorPreferenceUpdate,
     get_current_user_profile,

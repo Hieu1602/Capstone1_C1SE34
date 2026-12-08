@@ -71,7 +71,7 @@ from app.schemas.user import (
 )
 
 
-from app.api.v1.endpoints.web_admin.users.helpers import (
+from app.api.rest.endpoints.admin.users.helpers import (
     DORMANCY_THRESHOLDS,
     DORMANT_DAYS_MAP,
     ROLE_GROUPS,

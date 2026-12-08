@@ -134,7 +134,7 @@ def create_mqtt_handlers(
                     ):
                         # Gửi lệnh kích hoạt còi hú tới camera khi té ngã CRITICAL và bỏ qua nếu camera không phản hồi.
                         try:
-                            from app.api.v1.endpoints.mobile.camera import extra_sources, forward
+                            from app.api.rest.endpoints.camera.camera import extra_sources, forward
 
                             cam_id = str(incident.device_id)
                             await forward(
