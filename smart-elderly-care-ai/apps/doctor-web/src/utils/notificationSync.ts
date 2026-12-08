@@ -10,6 +10,7 @@ export const NOTIFS_SYNC_EVENT = 'seca_notifications_sync';
 
 /** Khóa lưu "đã đọc" theo từng tài khoản – tránh 2 bác sĩ dùng chung trình duyệt dùng chung trạng thái */
 const readStorageKey = () => `${READ_STORAGE_KEY}:${useDoctorAuthStore.getState().user?.id || 'anonymous'}`;
+// Tạo khóa localStorage lưu thời điểm đọc thông báo theo ID bác sĩ hiện tại.
 const readAtStorageKey = () => `${READ_AT_STORAGE_KEY}:${useDoctorAuthStore.getState().user?.id || 'anonymous'}`;
 
 // ===================== Đồng bộ "đã đọc" với server (kèm giờ đọc) =====================
@@ -18,6 +19,7 @@ const readAtStorageKey = () => `${READ_AT_STORAGE_KEY}:${useDoctorAuthStore.getS
 /** Mã chuẩn gửi lên server cho 1 thông báo */
 export const canonicalReadKey = (id: string, rawIncidentId?: string) => (rawIncidentId ? `inc_${rawIncidentId}` : id);
 
+// Đọc bản đồ thời điểm đọc thông báo từ localStorage của người dùng hiện tại.
 function getReadAtMap(): Record<string, string> {
   try {
     return JSON.parse(localStorage.getItem(readAtStorageKey()) || '{}');
@@ -26,6 +28,7 @@ function getReadAtMap(): Record<string, string> {
   }
 }
 
+// Lưu bản đồ thời điểm đọc thông báo vào localStorage theo khóa tài khoản.
 function saveReadAtMap(map: Record<string, string>): void {
   try {
     localStorage.setItem(readAtStorageKey(), JSON.stringify(map));
@@ -46,6 +49,7 @@ function addServerKey(set: Set<string>, key: string): void {
   if (key.startsWith('inc_')) set.add(key.slice(4));
 }
 
+// Xóa khóa thông báo và mã sự cố tương ứng khỏi tập ID đã đọc.
 function removeServerKey(set: Set<string>, key: string): void {
   set.delete(key);
   if (key.startsWith('inc_')) set.delete(key.slice(4));

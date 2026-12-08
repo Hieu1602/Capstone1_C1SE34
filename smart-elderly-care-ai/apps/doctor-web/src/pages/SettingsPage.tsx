@@ -21,6 +21,7 @@ import {
 import { KeyRound, FileCheck2, Monitor, CheckCircle2 } from 'lucide-react';
 import { getDoctorInitial } from '../utils/text';
 
+// Trang cài đặt hồ sơ cá nhân, tùy chọn thông báo và giao diện cho bác sĩ.
 export const SettingsPage: React.FC = () => {
   const { user, logout } = useDoctorAuthStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);

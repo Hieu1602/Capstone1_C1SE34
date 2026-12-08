@@ -10,6 +10,7 @@ from typing import List, Optional, Dict, Any
 SMARTBAND_STALE_SECONDS = 180
 
 
+# Chuyển đổi chuỗi hoặc datetime bất kỳ sang đối tượng datetime múi giờ UTC
 def _parse_utc_dt(val: Any) -> Optional[datetime]:
     if not val:
         return None
@@ -37,6 +38,7 @@ def _format_house_display_name(house: Optional[Any], elderly_name: Optional[str]
     return "Nhà riêng bệnh nhân"
 
 
+# Kiểm tra dữ liệu vòng đeo thông minh có còn mới theo ngưỡng thời gian
 def _is_smartband_fresh(band_device: Any, ts_val: Any, now_utc: datetime) -> tuple[bool, Optional[datetime]]:
     dt = _parse_utc_dt(ts_val) or _parse_utc_dt(getattr(band_device, "last_heartbeat", None))
     if not dt:
@@ -45,6 +47,7 @@ def _is_smartband_fresh(band_device: Any, ts_val: Any, now_utc: datetime) -> tup
     return diff_sec <= SMARTBAND_STALE_SECONDS, dt
 
 
+# Trích xuất mốc thời gian UTC từ dữ liệu sinh hiệu lưu trong cache
 def _extract_cache_utc_dt(cached_vs: Optional[Dict[str, Any]]) -> Optional[datetime]:
     if not cached_vs:
         return None
@@ -137,6 +140,7 @@ from app.schemas.patient import MedicalCondition, PatientMedicalRecordUpdate
 _CLINICAL_STORE: Dict[str, Dict[str, Any]] = {}
 
 
+# Khởi tạo cấu trúc dữ liệu lâm sàng mặc định cho hồ sơ bệnh nhân
 def _init_clinical_data(patient_id: str) -> Dict[str, Any]:
     return {
         "conditions": [],
@@ -151,6 +155,7 @@ def _init_clinical_data(patient_id: str) -> Dict[str, Any]:
     }
 
 
+# Chuyển đổi model đơn thuốc thành schema PrescriptionItem trả về API
 def _prescription_model_to_item(rx: Prescription) -> PrescriptionItem:
     times = rx.schedule_times
     return PrescriptionItem(
@@ -173,6 +178,7 @@ def _prescription_model_to_item(rx: Prescription) -> PrescriptionItem:
     )
 
 
+# Phân giải chuỗi định danh người cao tuổi thành UUID hợp lệ trong cơ sở dữ liệu
 async def _resolve_elderly_id(
     db: AsyncSession, elderly_id_str: str, create_if_missing: bool = False
 ) -> Optional[uuid.UUID]:
@@ -191,6 +197,7 @@ async def _resolve_elderly_id(
     return None
 
 
+# Lớp CRUD phục vụ bác sĩ truy vấn bệnh nhân và quản lý thông tin lâm sàng
 class CRUDDoctor:
 
     async def get_assigned_patients(

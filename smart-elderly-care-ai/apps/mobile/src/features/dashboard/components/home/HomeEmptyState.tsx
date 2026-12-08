@@ -1,3 +1,4 @@
+// Component trạng thái trống trên Trang chủ khi tài khoản chưa tham gia nhà hoặc chưa có thiết bị
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ interface HomeEmptyStateProps {
   onRefresh: () => void;
 }
 
+/** Màn hình hướng dẫn người dùng tham gia nhà, thêm thiết bị mới hoặc làm mới dữ liệu */
 export const HomeEmptyState: React.FC<HomeEmptyStateProps> = ({
   isNewAccount,
   isMemberInLinkedHouse,
@@ -65,6 +67,7 @@ export const HomeEmptyState: React.FC<HomeEmptyStateProps> = ({
   </View>
 );
 
+// Nhóm style cho giao diện trạng thái trống và các nút hành động chính
 const styles = StyleSheet.create({
   emptyContainer: { paddingTop: 32, paddingBottom: 40, alignItems: 'center', paddingHorizontal: 8 },
   emptyIconCircle: {

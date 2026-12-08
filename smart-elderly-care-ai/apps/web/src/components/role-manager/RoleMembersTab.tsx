@@ -12,6 +12,7 @@ interface RoleMembersTabProps {
   onFilterChange: (filter: string) => void;
 }
 
+// Tab hiển thị, tìm kiếm và lọc thành viên thuộc vai trò đang chọn
 export const RoleMembersTab: React.FC<RoleMembersTabProps> = ({
   currentRole,
   users,

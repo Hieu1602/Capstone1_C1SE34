@@ -50,8 +50,10 @@ const VALUE_LABEL: Record<string, string> = {
   TELEHEALTH: 'Khám từ xa',
 };
 
+// Định dạng số nguyên thành chuỗi hai chữ số có số 0 ở đầu.
 const pad = (n: number) => String(n).padStart(2, '0');
 
+// Định dạng mốc thời gian ISO sang chuỗi HH:mm DD/MM/YYYY để hiển thị.
 export function formatEventTime(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -59,11 +61,13 @@ export function formatEventTime(iso?: string | null): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
+// Tạo chuỗi tóm tắt sự kiện lịch hẹn gồm hành động, thời gian và người thực hiện.
 export function formatEventSummary(ev: AppointmentEventItem): string {
   const actor = ev.actor_name || (ev.actor_role && ROLE_LABEL[ev.actor_role]) || 'Hệ thống';
   return [ACTION_LABEL[ev.action] || ev.action, formatEventTime(ev.created_at), actor].filter(Boolean).join(' · ');
 }
 
+// Định dạng giá trị trường thay đổi của lịch hẹn sang chuỗi tiếng Việt dễ đọc.
 function formatValue(field: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '(trống)';
   if (field === 'scheduled_at') return formatEventTime(String(v)) || String(v);
@@ -71,6 +75,7 @@ function formatValue(field: string, v: unknown): string {
   return VALUE_LABEL[String(v)] || String(v);
 }
 
+// Chuyển danh sách thay đổi của sự kiện lịch hẹn thành các dòng mô tả chi tiết.
 function describeChanges(ev: AppointmentEventItem): string[] {
   if (!ev.changes) return [];
   return Object.entries(ev.changes)
@@ -90,6 +95,7 @@ interface Props {
   isDarkMode?: boolean;
 }
 
+// Component dòng lịch sử thao tác có thể mở rộng để tải chi tiết từ API.
 export const AppointmentHistoryLine: React.FC<Props> = ({ appointmentId, lastEvent, createdAt, patientId, isDarkMode }) => {
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<AppointmentEventItem[] | null>(null);

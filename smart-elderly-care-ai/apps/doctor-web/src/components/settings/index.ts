@@ -1,3 +1,4 @@
+// File barrel re-export các modal và cột cài đặt của bác sĩ
 export * from './DoctorEditProfileModal';
 export * from './DoctorChangePasswordModal';
 export * from './DoctorDevicesModal';

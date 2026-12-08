@@ -3,6 +3,9 @@ import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-nat
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 
+/**
+ * Modal chọn năm sinh (1920–1970) kèm tuổi tương ứng và tự động cuộn tới năm đang chọn.
+ */
 interface BirthYearPickerModalProps {
   visible: boolean;
   selectedYear: string;
@@ -17,6 +20,7 @@ interface BirthYearPickerModalProps {
 const YEARS = Array.from({ length: 1970 - 1920 + 1 }, (_, i) => 1920 + i);
 const ROW_HEIGHT = 44;
 
+// Modal hiển thị danh sách cho phép chọn năm sinh của người dùng
 export const BirthYearPickerModal: React.FC<BirthYearPickerModalProps> = ({
   visible,
   selectedYear,
@@ -30,6 +34,7 @@ export const BirthYearPickerModal: React.FC<BirthYearPickerModalProps> = ({
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const currentYear = new Date().getFullYear();
 
+  // Tự động cuộn danh sách tới năm đang chọn (hoặc mặc định 1950) khi mở modal
   useEffect(() => {
     if (!visible) return;
     const targetYear = parseInt(selectedYear, 10);

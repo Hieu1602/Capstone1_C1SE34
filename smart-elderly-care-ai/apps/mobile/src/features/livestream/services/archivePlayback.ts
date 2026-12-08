@@ -1,5 +1,7 @@
 import type { HlsRecording } from "../../../services/camera";
 
+// Các hàm tính toán vị trí phát lại trên chuỗi đoạn video HLS lưu trữ
+/** Tìm đoạn video HLS và vị trí giây tương ứng với mốc thời gian mục tiêu. */
 export function playbackPosition(items: HlsRecording[], target: Date) {
     let offset = 0;
     for (const item of items) {
@@ -11,6 +13,7 @@ export function playbackPosition(items: HlsRecording[], target: Date) {
     }
 }
 
+/** Xác định đoạn video và dấu thời gian thực tế tại một vị trí giây đang phát. */
 export function recordingAtProgress(items: HlsRecording[], seconds: number) {
     let offset = 0;
     for (const [index, item] of items.entries()) {

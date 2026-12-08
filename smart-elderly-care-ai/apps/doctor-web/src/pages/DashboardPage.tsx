@@ -34,6 +34,7 @@ const DATA_REFRESH_EVENTS = [
   'INCIDENT_ESCALATED',
 ];
 
+// Trang tổng quan bác sĩ hiển thị thống kê bệnh nhân, cảnh báo, lịch và lời mời.
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useDoctorAuthStore();

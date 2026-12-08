@@ -33,16 +33,19 @@ type SummarySheetRow = {
 
 let rawMetrics: Record<string, any> = {};
 
+// Mã hóa các ký tự đặc biệt HTML thành chuỗi thực thể an toàn.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Trả về chuỗi CSS màu nền và chữ theo trạng thái kiểm thử.
 function badgeStyle(status: string): string {
   if (status === 'Pass') return 'background:#dcfce7;color:#166534';
   if (status.includes('Partial')) return 'background:#fef3c7;color:#92400e';
   return 'background:#fee2e2;color:#991b1b';
 }
 
+// Thêm hoặc cập nhật dòng kết quả kiểm thử NFC14 vào tệp JSON và Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -74,6 +77,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Hiển thị bảng kết quả và chỉ số kiểm thử lên trang để lưu báo cáo.
 async function renderCaseShot(
   page: Page,
   testInfo: TestInfo,

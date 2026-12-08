@@ -9,6 +9,9 @@ import { usePatientStore } from '../../../store/usePatientStore';
 import { useDeviceStore } from '../../../store/useDeviceStore';
 import { getAlertConfig, resolveAlertPatientName, formatFriendlyTime } from '../utils/alertConfig';
 
+/**
+ * Thẻ hiển thị một cảnh báo sự cố hoặc thông báo liên quan đến ngôi nhà/thiết bị.
+ */
 interface IncidentAlertCardProps {
   inc: any;
   isDarkMode: boolean;
@@ -19,6 +22,7 @@ interface IncidentAlertCardProps {
   onRespondJoinRequest: (item: any, action: 'accept' | 'reject') => void;
 }
 
+// Thẻ hiển thị thông tin sự cố kèm nút xác nhận hoặc phản hồi nhanh
 export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
   inc,
   isDarkMode,
@@ -34,6 +38,7 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
   const devices = useDeviceStore((s) => s.iotDevices);
   const patientName = resolveAlertPatientName(inc, patientsList, devices);
 
+  // Tải URL ảnh thu nhỏ bằng chứng từ camera nếu sự cố có đính kèm media
   useEffect(() => {
     let active = true;
     const camId = inc.device_id ? String(inc.device_id) : undefined;
@@ -50,6 +55,7 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
     count === undefined ? t(key) : t(key, { count })
   );
 
+  // Chuẩn hóa nhãn trạng thái và màu nền cho các thông báo mời/xin vào nhà hoặc cảnh báo thường
   const isHouseRequestOrInvite =
     inc.alert_type === 'HOUSE_INVITE_PENDING' || inc.alert_type === 'HOUSE_JOIN_REQUEST';
   const isRejectedNote = Boolean(inc.notes?.includes('từ chối') || inc.note?.includes('từ chối'));
@@ -82,6 +88,7 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
     ? '#ECFDF5'
     : config.iconBg;
 
+  // Hiển thị nút chấp nhận / từ chối nhanh trực tiếp trên thẻ cho lời mời hoặc yêu cầu vào nhà
   const renderHouseActionRow = () => {
     const isInvite = inc.alert_type === 'HOUSE_INVITE_PENDING';
     const handler = isInvite ? onRespondInvite : onRespondJoinRequest;

@@ -635,6 +635,7 @@ class Recorder:
             LOG.error("Lỗi dọn dẹp bản ghi camera: %s", exc)
         return deleted_count
 
+    # Vòng lặp bất đồng bộ định kỳ gọi dọn dẹp các bản ghi video cũ.
     async def _cleanup_loop(self, interval_seconds: float = 1800):
         while True:
             try:
@@ -648,6 +649,7 @@ class Recorder:
             except asyncio.CancelledError:
                 break
 
+    # Khởi chạy tác vụ nền dọn dẹp bản ghi cũ nếu chưa có tác vụ chạy.
     def start_cleanup(self, interval_seconds: float = 1800):
         if self.cleanup_task and not self.cleanup_task.done():
             return
@@ -799,6 +801,7 @@ def recent_audio_event(audio_detector, at: float):
 
 class CameraFallDetector:
     """Giám sát và nhận diện té ngã AI trực tiếp trên luồng camera kết hợp Face Re-ID hồ sơ bệnh án."""
+    # Khởi tạo bộ phát hiện té ngã camera với driver, recorder, detector và MQTT.
     def __init__(self, camera_driver, recorder, detector=None, mqtt=None):
         self.camera = camera_driver
         self.recorder = recorder
@@ -926,6 +929,7 @@ class CameraFallDetector:
         except Exception as e:
             LOG.debug("[FaceReID] Không thể đồng bộ từ Backend: %s", e)
 
+    # Nạp mô hình PoseDetector và khởi chạy vòng lặp phát hiện té ngã bất đồng bộ.
     def start(self):
         if self.task and not self.task.done():
             return
@@ -963,6 +967,7 @@ class CameraFallDetector:
         # Đồng bộ danh sách khuôn mặt bệnh nhân định kỳ (mỗi 60s)
         self.sync_task = asyncio.create_task(self._sync_loop())
 
+    # Vòng lặp bất đồng bộ định kỳ đồng bộ danh sách khuôn mặt đã đăng ký.
     async def _sync_loop(self):
         while True:
             try:
@@ -975,6 +980,7 @@ class CameraFallDetector:
             except Exception:
                 await asyncio.sleep(15.0)
 
+    # Vòng lặp bất đồng bộ liên tục đọc frame camera để kiểm tra té ngã.
     async def _loop(self):
         last_frame_id = -1
         while True:
@@ -1056,6 +1062,7 @@ class CameraFallDetector:
         except Exception as exc:
             LOG.debug("[AutoTrack] PTZ move failed: %s", exc)
 
+    # Xử lý sự kiện phát hiện té ngã, chống lặp cảnh báo và định danh đối tượng.
     async def _on_fall(self, res, current_frame):
         now = time.time()
         if now - self.last_fall_time < 10.0:
@@ -1156,6 +1163,7 @@ class CameraFallDetector:
                 is_patient_matched=is_elderly,
             )
 
+    # Dùng FFmpeg nén danh sách khung hình thô thành tệp video H.264 MP4.
     def _save_clip(self, frames, path: Path):
         if not frames:
             return
@@ -1178,6 +1186,7 @@ class CameraFallDetector:
             except Exception as e:
                 LOG.error("Không thể ghi file video ngã: %s", e)
 
+    # Đóng gói thông tin ngã, khuôn mặt, âm thanh xác nhận và gửi cảnh báo MQTT.
     def _send_alert(
         self,
         event_id,
@@ -1243,6 +1252,7 @@ class CameraFallDetector:
         except Exception as e:
             LOG.error("Lỗi gửi MQTT cảnh báo té ngã: %s", e)
 
+    # Hủy các tác vụ phát hiện ngã, đồng bộ khuôn mặt và ngắt kết nối MQTT.
     async def close(self):
         for t in (self.task, self.sync_task):
             if t and not t.done():
@@ -1258,6 +1268,7 @@ class CameraFallDetector:
 class CameraAudioDetector:
     """Phân tích âm thanh RTSP camera theo thời gian thực bằng YAMNet (Va đập & Kêu cứu)."""
 
+    # Khởi tạo bộ phát hiện âm thanh camera với cấu hình bật tắt và bộ đếm.
     def __init__(self, camera_driver, fall_detector=None):
         self.camera = camera_driver
         self.fall_detector = fall_detector
@@ -1281,10 +1292,12 @@ class CameraAudioDetector:
             LOG.warning("[YAMNet] Không thể nạp SoundClassifier: %s", e)
             self.classifier = None
 
+    # Khởi tạo tác vụ bất đồng bộ chạy vòng lặp phân tích âm thanh camera.
     def start(self):
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self._loop())
 
+    # Vòng lặp bất đồng bộ giám sát và phân loại luồng âm thanh từ camera.
     async def _loop(self):
         import numpy as np
         from src.ai.audio.sound_classifier import CLASS_VI_LABELS
@@ -1312,6 +1325,7 @@ class CameraAudioDetector:
             except Exception:
                 await asyncio.sleep(1.0)
 
+    # Kết thúc tiến trình con âm thanh một cách an toàn hoặc buộc dừng.
     async def _terminate_proc(self):
         if self._proc and self._proc.returncode is None:
             try:
@@ -1324,6 +1338,7 @@ class CameraAudioDetector:
                     pass
         self._proc = None
 
+    # Xử lý sự kiện âm thanh phát hiện được với cơ chế debounce theo thời gian.
     async def _handle_audio_event(self, event, vi_labels: dict):
         now = time.time()
         if now - self.last_event_time < 20.0:
@@ -1377,6 +1392,7 @@ class CameraAudioDetector:
                         pass
                 asyncio.create_task(_save_evidence())
 
+    # Hủy tác vụ phân tích âm thanh và kết thúc tiến trình con đang chạy.
     async def close(self):
         if self.task and not self.task.done():
             self.task.cancel()

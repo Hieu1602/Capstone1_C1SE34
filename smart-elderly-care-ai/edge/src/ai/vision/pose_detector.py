@@ -64,6 +64,7 @@ class PoseDetector:
         result = detector.detect(frame)
     """
 
+    # Khởi tạo bộ phát hiện tư thế với ngưỡng tin cậy, theo dõi và té ngã.
     def __init__(self, config: dict):
         self.config = config
         self.model: Any = None
@@ -132,6 +133,7 @@ class PoseDetector:
         else:
             raise RuntimeError("Không thể load model RKNN hoặc ONNX.")
 
+    # Nạp tệp model RKNN và khởi tạo runtime suy luận trên phần cứng.
     def _try_load_rknn(self, model_path: str) -> bool:
         try:
             from rknnlite.api import RKNNLite  # type: ignore
@@ -148,6 +150,7 @@ class PoseDetector:
             logger.debug("[PoseDetector] RKNN unavailable: %s", exc)
             return False
 
+    # Cấu hình luồng và khởi tạo phiên suy luận ONNX Runtime cho model tư thế.
     def _try_load_onnx(self, model_path: str) -> bool:
         try:
             import os
@@ -256,12 +259,14 @@ class PoseDetector:
         normalized = rgb.astype(np.float32) / 255.0
         return np.expand_dims(normalized, axis=0)  # (1, H, W, 3)
 
+    # Chạy suy luận mô hình RKNN với dữ liệu đầu vào và trả về kết quả.
     def _infer_rknn(self, inputs: np.ndarray) -> List:
         if self.model is None:
             raise RuntimeError("Model RKNN chưa được load.")
         outputs = self.model.inference(inputs=[inputs])
         return outputs
 
+    # Chuyển trục dữ liệu sang NCHW và chạy suy luận trên phiên ONNX Runtime.
     def _infer_onnx(self, inputs: np.ndarray) -> List:
         if self.model is None:
             raise RuntimeError("Model ONNX chưa được load.")

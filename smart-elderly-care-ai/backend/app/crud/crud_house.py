@@ -22,8 +22,10 @@ from app.schemas.house import (
 )
 
 
+# Lớp CRUD quản lý thông tin ngôi nhà, thiết bị và thành viên
 class CRUDHouse:
 
+    # Truy vấn chi tiết ngôi nhà theo ID kèm nhóm thiết bị và thành viên
     async def get_by_id(self, db: AsyncSession, id: UUID) -> Optional[House]:
         result = await db.execute(
             select(House)
@@ -36,6 +38,7 @@ class CRUDHouse:
         )
         return result.scalar_one_or_none()
 
+    # Lấy danh sách nhà thuộc quyền sở hữu của người dùng theo owner_id
     async def get_by_owner(self, db: AsyncSession, owner_id: UUID, load_relations: bool = False) -> list[House]:
         query = select(House).where(House.owner_id == owner_id)
         if load_relations:
@@ -111,6 +114,7 @@ class CRUDHouse:
 
         return default_house
 
+    # Tạo mới bản ghi ngôi nhà và thêm chủ sở hữu vào danh sách thành viên
     async def create(self, db: AsyncSession, owner_id: UUID, obj_in: HouseCreate) -> House:
         house = House(
             owner_id=owner_id,
@@ -136,12 +140,14 @@ class CRUDHouse:
 
         return house
 
+    # Cập nhật chế độ hoạt động hiện tại của ngôi nhà và làm mới bản ghi
     async def update_mode(self, db: AsyncSession, house: House, mode: str) -> House:
         house.current_mode = mode
         await db.flush()
         await db.refresh(house)
         return house
 
+    # Cập nhật các trường thông tin thay đổi của ngôi nhà vào cơ sở dữ liệu
     async def update(self, db: AsyncSession, house: House, obj_in: HouseUpdate) -> House:
         update_data = obj_in.model_dump(exclude_unset=True)
         for field, value in update_data.items():

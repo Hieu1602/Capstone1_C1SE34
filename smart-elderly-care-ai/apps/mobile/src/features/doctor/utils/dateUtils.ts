@@ -5,6 +5,7 @@
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
+// Chuyển đổi đối tượng Date hoặc chuỗi thời gian sang định dạng YYYY-MM-DD cục bộ
 export const toLocalYMD = (input?: Date | string | null): string => {
   if (!input) return '';
   if (input instanceof Date) {
@@ -21,19 +22,23 @@ export const toLocalYMD = (input?: Date | string | null): string => {
   return raw.slice(0, 10);
 };
 
+// Trả về đối tượng Date ứng với thời điểm bắt đầu ngày hôm nay cục bộ
 export const getLocalToday = (): Date => {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   return d;
 };
 
+// Trả về chuỗi ngày hôm nay theo định dạng YYYY-MM-DD ở múi giờ cục bộ
 export const getLocalTodayYMD = (): string => toLocalYMD(new Date());
 
+// Kiểm tra ngày đầu vào có trùng với ngày hôm nay theo giờ địa phương không.
 export const isTodayLocal = (input?: Date | string | null): boolean => {
   const ymd = toLocalYMD(input);
   return Boolean(ymd) && ymd === getLocalTodayYMD();
 };
 
+// Kiểm tra hai mốc thời gian có thuộc cùng một ngày theo giờ địa phương không.
 export const isSameLocalDay = (
   a?: Date | string | null,
   b?: Date | string | null
@@ -43,6 +48,7 @@ export const isSameLocalDay = (
   return Boolean(ymdA && ymdB && ymdA === ymdB);
 };
 
+// Định dạng chuỗi thời gian lịch hẹn sang giờ phút địa phương kiểu 24 giờ.
 export const formatAptTimeLocal = (dateStr?: string | null): string => {
   if (!dateStr) return '--:--';
   try {
@@ -55,6 +61,7 @@ export const formatAptTimeLocal = (dateStr?: string | null): string => {
   }
 };
 
+// Tạo nhãn ngày giờ lịch hẹn dạng hôm nay hoặc ngày tháng kèm giờ phút.
 export const formatAppointmentDateTimeLabel = (dateStr?: string | null): string => {
   if (!dateStr) return '--:--';
   const time = formatAptTimeLocal(dateStr);
@@ -68,6 +75,7 @@ export const formatAppointmentDateTimeLabel = (dateStr?: string | null): string 
 
 const NOW_WINDOW_MS = 30 * 60 * 1000;
 
+// Kiểm tra lịch hẹn có đang diễn ra trong khoảng thời gian hiện tại không.
 export const isAppointmentHappeningNow = (
   dateStr?: string | null,
   nowMs: number = Date.now()
@@ -78,6 +86,7 @@ export const isAppointmentHappeningNow = (
   return Math.abs(nowMs - t) <= NOW_WINDOW_MS;
 };
 
+// Kiểm tra lịch hẹn sắp tới hoặc đã xác nhận có bị quá giờ chưa.
 export const isAppointmentOverdue = (
   dateStr?: string | null,
   status?: string | null,
@@ -89,6 +98,7 @@ export const isAppointmentOverdue = (
   return nowMs - t > NOW_WINDOW_MS;
 };
 
+// Kiểm tra lịch hẹn đã được gia đình xác nhận đón tiếp hay chưa.
 export const isAppointmentFamilyConfirmed = (apt?: {
   status?: string | null;
   clinical_notes?: string | null;
@@ -102,6 +112,7 @@ export const isAppointmentFamilyConfirmed = (apt?: {
   );
 };
 
+// Xóa các thẻ đánh dấu trạng thái khỏi văn bản ghi chú lịch hẹn bác sĩ.
 export const stripDoctorAppointmentTags = (text?: string | null): string =>
   (text || '')
     .replace(/\[ĐÃ XÁC NHẬN ĐÓN TIẾP\]\s*/g, '')
@@ -109,6 +120,7 @@ export const stripDoctorAppointmentTags = (text?: string | null): string =>
     .replace(/\[BS dời lịch\]\s*/g, '')
     .trim();
 
+// Lấy tiêu đề lịch hẹn sạch từ loại khám hoặc ghi chú lâm sàng.
 export const getCleanAppointmentTitle = (apt?: {
   exam_type?: string | null;
   visit_type?: string | null;

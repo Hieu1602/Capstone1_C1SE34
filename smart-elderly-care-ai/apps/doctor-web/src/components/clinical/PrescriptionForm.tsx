@@ -18,6 +18,7 @@ import {
   parseCustomTime,
 } from './prescriptionHelpers';
 
+// Ô chọn danh sách giá trị có sẵn kết hợp chế độ chuyển sang nhập tùy chỉnh.
 const ComboSelect: React.FC<{
   value: string;
   options: readonly string[];
@@ -73,6 +74,7 @@ interface PrescriptionFormProps {
   onError: (msg: string | null) => void;
 }
 
+// Biểu mẫu kê đơn thuốc mới gồm chẩn đoán, dặn dò chung, ngày bắt đầu và danh sách thuốc.
 export const PrescriptionForm: React.FC<PrescriptionFormProps> = ({
   patientId,
   onCancel,

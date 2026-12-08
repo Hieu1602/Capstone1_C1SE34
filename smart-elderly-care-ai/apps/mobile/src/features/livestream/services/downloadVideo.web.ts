@@ -1,3 +1,4 @@
+/** Tải video lưu trữ trên trình duyệt Web bằng thẻ liên kết ẩn. */
 export default async function downloadVideo(url: string) {
     const link = document.createElement("a");
     link.href = url;

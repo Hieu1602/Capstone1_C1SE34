@@ -8,6 +8,7 @@ import { Navbar } from './Navbar';
 import { adminWebSocket } from '../../services/websocket';
 import { AlertTriangle, X } from 'lucide-react';
 
+// Bố cục chính trang quản trị kết nối WebSocket nhận và hiển thị cảnh báo tức thì.
 export const MainLayout: React.FC = () => {
   const [latestAlert, setLatestAlert] = useState<{
     id?: string;

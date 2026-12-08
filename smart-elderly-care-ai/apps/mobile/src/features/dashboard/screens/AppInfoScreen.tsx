@@ -80,6 +80,7 @@ const GUIDE_TRANSLATIONS: Record<string, { title: string; badge: string; descrip
   },
 };
 
+// Màn hình hiển thị thông tin ứng dụng và tài liệu hướng dẫn sử dụng thiết bị.
 export default function AppInfoScreen({ navigation, route }: any) {
   const { isDarkMode } = useTheme();
   const { t, i18n } = useTranslation();

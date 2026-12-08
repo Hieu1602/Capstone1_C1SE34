@@ -84,6 +84,7 @@ def start_microphone(audio: SimpleNamespace) -> bool:
     return True
 
 
+# Chạy thử nghiệm nhận diện té ngã bằng webcam và micro ở chế độ chạy khô.
 def main() -> None:
     parser = argparse.ArgumentParser(description="Test nhận diện té ngã bằng webcam laptop (chạy khô, không gửi cảnh báo)")
     parser.add_argument("--camera", type=int, default=0, help="Chỉ số webcam (mặc định 0)")

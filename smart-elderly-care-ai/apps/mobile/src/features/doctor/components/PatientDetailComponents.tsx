@@ -31,6 +31,7 @@ export interface PatientHeroCardProps {
   onViewAnalytics: () => void;
 }
 
+// Hiển thị thẻ thông tin tổng quan, ảnh đại diện và trạng thái bệnh nhân
 export const PatientHeroCard: React.FC<PatientHeroCardProps> = ({
   detail,
   isDarkMode,
@@ -171,6 +172,7 @@ export interface PatientRecordTabProps {
   onOpenAllergiesDietModal: () => void;
 }
 
+// Hiển thị tab hồ sơ bệnh án, ghi chú, bệnh lý nền và dị ứng
 export const PatientRecordTab: React.FC<PatientRecordTabProps> = ({
   detail,
   isDarkMode,
@@ -355,6 +357,7 @@ export interface PatientPrescriptionsTabProps {
   onToggleSpeaker?: (item: PrescriptionItem) => void;
 }
 
+// Hiển thị và quản lý danh sách đơn thuốc theo nhóm của bệnh nhân
 export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = ({
   prescriptions,
   isDarkMode,
@@ -1069,6 +1072,7 @@ export interface PatientVitalsTabProps {
   onViewAnalytics: () => void;
 }
 
+// Hiển thị ngưỡng cảnh báo nhịp tim, SpO2 và nút mở báo cáo phân tích
 export const PatientVitalsTab: React.FC<PatientVitalsTabProps> = ({
   detail: _detail,
   hrHigh,

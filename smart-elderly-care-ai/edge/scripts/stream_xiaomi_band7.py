@@ -97,6 +97,7 @@ _B163_GX = (0x00000003 << 160) | (0xF0EBA162 << 128) | (0x86A2D57E << 96) | (0xA
 _B163_GY = (0x00000000 << 160) | (0xD51FBC6C << 128) | (0x71A0094F << 96) | (0xA2CDD545 << 64) | (0xB11C5C0C << 32) | 0x797324F1
 
 
+# Thực hiện phép nhân hai đa thức trong trường hữu hạn GF(2^163).
 def _gf2_mul(a: int, b: int) -> int:
     res = 0
     while b:
@@ -109,6 +110,7 @@ def _gf2_mul(a: int, b: int) -> int:
     return res
 
 
+# Tính nghịch đảo nhân trong trường GF(2^163) bằng thuật toán Euclid mở rộng.
 def _gf2_inv(a: int) -> int:
     u, v, g1, g2 = a, _B163_POLY, 1, 0
     while u != 1:
@@ -120,6 +122,7 @@ def _gf2_inv(a: int) -> int:
     return g1
 
 
+# Tính phép nhân đôi một điểm trên đường cong elliptic B-163.
 def _b163_double(x: int, y: int) -> Tuple[int, int]:
     if x == 0:
         return (0, 0)
@@ -128,6 +131,7 @@ def _b163_double(x: int, y: int) -> Tuple[int, int]:
     return (x3, _gf2_mul(x, x) ^ _gf2_mul(lam ^ 1, x3))
 
 
+# Thực hiện phép cộng hai điểm trên đường cong elliptic B-163.
 def _b163_add(x1: int, y1: int, x2: int, y2: int) -> Tuple[int, int]:
     if x1 == 0 and y1 == 0:
         return (x2, y2)
@@ -140,6 +144,7 @@ def _b163_add(x1: int, y1: int, x2: int, y2: int) -> Tuple[int, int]:
     return (x3, _gf2_mul(x1 ^ x3, lam) ^ x3 ^ y1)
 
 
+# Thực hiện phép nhân vô hướng điểm trên đường cong elliptic B-163.
 def _b163_mul(x: int, y: int, k: int) -> Tuple[int, int]:
     rx, ry = 0, 0
     for i in range(k.bit_length() - 1, -1, -1):
@@ -149,12 +154,14 @@ def _b163_mul(x: int, y: int, k: int) -> Tuple[int, int]:
     return (rx, ry)
 
 
+# Tạo khóa công khai ECDH B-163 từ khóa riêng tư dạng byte.
 def ecdh_b163_public_key(priv_bytes: bytes) -> bytes:
     k = int.from_bytes(priv_bytes, "little") & ((1 << 162) - 1)
     px, py = _b163_mul(_B163_GX, _B163_GY, k)
     return px.to_bytes(24, "little") + py.to_bytes(24, "little")
 
 
+# Tính khóa bí mật chung ECDH B-163 từ khóa riêng và khóa công khai.
 def ecdh_b163_shared_secret(priv_bytes: bytes, remote_pub: bytes) -> bytes:
     k = int.from_bytes(priv_bytes, "little") & ((1 << 162) - 1)
     rx = int.from_bytes(remote_pub[:24], "little")
@@ -1361,6 +1368,7 @@ def handle_get_token(args):
         print("💡 Lưu ý: Đảm bảo tài khoản đăng nhập bằng Email/Password (không dùng đăng nhập mạng xã hội).", flush=True)
 
 
+# Phân tích tùy chọn dòng lệnh để quét, kết nối hoặc mô phỏng Xiaomi Band 7.
 def main():
     parser = argparse.ArgumentParser(description="SECA - Xiaomi Smart Band 7 Streamer")
     parser.add_argument("--scan", action="store_true", help="Quét tìm thiết bị Bluetooth LE")

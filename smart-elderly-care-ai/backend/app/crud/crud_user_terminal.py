@@ -166,6 +166,7 @@ def parse_device_info(
     }
 
 
+# Lớp CRUD ghi nhận lịch sử đăng nhập và thiết bị đầu cuối của người dùng
 class CRUDUserTerminal:
 
     async def record_login(

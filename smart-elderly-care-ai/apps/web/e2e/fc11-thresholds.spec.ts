@@ -44,10 +44,12 @@ let originalThresholds = {
   spo2_threshold_low: 90,
 };
 
+// Mã hóa các ký tự đặc biệt HTML thành thực thể an toàn
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Thêm mới hoặc cập nhật kết quả test case vào tệp JSON và Markdown
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -79,12 +81,14 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Chụp ảnh màn hình kiểm thử và đính kèm vào báo cáo Playwright
 async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const png = await page.screenshot({ path: path.join(SHOT_DIR, filename), fullPage: false });
   await testInfo.attach(filename, { body: png, contentType: 'image/png' });
 }
 
+// Đăng nhập trên mobile web và điều hướng tới màn hình cấu hình AI
 async function openAlgoConfigScreen(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(MOBILE_WEB_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -132,6 +136,7 @@ async function openAlgoConfigScreen(page: Page) {
   await page.waitForTimeout(800);
 }
 
+// Gửi yêu cầu API lấy thông tin thiết bị kèm tối đa ba lần thử lại
 async function apiGetDevice(request: any, devId: string) {
   for (let i = 0; i < 3; i++) {
     try {
@@ -146,6 +151,7 @@ async function apiGetDevice(request: any, devId: string) {
   throw new Error(`Failed GET /devices/${devId} after retries`);
 }
 
+// Bật chế độ chỉnh sửa màn hình cấu hình thuật toán khi nút lưu chưa hiện.
 async function enableEditMode(page: Page) {
   const saveBtn = page.getByText('Lưu cấu hình thuật toán', { exact: true });
   if (!(await saveBtn.isVisible().catch(() => false))) {
@@ -159,6 +165,7 @@ async function enableEditMode(page: Page) {
   await saveBtn.waitFor({ timeout: 5_000 });
 }
 
+// Thu thập giá trị các ô input ngưỡng thuật toán đang hiển thị trên trang.
 async function getThresholdValues(page: Page) {
   return page.evaluate(() => {
     const inputs = Array.from(document.querySelectorAll('input')).filter((i) => {
@@ -178,6 +185,7 @@ async function getThresholdValues(page: Page) {
   });
 }
 
+// Điền các giá trị maxHR, minHR, minSpO2 vào các ô input ngưỡng tương ứng.
 async function fillThresholdFields(
   page: Page,
   vals: { maxHR?: string; minHR?: string; minSpO2?: string }
@@ -188,6 +196,7 @@ async function fillThresholdFields(
   if (vals.minSpO2 !== undefined) await visibleInputs.nth(4).fill(vals.minSpO2);
 }
 
+// Nhấn lưu cấu hình thuật toán và bắt kết quả hộp thoại cảnh báo hoặc thông báo.
 async function submitAndCaptureOutcome(page: Page): Promise<{
   kind: 'window_alert' | 'in_app_alert' | 'none';
   message: string;

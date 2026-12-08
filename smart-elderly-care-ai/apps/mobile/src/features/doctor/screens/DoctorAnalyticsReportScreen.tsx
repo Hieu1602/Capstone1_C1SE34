@@ -30,6 +30,7 @@ import { styles } from './DoctorAnalyticsReportScreen.styles';
 
 export type { PatientOption };
 
+// Màn hình báo cáo và phân tích dữ liệu sinh hiệu chi tiết của bệnh nhân
 export default function DoctorAnalyticsReportScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();

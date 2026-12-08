@@ -9,6 +9,7 @@ interface RoleDisplayTabProps {
   onUpdateDraft: (updates: Partial<SystemRole>) => void;
 }
 
+// Tab hiển thị và chỉnh sửa tên cùng bảng màu của vai trò
 export const RoleDisplayTab: React.FC<RoleDisplayTabProps> = ({
   draftRole,
   isEditMode,

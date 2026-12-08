@@ -64,6 +64,7 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+// Thanh điều hướng bên trái hỗ trợ thu gọn và lưu trạng thái vào localStorage.
 export const Sidebar: React.FC = () => {
   const { user, logout } = useAuthStore();
   const [collapsed, setCollapsed] = useState<boolean>(() => {

@@ -1,3 +1,4 @@
+// Barrel export tập trung toàn bộ component, modal, hằng số và hook của module quản lý người dùng.
 export * from './constants';
 export * from './UserStatsCards';
 export * from './UserFilterBar';

@@ -46,6 +46,7 @@ interface Props {
 
 export { readIdsStorageKey } from './notifications/notificationReadSync';
 
+// Bottom sheet tổng hợp, lọc và đồng bộ trạng thái đọc thông báo cho bác sĩ.
 export default function NotificationsBottomSheet({
   visible,
   onClose,

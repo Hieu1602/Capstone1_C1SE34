@@ -52,6 +52,7 @@ import {
   HealthRangeSelector,
 } from './HealthDetailBanners';
 
+// Màn hình theo dõi chi tiết sinh hiệu, biểu đồ theo ngày hoặc tuần của bệnh nhân.
 export default function HealthDetailScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
   const metric = (route?.params?.focusMetric ?? route?.params?.metric) as 'heartRate' | 'activity' | 'spo2' | 'steps' | undefined;

@@ -31,6 +31,7 @@ interface CreateEditUserModalProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
+// Modal tạo mới hoặc cập nhật thông tin tài khoản người dùng
 export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
   isOpen,
   onClose,

@@ -15,6 +15,7 @@ import {
 import { appointmentDeepLink, extractAppointmentId, isAppointmentOverdue } from '../../utils/appointmentHelpers';
 import { toLocalYMD } from '../../utils/dateFilter';
 
+// Định dạng thời gian hiển thị ngắn gọn trên thanh thông báo theo hôm nay hoặc ngày giờ.
 function formatNavbarDate(dateStr?: string): string {
   if (!dateStr) return 'Vừa xong';
   try {
@@ -30,6 +31,7 @@ function formatNavbarDate(dateStr?: string): string {
   }
 }
 
+// Tải song song và tổng hợp thông báo hệ thống, sự cố, lịch khám cho bác sĩ.
 export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Promise<UnifiedNotification[]> {
   const [incRes, patRes, aptRes, , sysRes] = await Promise.allSettled([
     incidentsApi.list(undefined, 100),

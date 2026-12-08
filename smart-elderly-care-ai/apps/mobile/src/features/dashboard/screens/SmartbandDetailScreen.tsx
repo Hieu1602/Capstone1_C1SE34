@@ -31,6 +31,7 @@ import { SmartbandHeroCard } from '../components/smartband/SmartbandHeroCard';
 import { SmartbandVitalsCards } from '../components/smartband/SmartbandVitalsCards';
 import { SmartbandHardwareSpecsCard } from '../components/smartband/SmartbandHardwareSpecsCard';
 
+// Màn hình chi tiết vòng đeo tay BLE hiển thị sinh hiệu và gán người đeo.
 export default function SmartbandDetailScreen({ navigation, route }: any) {
   const deviceParam = route?.params?.device;
   const [device, setDevice] = useState<any>(deviceParam || {});

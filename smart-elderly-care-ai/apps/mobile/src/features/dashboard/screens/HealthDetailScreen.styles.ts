@@ -1,7 +1,9 @@
+// Bảng style cho màn hình Chi tiết sức khỏe (header, chip chọn bệnh nhân, bộ lọc thời gian và banner vòng tay)
 import { StyleSheet } from 'react-native';
 import { Colors } from '../../../theme/colors';
 
 export const styles = StyleSheet.create({
+  // Khung màn hình và thanh tiêu đề phía trên
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -44,6 +46,7 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 1,
   },
+  // Hàng chip chọn người cao tuổi trong nhà
   patientChipsRow: {
     flexDirection: 'row',
     gap: 8,
@@ -89,6 +92,7 @@ export const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 36,
   },
+  // Thanh chọn khung thời gian (ngày / tuần / tháng)
   rangeSelector: {
     flexDirection: 'row',
     backgroundColor: '#E2E8F0',
@@ -114,6 +118,7 @@ export const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
   },
+  // Banner cảnh báo chưa gán vòng tay và trạng thái kết nối BLE/di động
   unassignedBandBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

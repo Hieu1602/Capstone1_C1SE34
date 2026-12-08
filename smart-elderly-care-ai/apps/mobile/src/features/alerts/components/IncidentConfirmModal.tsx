@@ -2,6 +2,9 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+/**
+ * Modal xác nhận đánh dấu an toàn (ACK) hoặc mở lại cảnh báo khẩn cấp (REOPEN).
+ */
 interface IncidentConfirmModalProps {
   confirmModal: 'ACK' | 'REOPEN' | null;
   isDarkMode: boolean;
@@ -10,6 +13,7 @@ interface IncidentConfirmModalProps {
   onConfirmReopen: () => void;
 }
 
+// Modal xác nhận thao tác xử lý hoặc mở lại sự cố cảnh báo
 export const IncidentConfirmModal: React.FC<IncidentConfirmModalProps> = ({
   confirmModal,
   isDarkMode,
@@ -65,6 +69,7 @@ export const IncidentConfirmModal: React.FC<IncidentConfirmModalProps> = ({
             <TouchableOpacity
               style={[styles.modalConfirmBtn, { backgroundColor: isReopen ? '#DC2626' : '#16A34A' }]}
               onPress={() => {
+                // Đóng modal trước khi thực thi callback xác nhận tương ứng
                 onClose();
                 if (isReopen) onConfirmReopen();
                 else if (confirmModal === 'ACK') onConfirmAck();

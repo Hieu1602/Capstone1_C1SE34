@@ -4,6 +4,7 @@
 
 type AlertCallback = (event: any) => void;
 
+// Lớp quản lý kết nối WebSocket toàn cục nhận cảnh báo thời gian thực cho bác sĩ.
 class DoctorWebSocketClient {
   private ws: WebSocket | null = null;
   private listeners: Set<AlertCallback> = new Set();
@@ -11,6 +12,7 @@ class DoctorWebSocketClient {
   private reconnectTimer: any = null;
   private shouldStayConnected = false;
 
+  // Thiết lập kết nối WebSocket với token xác thực nếu chưa kết nối.
   connect() {
     this.shouldStayConnected = true;
 
@@ -71,6 +73,7 @@ class DoctorWebSocketClient {
     }
   }
 
+  // Lên lịch tự động kết nối lại WebSocket sau 5 giây khi cần.
   private scheduleReconnect() {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (!this.shouldStayConnected) return;
@@ -82,6 +85,7 @@ class DoctorWebSocketClient {
     }, 5000);
   }
 
+  // Đăng ký callback lắng nghe cảnh báo và trả về hàm hủy đăng ký.
   subscribe(callback: AlertCallback) {
     this.listeners.add(callback);
     return () => {
@@ -89,6 +93,7 @@ class DoctorWebSocketClient {
     };
   }
 
+  // Ngắt kết nối WebSocket hiện tại và hủy bộ đếm tự động kết nối lại.
   disconnect() {
     this.shouldStayConnected = false;
     if (this.reconnectTimer) {

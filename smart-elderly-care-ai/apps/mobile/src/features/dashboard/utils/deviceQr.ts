@@ -12,6 +12,7 @@ export type ScannedDevice = {
 // Nhận diện OUI đăng ký của TP-Link Tapo
 const TP_LINK_OUIS = ['0CEF15', '50C7BF', '14EBCE', '54AF97', '704F57', 'B0A7B9', 'C006C3'];
 
+// Phân tích chuỗi QR hoặc mã vạch serial thành thông tin camera hoặc vòng tay.
 export const parseDeviceQr = (data: string, barcodeType = 'qr'): ScannedDevice | null => {
   if (!data) return null;
   const raw = data.trim();

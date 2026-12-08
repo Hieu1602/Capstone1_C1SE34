@@ -1,3 +1,4 @@
+// Component khu vực camera an ninh trên Trang chủ (bị khóa quyền, đang xem 1/nhiều camera, hoặc chưa kết nối)
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +28,7 @@ interface HomeCameraSectionProps {
   onToggleAIProtect: () => void;
 }
 
+/** Khu vực hiển thị luồng camera an ninh theo quyền truy cập và số lượng camera của ngôi nhà */
 export const HomeCameraSection: React.FC<HomeCameraSectionProps> = ({
   isCameraExplicitlyBlocked,
   hasLinkedHouse,
@@ -48,6 +50,7 @@ export const HomeCameraSection: React.FC<HomeCameraSectionProps> = ({
   onMicPress,
   onToggleAIProtect,
 }) => {
+  // Trường hợp tài khoản bị chủ hộ khóa quyền xem camera
   if (isCameraExplicitlyBlocked && hasLinkedHouse) {
     return (
       <View
@@ -75,6 +78,7 @@ export const HomeCameraSection: React.FC<HomeCameraSectionProps> = ({
     );
   }
 
+  // Trường hợp có quyền xem và đã có camera hợp lệ: hiển thị 1 thẻ hoặc carousel nhiều camera
   if (canViewCamera && hasValidCamera) {
     return (
       <>
@@ -172,6 +176,7 @@ export const HomeCameraSection: React.FC<HomeCameraSectionProps> = ({
     );
   }
 
+  // Trường hợp có quyền xem nhưng ngôi nhà chưa kết nối camera nào
   if (canViewCamera && hasLinkedHouse) {
     return (
       <View
@@ -209,6 +214,7 @@ export const HomeCameraSection: React.FC<HomeCameraSectionProps> = ({
   return null;
 };
 
+// Nhóm style cho thẻ chế độ nhiều màn hình, chỉ báo carousel và thẻ trạng thái camera
 const styles = StyleSheet.create({
   multiViewCard: {
     flexDirection: 'row',

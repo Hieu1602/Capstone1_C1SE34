@@ -1,4 +1,5 @@
 @echo off
+REM Script khởi động toàn bộ Docker services và các ứng dụng Web UI của hệ thống
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
@@ -8,6 +9,7 @@ echo ========================================================
 echo    Smart Elderly Care AI - Khoi dong toan bo he thong
 echo ========================================================
 
+REM Kiểm tra Docker daemon đã sẵn sàng hay chưa
 docker info >nul 2>&1
 if errorlevel 1 (
     echo [!] Docker chua chay hoac chua duoc cai dat.
@@ -16,6 +18,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
+REM Tự động sao chép tệp cấu hình môi trường mặc định nếu chưa tồn tại
 if not exist ".env" (
     if exist ".env.example" (
         copy /y ".env.example" ".env" >nul
@@ -35,6 +38,7 @@ if not exist ".env.camera" (
     )
 )
 
+REM Thiết lập danh sách file compose và dịch vụ lõi; bật thêm video-metadata/tunnel nếu có cấu hình tương ứng
 set "COMPOSE_FILES=-f docker-compose.yml -f docker-compose.camera.yml"
 set "SERVICES=timescaledb redis emqx backend tapo-audio tapo-camera"
 
@@ -59,6 +63,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
+REM Khởi chạy Next.js/Vite Web App cho gia đình và bác sĩ nếu máy có cài npm
 where npm >nul 2>&1
 if not errorlevel 1 (
     if exist "apps\web\package.json" (

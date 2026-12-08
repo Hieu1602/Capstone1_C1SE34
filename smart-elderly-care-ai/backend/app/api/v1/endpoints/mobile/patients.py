@@ -604,6 +604,7 @@ async def get_enrolled_faces(
     ]
 
 
+# Kiểm tra quyền xem hoặc quản lý lịch khám của người dùng trong hộ gia đình.
 async def _ensure_house_access(
     db: AsyncSession,
     current_user: Optional[User],
@@ -643,6 +644,7 @@ async def _ensure_house_access(
                 )
 
 
+# Tìm bác sĩ phụ trách của hộ gia đình hoặc bác sĩ hoạt động trong hệ thống.
 async def _resolve_assigned_doctor(
     db: AsyncSession, house_id: Optional[uuid.UUID]
 ) -> tuple[Optional[uuid.UUID], str]:
@@ -675,6 +677,7 @@ async def _resolve_assigned_doctor(
     return None, "Bác sĩ phụ trách"
 
 
+# Chuyển đổi ngoại lệ ValueError khi thao tác lịch khám sang mã lỗi HTTP tương ứng.
 def _map_patient_apt_error(exc: ValueError) -> HTTPException:
     msg = str(exc)
     low = msg.lower()
@@ -685,6 +688,7 @@ def _map_patient_apt_error(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
 
 
+# Tải lịch khám thuộc quyền quản lý của gia đình và kiểm tra trạng thái hợp lệ.
 async def _load_family_owned_appointment(
     db: AsyncSession,
     patient_id: str,
@@ -739,6 +743,7 @@ async def _load_family_owned_appointment(
     return patient_uuid, apt_uuid, existing
 
 
+# Lấy danh sách khung giờ bận của bác sĩ phụ trách cho bệnh nhân.
 @router.get(
     "/{patient_id}/appointments/busy-slots",
     response_model=List[BusySlotItem],
@@ -844,6 +849,7 @@ async def get_patient_appointments(
     )
 
 
+# Lấy lịch sử thay đổi và thao tác của một lịch khám bệnh nhân.
 @router.get(
     "/{patient_id}/appointments/{appointment_id}/history",
     response_model=List[Any],
@@ -1002,6 +1008,7 @@ async def request_patient_appointment(
     )
 
 
+# Cập nhật hoặc dời lịch khám do gia đình đặt và thông báo cho bác sĩ.
 @router.put(
     "/{patient_id}/appointments/{appointment_id}",
     response_model=AppointmentResponse,
@@ -1133,6 +1140,7 @@ async def update_patient_appointment(
     )
 
 
+# Hủy lịch khám do gia đình đặt, ghi nhận lịch sử và báo cho bác sĩ.
 @router.post(
     "/{patient_id}/appointments/{appointment_id}/cancel",
     response_model=AppointmentResponse,
@@ -1242,6 +1250,7 @@ async def cancel_patient_appointment(
     )
 
 
+# Xử lý xác nhận lịch khám sắp tới của bác sĩ và ghi lại lịch sử.
 async def _execute_confirm_appointment(
     appointment_id: str,
     current_user: Optional[User],
@@ -1315,6 +1324,7 @@ async def _execute_confirm_appointment(
     )
 
 
+# Endpoint để người nhà xác nhận lịch khám theo mã bệnh nhân và lịch hẹn.
 @router.post(
     "/{patient_id}/appointments/{appointment_id}/confirm",
     response_model=Any,
@@ -1329,6 +1339,7 @@ async def confirm_patient_appointment_by_patient(
     return await _execute_confirm_appointment(appointment_id, current_user, db, patient_id=patient_id)
 
 
+# Endpoint để chủ nhà hoặc người thân xác nhận lịch khám theo mã lịch hẹn.
 @router.post(
     "/appointments/{appointment_id}/confirm",
     response_model=Any,

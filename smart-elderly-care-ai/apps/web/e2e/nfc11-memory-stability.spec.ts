@@ -33,10 +33,12 @@ type SummarySheetRow = {
 
 let rawMetrics: Record<string, any> = {};
 
+// Mã hóa các ký tự đặc biệt HTML thành chuỗi thực thể an toàn.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Thêm hoặc cập nhật dòng kết quả kiểm thử NFC11 vào tệp JSON và Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -68,6 +70,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Hiển thị bảng kết quả và chỉ số kiểm thử lên trang để lưu báo cáo.
 async function renderCaseShot(
   page: Page,
   testInfo: TestInfo,

@@ -10,6 +10,7 @@ interface StepCategorySelectProps {
   onSelectCategory: (category: 'camera' | 'watch') => void;
 }
 
+// Component bước chọn danh mục loại thiết bị cần thêm vào hệ thống.
 export const StepCategorySelect: React.FC<StepCategorySelectProps> = ({
   styles,
   isDarkMode,

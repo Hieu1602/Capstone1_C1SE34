@@ -42,6 +42,7 @@ import {
 } from '../../../store/useCameraSpeakerVolumeStore';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 
+// Màn hình quản lý danh sách nhắc uống thuốc và đánh dấu đã dùng thuốc.
 export default function MedicationReminderScreen({ navigation, route }: any) {
   const { isDarkMode } = useTheme();
 

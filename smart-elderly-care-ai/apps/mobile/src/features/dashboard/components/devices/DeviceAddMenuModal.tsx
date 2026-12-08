@@ -14,6 +14,7 @@ interface DeviceAddMenuModalProps {
   colors?: any;
 }
 
+// Modal trình đơn chọn thêm thiết bị thủ công, quét QR hoặc tạo nhóm.
 export const DeviceAddMenuModal: React.FC<DeviceAddMenuModalProps> = ({
   visible,
   onClose,

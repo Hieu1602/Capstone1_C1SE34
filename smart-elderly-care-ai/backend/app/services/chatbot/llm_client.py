@@ -40,6 +40,7 @@ class MultiModelLLMClient:
 
     FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-2.5-flash"]
 
+    # Khởi tạo cấu hình API key, endpoint và mô hình cho Gemini và OpenAI.
     def __init__(self):
         self.enabled = getattr(settings, "ENABLE_EXTERNAL_LLM", True)
         

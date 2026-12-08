@@ -37,6 +37,7 @@ logger = logging.getLogger("appointment_scheduler")
 class AppointmentSchedulerService:
     """Asynchronous background worker polling due appointment reminders."""
 
+    # Khởi tạo chu kỳ lặp, trạng thái chạy và tác vụ nền lịch hẹn.
     def __init__(self, poll_interval_seconds: int = 60):
         self.poll_interval = poll_interval_seconds
         self._running = False

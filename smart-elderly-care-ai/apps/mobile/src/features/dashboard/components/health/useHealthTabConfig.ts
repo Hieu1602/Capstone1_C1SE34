@@ -4,6 +4,7 @@ import { VitalCardConfig } from '../HealthVitalsGrid';
 
 export type TimeRange = 'DAY' | 'WEEK' | 'MONTH';
 
+// Định dạng đối tượng Date thành chuỗi ngày chuẩn YYYY-MM-DD.
 export const formatDateYMD = (d: Date) => {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -11,6 +12,7 @@ export const formatDateYMD = (d: Date) => {
   return `${y}-${m}-${day}`;
 };
 
+// Chuyển đổi chuỗi ngày YYYY-MM-DD sang định dạng hiển thị DD/MM/YYYY.
 export const formatDisplayDateVN = (ymd: string) => {
   if (!ymd) return '';
   const parts = ymd.split('-');
@@ -20,10 +22,14 @@ export const formatDisplayDateVN = (ymd: string) => {
   return ymd;
 };
 
+// Trả về chuỗi ngày hôm nay theo định dạng chuẩn YYYY-MM-DD.
 export const getTodayStr = () => formatDateYMD(new Date());
+// Trả về chuỗi ngày hôm qua theo định dạng chuẩn YYYY-MM-DD.
 export const getYesterdayStr = () => formatDateYMD(new Date(Date.now() - 86400000));
+// Trả về chuỗi ngày định dạng YMD cách hiện tại số ngày chỉ định.
 export const getDaysAgoStr = (days: number) => formatDateYMD(new Date(Date.now() - 86400000 * days));
 
+// Chuyển đổi tổng số phút trong ngày thành chuỗi giờ dạng HH:MM.
 export const formatTimeHM = (minutes: number) => {
   const h = Math.floor(minutes / 60).toString().padStart(2, '0');
   const m = (minutes % 60).toString().padStart(2, '0');
@@ -67,6 +73,7 @@ interface ComputeTabConfigParams {
   thresholds?: { maxHeartRate?: number; minHeartRate?: number; minSpO2?: number };
 }
 
+// Tính toán cấu hình banner, thẻ chỉ số và biểu đồ theo khoảng thời gian.
 export function computeHealthTabConfig({
   selectedRange,
   weekData,

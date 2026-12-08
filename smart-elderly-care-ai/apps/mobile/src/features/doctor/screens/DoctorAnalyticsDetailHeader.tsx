@@ -24,6 +24,7 @@ interface DoctorAnalyticsDetailHeaderProps {
   onSelectMetricFilter: (m: 'ALL' | 'HR' | 'SPO2' | 'BP' | 'TEMP') => void;
 }
 
+// Hiển thị thanh tiêu đề màn hình phân tích sinh hiệu kèm bộ lọc ngày và chỉ số
 export function DoctorAnalyticsDetailHeader({
   topInset,
   isDarkMode,

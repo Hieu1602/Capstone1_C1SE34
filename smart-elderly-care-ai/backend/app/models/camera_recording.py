@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
+# Model SQLAlchemy ánh xạ bảng camera_recordings lưu thông tin các đoạn video camera ghi lại
 class CameraRecording(Base):
     __tablename__ = "camera_recordings"
     __table_args__ = (Index("ix_camera_recordings_timeline", "device_id", "started_at", "id"),)

@@ -34,6 +34,7 @@ import {
 import { DeviceQrScannerModal } from '../components/devices/DeviceQrScannerModal';
 import { ScannedDevice } from '../utils/deviceQr';
 
+// Màn hình hướng dẫn từng bước thêm camera AI, vòng đeo tay BLE và cảm biến.
 export default function AddDeviceScreen({ navigation, route }: any) {
   const initialStep = route?.params?.initialStep as FlowStep | undefined;
   const scannedData = route?.params?.scannedData;

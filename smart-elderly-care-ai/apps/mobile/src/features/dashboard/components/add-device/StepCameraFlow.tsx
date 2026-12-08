@@ -13,6 +13,7 @@ interface StepCameraFlowProps {
   onOpenResetGuide: () => void;
 }
 
+// Component hướng dẫn chọn mẫu camera và thiết lập kết nối Wi-Fi ban đầu.
 export const StepCameraFlow: React.FC<StepCameraFlowProps> = ({
   currentStep,
   styles,

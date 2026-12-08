@@ -52,6 +52,7 @@ export function normalizePhone(rawPhone: string | null | undefined): string {
     return cleaned;
 }
 
+// Chuẩn hóa và kiểm tra tính hợp lệ của số điện thoại đầu vào
 export function validatePhoneNumber(rawPhone: string): PhoneValidationResult {
     const formatted = normalizePhone(rawPhone);
 

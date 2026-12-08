@@ -92,6 +92,7 @@ def try_connect_mqtt():
         return None
 
 
+# Phân tích tham số dòng lệnh và chạy bộ giám sát tư thế YOLOv8-Pose.
 def main():
     parser = argparse.ArgumentParser(description="YOLOv8-Pose Camera Monitor")
     parser.add_argument("--view", action="store_true", help="Hiển thị cửa sổ video trực tiếp kèm khung xương (Press 'q' to quit)")

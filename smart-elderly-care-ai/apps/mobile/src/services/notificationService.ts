@@ -12,6 +12,7 @@ export interface NotificationPayload {
   data?: Record<string, any>;
 }
 
+// Dịch vụ quản lý thông báo cục bộ, quyền hệ thống và còi báo động
 class NotificationService {
   private isInitialized = false;
   private notifiedIncidentIds: Set<string> = new Set();
@@ -20,6 +21,7 @@ class NotificationService {
   private webVibTimer: any = null;
   private webIsAlarmPlaying = false;
 
+  // Khởi tạo hoặc khôi phục Web AudioContext để phát âm thanh trên web
   private _getAudioContext(): any {
     if (typeof window === 'undefined') return null;
     const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
@@ -33,6 +35,7 @@ class NotificationService {
     return this.webAudioCtx;
   }
 
+  // Kích hoạt rung liên tục và phát còi báo động trên trình duyệt web
   private _startWebAlarm(): void {
     if (typeof window === 'undefined') return;
     this._stopWebAlarm();
@@ -78,6 +81,7 @@ class NotificationService {
     } catch (_) {}
   }
 
+  // Phát âm thanh chuông báo nhẹ một lần bằng Web Audio API
   private _playWebChime(): void {
     if (typeof window === 'undefined') return;
     try {
@@ -96,6 +100,7 @@ class NotificationService {
     } catch (_) {}
   }
 
+  // Dừng ngay còi báo động âm thanh và rung trên trình duyệt web
   private _stopWebAlarm(): void {
     this.webIsAlarmPlaying = false;
     if (this.webAlarmTimer) {
@@ -113,6 +118,7 @@ class NotificationService {
     }
   }
 
+  // Khởi tạo dịch vụ và xin quyền thông báo trên Android hoặc iOS
   async init(): Promise<void> {
     if (this.isInitialized) return;
 
@@ -209,6 +215,7 @@ class NotificationService {
     }
   }
 
+  // Khởi chạy dịch vụ chạy nền Android theo dõi cảnh báo từ máy chủ
   startBackgroundMonitor(serverUrl: string): void {
     if (Platform.OS === 'android' && NativeNotificationModule) {
       try {
@@ -226,6 +233,7 @@ class NotificationService {
     }
   }
 
+  // Dừng dịch vụ chạy nền theo dõi cảnh báo trên Android
   stopBackgroundMonitor(): void {
     if (Platform.OS === 'android' && NativeNotificationModule?.stopBackgroundMonitor) {
       try {
@@ -336,6 +344,7 @@ class NotificationService {
     });
   }
 
+  // Kiểm tra và đánh dấu sự cố đã thông báo để tránh lặp
   private async _tryClaimIncident(incidentId: string): Promise<boolean> {
     const cleanId = incidentId.trim();
     if (!cleanId) return true;

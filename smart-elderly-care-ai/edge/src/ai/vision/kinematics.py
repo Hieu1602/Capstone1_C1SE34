@@ -24,6 +24,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
+# Enum định nghĩa các trạng thái tư thế và té ngã của người được theo dõi.
 class PostureState(str, Enum):
     STANDING = "STANDING"
     SITTING = "SITTING"
@@ -66,6 +67,7 @@ class KinematicFallEngine:
     và trạng thái bất động kéo dài (nguy cơ đột quỵ/hôn mê).
     """
 
+    # Khởi tạo các ngưỡng vận tốc rơi, góc nghiêng, tỷ lệ khung và thời gian ngã.
     def __init__(self, config: Optional[dict] = None):
         cfg = config or {}
         # Ngưỡng vận tốc rơi hông (tính theo số lần chiều cao cơ thể / giây)
@@ -90,6 +92,7 @@ class KinematicFallEngine:
         self.ml_classifier = None
         self._load_ml_model()
 
+    # Tìm đường dẫn tệp model phân loại té ngã để chuẩn bị nạp vào bộ nhớ.
     def _load_ml_model(self) -> None:
         if not self.classifier_model_path:
             return

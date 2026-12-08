@@ -14,6 +14,7 @@ branch_labels = None
 depends_on = None
 
 
+# Thêm các cột theo dõi vị trí người dùng vào bảng users.
 def upgrade() -> None:
     op.add_column(
         "users",
@@ -33,6 +34,7 @@ def upgrade() -> None:
     )
 
 
+# Xóa các cột theo dõi vị trí khỏi bảng users khi hoàn tác.
 def downgrade() -> None:
     op.drop_column("users", "location_address")
     op.drop_column("users", "location_longitude")

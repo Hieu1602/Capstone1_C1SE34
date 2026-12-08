@@ -34,6 +34,7 @@ from app.schemas.device import DeviceConfigUpdate
 from app.services.vital_thresholds import serialize_thresholds, validate_threshold_pairs
 
 
+# Tạo kết quả truy vấn giả lập trả về một giá trị đơn và danh sách rỗng.
 def _scalar_res(val):
     res = MagicMock()
     res.scalar_one_or_none.return_value = val
@@ -42,6 +43,7 @@ def _scalar_res(val):
     return res
 
 
+# Tạo kết quả truy vấn giả lập trả về danh sách các dòng dữ liệu chỉ định.
 def _rows_res(rows):
     res = MagicMock()
     res.fetchall.return_value = rows
@@ -99,6 +101,7 @@ def test_fc11_11_server_validation_and_persistence():
         DeviceConfigUpdate(hr_threshold_low=29, hr_threshold_high=221, spo2_threshold_low=101)
 
 
+# Hàm phụ trợ giả lập môi trường và gọi crud_vital.create để thu thập sự cố sinh ra.
 def _run_vital_create(
     *,
     hr: int | None,

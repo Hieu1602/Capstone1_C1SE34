@@ -17,6 +17,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger("reset_vitals")
 
 
+# Xóa sạch toàn bộ dữ liệu bảng vital_signs và incidents trong cơ sở dữ liệu.
 async def main():
     logger.info("Bắt đầu dọn sạch bảng dữ liệu đo sinh hiệu (vital_signs) và sự cố (incidents)...")
     

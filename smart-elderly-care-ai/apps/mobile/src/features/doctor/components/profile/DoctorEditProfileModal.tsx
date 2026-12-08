@@ -36,6 +36,7 @@ const GENDER_OPTIONS = [
   { value: 'Nữ', label: 'Nữ', icon: 'female' as const },
 ];
 
+// Hiển thị modal chỉnh sửa thông tin cá nhân, chuyên môn và ảnh đại diện bác sĩ
 export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
   visible, editName, editGender, editDegree, editSpecialty, editHospital, editDepartment, editPhone,
   editAvatarUri, onChangeName, onChangeGender, onChangeDegree, onChangeSpecialty, onChangeHospital,

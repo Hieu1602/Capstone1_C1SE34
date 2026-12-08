@@ -25,6 +25,7 @@ interface NotificationDetailViewProps {
   onRespondInvite: (item: UnifiedNotification, action: 'accept' | 'reject') => void;
 }
 
+// Định dạng chuỗi thời gian ISO thành giờ phút và ngày tháng năm đầy đủ
 const fmtDateTime = (iso?: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -33,6 +34,7 @@ const fmtDateTime = (iso?: string | null) => {
   return `${p(d.getHours())}:${p(d.getMinutes())} ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
 };
 
+// Hiển thị giao diện chi tiết thông báo, sinh hiệu liên quan và phản hồi lời mời
 export const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
   item,
   readAt,

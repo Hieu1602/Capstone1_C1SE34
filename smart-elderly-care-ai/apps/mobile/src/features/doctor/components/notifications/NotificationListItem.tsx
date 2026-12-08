@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import type { UnifiedNotification } from './notificationHelpers';
 
+// Thẻ hiển thị từng thông báo trong danh sách thông báo của bác sĩ
 interface NotificationListItemProps {
   item: UnifiedNotification;
   respondingId: string | null;
@@ -15,6 +16,7 @@ interface NotificationListItemProps {
   onRespondInvite: (item: UnifiedNotification, action: 'accept' | 'reject') => void;
 }
 
+/** Hiển thị một mục thông báo kèm nút chấp nhận/từ chối nếu là lời mời tham gia nhà. */
 export const NotificationListItem: React.FC<NotificationListItemProps> = ({
   item,
   respondingId,

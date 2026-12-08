@@ -19,6 +19,7 @@ import { parseDeviceQr, ScannedDevice } from '../../utils/deviceQr';
 
 // Dynamic safe load expo-camera to prevent bundler crash when module is uninstalled or on web
 let CameraView: any = View;
+// Khởi tạo hook xin quyền camera từ expo-camera kèm fallback an toàn khi lỗi.
 let useCameraPermissions: any = () => [null, () => { }];
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -47,6 +48,7 @@ interface DeviceQrScannerModalProps {
   onScan: (type: 'camera' | 'watch', deviceId: string, metadata?: ScannedDevice) => void;
 }
 
+// Modal mở camera và đèn flash để quét mã QR thêm thiết bị mới.
 export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
   visible,
   onClose,

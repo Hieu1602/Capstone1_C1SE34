@@ -21,6 +21,7 @@ import {
 type Step = 'request' | 'verify' | 'newPassword';
 type Feedback = { type: 'success' | 'error' | 'info' | 'complete'; message: string };
 
+// Trang khôi phục mật khẩu bác sĩ qua xác thực số điện thoại và mã OTP.
 export const ForgotPasswordPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();

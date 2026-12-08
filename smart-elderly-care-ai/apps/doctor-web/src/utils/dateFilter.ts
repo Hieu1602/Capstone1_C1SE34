@@ -20,8 +20,10 @@ export const toLocalYMD = (value?: Date | string | null): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// Trả về chuỗi ngày hiện tại theo định dạng YYYY-MM-DD ở múi giờ cục bộ.
 export const getTodayYMD = (): string => toLocalYMD(new Date());
 
+// Phân tích chuỗi ngày YYYY-MM-DD hoặc ISO thành đối tượng Date hợp lệ.
 export const parseYMD = (s?: string | null): Date => {
   if (!s || typeof s !== 'string') return new Date(NaN);
   const raw = s.trim();
@@ -53,6 +55,7 @@ export const parseYMD = (s?: string | null): Date => {
   return new Date(raw);
 };
 
+// Phân tích linh hoạt chuỗi ngày định dạng YYYY-MM-DD hoặc DD/MM/YYYY thành Date.
 export const parseFlexibleDate = (s?: string | null, fallbackYear?: number): Date => {
   const raw = String(s || '').trim();
   const ymd = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -66,6 +69,7 @@ export const parseFlexibleDate = (s?: string | null, fallbackYear?: number): Dat
   return isNaN(parsed.getTime()) ? new Date() : parsed;
 };
 
+// Định dạng đối tượng Date thành chuỗi ngày theo mẫu YYYY-MM-DD.
 export const formatYMD = (d: Date): string => {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -73,6 +77,7 @@ export const formatYMD = (d: Date): string => {
   return `${y}-${m}-${day}`;
 };
 
+// Định dạng đối tượng Date thành chuỗi ngày theo mẫu DD/MM/YYYY.
 export const formatDMY = (d: Date): string => {
   if (!d || isNaN(d.getTime())) return '--/--/----';
   const day = String(d.getDate()).padStart(2, '0');
@@ -81,6 +86,7 @@ export const formatDMY = (d: Date): string => {
   return `${day}/${m}/${y}`;
 };
 
+// Định dạng đối tượng Date thành chuỗi ngày tháng ngắn dạng DD/MM.
 export const formatDM = (d: Date): string => {
   if (!d || isNaN(d.getTime())) return '--/--';
   const day = String(d.getDate()).padStart(2, '0');
@@ -100,18 +106,21 @@ const WEEKDAY_LABELS_FULL = [
 
 const WEEKDAY_LABELS_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
+// Định dạng chuỗi ngày thành thứ tiếng Việt đầy đủ kèm ngày DD/MM/YYYY.
 export const formatVietnameseWeekdayDMY = (ymd: string): string => {
   const d = parseFlexibleDate(ymd);
   if (isNaN(d.getTime())) return ymd || '--';
   return `${WEEKDAY_LABELS_FULL[d.getDay()]}, ${formatDMY(d)}`;
 };
 
+// Định dạng chuỗi ngày thành tên thứ viết tắt kèm ngày tháng DD/MM.
 export const formatShortWeekdayDM = (ymd: string, fallbackYear?: number): string => {
   const d = parseFlexibleDate(ymd, fallbackYear);
   if (isNaN(d.getTime())) return ymd || '--';
   return `${WEEKDAY_LABELS_SHORT[d.getDay()]} ${formatDM(d)}`;
 };
 
+// Tính khoảng ngày lọc và tiêu đề biểu đồ sinh hiệu theo ngày, tuần, tháng.
 export function computeVitalFilter(
   mode: VitalRangeMode,
   anchorDateStr: string
@@ -180,6 +189,7 @@ export function computeVitalFilter(
   };
 }
 
+// Dịch chuyển bộ lọc sinh hiệu tới hoặc lùi một ngày, tuần hoặc tháng.
 export function stepVitalFilter(
   current: VitalFilterState,
   delta: -1 | 1

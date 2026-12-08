@@ -13,7 +13,9 @@ from app.models.user import User
 from app.schemas.support import SupportTicketCreate
 
 
+# Lớp CRUD quản lý phiếu yêu cầu hỗ trợ từ người dùng
 class CRUDSupportTicket:
+    # Tạo mới phiếu yêu cầu hỗ trợ gắn với thông tin người dùng hoặc ẩn danh
     async def create_ticket(
         self,
         db: AsyncSession,
@@ -42,6 +44,7 @@ class CRUDSupportTicket:
         await db.refresh(ticket)
         return ticket
 
+    # Lấy danh sách phiếu hỗ trợ của một người dùng sắp xếp mới nhất trước
     async def get_by_user(
         self, db: AsyncSession, user_id: uuid.UUID
     ) -> List[SupportTicket]:
@@ -52,6 +55,7 @@ class CRUDSupportTicket:
         )
         return list(result.scalars().all())
 
+    # Truy vấn tất cả phiếu hỗ trợ mới nhất với giới hạn số lượng trả về
     async def get_all(
         self, db: AsyncSession, limit: int = 50
     ) -> List[SupportTicket]:

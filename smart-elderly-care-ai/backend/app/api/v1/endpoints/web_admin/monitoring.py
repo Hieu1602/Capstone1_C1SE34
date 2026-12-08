@@ -268,6 +268,7 @@ from pydantic import BaseModel
 from app.crud.crud_house import crud_house
 
 
+# Schema Pydantic chứa dữ liệu cập nhật chế độ an ninh và báo động hệ thống.
 class SystemModePayload(BaseModel):
     mode: Optional[str] = None
     is_mute_alarm: Optional[bool] = None

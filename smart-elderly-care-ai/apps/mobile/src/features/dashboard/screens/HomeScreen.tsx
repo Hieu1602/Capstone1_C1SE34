@@ -39,6 +39,7 @@ import {
   findNextDueMedication,
 } from './HomeScreenHelpers';
 
+// Màn hình trang chủ hiển thị trạng thái nhà, camera, sinh hiệu và nhắc uống thuốc.
 export default function HomeScreen({ navigation }: any) {
   const { isDarkMode, colors, toggleTheme } = useTheme();
   const {

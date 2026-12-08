@@ -58,6 +58,7 @@ export async function dialEmergencyNumber(phone = EMERGENCY_TEST_PHONE): Promise
   await Linking.openURL(`tel:${phone}`);
 }
 
+// Kích hoạt cảnh báo SOS tới gia đình và thực hiện cuộc gọi khẩn cấp.
 export async function launchEmergencyCall() {
   if (isDoctorSession()) return;
   const notificationRequest = emergencyApi.triggerSOS().then(
@@ -78,6 +79,7 @@ export async function launchEmergencyCall() {
 
 export const SUPPORT_HOTLINE_NUMBER = '0898230852';
 
+// Gửi yêu cầu hỗ trợ thiết bị tới backend và gọi đường dây nóng hỗ trợ.
 export async function launchSupportCall(topic = 'Hỗ trợ kết nối camera, vòng tay, hub AI') {
   let dialUri = `tel:${SUPPORT_HOTLINE_NUMBER}`;
 

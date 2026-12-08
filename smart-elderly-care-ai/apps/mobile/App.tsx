@@ -101,6 +101,7 @@ if (Platform.OS === "web") {
     };
 }
 
+// Component gốc ứng dụng di động khởi tạo thông báo, ngôn ngữ, hướng màn hình và điều hướng.
 export default function App() {
     const accessToken = useAuthStore((state: any) => state.accessToken);
 

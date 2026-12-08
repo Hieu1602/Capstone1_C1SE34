@@ -51,6 +51,7 @@ const SMARTBAND_NUMBER_FIELDS: {
   },
 ];
 
+// Hộp thoại chỉnh sửa các tham số và ngưỡng cảnh báo cho thiết bị IoT.
 export const DeviceConfigModal: React.FC<DeviceConfigModalProps> = ({
   isOpen,
   device,

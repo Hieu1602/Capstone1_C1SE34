@@ -30,6 +30,7 @@ const QUICK_REASONS = [
   'Lý do khác',
 ];
 
+// Hàm định dạng chuỗi thời gian thành giờ và ngày theo chuẩn tiếng Việt.
 function formatDateTime(dateStr?: string): string {
   if (!dateStr) return '--:--';
   try {
@@ -44,6 +45,7 @@ function formatDateTime(dateStr?: string): string {
   }
 }
 
+// Hộp thoại chọn lý do nhanh hoặc nhập lý do để xác nhận hủy lịch hẹn.
 export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
   isOpen,
   appointment,

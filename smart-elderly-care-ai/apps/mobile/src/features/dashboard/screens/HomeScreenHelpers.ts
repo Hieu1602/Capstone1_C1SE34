@@ -35,6 +35,7 @@ export interface HousePermissionInputs {
   iotDevices: any[];
 }
 
+// Tính toán vai trò thành viên và quyền xem camera, sinh hiệu, quản lý thiết bị.
 export function computeHousePermissions({
   house,
   userRole,
@@ -108,6 +109,7 @@ export function computeHousePermissions({
   };
 }
 
+// Trích xuất ID và tên bệnh nhân từ thông báo lịch hẹn hoặc danh sách dự phòng.
 export function resolveAppointmentPatientInfo(
   pendingAppointmentNotice: any,
   patientsList: any[],
@@ -154,10 +156,12 @@ export function resolveAppointmentPatientInfo(
   };
 }
 
+// Chuẩn hóa tên camera bằng cách loại bỏ tiền tố Camera bị lặp ở đầu chuỗi.
 export function normalizeCameraName(name?: string, fallback = 'Camera an ninh AI') {
   return (name || fallback).replace(/^Camera\s+Camera\s+/i, 'Camera ');
 }
 
+// Tạo danh sách cấu hình camera hiển thị từ danh sách thiết bị IoT lọc được.
 export function buildEffectiveCameraList(iotDevices: any[], camera: any) {
   const cameraDevices = (iotDevices || []).filter((d) => d.type?.toLowerCase() === 'camera');
   if (cameraDevices.length > 0) {
@@ -185,6 +189,7 @@ export function buildEffectiveCameraList(iotDevices: any[], camera: any) {
   return [];
 }
 
+// Định dạng nhãn nút tắt chuông báo động theo trạng thái và thời gian còn lại.
 export function formatSnoozeButtonLabel(alarmSnooze: any, remainingMinutes: number) {
   if (!alarmSnooze?.active) return 'Tắt báo động';
   if (alarmSnooze.until && remainingMinutes > 0) return `Tắt chuông: còn ${remainingMinutes}p`;
@@ -192,6 +197,7 @@ export function formatSnoozeButtonLabel(alarmSnooze: any, remainingMinutes: numb
   return 'Tắt chuông: Đang bật';
 }
 
+// Tìm lịch uống thuốc chưa dùng sắp đến giờ hoặc quá hạn trong khoảng quy định.
 export function findNextDueMedication(medications: any[] | undefined, nowMinutes: number) {
   const dueMeds = (medications || [])
     .filter((m) => {

@@ -34,6 +34,7 @@ import { Bell, CheckCheck, RefreshCw, Search, ShieldAlert, Inbox, X } from 'luci
 
 const PAGE_SIZE = 10;
 
+// Trang hộp thư thông báo tổng hợp hỗ trợ lọc loại, mức độ, tìm kiếm và phân trang.
 export const NotificationsPage: React.FC = () => {
   const navigate = useNavigate();
   const { patients: cachedPatients, appointments: cachedAppointments, incidents: cachedIncidents } = useDoctorDataStore();

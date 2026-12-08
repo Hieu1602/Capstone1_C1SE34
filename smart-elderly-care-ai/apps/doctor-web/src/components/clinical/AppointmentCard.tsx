@@ -52,6 +52,7 @@ interface AppointmentCardProps {
   highlighted?: boolean;
 }
 
+// Thẻ hiển thị thông tin lịch hẹn và các nút xác nhận, dời, hủy hoặc hoàn thành.
 export const AppointmentCard: React.FC<AppointmentCardProps> = ({
   apt,
   onConfirm,

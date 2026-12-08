@@ -27,11 +27,13 @@ import { HealthDatePickerModal } from '../components/HealthDatePickerModal';
 import { BirthYearPickerModal } from '../components/BirthYearPickerModal';
 import { FamilyAppointmentsModal } from '../components/FamilyAppointmentsModal';
 
+// Trả về chuỗi ngày dạng YYYY-MM-DD lùi lại theo số ngày truyền vào.
 const getDaysAgoStr = (days = 0) => {
   const d = new Date(); d.setDate(d.getDate() - days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// Chuyển đổi chuỗi ngày YYYY-MM-DD sang định dạng hiển thị DD/MM/YYYY.
 const formatDisplayDateVN = (ymd: string) => {
   const p = ymd?.split('-'); return p?.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : ymd;
 };
@@ -51,11 +53,13 @@ const calculateBMIInfo = (hStr: string, wStr: string) => {
   return { bmi: '--', category: 'Chưa tính', color: '#64748B', bg: '#F1F5F9' };
 };
 
+// Tính tuổi hiện tại từ chuỗi năm sinh hợp lệ trong khoảng 1900 đến nay.
 const calculateAgeFromYear = (yearStr: string) => {
   const y = parseInt(yearStr, 10), cur = new Date().getFullYear();
   return !isNaN(y) && y >= 1900 && y <= cur ? cur - y : 0;
 };
 
+// Màn hình xem, cập nhật hồ sơ y tế và đăng ký khuôn mặt bệnh nhân.
 export default function PatientMedicalRecordScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
   const {

@@ -1,3 +1,4 @@
+// Các banner thông báo trên màn hình Trang chủ: lịch khám, trạng thái khẩn cấp và thẻ SOS 115
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,12 +12,14 @@ interface AppointmentBannerProps {
   onPress: () => void;
 }
 
+/** Banner nhắc lịch khám mới hoặc yêu cầu đặt lịch chờ xác nhận */
 export const HomeAppointmentBanner: React.FC<AppointmentBannerProps> = ({
   notice,
   isDarkMode,
   colors,
   onPress,
 }) => {
+  // Phân biệt lịch khám do gia đình gửi yêu cầu hay do bác sĩ tạo
   const isRequested =
     notice.notes?.includes('APPOINTMENT_REQUESTED') ||
     notice.note?.includes('APPOINTMENT_REQUESTED') ||
@@ -68,6 +71,7 @@ interface EmergencyBannerProps {
   onNavigateToEmergency: () => void;
 }
 
+/** Banner hiển thị cảnh báo khẩn cấp đang kích hoạt hoặc trạng thái sức khỏe ổn định 24/7 */
 export const HomeStatusBanner: React.FC<EmergencyBannerProps> = ({
   hasEmergency,
   activeEmergency,
@@ -118,6 +122,7 @@ export const HomeStatusBanner: React.FC<EmergencyBannerProps> = ({
   return null;
 };
 
+/** Nút thẻ gọi khẩn cấp một chạm SOS 115 và báo người thân */
 export const HomeSosCard: React.FC<{ onPress: () => void }> = ({ onPress }) => (
   <TouchableOpacity style={styles.sosCard} onPress={onPress} activeOpacity={0.9}>
     <View style={styles.sosLeftContent}>
@@ -142,6 +147,7 @@ export const HomeSosCard: React.FC<{ onPress: () => void }> = ({ onPress }) => (
   </TouchableOpacity>
 );
 
+// Nhóm style cho banner lịch khám, banner khẩn cấp, trạng thái ổn định và thẻ SOS
 const styles = StyleSheet.create({
   appointmentBanner: {
     backgroundColor: '#FFFBEB',

@@ -30,23 +30,29 @@ from app.crud.crud_doctor import crud_doctor
 class FakeRedis:
     """In-memory Redis implementation for fast, reliable unit testing."""
 
+    # Khởi tạo dictionary lưu trữ cặp khóa giá trị trong bộ nhớ cho FakeRedis.
     def __init__(self):
         self._store: Dict[str, str] = {}
 
+    # Lấy giá trị chuỗi theo khóa từ kho lưu trữ Redis giả lập
     async def get(self, key: str) -> Optional[str]:
         return self._store.get(key)
 
+    # Lưu cặp khóa và giá trị vào kho lưu trữ Redis giả lập
     async def set(self, key: str, value: str, ex: Optional[int] = None) -> bool:
         self._store[key] = value
         return True
 
+    # Xóa khóa khỏi kho giả lập và trả về trạng thái thành công
     async def delete(self, key: str) -> bool:
         return self._store.pop(key, None) is not None
 
+    # Xóa toàn bộ dữ liệu trong từ điển lưu trữ của FakeRedis
     def clear(self):
         self._store.clear()
 
 
+# Fixture Pytest khởi tạo và trả về đối tượng FakeRedis cho kiểm thử
 @pytest.fixture
 def fake_redis():
     return FakeRedis()

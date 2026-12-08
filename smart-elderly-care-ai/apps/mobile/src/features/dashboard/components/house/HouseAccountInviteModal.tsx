@@ -44,6 +44,7 @@ interface HouseAccountInviteModalProps {
   toastInfo?: { message: string; type?: 'success' | 'error' } | null;
 }
 
+// Modal mời thành viên hoặc bác sĩ bằng tài khoản kèm phân quyền chi tiết.
 export const HouseAccountInviteModal: React.FC<HouseAccountInviteModalProps> = ({
   visible,
   selectedInviteRole,

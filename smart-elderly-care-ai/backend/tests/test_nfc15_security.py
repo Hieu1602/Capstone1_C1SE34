@@ -24,6 +24,7 @@ from app.core.security import create_access_token, hash_password
 from app.main import app
 
 
+# Tạo đối tượng người dùng giả lập với đầy đủ thuộc tính mặc định cho kiểm thử bảo mật.
 def _make_user(role: str = "member", phone: str = "+84905123456", token_version: int = 1):
     return types.SimpleNamespace(
         id=uuid.uuid4(),

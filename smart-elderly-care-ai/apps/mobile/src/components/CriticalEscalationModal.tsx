@@ -21,6 +21,7 @@ import { resolveIncidentMediaUrl } from '../services/camera';
 import { dialEmergencyNumber, EMERGENCY_TEST_PHONE, isDoctorSession, requestEmergencyCallPermission } from '../services/emergency';
 import { notificationService } from '../services/notificationService';
 
+// Modal cảnh báo khẩn cấp đếm ngược thời gian và tự động gọi hỗ trợ
 export const CriticalEscalationModal: React.FC = () => {
   const { activeEscalation, autoCallEnabled, markEscalated, clearEscalation } = useEscalationStore();
   const [secondsLeft, setSecondsLeft] = useState<number>(30);

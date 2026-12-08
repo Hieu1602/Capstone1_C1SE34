@@ -6,6 +6,7 @@ import { useDoctorDataStore } from '../../store/useDoctorDataStore';
 import { filterIncidentsByPatient } from '../../utils/incidentFilter';
 import { computeAlertStats, useAlertChartPeriod } from '../../utils/alertStats';
 
+// Biểu đồ thống kê các sự cố cảnh báo của bệnh nhân theo khoảng thời gian chọn.
 export const PatientAlertsChart: React.FC<{ patientId: string }> = ({ patientId }) => {
   const { clinicalIncidents, patients } = useDoctorDataStore();
   const period = useAlertChartPeriod();

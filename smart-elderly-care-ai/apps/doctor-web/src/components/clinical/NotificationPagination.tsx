@@ -12,6 +12,7 @@ interface NotificationPaginationProps {
   onPageChange: (nextPage: number) => void;
 }
 
+// Thanh phân trang danh sách thông báo và tự ẩn khi chỉ có một trang.
 export const NotificationPagination: React.FC<NotificationPaginationProps> = ({
   page,
   totalPages,

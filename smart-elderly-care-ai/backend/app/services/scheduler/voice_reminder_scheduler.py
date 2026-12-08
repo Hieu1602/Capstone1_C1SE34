@@ -61,11 +61,13 @@ def _is_quiet_hours(now_vn: datetime) -> bool:
 class VoiceReminderSchedulerService:
     """Background worker kiểm tra mỗi phút và phát nhắc nhở tiếng Việt qua loa camera."""
 
+    # Khởi tạo chu kỳ lặp, trạng thái chạy và tác vụ nhắc nhở giọng nói.
     def __init__(self, poll_interval_seconds: int = 60):
         self.poll_interval = poll_interval_seconds
         self._running = False
         self._task: Optional[asyncio.Task] = None
 
+    # Khởi động tác vụ chạy nền lặp xử lý nhắc nhở giọng nói định kỳ.
     async def start(self) -> None:
         if self._running:
             return
@@ -73,6 +75,7 @@ class VoiceReminderSchedulerService:
         self._task = asyncio.create_task(self._run_loop(), name="voice_reminder_scheduler_worker")
         logger.info("VoiceReminderSchedulerService started (poll=%ds).", self.poll_interval)
 
+    # Dừng vòng lặp lập lịch nhắc nhở giọng nói và hủy tác vụ nền.
     async def stop(self) -> None:
         self._running = False
         if self._task:
@@ -83,6 +86,7 @@ class VoiceReminderSchedulerService:
                 pass
         logger.info("VoiceReminderSchedulerService stopped.")
 
+    # Chạy vòng lặp định kỳ xử lý các nhắc nhở giọng nói đến hạn.
     async def _run_loop(self) -> None:
         while self._running:
             try:
@@ -94,12 +98,14 @@ class VoiceReminderSchedulerService:
             except asyncio.CancelledError:
                 break
 
+    # Lấy kết nối Redis an toàn và trả về None nếu gặp lỗi.
     async def _get_redis_safe(self):
         try:
             return await get_redis()
         except Exception:
             return None
 
+    # Kiểm tra Redis xem khóa nhắc nhở giọng nói đã được phát chưa.
     async def _already_spoken(self, redis, key: str) -> bool:
         if not redis:
             return False
@@ -108,6 +114,7 @@ class VoiceReminderSchedulerService:
         except Exception:
             return False
 
+    # Đánh dấu khóa nhắc nhở đã phát trong Redis với thời hạn 48 giờ.
     async def _mark_spoken(self, redis, key: str) -> None:
         if not redis:
             return
@@ -116,6 +123,7 @@ class VoiceReminderSchedulerService:
         except Exception:
             pass
 
+    # Tải và phân tích JSON trạng thái nhắc nhở trong ngày từ Redis.
     async def _load_redis_day_state(self, redis, target_id: str, today_str: str) -> dict[str, Any]:
         if not redis:
             return {"medications": [], "hydrations": []}
@@ -450,6 +458,7 @@ class VoiceReminderSchedulerService:
         except Exception as exc:
             logger.warning("[MobileReminder] Lỗi gửi thông báo %s: %s", alert_type, exc)
 
+    # Phát văn bản qua loa camera an toàn và bắt lỗi nếu thất bại.
     async def _safe_speak(self, camera_dev, text: str) -> bool:
         try:
             res = await speak_to_camera(camera_dev, text, force=False)

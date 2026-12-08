@@ -32,12 +32,14 @@ DOCTOR_WEB_CONTRACTS = CLIENT_CONTRACTS_DIR / "doctor_web_contracts.test.cjs"
 MOBILE_CONTRACTS = CLIENT_CONTRACTS_DIR / "mobile_contracts.test.cjs"
 
 
+# Tạo mốc thời gian UTC tương lai làm tròn tới phút cho kiểm thử Tier 3.
 def _future_utc(days: int = 2, hour: int = 9, minute: int = 0) -> datetime:
     return (datetime.now(timezone.utc) + timedelta(days=days)).replace(
         hour=hour, minute=minute, second=0, microsecond=0
     )
 
 
+# Thực thi đoạn mã Node.js kiểm tra hợp đồng chéo tầng theo múi giờ chỉ định.
 def _run_node_snippet(script: str, tz: str = "Asia/Ho_Chi_Minh") -> None:
     proc = subprocess.run(
         ["node", "-e", script],
@@ -54,6 +56,7 @@ def _run_node_snippet(script: str, tz: str = "Asia/Ho_Chi_Minh") -> None:
         pytest.fail(f"Node cross-layer contract failed:\n{proc.stdout}\n{proc.stderr}")
 
 
+# Gửi yêu cầu POST tạo lịch hẹn bác sĩ trong bộ kiểm thử Tier 3.
 async def _create_apt(client, headers: dict, patient_id: uuid.UUID, scheduled_at: datetime | str, **extra):
     iso = scheduled_at.isoformat() if isinstance(scheduled_at, datetime) else scheduled_at
     return await client.post(
@@ -70,6 +73,7 @@ async def _create_apt(client, headers: dict, patient_id: uuid.UUID, scheduled_at
     )
 
 
+# Kiểm thử dời lịch bị trùng giữ nguyên DB và đổi giờ hợp lệ giữ tên bệnh nhân.
 async def test_t3_01_f1_f3_reschedule_overlap_preserves_db_and_patient_name(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -107,6 +111,7 @@ async def test_t3_01_f1_f3_reschedule_overlap_preserves_db_and_patient_name(
     assert datetime.fromisoformat(ok.json()["scheduled_at"].replace("Z", "+00:00")) == b2b
 
 
+# Kiểm thử hủy một buổi trong chuỗi định kỳ giải phóng đúng khung giờ đó.
 async def test_t3_02_f1_f6_recurring_slot_release_after_single_cancel(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -136,6 +141,7 @@ async def test_t3_02_f1_f6_recurring_slot_release_after_single_cancel(
     assert still_blocked.status_code == 409
 
 
+# Kiểm thử lọc UUID lỗi và trả đúng tên bệnh nhân trên các route lịch hẹn.
 async def test_t3_03_f2_f3_uuid_guard_and_real_patient_names_across_routes(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -156,6 +162,7 @@ async def test_t3_03_f2_f3_uuid_guard_and_real_patient_names_across_routes(
     assert pat_p2.json()[0]["patient_name"] == e2e_entities.patient2_name
 
 
+# Kiểm thử hoàn thành lịch kèm ghi chú xử lý sự cố, xóa cache và phát WS.
 async def test_t3_04_f3_f4_complete_with_notes_resolves_incident_cache_and_ws(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -187,6 +194,7 @@ async def test_t3_04_f3_f4_complete_with_notes_resolves_incident_cache_and_ws(
     assert related and all(i["is_acknowledged"] is True for i in related)
 
 
+# Kiểm thử dời lịch cập nhật nhắc hẹn, Redis, WS và cho phép xác nhận.
 async def test_t3_05_f4_f6_reschedule_updates_reminders_ws_redis_and_allows_confirm(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -230,6 +238,7 @@ async def test_t3_05_f4_f6_reschedule_updates_reminders_ws_redis_and_allows_conf
     assert any(i["alert_type"] == "APPOINTMENT_CONFIRMED" and expected_vn in i["message"] for i in doc_incs)
 
 
+# Kiểm thử gia đình xác nhận sự cố kích hoạt thông báo UTC+7 và đóng sự cố.
 async def test_t3_06_f4_f5_family_ack_triggers_utc7_confirm_and_incident_resolved(
     client, e2e_entities: E2EEntities, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -253,6 +262,7 @@ async def test_t3_06_f4_f5_family_ack_triggers_utc7_confirm_and_incident_resolve
     assert any(i["alert_type"] == "APPOINTMENT_CONFIRMED" and "03:00 ngày 06/12/2026" in i["message"] for i in doc_incs)
 
 
+# Kiểm thử ngữ cảnh chatbot và next_appointment cập nhật khi hủy hoặc tạo lịch.
 async def test_t3_07_f5_f6_context_builder_and_next_appointment_react_to_cancel_and_create(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -296,26 +306,32 @@ async def test_t3_07_f5_f6_context_builder_and_next_appointment_react_to_cancel_
     assert expected_vn in (det2.get("next_appointment") or "")
 
 
+# Chạy kiểm thử Node xác nhận modal hủy lịch cập nhật thanh tuần và lý do.
 def test_t3_08_f7_f10_cancel_modal_updates_week_strip_and_card_reason():
     run_node_test(DOCTOR_WEB_CONTRACTS, filter_pattern="^T1-F07-04 |^T2-F10-01 |^T2-F10-05 ")
 
 
+# Chạy kiểm thử Node kiểm tra mốc nửa đêm UTC+7 và khung giờ trống modal mới.
 def test_t3_09_f8_f9_utc7_midnight_and_new_modal_free_slot():
     run_node_test(DOCTOR_WEB_CONTRACTS, filter_pattern="^T1-F08-01 |^T1-F08-04 |^T1-F09-02 ", tz="Asia/Ho_Chi_Minh")
 
 
+# Chạy kiểm thử Node về dời lịch telehealth cập nhật store và cache drawer.
 def test_t3_10_f9_f11_telehealth_reschedule_updates_store_and_drawer_cache():
     run_node_test(DOCTOR_WEB_CONTRACTS, filter_pattern="^T1-F09-05 |^T2-F09-05 |^T2-F11-03 ")
 
 
+# Chạy kiểm thử Node làm mới giao diện bác sĩ qua WS và deeplink không còi báo.
 def test_t3_11_f10_f11_doctor_layout_ws_refresh_and_patient_deeplink_without_siren():
     run_node_test(DOCTOR_WEB_CONTRACTS, filter_pattern="^T1-F10-03 |^T1-F11-04 |^T2-F11-04 ")
 
 
+# Chạy kiểm thử Node mobile cho khung 00-08 giờ và dòng thời gian lịch hẹn.
 def test_t3_12_f12_f13_mobile_00_08_slots_and_appointments_timeline():
     run_node_test(MOBILE_CONTRACTS, filter_pattern="^T2-F12-01 |^T1-F13-03 |^T2-F13-04 ", tz="Asia/Ho_Chi_Minh")
 
 
+# Kiểm thử xóa lịch phát WS an toàn qua xử lý sự kiện của web và mobile.
 async def test_t3_13_f4_f11_f13_backend_delete_ws_safe_across_doctor_web_and_mobile(
     client, e2e_entities: E2EEntities, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -364,6 +380,7 @@ async def test_t3_13_f4_f11_f13_backend_delete_ws_safe_across_doctor_web_and_mob
     run_node_test(DOCTOR_WEB_CONTRACTS, filter_pattern="^T2-F11-04 ")
 
 
+# Kiểm thử backend trả 409 khi trùng lịch và đối chiếu hợp đồng trên mobile
 async def test_t3_14_f1_f12_backend_409_overlap_propagated_to_mobile_contract(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -375,6 +392,7 @@ async def test_t3_14_f1_f12_backend_409_overlap_propagated_to_mobile_contract(
     run_node_test(MOBILE_CONTRACTS, filter_pattern="^T1-F12-02 |^T2-F12-04 ")
 
 
+# Kiểm thử kiểm tra patient_id trên mobile và phân quyền dữ liệu lịch hẹn backend
 async def test_t3_15_f2_f13_mobile_patient_id_guard_and_backend_scoping(
     client, e2e_entities: E2EEntities, clean_schedule
 ):

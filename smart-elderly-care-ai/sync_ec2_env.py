@@ -20,6 +20,7 @@ REQUIRED_VARS = {
 }
 
 
+# Cập nhật cấu hình AWS RDS, eSMS vào tệp .env và xóa biến Supabase.
 def main():
     lines = []
     existing_keys = set()

@@ -5,6 +5,7 @@ import unittest
 from src.ai.vision.kinematics import FrameKeypointSnapshot, KinematicFallEngine, PostureState
 
 
+# Hàm phụ tạo khung hình giả lập tọa độ khớp hông, cổ chân và hộp bao kiểm thử
 def snapshot(t, hip_y, ankle_dx, ankle_dy, bbox):
     kps = [(0.0, 0.0, 0.0)] * 17
     hip_x = 100.0
@@ -15,6 +16,7 @@ def snapshot(t, hip_y, ankle_dx, ankle_dy, bbox):
     return FrameKeypointSnapshot(t, kps, bbox, hip_y, spine_angle_deg=80.0, aspect_ratio=w / h)
 
 
+# Chạy chuỗi khung hình qua bộ phân tích động học để kiểm tra có phát hiện ngã không
 def run(frames):
     engine = KinematicFallEngine({"min_fallen_duration": 1.5, "drop_velocity_threshold": 0.55})
     engine.ml_classifier = None  # chỉ kiểm tra luật động học, không phụ thuộc model .pkl
@@ -28,24 +30,29 @@ def run(frames):
     return fired
 
 
+# Lớp kiểm thử đơn vị cho các quy tắc động học phát hiện té ngã của người cao tuổi
 class FallKinematicsTests(unittest.TestCase):
+    # Kiểm tra cúi người nhanh với chân vẫn thẳng đứng không bị nhận nhầm là té ngã
     def test_quick_bend_with_upright_legs_is_not_a_fall(self):
         # Đứng rồi cúi gập nhanh: hông tụt nhẹ, thân ngang, chân vẫn thẳng đứng, giữ 3s.
         frames = [snapshot(i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(5)]
         frames += [snapshot(0.5 + i * 0.1, 300.0, 5, 150, (0, 250, 300, 450)) for i in range(30)]
         self.assertFalse(run(frames))
 
+    # Kiểm tra tư thế nằm trên sàn quá thời gian xác nhận sẽ kích hoạt cảnh báo ngã
     def test_lying_on_floor_is_a_fall_after_confirmation(self):
         frames = [snapshot(i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(5)]
         frames += [snapshot(0.5 + i * 0.1, 360.0, 160, 10, (20, 320, 300, 400)) for i in range(30)]
         self.assertTrue(run(frames))
 
+    # Kiểm tra tư thế thấp thoáng qua chưa đủ thời gian xác nhận sẽ không báo ngã
     def test_brief_low_posture_under_confirmation_time_is_not_a_fall(self):
         frames = [snapshot(i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(5)]
         frames += [snapshot(0.5 + i * 0.1, 360.0, 160, 10, (20, 320, 300, 400)) for i in range(8)]
         frames += [snapshot(1.3 + i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(10)]
         self.assertFalse(run(frames))
 
+    # Kiểm tra người ngã nhưng vẫn cử động chân chỉ báo cảnh báo sau ngưỡng thời gian chờ
     def test_moving_on_floor_waits_before_alert(self):
         # Ngã xuống nhưng vẫn cử động (chân dịch 20px mỗi frame): chưa báo trong 3s, báo khi quá 5s
         def lying_moving(n, t0):

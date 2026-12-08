@@ -12,6 +12,7 @@ interface NotificationFilterBarProps {
   onAudienceFilterChange: (value: string) => void;
 }
 
+// Thanh tìm kiếm và lọc danh sách thông báo theo trạng thái, loại và đối tượng.
 export const NotificationFilterBar: React.FC<NotificationFilterBarProps> = ({
   searchTerm,
   onSearchChange,

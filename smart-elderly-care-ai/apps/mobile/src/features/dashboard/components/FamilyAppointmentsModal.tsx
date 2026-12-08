@@ -63,6 +63,7 @@ interface FamilyAppointmentItem {
   last_event?: AppointmentEventItem | null;
 }
 
+// Định dạng chuỗi thời gian lịch hẹn theo mẫu giờ phút và ngày tháng năm
 function formatAppointmentTime(dateStr?: string): string {
   if (!dateStr) return '--:--';
   try {
@@ -78,6 +79,7 @@ function formatAppointmentTime(dateStr?: string): string {
   }
 }
 
+// Chuyển đổi mã loại hình khám thành chuỗi mô tả tiếng Việt tương ứng.
 function formatExamType(type?: string | null): string {
   if (!type) return 'Khám sức khỏe định kỳ';
   if (type === 'CLINIC') return 'Khám tại phòng khám';
@@ -85,6 +87,7 @@ function formatExamType(type?: string | null): string {
   return type;
 }
 
+// Modal hiển thị, đặt mới và quản lý lịch hẹn khám bệnh cho gia đình.
 export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = ({
   visible,
   patientId,

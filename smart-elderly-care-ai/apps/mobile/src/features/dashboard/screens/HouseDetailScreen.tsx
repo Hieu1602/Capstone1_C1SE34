@@ -37,6 +37,7 @@ import {
   generateHouseInviteCode30m,
 } from '../components/house';
 
+// Màn hình xem và chỉnh sửa thông tin nhà, quản lý thành viên và quyền hạn.
 export default function HouseDetailScreen({ navigation, route }: any) {
   const { house, updateHouseAddress, updateHouseInfo, fetchHouseFromBackend } = useVitalStore();
   const { full_name, userName, phone_number, userPhone, household_id, role, userRole, permissions, userId, user_id } = useAuthStore();

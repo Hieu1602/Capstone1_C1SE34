@@ -30,6 +30,7 @@ interface AdminMarqueeBannerProps {
   allowDismiss?: boolean;
 }
 
+// Component hiển thị banner chữ chạy thông báo hệ thống lấy từ backend
 export default function AdminMarqueeBanner({
   targetAudience = 'all',
   speed = 45,
@@ -149,6 +150,7 @@ export default function AdminMarqueeBanner({
     }
   }
 
+  // Trả về màu nền, màu chữ và icon tương ứng từng loại thông báo
   function getTypeColors(type: string): { bg: string; text: string; icon: any } {
     switch (type) {
       case 'system_maintenance':

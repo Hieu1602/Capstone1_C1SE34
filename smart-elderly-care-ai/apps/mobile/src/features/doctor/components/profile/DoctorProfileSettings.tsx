@@ -6,12 +6,15 @@ import { usersApi } from '../../../../services/api';
 import { doctorProfileStyles as styles, ThemeProps } from './doctorProfile.styles';
 import { DialogShell } from './DoctorProfileShells';
 
+// Thành phần cài đặt hệ thống trong hồ sơ bác sĩ (thông báo, bảo mật, thiết bị, giao diện tối)
+/** Props đầu vào cho phần cài đặt hồ sơ bác sĩ. */
 export interface DoctorProfileSettingsProps extends ThemeProps {
   toggleTheme: () => void;
   onOpenPasswordModal: () => void;
   onOpenLogoutModal: () => void;
 }
 
+/** Danh sách nội dung chính sách bảo mật và tuân thủ dữ liệu y tế. */
 const COMPLIANCE_SECTIONS = [
   {
     title: '1. Tiêu chuẩn Dữ liệu Y tế Quốc tế & Bảo mật Đa lớp',
@@ -27,6 +30,7 @@ const COMPLIANCE_SECTIONS = [
   },
 ];
 
+/** Khu vực cài đặt hệ thống của bác sĩ bao gồm quản lý thiết bị, thông báo, chính sách và đăng xuất. */
 export const DoctorProfileSettings: React.FC<DoctorProfileSettingsProps> = ({
   isDarkMode,
   toggleTheme,

@@ -9,6 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 
+# Tạo chứng chỉ TLS tự ký cục bộ nếu thiếu và kiểm tra bắt tay TLS.
 def main():
     directory = Path(__file__).resolve().parents[2] / ".local" / "video-tls"
     directory.mkdir(parents=True, exist_ok=True)

@@ -19,6 +19,7 @@ export const formatDisplayDateVN = (ymd: string): string => {
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : ymd;
 };
 
+// Trích xuất hoặc định dạng nhãn giờ phút từ bản ghi sinh hiệu.
 const resolveVitalTimeLabel = (vital: any, fallbackMinutes: number): string => {
   if (vital._label) return vital._label;
   const vitalTime = vital.recorded_at || vital.time || vital.created_at;
@@ -51,6 +52,7 @@ interface HealthTimelineVitalCardProps {
   colors: any;
 }
 
+// Thẻ hiển thị chỉ số sinh hiệu theo mốc thời gian đang chọn trên thanh trượt.
 export const HealthTimelineVitalCard: React.FC<HealthTimelineVitalCardProps> = ({
   vital,
   displayMinutes,

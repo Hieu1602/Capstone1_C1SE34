@@ -32,6 +32,7 @@ const EMPTY_CONFIG: Record<TabType, { title: string; sub: string }> = {
   },
 };
 
+// Kiểm tra thông báo cảnh báo có thuộc mức độ khẩn cấp hoặc nguy cấp không.
 function isCriticalNotification(item: UnifiedNotification): boolean {
   return (
     item.type === 'ALERT' &&
@@ -39,6 +40,7 @@ function isCriticalNotification(item: UnifiedNotification): boolean {
   );
 }
 
+// Trả về biểu tượng và màu nền tương ứng với từng loại thông báo.
 function getNotificationIconConfig(item: UnifiedNotification) {
   if (item.type === 'ADMIN') {
     return {
@@ -81,6 +83,7 @@ interface NotificationBellPopoverProps {
   onViewAll: () => void;
 }
 
+// Popover chuông thông báo hiển thị danh sách thông báo và thao tác đánh dấu đã đọc.
 export const NotificationBellPopover: React.FC<NotificationBellPopoverProps> = ({
   dropdownRef,
   isOpen,

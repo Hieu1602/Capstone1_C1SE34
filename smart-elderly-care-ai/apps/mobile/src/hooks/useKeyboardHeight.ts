@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 
+// Hook lắng nghe sự kiện bàn phím để trả về chiều cao bàn phím hiện tại.
 export function useKeyboardHeight(): number {
   const [height, setHeight] = useState(0);
   useEffect(() => {

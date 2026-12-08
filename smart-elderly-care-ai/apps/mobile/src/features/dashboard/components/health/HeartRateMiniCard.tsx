@@ -18,6 +18,7 @@ interface HeartRateMiniCardProps {
   chartWidth: number;
 }
 
+// Thẻ nhỏ hiển thị biểu đồ cột nhịp tim và giá trị nhịp tim trung bình.
 export function HeartRateMiniCard({
   isDarkMode,
   colors,

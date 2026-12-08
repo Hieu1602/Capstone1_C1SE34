@@ -374,6 +374,7 @@ async def localize_api_messages(request: Request, call_next):
     return await call_next(request)
 
 
+# Xử lý ngoại lệ HTTPException, dịch thông báo lỗi theo ngôn ngữ và trả về JSON
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     language = getattr(request.state, "language", "vi")
@@ -395,6 +396,7 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     )
 
 
+# Bắt lỗi kiểm tra dữ liệu RequestValidationError, ghi log và trả về thông báo lỗi 422
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     errors = exc.errors()
@@ -419,6 +421,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 
+# Xử lý lỗi máy chủ chưa bắt, ghi log và trả về phản hồi 500 kèm CORS
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
     logger.exception("[App] Unhandled server error: %s", exc)
@@ -489,6 +492,7 @@ async def root():
     )
 
 
+# Endpoint GET /api/docs trả về trang HTML giao diện Swagger UI cho tài liệu API
 @app.get("/api/docs", include_in_schema=False)
 async def api_docs_redirect():
 
@@ -501,6 +505,7 @@ async def api_docs_redirect():
     )
 
 
+# Endpoint GET /api/redoc chuyển hướng yêu cầu đến đường dẫn tài liệu /redoc
 @app.get("/api/redoc", include_in_schema=False)
 async def api_redoc_redirect():
 
@@ -508,6 +513,7 @@ async def api_redoc_redirect():
     return RedirectResponse(url="/redoc")
 
 
+# Endpoint GET /health kiểm tra trạng thái hoạt động và trả về phiên bản hệ thống
 @app.get("/health", tags=["System"])
 async def health_check():
     return {"status": "ok", "version": "1.0.0"}

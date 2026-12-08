@@ -50,6 +50,7 @@ class EdgeApp:
         await app.start()
     """
 
+    # Khởi tạo cấu hình ứng dụng edge, sự kiện dừng và các driver cảm biến.
     def __init__(self, config: dict) -> None:
         self.config = config
         self._shutdown_event = asyncio.Event()

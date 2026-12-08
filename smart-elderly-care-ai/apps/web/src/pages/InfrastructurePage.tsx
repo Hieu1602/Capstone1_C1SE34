@@ -17,6 +17,7 @@ import {
 import { RedisDiagnostics, ServiceHealth } from '../types';
 import { systemApi } from '../services/api';
 
+// Trang theo dõi trạng thái dịch vụ hạ tầng, Redis, cơ sở dữ liệu
 export const InfrastructurePage: React.FC = () => {
   const [services, setServices] = useState<ServiceHealth[]>([]);
   const [redisInfo, setRedisInfo] = useState<RedisDiagnostics | null>(null);

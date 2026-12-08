@@ -24,6 +24,7 @@ const SPO2_RULER_TICKS = [
   { label: '100%', isStandard: false },
 ] as const;
 
+// Thẻ hiển thị chỉ số SpO2 kèm thanh thước đo và huy hiệu trạng thái.
 export function Spo2RulerCard({
   isDarkMode,
   colors,

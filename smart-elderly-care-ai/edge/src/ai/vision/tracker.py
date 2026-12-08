@@ -27,6 +27,7 @@ from .kinematics import (
 )
 
 
+# Dataclass lưu thông tin người theo dõi gồm bbox, khớp xương, lịch sử và tư thế.
 @dataclass
 class TrackedPerson:
     track_id: int
@@ -65,6 +66,7 @@ class PersonTracker:
     Theo dõi nhiều người qua các khung hình camera và lưu trữ lịch sử chuyển động.
     """
 
+    # Khởi tạo bộ theo dõi đa người với ngưỡng IoU, ghép track và ngồi lâu.
     def __init__(
         self,
         iou_threshold: float = 0.30,
@@ -88,6 +90,7 @@ class PersonTracker:
         self.kinematic_engine = KinematicFallEngine(config=kinematic_config)
         self.face_manager = FaceReIDManager(cache_file=face_cache_file)
 
+    # Tính chỉ số giao trên hợp IoU giữa hai khung giới hạn hình chữ nhật.
     @staticmethod
     def _compute_iou(boxA: Tuple[float, float, float, float], boxB: Tuple[float, float, float, float]) -> float:
         xA = max(boxA[0], boxB[0])
@@ -105,6 +108,7 @@ class PersonTracker:
         iou = interArea / float(boxAArea + boxBArea - interArea + 1e-6)
         return iou
 
+    # Tính tọa độ tâm của một khung giới hạn hình chữ nhật.
     @staticmethod
     def _get_center(box: Tuple[float, float, float, float]) -> Tuple[float, float]:
         return ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
@@ -127,6 +131,7 @@ class PersonTracker:
         kf.statePost = np.array([cx, cy, w, h, 0, 0, 0, 0], dtype=np.float32).reshape(8, 1)
         return kf
 
+    # Dự đoán khung giới hạn tiếp theo bằng bộ lọc Kalman của đối tượng theo dõi.
     @staticmethod
     def _kf_predict(track: TrackedPerson) -> Tuple[float, float, float, float]:
         if track.kf is None:

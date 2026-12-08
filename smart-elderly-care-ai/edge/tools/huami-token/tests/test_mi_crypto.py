@@ -11,6 +11,7 @@ from huami_token.mi_crypto import (
 SSECURITY = "YrTdzxpoL2f5MVGlER9E8w=="
 
 
+# Kiểm thử giải mã chuỗi phản hồi Xiaomi bằng mi_decrypt_response ra JSON hợp lệ như kỳ vọng
 def test_decrypt_response() -> None:
     nonce = unquote("R42d%2B0k3e1wBv42r")
     body = "DPGjfdGeLhOcEauyRBJHKM845nz2j9E2TTStMnWkp4bRnqLLUVfXnpEn7jHaRzCqyjNaNaKWbETueJbGRFA="
@@ -18,6 +19,7 @@ def test_decrypt_response() -> None:
     assert result == '{"code":0,"message":"ok","result":{"datas":null,"last_id":-1}}'
 
 
+# Kiểm tra giải mã tham số Xiaomi bằng mi_decrypt_params với nonce và dữ liệu mẫu.
 def test_decrypt_params() -> None:
     nonce = unquote("R42d%2B0k3e1wBv42r")
     decrypted = mi_decrypt_params(
@@ -64,6 +66,7 @@ def test_encrypt_matches_captured_traffic() -> None:
     assert result["rc4_hash__"] == captured_rc4_hash
 
 
+# Kiểm tra mã hóa rồi giải mã tham số trả về đúng dữ liệu gốc.
 def test_encrypt_decrypt_roundtrip() -> None:
     nonce = generate_nonce()
     plaintext = {"data": '{"test":"value","num":42}'}
@@ -76,6 +79,7 @@ def test_encrypt_decrypt_roundtrip() -> None:
     assert decrypted["data"] == plaintext["data"]
 
 
+# Kiểm tra hàm compute_signing_path loại bỏ tiền tố khỏi đường dẫn cần ký.
 def test_compute_signing_path() -> None:
     assert (
         compute_signing_path("/healthapp/setting/get_user_device_settings", "healthapp/")

@@ -39,6 +39,7 @@ from src.fusion.decision_matrix import AlertLevel, AlertType, DecisionMatrix, Se
 ROWS: dict[str, dict] = {}
 
 
+# Hàm phụ lưu kết quả một ca kiểm thử FC19 cùng bằng chứng vào bảng tổng hợp
 def _record(
     tc_id: str,
     description: str,
@@ -62,12 +63,14 @@ def _record(
     }
 
 
+# Khởi tạo đối tượng DecisionMatrix từ cấu hình fusion trong tệp config.yaml
 def _matrix() -> DecisionMatrix:
     with (EDGE_DIR / "config" / "config.yaml").open(encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     return DecisionMatrix(cfg["fusion"])
 
 
+# Chuyển đổi kết quả DecisionResult sang từ điển payload cảnh báo tiêu chuẩn
 def _to_alert_payload(res) -> dict:
     return {
         "alert_type": res.alert_type.value,
@@ -78,6 +81,7 @@ def _to_alert_payload(res) -> dict:
     }
 
 
+# Kết hợp kết quả ma trận quyết định với dữ liệu đồng hồ thông minh qua watch_fusion
 def _fuse_with_watch(matrix_res, *, hr: int | None, spo2: int | None = 98, is_worn: bool = True) -> dict:
     payload = _to_alert_payload(matrix_res)
     now = 1_700_000_000.0
@@ -91,6 +95,7 @@ def _fuse_with_watch(matrix_res, *, hr: int | None, spo2: int | None = 98, is_wo
     return payload
 
 
+# Fixture pytest tự động xuất kết quả kiểm thử FC19 ra tệp JSON và bảng Markdown
 @pytest.fixture(scope="module", autouse=True)
 def _flush_results():
     yield
@@ -111,6 +116,7 @@ def _flush_results():
     (SHOT_DIR / "fc19-results-table.md").write_text("\n".join(md), encoding="utf-8")
 
 
+# Kiểm tra đồng thuận cả camera, âm thanh và đồng hồ tạo cảnh báo ngã mức CRITICAL
 def test_tc_fc19_01_high_confidence_tri_modal_agreement() -> None:
     dm = _matrix()
     res = dm.evaluate(
@@ -145,6 +151,7 @@ def test_tc_fc19_01_high_confidence_tri_modal_agreement() -> None:
     assert passed
 
 
+# Kiểm tra ngã chỉ có tín hiệu camera sẽ hạ mức cảnh báo từ CRITICAL xuống HIGH
 def test_tc_fc19_02_vision_only_fall_lower_severity() -> None:
     dm = _matrix()
     res = dm.evaluate(
@@ -174,6 +181,7 @@ def test_tc_fc19_02_vision_only_fall_lower_severity() -> None:
     assert downgraded
 
 
+# Kiểm tra lỗi tiếng hét đơn lẻ bị phân loại nhầm thành cảnh báo ngã khi không có camera
 def test_tc_fc19_03_acoustic_only_scream_bug() -> None:
     dm = _matrix()
     res = dm.evaluate(
@@ -200,6 +208,7 @@ def test_tc_fc19_03_acoustic_only_scream_bug() -> None:
     )
 
 
+# Kiểm tra nhịp tim tăng cao từ vòng đeo tay chỉ tạo cảnh báo ABNORMAL_HR mức MEDIUM
 def test_tc_fc19_04_smartband_only_hr_spike() -> None:
     dm = _matrix()
     res = dm.evaluate(SensorSignals(fall_detected_camera=False, emergency_sound_detected=False, heart_rate=142, spo2=98))
@@ -218,6 +227,7 @@ def test_tc_fc19_04_smartband_only_hr_spike() -> None:
     assert ok
 
 
+# Kiểm tra tất cả bốn cảm biến ở trạng thái bình thường sẽ không phát sinh cảnh báo
 def test_tc_fc19_05_all_four_sensors_negative() -> None:
     dm = _matrix()
     res = dm.evaluate(
@@ -242,6 +252,7 @@ def test_tc_fc19_05_all_four_sensors_negative() -> None:
     assert res is None
 
 
+# Kiểm tra kết hợp camera, nhiệt độ sốt và vòng đeo tay có ghi nhận đủ nguồn cảm biến
 def test_tc_fc19_06_vision_thermal_smartband_combination() -> None:
     dm = _matrix()
     res = dm.evaluate(
@@ -269,6 +280,7 @@ def test_tc_fc19_06_vision_thermal_smartband_combination() -> None:
     )
 
 
+# Kiểm tra ma trận quyết định có áp dụng ngưỡng điểm số biên 0.69 và 0.70 hay không
 def test_tc_fc19_07_decision_score_boundary_069_vs_070() -> None:
     dm = _matrix()
     # Evaluate whether DecisionMatrix enforces a 0.70 score threshold gate
@@ -287,6 +299,7 @@ def test_tc_fc19_07_decision_score_boundary_069_vs_070() -> None:
     )
 
 
+# Kiểm tra cửa sổ thời gian tương quan 5 giây giữa thị giác và âm thanh trong ma trận
 def test_tc_fc19_08_correlation_window_5s_boundary() -> None:
     dm_src = inspect.getsource(DecisionMatrix.evaluate)
     has_5s_audio_window = "5.0" in dm_src or ("timestamp" in dm_src and "audio" in dm_src)
@@ -303,6 +316,7 @@ def test_tc_fc19_08_correlation_window_5s_boundary() -> None:
     )
 
 
+# Kiểm tra ma trận xử lý khi cảm biến nhiệt ngoại tuyến và báo cáo cảm biến bị thiếu
 def test_tc_fc19_09_one_sensor_offline_thermal() -> None:
     dm = _matrix()
     res = dm.evaluate(
@@ -327,6 +341,7 @@ def test_tc_fc19_09_one_sensor_offline_thermal() -> None:
     )
 
 
+# Kiểm tra ma trận có tính điểm bằng tổng trọng số hay công thức đếm số nguồn cảm biến
 def test_tc_fc19_10_weighted_scoring_arithmetic() -> None:
     dm = _matrix()
     src = inspect.getsource(DecisionMatrix.evaluate)
@@ -346,6 +361,7 @@ def test_tc_fc19_10_weighted_scoring_arithmetic() -> None:
     )
 
 
+# Kiểm tra lần lượt bốn nhánh thiếu từng cảm biến vẫn trả kết quả không gây lỗi
 def test_tc_fc19_11_each_missing_sensor_branch() -> None:
     dm = _matrix()
     branches = []
@@ -382,6 +398,7 @@ def test_tc_fc19_11_each_missing_sensor_branch() -> None:
     )
 
 
+# Kiểm tra phát lại video ngã thực tế qua PoseDetector, DecisionMatrix và kết hợp đồng hồ
 def test_tc_fc19_12_acceptance_replay_recorded_fall() -> None:
     if not FALL_CLIP.is_file():
         pytest.skip(f"Missing recorded clip {FALL_CLIP}")

@@ -1,3 +1,4 @@
+// Component hiển thị thẻ thiết bị IoT (dạng thẻ chuẩn hoặc dòng trong nhóm)
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ interface DeviceCardItemProps {
   colors?: any;
 }
 
+/** Thẻ hiển thị thông tin và thao tác cho một thiết bị IoT (camera, smartband, cảm biến) */
 export const DeviceCardItem: React.FC<DeviceCardItemProps> = ({
   device,
   onPress,
@@ -24,6 +26,7 @@ export const DeviceCardItem: React.FC<DeviceCardItemProps> = ({
   isDarkMode = false,
   colors = {},
 }) => {
+  // Biến thể hiển thị gọn bên trong danh sách nhóm theo phòng
   if (variant === 'inGroup') {
     return (
       <View
@@ -96,6 +99,7 @@ export const DeviceCardItem: React.FC<DeviceCardItemProps> = ({
     );
   }
 
+  // Biến thể thẻ chuẩn đứng độc lập, kèm badge người đeo nếu là vòng tay
   return (
     <View
       style={[
@@ -178,6 +182,7 @@ export const DeviceCardItem: React.FC<DeviceCardItemProps> = ({
   );
 };
 
+// Nhóm style cho thẻ thiết bị chuẩn và mục thiết bị trong nhóm
 const styles = StyleSheet.create({
   deviceCard: {
     flexDirection: 'row',

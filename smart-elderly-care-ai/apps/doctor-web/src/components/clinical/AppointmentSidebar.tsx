@@ -14,6 +14,7 @@ interface AppointmentSidebarProps {
   completionRate: number;
 }
 
+// Cột bên hiển thị tỷ lệ hoàn thành và thống kê số lượng lịch hẹn trong tuần.
 export const AppointmentSidebar: React.FC<AppointmentSidebarProps> = ({
   counts,
   completionRate,

@@ -9,6 +9,7 @@ interface NotificationPreviewModalProps {
   onClose: () => void;
 }
 
+// Hộp thoại xem trước nội dung thông báo hệ thống bằng React portal.
 export const NotificationPreviewModal: React.FC<NotificationPreviewModalProps> = ({
   notification,
   onClose,

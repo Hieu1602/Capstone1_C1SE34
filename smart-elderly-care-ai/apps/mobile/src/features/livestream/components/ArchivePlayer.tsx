@@ -120,6 +120,7 @@ export interface ArchivePlayerProps {
     seekVersion?: number;
 }
 
+// Component phát lại video lưu trữ hỗ trợ HLS, tua thời gian và WebView.
 export default function ArchivePlayer({
     uri,
     startAt = 0,

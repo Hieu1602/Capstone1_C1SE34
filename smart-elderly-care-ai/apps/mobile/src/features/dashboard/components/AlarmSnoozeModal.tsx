@@ -39,6 +39,7 @@ interface AlarmSnoozeModalProps {
   isDarkMode: boolean;
 }
 
+// Modal tạm dừng còi báo động với tùy chọn thời lượng và đồng bộ gia đình
 export function AlarmSnoozeModal({
   visible,
   onClose,

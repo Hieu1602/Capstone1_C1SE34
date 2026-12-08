@@ -11,6 +11,7 @@ interface RoleSidebarProps {
   onDeleteRole: (roleId: string) => void;
 }
 
+// Thanh bên chọn vai trò, tạo mới, xóa hoặc quay lại danh sách
 export const RoleSidebar: React.FC<RoleSidebarProps> = ({
   roles,
   selectedRoleId,

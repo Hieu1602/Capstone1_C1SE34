@@ -217,6 +217,7 @@ interface BucketAccumulator {
   fallMax: number; alerts: number;
 }
 
+// Khởi tạo đối tượng tích lũy rỗng để gom nhóm dữ liệu chỉ số sinh hiệu.
 const createBucket = (): BucketAccumulator => ({
   hrSum: 0, hrCnt: 0,
   spo2Sum: 0, spo2Cnt: 0,
@@ -226,6 +227,7 @@ const createBucket = (): BucketAccumulator => ({
   fallMax: 0, alerts: 0,
 });
 
+// Cộng dồn các chỉ số sinh hiệu hợp lệ và điểm nguy cơ ngã vào bucket.
 const accumulateVital = (bucket: BucketAccumulator, v: any, minHr: number) => {
   if (typeof v.heart_rate === 'number' && v.heart_rate > minHr) {
     bucket.hrSum += v.heart_rate; bucket.hrCnt++;
@@ -246,6 +248,7 @@ const accumulateVital = (bucket: BucketAccumulator, v: any, minHr: number) => {
   if (v.alert_triggered) bucket.alerts++;
 };
 
+// Tổng hợp dữ liệu sinh hiệu thô thành chuỗi điểm biểu đồ theo khung thời gian.
 export const buildTelemetryData = (
   rawVitals: any[],
   timeRange: TimeRange,

@@ -48,6 +48,7 @@ type ListItem =
   | { itemType: 'MEDICATION'; id: string; data: DoseSlotGroup<ReminderItem> }
   | { itemType: 'INCIDENT'; id: string; data: any };
 
+// Màn hình hiển thị danh sách cảnh báo sự cố và nhắc nhở uống thuốc
 export default function AlertsListScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
 

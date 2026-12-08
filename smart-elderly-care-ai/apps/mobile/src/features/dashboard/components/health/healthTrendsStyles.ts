@@ -1,7 +1,9 @@
+// Bảng style cho phần biểu đồ xu hướng sức khỏe (nhịp tim, vận động, thước đo SpO2)
 import { StyleSheet } from 'react-native';
 import { Colors, Shadows } from '../../../../theme/colors';
 
 export const healthTrendsStyles = StyleSheet.create({
+  // Phần tiêu đề và badge chuẩn y khoa của mục xu hướng
   trendSectionContainer: {
     marginTop: 18,
     marginBottom: 8,
@@ -31,6 +33,7 @@ export const healthTrendsStyles = StyleSheet.create({
     fontWeight: '700',
     color: '#15803D',
   },
+  // Hàng thẻ biểu đồ mini (nhịp tim & phân bổ vận động)
   miniChartsRow: {
     flexDirection: 'row',
     gap: 10,
@@ -117,6 +120,7 @@ export const healthTrendsStyles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '500',
   },
+  // Thanh tiến trình xếp chồng và chú giải phân bổ hoạt động
   stackedBarTrack: {
     height: 12,
     flexDirection: 'row',
@@ -168,6 +172,7 @@ export const healthTrendsStyles = StyleSheet.create({
     fontWeight: '700',
     color: '#0284C7',
   },
+  // Thẻ thước đo nồng độ oxy máu SpO2 và kim chỉ mốc
   spo2GaugeCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,

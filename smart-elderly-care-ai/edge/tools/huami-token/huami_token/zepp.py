@@ -35,7 +35,9 @@ from .helpers import zepp_encrypt_payload
 from .models import Device
 
 
+# Lớp quản lý phiên đăng nhập Zepp, lưu trữ các token xác thực và user_id
 class ZeppSession:
+    # Khởi tạo phiên Zepp với email, mật khẩu và các trường token khởi tạo bằng None
     def __init__(self, username: str, password: str) -> None:
         self.username: str = username
         self.password: str = password
@@ -46,24 +48,28 @@ class ZeppSession:
         self._app_token: str | None = None
         self._user_id: str | None = None
 
+    # Thuộc tính trả về app_token hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def app_token(self) -> str:
         if self._app_token is None:
             raise AuthenticationError(message="Not logged in — no app_token available")
         return self._app_token
 
+    # Thuộc tính trả về user_id Zepp hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def user_id(self) -> str:
         if self._user_id is None:
             raise AuthenticationError(message="Not logged in — no user_id available")
         return self._user_id
 
+    # Thuộc tính trả về login_token hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def login_token(self) -> str:
         if self._login_token is None:
             raise AuthenticationError(message="Not logged in — no login_token available")
         return self._login_token
 
+    # Thực hiện đăng nhập Zepp bằng cách lấy cặp token rồi hoàn tất đăng nhập client
     def login(self) -> None:
         logger.info("Logging in...")
         self._get_refresh_and_access_tokens()
@@ -179,7 +185,9 @@ class ZeppSession:
         logger.info("Logged out.")
 
 
+# Lớp client gọi các API Zepp như lấy danh sách thiết bị từ ZeppSession
 class ZeppClient:
+    # Khởi tạo ZeppClient gắn với một đối tượng ZeppSession để thực hiện gọi API
     def __init__(self, session: ZeppSession) -> None:
         self.session = session
 

@@ -78,6 +78,7 @@ export interface PrescriptionFormModalProps {
   customSubmitText?: string;
 }
 
+// Hiển thị modal tạo mới hoặc chỉnh sửa đơn thuốc cho bệnh nhân
 export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
   visible,
   isEditing,

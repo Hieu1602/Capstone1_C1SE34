@@ -23,6 +23,7 @@ interface NotificationRowProps {
   onToggleRead: (item: NotificationInboxItem) => void;
 }
 
+// Dòng hiển thị thông báo với mức độ cảnh báo, trạng thái đọc và thao tác chọn.
 export const NotificationRow: React.FC<NotificationRowProps> = ({ item, onSelect, onToggleRead }) => {
   const isAdmin = item.type === 'ADMIN';
   const isCrit =

@@ -10,6 +10,7 @@ import { Colors, Shadows } from '../../../theme/colors';
 import { LocalizedAlert, LocalizedText } from '../../../i18n/LocalizedComponents';
 
 
+// Màn hình giới thiệu chi tiết các mô hình AI chạy trên Edge Hub.
 export default function AIModelDetailScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>

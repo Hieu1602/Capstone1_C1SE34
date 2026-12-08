@@ -15,6 +15,7 @@ const STORAGE_KEYS = {
   TIMESTAMP: 'seca_cache_timestamp',
 };
 
+// Đọc và giải mã JSON một khóa từ localStorage kèm giá trị dự phòng.
 const getStorageItem = <T>(key: string, fallback: T): T => {
   if (typeof window === 'undefined') return fallback;
   try {
@@ -25,6 +26,7 @@ const getStorageItem = <T>(key: string, fallback: T): T => {
   }
 };
 
+// Lưu giá trị dạng chuỗi JSON vào localStorage theo khóa chỉ định.
 const setStorageItem = (key: string, value: any) => {
   if (typeof window === 'undefined') return;
   try {

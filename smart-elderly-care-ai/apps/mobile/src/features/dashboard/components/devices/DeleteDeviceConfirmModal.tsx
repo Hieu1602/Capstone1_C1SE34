@@ -5,6 +5,9 @@ import { Shadows } from '../../../../theme/colors';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { IoTDeviceItem } from '../../../../store/useVitalStore';
 
+/**
+ * Modal xác nhận xóa một thiết bị IoT khỏi hệ thống.
+ */
 export interface DeleteDeviceConfirmModalProps {
   visible: boolean;
   device: IoTDeviceItem | null;
@@ -14,6 +17,7 @@ export interface DeleteDeviceConfirmModalProps {
   colors?: any;
 }
 
+// Hộp thoại xác nhận trước khi xóa một thiết bị khỏi danh sách.
 export const DeleteDeviceConfirmModal: React.FC<DeleteDeviceConfirmModalProps> = ({
   visible,
   device,

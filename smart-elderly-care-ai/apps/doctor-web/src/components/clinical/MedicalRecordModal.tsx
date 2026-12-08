@@ -16,6 +16,7 @@ interface MedicalRecordModalProps {
 
 const inputCls = 'w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-hidden bg-white dark:border-slate-700/60 dark:bg-[#0F172A] dark:text-slate-100 dark:placeholder-slate-500';
 
+// Hộp thoại chỉnh sửa nhóm máu, BMI, huyết áp, dị ứng và ghi chú dinh dưỡng bệnh nhân.
 export const MedicalRecordModal: React.FC<MedicalRecordModalProps> = ({ patient, onClose, onRefresh }) => {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

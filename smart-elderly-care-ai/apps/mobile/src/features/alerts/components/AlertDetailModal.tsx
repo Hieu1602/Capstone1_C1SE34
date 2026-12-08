@@ -32,9 +32,11 @@ interface AlertDetailModalProps {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Trả về mã màu hiển thị theo trạng thái nguy hiểm hay cảnh báo
 const getMetricStatusColor = (status: string): string =>
   status === 'danger' ? '#DC2626' : status === 'warning' ? '#EA580C' : '#10B981';
 
+// Định dạng chuỗi tên người đã xác nhận xử lý cảnh báo
 const formatAcknowledgedBy = (item: any): string => {
   const name = item.acknowledged_by_name?.trim();
   if (name) return ` bởi ${name}`;
@@ -43,6 +45,7 @@ const formatAcknowledgedBy = (item: any): string => {
   return UUID_REGEX.test(raw) ? ' bởi Bác sĩ / Người phụ trách' : ` bởi ${raw}`;
 };
 
+// Kiểm tra loại cảnh báo sinh hiệu có hỗ trợ hiển thị biểu đồ không
 const supportsWindowChart = (alertType?: string): boolean =>
   Boolean(
     alertType?.includes('HEART') ||
@@ -54,6 +57,7 @@ const supportsWindowChart = (alertType?: string): boolean =>
       alertType === 'EXERTION_HYPOXIA'
   );
 
+// Modal hiển thị chi tiết cảnh báo và cho phép xác nhận đã xử lý
 export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
   visible,
   item,

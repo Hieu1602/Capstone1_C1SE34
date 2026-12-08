@@ -39,6 +39,7 @@ interface HomeCameraCardProps {
   handleToggleAIProtect: () => void;
 }
 
+// Thẻ hiển thị camera tại nhà với chế độ riêng tư và micro đàm thoại.
 export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
   cameraDisplayName,
   camera,

@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+"""Mô hình dữ liệu thiết bị đeo Huami dùng khi trích xuất khóa xác thực Bluetooth (auth_key)."""
+
 import json
 from dataclasses import dataclass
 
 
+# Đại diện cho một thiết bị vòng đeo/đồng hồ thông minh lấy từ API Huami.
 @dataclass
 class Device:
     mac: str
     active: bool
     auth_key: str
 
+    # Phân tích JSON phản hồi từ API Huami để trích xuất MAC, trạng thái kích hoạt và auth_key.
     @classmethod
     def from_api_response(cls, data: dict) -> Device:
         mac = data.get("macAddress", "??:??:??:??:??:??")

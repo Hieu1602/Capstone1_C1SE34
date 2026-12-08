@@ -4,6 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText, LocalizedTextInput } from '../../../../i18n/LocalizedComponents';
 import { FlowStep } from './types';
 
+/**
+ * Bước chọn và gắn vị trí cho các cảm biến IoT/Edge Hub bổ sung trong luồng thêm thiết bị.
+ */
 interface StepOtherSensorsProps {
   currentStep: FlowStep;
   styles: any;
@@ -14,6 +17,7 @@ interface StepOtherSensorsProps {
   onAddOtherSensor: () => void;
 }
 
+// Component bước chọn loại cảm biến phụ và nhập vị trí lắp đặt.
 export const StepOtherSensors: React.FC<StepOtherSensorsProps> = ({
   currentStep,
   styles,
@@ -32,6 +36,7 @@ export const StepOtherSensors: React.FC<StepOtherSensorsProps> = ({
         Kết nối cảm biến chuyên sâu qua Edge Hub Orange Pi 5 (EMQX Broker port 1883):
       </LocalizedText>
 
+      {/* Danh sách các loại cảm biến hỗ trợ kết nối qua Edge Hub */}
       {[
         {
           id: 'amg8833',

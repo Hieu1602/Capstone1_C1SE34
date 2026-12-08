@@ -110,6 +110,7 @@ export interface DoctorProfileCardProps extends ThemeProps {
   onPressCertificate?: () => void;
 }
 
+// Thẻ hồ sơ bác sĩ hiển thị ảnh đại diện, chuyên môn và thống kê công việc.
 export const DoctorProfileCard: React.FC<DoctorProfileCardProps> = ({
   info, avatarUri, patientCount, appointmentCount, onPickImage, onViewAvatar, onResetAvatar, onEditProfile,
   onPressPatients, onPressAppointments, onPressCertificate, isDarkMode, colors,
@@ -287,6 +288,7 @@ export interface DoctorChangePasswordModalProps extends ThemeProps {
   isSubmitting?: boolean;
 }
 
+// Modal đổi mật khẩu bác sĩ kèm kiểm tra quy tắc độ mạnh và xác nhận khớp.
 export const DoctorChangePasswordModal: React.FC<DoctorChangePasswordModalProps> = ({
   visible, oldPassword, newPassword, confirmPassword, onChangeOldPassword, onChangeNewPassword,
   onChangeConfirmPassword, onSave, onClose, isDarkMode, colors, isSubmitting = false,
@@ -365,6 +367,7 @@ export interface DoctorLogoutModalProps extends ThemeProps {
   onClose: () => void;
 }
 
+// Modal xác nhận đăng xuất khỏi tài khoản bác sĩ.
 export const DoctorLogoutModal: React.FC<DoctorLogoutModalProps> = ({ visible, onConfirm, onClose, isDarkMode, colors }) => (
   <DialogShell visible={visible} onClose={onClose} center isDarkMode={isDarkMode} colors={colors}>
     <View style={styles.logoutIconBox}>

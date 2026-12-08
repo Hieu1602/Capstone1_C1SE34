@@ -1,3 +1,4 @@
+// Component thẻ hiển thị lời khuyên sức khỏe từ Bác sĩ AI
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +10,7 @@ interface HealthAiAdviceCardProps {
   isDarkMode?: boolean;
 }
 
+/** Thẻ hiển thị nội dung tư vấn từ Bác sĩ AI trên màn hình chi tiết sức khỏe */
 export const HealthAiAdviceCard: React.FC<HealthAiAdviceCardProps> = ({
   aiAdvice,
   isDarkMode = false,
@@ -31,6 +33,7 @@ export const HealthAiAdviceCard: React.FC<HealthAiAdviceCardProps> = ({
   );
 };
 
+// Style cho thẻ lời khuyên Bác sĩ AI
 const styles = StyleSheet.create({
   aiAdviceCard: {
     backgroundColor: '#FFFBEB',

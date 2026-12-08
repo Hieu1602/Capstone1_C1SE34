@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 class ChatbotRAGService:
     """Điều phối toàn diện luồng RAG Y tế Lão khoa."""
 
+    # Khởi tạo các thành phần truy xuất, dựng ngữ cảnh, LLM và phân giải thực thể.
     def __init__(self):
         self.retriever: MedicalRetriever = get_medical_retriever()
         self.context_builder: ChatbotContextBuilder = ChatbotContextBuilder()
@@ -183,6 +184,7 @@ class ChatbotRAGService:
             ],
         )
 
+    # Kiểm tra tên đầy đủ hoặc thành phần tên bệnh nhân có trong câu hỏi.
     @staticmethod
     def _matches_patient_name(text_lower: str, full_name: str) -> bool:
         p_name = (full_name or "").strip().lower()
@@ -919,6 +921,7 @@ class ChatbotRAGService:
 _rag_service_instance: Optional[ChatbotRAGService] = None
 
 
+# Lấy hoặc khởi tạo thể hiện singleton của dịch vụ chatbot RAG.
 def get_chatbot_rag_service() -> ChatbotRAGService:
     global _rag_service_instance
     if _rag_service_instance is None:

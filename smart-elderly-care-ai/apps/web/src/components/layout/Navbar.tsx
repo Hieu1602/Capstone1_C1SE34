@@ -21,6 +21,7 @@ const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
   '/infrastructure': { title: 'Quản lý hạ tầng', subtitle: 'Cơ sở dữ liệu, Cache & MQTT Broker' },
 };
 
+// Thanh tiêu đề hiển thị đường dẫn trang, trạng thái hệ thống và nút đổi giao diện.
 export const Navbar: React.FC = () => {
   const { isDark, toggleTheme } = useThemeStore();
   const { user } = useAuthStore();

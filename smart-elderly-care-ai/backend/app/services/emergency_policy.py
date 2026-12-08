@@ -12,10 +12,12 @@ DOCTOR_SOS_FORBIDDEN_DETAIL = (
 )
 
 
+# Kiểm tra người dùng có vai trò bác sĩ hay không.
 def is_doctor(user) -> bool:
     return bool(user) and str(getattr(user, "role", "") or "").lower() == "doctor"
 
 
+# Chặn bác sĩ kích hoạt cảnh báo SOS bằng ngoại lệ HTTP 403 Forbidden.
 def ensure_can_trigger_emergency(user) -> None:
     if is_doctor(user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=DOCTOR_SOS_FORBIDDEN_DETAIL)

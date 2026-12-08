@@ -29,6 +29,7 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
   INACTIVITY: '⏱️ Không có hoạt động',
 };
 
+// Lấy tên hiển thị của người phụ trách đã xác nhận sự cố
 const getHandlerDisplayName = (
   inc: Incident | null,
   currentUserName?: string | null,
@@ -49,6 +50,7 @@ const getHandlerDisplayName = (
   return rawStr;
 };
 
+// Màn hình chi tiết sự cố cho phép xác nhận hoặc mở lại cảnh báo
 export default function IncidentDetailScreen({ route, navigation }: any) {
   const { isDarkMode, colors } = useTheme();
   const { acknowledgeIncident, reopenIncident, setSirenActive, incidents, fetchNotifications } = useAlertStore();

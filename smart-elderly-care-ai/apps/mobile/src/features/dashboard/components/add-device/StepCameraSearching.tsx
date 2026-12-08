@@ -11,6 +11,7 @@ interface StepCameraSearchingProps {
   onClose: () => void;
 }
 
+// Màn hình hiển thị hiệu ứng đang tìm kiếm camera khả dụng xung quanh.
 export const StepCameraSearching: React.FC<StepCameraSearchingProps> = ({
   styles,
   searchingPulseAnim1,

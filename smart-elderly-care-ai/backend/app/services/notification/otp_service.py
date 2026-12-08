@@ -66,10 +66,12 @@ def _get_redis_client():
     return None
 
 
+# Lấy thời gian khóa OTP tính bằng giây từ cấu hình hệ thống.
 def _get_lock_seconds() -> int:
     return int(getattr(settings, "OTP_LOCK_SECONDS", OTP_LOCK_SECONDS) or 600)
 
 
+# Lấy số lần thử nhập OTP tối đa từ cấu hình hệ thống.
 def _get_max_attempts() -> int:
     return int(getattr(settings, "OTP_MAX_ATTEMPTS", 5) or 5)
 

@@ -3,6 +3,7 @@ import { User, UserRole, PermissionRule } from '../../types';
 import { usersApi } from '../../services/api';
 import { INITIAL_PERMISSION_RULES } from './constants';
 
+// Hook quản lý trạng thái, bộ lọc, tài khoản, quy tắc và ngủ đông
 export const useUserManagement = () => {
   const [activeMainTab, setActiveMainTab] = useState<'accounts' | 'rules' | 'dormant'>('accounts');
 

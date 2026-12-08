@@ -21,15 +21,18 @@
 from enum import Enum
 
 
+# Enum lưu cặp khóa và vector khởi tạo dùng cho mã hóa giao thức Zepp.
 class ZEPP_ENCRYPTION_PARAMS(bytes, Enum):
     KEY = b"xeNtBVqzDc6tuNTh"
     IV = b"MAAAYAAAAAAAAABg"
 
 
+# Enum định nghĩa hằng số kênh kết nối mặc định cho API Zepp
 class MAGIC(str, Enum):
     ZEPP_CHANNEL = "a100900101016"
 
 
+# Enum lưu các đường dẫn endpoint API đăng nhập, thiết bị và GPS của Zepp
 class URLS(str, Enum):
     ZEPP_TOKENS = "https://api-user-us2.zepp.com/v2/registrations/tokens"
     ZEPP_LOGIN = "https://api-mifit-us2.zepp.com/v2/client/login"
@@ -38,6 +41,7 @@ class URLS(str, Enum):
     ZEPP_GPS = "https://api-mifit-us2.zepp.com/apps/com.xiaomi.hm.health/fileTypes/{file_type}/files"
 
 
+# Enum chứa mẫu payload mặc định dùng cho các yêu cầu xác thực Zepp
 class PAYLOADS(dict, Enum):  # type: ignore[misc]
     ZEPP_TOKENS = {
         "emailOrPhone": None,
@@ -66,6 +70,7 @@ class PAYLOADS(dict, Enum):  # type: ignore[misc]
     }
 
 
+# Enum định nghĩa tập HTTP header giả lập ứng dụng Zepp khi gọi API
 class HEADERS(dict, Enum):  # type: ignore[misc]
     ZEPP_TOKENS = {
         "app_name": "com.huami.midong",
@@ -145,11 +150,13 @@ class HEADERS(dict, Enum):  # type: ignore[misc]
     }
 
 
+# Enum lưu các URL endpoint phục vụ quá trình đăng nhập tài khoản Xiaomi
 class XIAOMI_URLS(str, Enum):
     SERVICE_LOGIN = "https://account.xiaomi.com/pass/serviceLogin"
     SERVICE_LOGIN_AUTH2 = "https://account.xiaomi.com/pass/serviceLoginAuth2"
 
 
+# Enum chứa HTTP header trình duyệt di động dùng cho yêu cầu đăng nhập Xiaomi
 class XIAOMI_HEADERS(dict, Enum):  # type: ignore[misc]
     SERVICE_LOGIN = {
         "User-Agent": (
@@ -173,6 +180,7 @@ class XIAOMI_HEADERS(dict, Enum):  # type: ignore[misc]
     }
 
 
+# Enum định nghĩa mẫu tham số truy vấn URL cho các API của Zepp
 class URL_PARAMS(dict, Enum):  # type: ignore[misc]
     ZEPP_DEVICES = {
         "r": None,  # yes, twice

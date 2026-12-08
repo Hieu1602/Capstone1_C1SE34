@@ -16,7 +16,9 @@ from uuid import UUID, uuid4
 LOG = logging.getLogger(__name__)
 
 
+# Lớp lưu trữ đệm cục bộ và tải lên video sự cố lên cloud.
 class VideoArchive:
+    # Khởi tạo bộ lưu trữ video, kiểm tra URL HTTPS, token và thư mục đệm.
     def __init__(self, fps=25):
         self.fps = fps
         self.device_id = str(UUID(os.environ["CAMERA_DEVICE_ID"]))
@@ -40,6 +42,7 @@ class VideoArchive:
         self._client = None
         self.threads = []
 
+    # Kiểm tra FFmpeg và khởi chạy hai luồng nền ghi và tải lên video.
     def start(self):
         if self.threads:
             return
@@ -50,6 +53,7 @@ class VideoArchive:
         for thread in self.threads:
             thread.start()
 
+    # Nhận khung hình theo giới hạn FPS và đưa vào hàng đợi ghi video.
     def submit(self, frame):
         now = time.monotonic()
         if self.stopping.is_set() or now - self.last_frame < 1 / self.fps:
@@ -62,6 +66,7 @@ class VideoArchive:
             if self.dropped_frames % self.fps == 1:
                 LOG.error("Video encoder overloaded; recording frames dropped: %d", self.dropped_frames)
 
+    # Đưa danh sách khung hình bằng chứng sự cố theo UUID vào hàng đợi lưu.
     def incident(self, incident_id, frames):
         if not frames:
             return False
@@ -72,6 +77,7 @@ class VideoArchive:
             LOG.error("Incident evidence queue full; local evidence must be retained")
             return False
 
+    # Dừng luồng ghi và luồng tải lên video một cách tuần tự có timeout.
     def close(self):
         self.stopping.set()
         if self.threads:
@@ -80,6 +86,7 @@ class VideoArchive:
         if self.threads:
             self.threads[1].join(timeout=5)
 
+    # Luồng nền gom khung hình theo đoạn hai giây và lưu bằng chứng sự cố.
     def _record(self):
         frames = []
         start = wall = 0.0
@@ -117,6 +124,7 @@ class VideoArchive:
         if frames:
             self._save_segment(frames, wall, min(2, frames[-1][0] + 1 / self.fps))
 
+    # Lấy mẫu lại khung hình theo mốc thời gian để giữ đúng tốc độ phát.
     def _save_segment(self, samples, started, duration):
         # Resample timestamps so variable capture FPS does not speed up playback.
         count = max(1, round(duration * self.fps))
@@ -130,6 +138,7 @@ class VideoArchive:
         except Exception:
             LOG.exception("Cannot persist video segment; camera capture continues")
 
+    # Kiểm tra dung lượng đệm, mã hóa ảnh hoặc video FFmpeg và ghi manifest JSON.
     def _save(self, frames, started, duration, kind, incident_id):
         used = 0
         for entry in self.directory.iterdir():
@@ -176,6 +185,7 @@ class VideoArchive:
         finally:
             temporary.unlink(missing_ok=True)
 
+    # Ghi tệp manifest JSON nguyên tử bằng tệp tạm kèm đồng bộ đĩa fsync.
     @staticmethod
     def _manifest(path, data):
         temporary = path.with_suffix(".json.tmp")
@@ -185,6 +195,7 @@ class VideoArchive:
             os.fsync(stream.fileno())
         temporary.replace(path)
 
+    # Tải tệp media lên S3, gửi metadata về backend rồi xóa bản đệm cục bộ.
     def _deliver(self, manifest):
         import boto3
         from botocore.config import Config
@@ -231,6 +242,7 @@ class VideoArchive:
         path.with_suffix(".json").unlink()
         path.unlink(missing_ok=True)
 
+    # Luồng nền quét manifest JSON, tải lên S3 và thử lại theo backoff mũ.
     def _upload(self):
         while not self.upload_stop.is_set():
             for path in sorted(self.directory.glob("*.json")):

@@ -12,6 +12,9 @@ import {
   type PrescriptionGroup,
 } from '../../doctor/utils/prescriptionUtils';
 
+/**
+ * Modal hiển thị chi tiết đơn thuốc, lịch nhắc hằng ngày và các thay đổi mới được bác sĩ cập nhật.
+ */
 interface PrescriptionOrderDetailModalProps {
   visible: boolean;
   group: PrescriptionGroup<any> | null;
@@ -29,6 +32,7 @@ interface PrescriptionOrderDetailModalProps {
   onConfirmAcknowledge?: () => void;
 }
 
+// Modal hiển thị chi tiết nhóm đơn thuốc và hỗ trợ xóa đơn
 export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModalProps> = ({
   visible,
   group,
@@ -49,6 +53,7 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
   const borderCol = colors?.border || (isDarkMode ? '#334155' : '#E2E8F0');
   const textTitle = colors?.textPrimary || (isDarkMode ? '#F8FAFC' : '#0F172A');
   const textSub = colors?.textSecondary || (isDarkMode ? '#94A3B8' : '#64748B');
+  // Tập hợp các trường cần tô nổi bật khi đơn thuốc vừa được cập nhật
   const hlSet = new Set(highlightFields);
   const hlBg = isDarkMode ? 'rgba(245, 158, 11, 0.16)' : '#FEF3C7';
   const hlBorder = '#F59E0B';
@@ -114,6 +119,7 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                     style={{ marginTop: 10 }}
                     contentContainerStyle={{ paddingRight: 4 }}
                   >
+                    {/* Khối tóm tắt nội dung thay đổi từ bác sĩ nếu có */}
                     {changeSummary ? (
                       <View
                         style={{
@@ -335,6 +341,7 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                       );
                     })}
 
+                    {/* Lịch nhắc uống thuốc gom theo khung giờ trong ngày */}
                     {dailySchedule.length > 0 && (
                       <View
                         style={[

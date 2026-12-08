@@ -21,16 +21,19 @@ ws_router = APIRouter()
 class VitalsConnectionManager:
     """Quản lý tất cả WebSocket connections theo device_id."""
 
+    # Khởi tạo từ điển lưu danh sách kết nối WebSocket theo từng mã thiết bị.
     def __init__(self):
         # device_id (str) → list of WebSocket clients
         self._connections: dict[str, list[WebSocket]] = {}
 
+    # Chấp nhận kết nối WebSocket mới và thêm vào danh sách theo dõi thiết bị.
     async def connect(self, device_id: str, ws: WebSocket) -> None:
         await ws.accept()
         self._connections.setdefault(device_id, []).append(ws)
         logger.info("[WS] Client kết nối device=%s. Total: %d",
                     device_id, len(self._connections[device_id]))
 
+    # Loại bỏ kết nối WebSocket đã ngắt khỏi danh sách theo dõi thiết bị.
     def disconnect(self, device_id: str, ws: WebSocket) -> None:
         conns = self._connections.get(device_id, [])
         if ws in conns:

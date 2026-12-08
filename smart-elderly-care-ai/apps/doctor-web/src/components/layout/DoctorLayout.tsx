@@ -20,6 +20,7 @@ import {
 } from '../../utils/browserNotification';
 import { AlertCircle, X, Bell, Calendar } from 'lucide-react';
 
+// Layout chính của cổng bác sĩ gồm thanh điều hướng, sidebar và kết nối WebSocket.
 export const DoctorLayout: React.FC = () => {
   const [realtimeAlert, setRealtimeAlert] = useState<{
     id?: string;

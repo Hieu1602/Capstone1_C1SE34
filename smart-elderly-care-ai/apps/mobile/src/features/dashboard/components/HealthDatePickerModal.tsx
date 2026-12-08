@@ -31,6 +31,7 @@ interface HealthDatePickerModalProps {
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
+// Phân tích chuỗi ngày dạng YYYY-MM-DD thành đối tượng Date hợp lệ.
 const parseYMD = (ymd: string): Date => {
   const parts = (ymd || '').split('-').map(Number);
   if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
@@ -39,6 +40,7 @@ const parseYMD = (ymd: string): Date => {
   return new Date();
 };
 
+// Định dạng đối tượng Date thành chuỗi ngày dạng YYYY-MM-DD.
 const toYMD = (d: Date): string => {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -46,6 +48,7 @@ const toYMD = (d: Date): string => {
   return `${y}-${m}-${day}`;
 };
 
+// Modal chọn ngày trên lịch có đánh dấu những ngày có dữ liệu sức khỏe.
 export const HealthDatePickerModal: React.FC<HealthDatePickerModalProps> = ({
   visible,
   onClose,

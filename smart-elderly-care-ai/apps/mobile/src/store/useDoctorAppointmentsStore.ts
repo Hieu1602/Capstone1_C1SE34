@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { doctorApi } from '../services/api';
 import type { AppointmentItem } from '../features/doctor/components/types';
 
+// Store Zustand quản lý danh sách lịch hẹn khám của bác sĩ
+/** Kiểu trạng thái và các hành động quản lý lịch hẹn bác sĩ. */
 interface DoctorAppointmentsState {
   appointments: AppointmentItem[];
   loading: boolean;
@@ -18,6 +20,7 @@ interface DoctorAppointmentsState {
   reset: () => void;
 }
 
+/** Sắp xếp danh sách lịch hẹn theo thời gian tăng dần. */
 const sortAppointmentsAsc = (items: AppointmentItem[]): AppointmentItem[] =>
   [...items].sort(
     (a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()
@@ -25,6 +28,7 @@ const sortAppointmentsAsc = (items: AppointmentItem[]): AppointmentItem[] =>
 
 let _inFlightFetch: Promise<AppointmentItem[]> | null = null;
 
+/** Store toàn cục lưu trữ, đồng bộ và cập nhật trạng thái lịch hẹn của bác sĩ. */
 export const useDoctorAppointmentsStore = create<DoctorAppointmentsState>((set, get) => ({
   appointments: [],
   loading: false,

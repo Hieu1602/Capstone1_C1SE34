@@ -65,6 +65,7 @@ interface SystemIncident {
   resolved: boolean;
 }
 
+// Trang giám sát máy chủ, thiết bị, sự cố và biểu đồ hiệu năng
 export const SystemMonitoringPage: React.FC = () => {
   const { isDark } = useThemeStore();
   const [activeTab, setActiveTab] = useState<'servers' | 'devices' | 'incidents'>('servers');

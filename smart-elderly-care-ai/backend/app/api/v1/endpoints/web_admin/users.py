@@ -27,6 +27,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
+# Xác định và tạo thư mục lưu trữ ảnh đại diện trong static/avatars.
 def get_avatar_dir() -> Path:
     # static directory is mounted at backend/static in main.py
     current_file = Path(__file__).resolve()
@@ -737,6 +738,7 @@ async def _broadcast_user_profile_update(user: User) -> None:
         pass
 
 
+# Cắt vuông, nén JPEG, xóa ảnh cũ và lưu ảnh đại diện mới.
 async def _process_and_save_avatar(
     img_bytes: bytes,
     current_user: User,
@@ -1157,6 +1159,7 @@ async def update_notification_preferences(
     )
 
 
+# Schema Pydantic chứa trạng thái bật hoặc tắt xác thực hai yếu tố.
 class TwoFactorPreferenceUpdate(BaseModel):
     enabled: bool
 
@@ -1176,6 +1179,7 @@ async def update_two_factor_preference(
     return current_user
 
 
+# Endpoint đổi mật khẩu cho người dùng hiện tại sau khi kiểm tra mật khẩu cũ.
 @router.patch("/me/password")
 async def change_current_user_password(
     update_in: PasswordChange,

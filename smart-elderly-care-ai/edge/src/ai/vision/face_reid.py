@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 _FACE_CASCADE = None
 
 
+# Tải và cache bộ phân loại Haar Cascade phát hiện khuôn mặt của OpenCV.
 def _get_face_cascade():
     global _FACE_CASCADE
     if _FACE_CASCADE is None:
@@ -262,6 +263,7 @@ class FaceReIDManager:
     Tự động so khớp khuôn mặt trên luồng camera Edge Hub.
     """
 
+    # Khởi tạo bộ nhận diện lại khuôn mặt với model SFace hoặc HOG và ngưỡng khớp.
     def __init__(
         self,
         cache_file: Optional[str] = None,

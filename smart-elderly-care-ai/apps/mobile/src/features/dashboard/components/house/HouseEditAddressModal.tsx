@@ -1,3 +1,4 @@
+// Modal chỉnh sửa tên căn nhà và địa chỉ thực tế phục vụ cứu hộ khẩn cấp
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -34,6 +35,7 @@ interface HouseEditAddressModalProps {
   };
 }
 
+/** Modal bottom-sheet cho phép chủ hộ cập nhật tên nhà và địa chỉ thực tế */
 export const HouseEditAddressModal: React.FC<HouseEditAddressModalProps> = ({
   visible,
   houseName,
@@ -49,6 +51,7 @@ export const HouseEditAddressModal: React.FC<HouseEditAddressModalProps> = ({
   const insets = useSafeAreaInsets();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
+  // Theo dõi chiều cao bàn phím để đẩy modal lên trên Android
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -178,6 +181,7 @@ export const HouseEditAddressModal: React.FC<HouseEditAddressModalProps> = ({
   );
 };
 
+// Nhóm style cho lớp phủ modal, ô nhập liệu và các nút hành động
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,

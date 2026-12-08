@@ -27,6 +27,7 @@ import {
   NotificationPreviewModal,
 } from '../components/notification-management';
 
+// Trang quản lý, tìm kiếm, lọc và điều phối thông báo hệ thống
 export const NotificationManagementPage: React.FC = () => {
   const [notifications, setNotifications] = useState<SystemNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);

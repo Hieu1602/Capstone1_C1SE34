@@ -25,6 +25,7 @@ interface Props {
   focused?: boolean;
 }
 
+// Hiển thị biểu tượng hình ảnh robot AI với kích thước tùy chỉnh và trạng thái focus.
 function AIBotIconComponent({ size = 48, focused = false }: Props) {
   return (
     // Khung bao bọc icon: Cố định kích thước vuông và áp dụng hiệu ứng khi tab được focus

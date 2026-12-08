@@ -29,11 +29,13 @@ import { useVitalStore } from '../../../store/useVitalStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { BASE_URL } from '../../../services/api';
 
+// Tính tuổi hiện tại từ chuỗi năm sinh hợp lệ từ năm 1900 trở đi.
 const calculateAgeFromYear = (yearStr: string) => {
   const y = parseInt(yearStr, 10), cur = new Date().getFullYear();
   return !isNaN(y) && y >= 1900 && y <= cur ? cur - y : 0;
 };
 
+// Tính chỉ số BMI và trả về phân loại thể trạng kèm mã màu tương ứng.
 const calculateBMIInfo = (heightCmStr: string, weightKgStr: string) => {
   const h = parseFloat(heightCmStr), w = parseFloat(weightKgStr);
   if (isNaN(h) || isNaN(w) || h <= 50 || w <= 10) {
@@ -47,6 +49,7 @@ const calculateBMIInfo = (heightCmStr: string, weightKgStr: string) => {
   return { bmi: rounded.toString(), category: 'Béo phì', color: '#DC2626', bg: '#FEE2E2' };
 };
 
+// Màn hình hiển thị danh sách người cao tuổi, chọn hồ sơ và tạo hồ sơ mới.
 export default function PatientsListScreen({ navigation }: any) {
   const { isDarkMode } = useTheme();
   const {

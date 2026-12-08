@@ -1,3 +1,4 @@
+// Modal xác nhận 2 bước cho thao tác hàng loạt trên các tài khoản ngủ đông.
 import React from 'react';
 import { ShieldAlert } from 'lucide-react';
 
@@ -14,6 +15,7 @@ export interface DormantBatchModalProps {
   onExecute: () => void;
 }
 
+// Điều phối quy trình 2 bước (nhập lý do Audit Log và xác nhận cuối cùng) cho tác vụ hàng loạt.
 export const DormantBatchModal: React.FC<DormantBatchModalProps> = ({
   action,
   count,

@@ -14,6 +14,7 @@ branch_labels = None
 depends_on = None
 
 
+# Bổ sung các cột thông tin thiết bị mới vào bảng devices.
 def upgrade() -> None:
     op.add_column("devices", sa.Column("sub_title", sa.String(length=255), nullable=True))
     op.add_column(
@@ -43,6 +44,7 @@ def upgrade() -> None:
     )
 
 
+# Gỡ bỏ khóa ngoại và các cột đã thêm khỏi bảng devices.
 def downgrade() -> None:
     op.drop_constraint("fk_devices_elderly_id", "devices", type_="foreignkey")
     op.drop_constraint("fk_devices_group_id", "devices", type_="foreignkey")

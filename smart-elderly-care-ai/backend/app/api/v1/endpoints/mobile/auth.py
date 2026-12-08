@@ -50,14 +50,17 @@ async def _safe_refresh(db: AsyncSession, instance: Any) -> None:
             await res
 
 
+# Schema Pydantic nhận số điện thoại để yêu cầu gửi mã OTP
 class OTPRequest(BaseModel):
     phone: str = Field(min_length=9, max_length=20)
 
 
+# Schema Pydantic xác thực mã OTP gồm số điện thoại và mã 6 ký tự
 class OTPVerifyRequest(BaseModel):
     phone: str = Field(min_length=9, max_length=20)
     otp_code: str = Field(min_length=6, max_length=6)
 
+    # Validator chuẩn hóa trường code sang otp_code và cắt khoảng trắng thừa
     @model_validator(mode="before")
     @classmethod
     def normalize_fields(cls, data):
@@ -71,16 +74,19 @@ class OTPVerifyRequest(BaseModel):
         return data
 
 
+# Schema Pydantic nhận số chứng chỉ hành nghề và họ tên để xác minh
 class CCHNVerifyRequest(BaseModel):
     cchn_number: str = Field(min_length=3, max_length=50)
     full_name: str = Field(min_length=2, max_length=255)
 
 
+# Schema Pydantic đăng ký tài khoản thành viên kèm kiểm tra độ mạnh mật khẩu
 class UserRegistration(UserCreate):
     password: str = Field(min_length=6, max_length=128)
     role: str = "member"
     otp_code: Optional[str] = Field(default=None)
 
+    # Validator kiểm tra mật khẩu dài 8 đến 16 ký tự và đủ loại ký tự
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
@@ -95,6 +101,7 @@ class UserRegistration(UserCreate):
             raise ValueError("Mật khẩu phải bao gồm chữ hoa, chữ thường, số và ký hiệu đặc biệt (ví dụ: Care@123).")
         return v
 
+    # Validator chuẩn hóa otp_code và loại bỏ khoảng trắng thừa trước khi xác thực
     @model_validator(mode="before")
     @classmethod
     def normalize_fields(cls, data):
@@ -109,6 +116,7 @@ class UserRegistration(UserCreate):
         return data
 
 
+# Schema Pydantic đăng ký tài khoản bác sĩ với chứng chỉ, nơi làm, chuyên khoa
 class DoctorRegistration(UserCreate):
     password: str = Field(min_length=6, max_length=128)
     role: str = "doctor"
@@ -117,6 +125,7 @@ class DoctorRegistration(UserCreate):
     workplace: Optional[str] = Field(default=None, max_length=255)
     specialty: Optional[str] = Field(default=None, max_length=255)
 
+    # Validator kiểm tra mật khẩu bác sĩ dài 8 đến 16 ký tự hợp lệ
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
@@ -131,6 +140,7 @@ class DoctorRegistration(UserCreate):
             raise ValueError("Mật khẩu phải bao gồm chữ hoa, chữ thường, số và ký hiệu đặc biệt (ví dụ: Care@123).")
         return v
 
+    # Validator chuẩn hóa otp_code và phone cho dữ liệu đầu vào đăng ký bác sĩ
     @model_validator(mode="before")
     @classmethod
     def normalize_fields(cls, data):
@@ -145,6 +155,7 @@ class DoctorRegistration(UserCreate):
         return data
 
 
+# Schema Pydantic chứa số điện thoại để kiểm tra tài khoản đã đăng ký
 class CheckPhoneRequest(BaseModel):
     phone: str = Field(min_length=9, max_length=20)
 
@@ -267,6 +278,7 @@ class PasswordResetRequest(BaseModel):
     otp_code: str = Field(min_length=6, max_length=6)
     new_password: str = Field(min_length=6, max_length=128)
 
+    # Validator chuẩn hóa trường mã OTP, mật khẩu mới và cắt khoảng trắng thừa
     @model_validator(mode="before")
     @classmethod
     def normalize_fields(cls, data):
@@ -604,16 +616,19 @@ async def _record_failed_login_background(
             await session.rollback()
 
 
+# Schema Pydantic xác thực đăng nhập hai lớp với token 2FA và mã OTP
 class Login2FAVerifyRequest(BaseModel):
     two_factor_token: str
     otp_code: str
     phone: Optional[str] = None
 
 
+# Schema Pydantic chứa two_factor_token để yêu cầu gửi lại mã OTP 2FA
 class Login2FAResendRequest(BaseModel):
     two_factor_token: str
 
 
+# Hàm bất đồng bộ truy vấn người dùng cùng thông tin nhà, quyền và camera
 async def _fetch_user_and_house_row(
     db: AsyncSession,
     user_id: Optional[UUID] = None,
@@ -672,6 +687,7 @@ async def _fetch_user_and_house_row(
     return res.first()
 
 
+# Hàm tạo token đăng nhập thành công kèm quyền hộ gia đình và audit log
 def _build_login_success_token(
     user: User,
     row: Any,
@@ -1049,6 +1065,7 @@ async def resend_login_2fa_otp(
     return {"message": "Mã xác minh mới đã được gửi qua SMS."}
 
 
+# Schema Pydantic chứa refresh_token để yêu cầu cấp mới Access Token
 class RefreshTokenRequest(BaseModel):
     refresh_token: str
 
@@ -1196,6 +1213,7 @@ async def get_user_login_history(
     )
 
 
+# Schema Pydantic chứa tên người dùng và vai trò tùy chọn khi đăng xuất.
 class LogoutPayload(BaseModel):
     user_name: Optional[str] = None
     role: Optional[str] = None

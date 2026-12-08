@@ -24,6 +24,7 @@ import {
 import { TelemetryChartCard } from '../components/dashboard/TelemetryChartCard';
 import { DeviceStatusPanel } from '../components/dashboard/DeviceStatusPanel';
 
+// Trang tổng quan hiển thị thiết bị, người dùng, sự cố và chỉ số
 export const DashboardPage: React.FC = () => {
   const { isDark } = useThemeStore();
   const [devices, setDevices] = useState<Device[]>([]);

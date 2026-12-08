@@ -28,6 +28,7 @@ import { SessionsTab } from '../components/security/SessionsTab';
 import { AuditLogsTab } from '../components/security/AuditLogsTab';
 import { RbacMatrixTab } from '../components/security/RbacMatrixTab';
 
+// Trang quản lý chính sách bảo mật, phiên đăng nhập và nhật ký kiểm tra
 export const SecurityManagementPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'policies' | 'sessions' | 'audit' | 'rbac'>('policies');
   const [policies, setPolicies] = useState<SecurityPolicy[]>(INITIAL_POLICIES);

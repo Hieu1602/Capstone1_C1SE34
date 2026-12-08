@@ -46,6 +46,7 @@ interface PatientDrawerTabBarProps {
   onSelectTab: (tab: DrawerTabKey) => void;
 }
 
+// Thanh chuyển tab trong ngăn kéo bệnh nhân kèm số lượng đơn thuốc và lịch khám.
 export const PatientDrawerTabBar: React.FC<PatientDrawerTabBarProps> = ({
   activeTab,
   prescriptionsCount,
@@ -121,6 +122,7 @@ const METRIC_OPTIONS: { key: VitalMetricKey; label: string }[] = [
   { key: 'SPO2', label: 'SpO₂ (%)' },
 ];
 
+// Tab đồ thị sinh hiệu hỗ trợ lọc thời gian, chỉ số và cấu hình ngưỡng cảnh báo.
 export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   patientId,
   initialHrHigh = 120,
@@ -649,6 +651,7 @@ interface TabListSectionProps {
   children: React.ReactNode;
 }
 
+// Khung danh sách dùng chung xử lý trạng thái đang tải, dữ liệu trống và nút thao tác.
 const TabListSection: React.FC<TabListSectionProps> = ({
   title,
   subtitle,
@@ -705,6 +708,7 @@ interface PatientDrawerPrescriptionsTabProps {
   onRefresh?: () => void;
 }
 
+// Tab hiển thị danh sách đơn thuốc đã gom nhóm theo toa và hỗ trợ mở rộng xem chi tiết.
 export const PatientDrawerPrescriptionsTab: React.FC<PatientDrawerPrescriptionsTabProps> = ({
   patientId,
   prescriptions,
@@ -830,6 +834,7 @@ interface PatientDrawerAppointmentsTabProps {
   onOpenAppointmentModal: () => void;
 }
 
+// Tab hiển thị danh sách lịch khám của bệnh nhân kèm nút tạo lịch hẹn mới.
 export const PatientDrawerAppointmentsTab: React.FC<PatientDrawerAppointmentsTabProps> = ({
   appointments,
   isLoading,

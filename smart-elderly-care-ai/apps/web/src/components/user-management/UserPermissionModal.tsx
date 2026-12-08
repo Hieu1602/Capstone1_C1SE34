@@ -1,3 +1,4 @@
+// Modal xem chi tiết các rule phân quyền đang áp dụng cho một tài khoản người dùng.
 import React from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { User, PermissionRule } from '../../types';
@@ -10,6 +11,7 @@ interface UserPermissionModalProps {
   onNavigateToRulesTab: () => void;
 }
 
+// Lọc các rule đang kích hoạt khớp với vai trò của người dùng (bao gồm alias role) và hiển thị quyền tương ứng.
 export const UserPermissionModal: React.FC<UserPermissionModalProps> = ({
   user,
   rules,

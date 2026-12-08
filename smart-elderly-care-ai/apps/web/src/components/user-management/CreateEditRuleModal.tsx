@@ -23,6 +23,7 @@ interface CreateEditRuleModalProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
+// Modal tạo mới hoặc chỉnh sửa quy tắc phân quyền người dùng
 export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
   isOpen,
   onClose,

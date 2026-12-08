@@ -57,6 +57,7 @@ export { STANDARD_PATIENT_NAMES, normalizePatientsList };
 
 const DOCTOR_HOME_CACHE_KEY = '@seca_doctor_home_cache_v1';
 
+// Màn hình trang chủ tổng quan của bác sĩ với cảnh báo và lịch khám
 export default function DoctorHomeScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();

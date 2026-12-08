@@ -47,6 +47,7 @@ interface ChartPoint {
   temp: number | null;
 }
 
+// Hàm đánh giá mức độ an toàn của nhịp tim, SpO2, huyết áp và nhiệt độ.
 function getMetricSafety(key: string, val: number): { label: string; cls: string } {
   if (key === 'heartRate') {
     if (val < 50 || val > 120) return { label: 'Nguy hiểm', cls: 'text-rose-400' };
@@ -71,6 +72,7 @@ function getMetricSafety(key: string, val: number): { label: string; cls: string
   return { label: 'Bình thường', cls: 'text-slate-300' };
 }
 
+// Tooltip tùy chỉnh hiển thị thời gian, giá trị sinh hiệu và mức độ an toàn trên biểu đồ.
 const CustomVitalTooltip: React.FC<{ active?: boolean; payload?: any[] }> = ({
   active,
   payload,
@@ -123,6 +125,7 @@ const CustomVitalTooltip: React.FC<{ active?: boolean; payload?: any[] }> = ({
   );
 };
 
+// Biểu đồ xu hướng chỉ số sinh hiệu theo ngày hoặc khoảng thời gian được chọn.
 export const VitalsTrendChart: React.FC<VitalsTrendChartProps> = ({
   data,
   days = 7,

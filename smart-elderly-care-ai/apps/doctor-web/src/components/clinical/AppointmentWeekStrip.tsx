@@ -8,6 +8,7 @@ import { toLocalYMD } from '../../utils/dateFilter';
 
 export const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
+// Hàm tính ngày thứ Hai đầu tuần tương ứng với một mốc thời gian cho trước.
 function getMonday(d: Date): Date {
   const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const day = copy.getDay();
@@ -15,6 +16,7 @@ function getMonday(d: Date): Date {
   return copy;
 }
 
+// Hàm lọc các lịch hẹn chưa hủy trong ngày để xác định cờ trạng thái hiển thị.
 function getDayAppointmentFlags(appointments: AppointmentItem[], targetDate: Date) {
   const targetStr = toLocalYMD(targetDate);
   const dayApts = appointments.filter((apt) => {
@@ -39,6 +41,7 @@ interface AppointmentWeekStripProps {
   onSelectDate: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
+// Thanh chọn ngày theo tuần và bộ chọn tháng giúp lọc lịch hẹn theo ngày.
 export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
   appointments,
   selectedDateStr,
