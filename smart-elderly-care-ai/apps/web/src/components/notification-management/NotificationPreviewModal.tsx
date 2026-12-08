@@ -1,3 +1,4 @@
+// Hộp thoại xem trước nội dung, phân loại và đối tượng nhận của thông báo hệ thống qua React portal trước khi phát hành.
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -14,6 +15,7 @@ export const NotificationPreviewModal: React.FC<NotificationPreviewModalProps> =
   notification,
   onClose,
 }) => {
+  // Trả về null khi chưa có thông báo được chọn để tránh lỗi truy cập thuộc tính trên dữ liệu rỗng khi đóng modal.
   if (!notification) return null;
 
   return createPortal(

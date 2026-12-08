@@ -39,6 +39,7 @@ export const NewAppointmentModal: React.FC<NewAppointmentModalProps> = ({
   const [patientId, setPatientId] = useState(
     initialAppointment?.patient_id || initialPatientId || patients[0]?.id || ''
   );
+  // Tự động chọn bệnh nhân mặc định từ lịch cũ, props hoặc phần tử đầu khi danh sách vừa tải xong.
   useEffect(() => {
     if (!patientId && patients.length > 0) {
       setPatientId(initialAppointment?.patient_id || initialPatientId || patients[0].id);
@@ -81,6 +82,7 @@ export const NewAppointmentModal: React.FC<NewAppointmentModalProps> = ({
   );
   const minDatetimeLocal = formatLocalDatetimeInput(new Date());
 
+  // Cập nhật gợi ý thời gian hẹn theo loại khám khi tạo mới và bác sĩ chưa tự sửa giờ.
   const refreshAutoSuggestedDatetime = (nextVisitType: string, nextDuration: number) => {
     if (isReschedule || hasEditedDatetimeRef.current) return;
     setScheduledAt(
@@ -94,18 +96,22 @@ export const NewAppointmentModal: React.FC<NewAppointmentModalProps> = ({
     );
   };
 
+  // Xác thực dữ liệu biểu mẫu đặt lịch khám rồi gọi API tạo mới hoặc dời lịch hẹn.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Chặn gửi biểu mẫu tạo lịch và hiển thị cảnh báo yêu cầu chọn bệnh nhân trước khi tiếp tục.
     if (!patientId) {
       setErrorMsg('Vui lòng chọn bệnh nhân.');
       return;
     }
 
     const parsedDt = new Date(scheduledAt);
+    // Kiểm tra thời gian hẹn sau khi parse tránh giá trị NaN không hợp lệ trước khi gửi lên server.
     if (isNaN(parsedDt.getTime())) {
       setErrorMsg('Thời gian hẹn không hợp lệ.');
       return;
     }
+    // Ngăn đặt lịch khám ở thời điểm quá khứ hoặc hiện tại bằng cách đối chiếu với đồng hồ hiện tại.
     if (parsedDt.getTime() <= Date.now()) {
       setErrorMsg('Thời gian hẹn phải ở tương lai.');
       return;
@@ -113,6 +119,7 @@ export const NewAppointmentModal: React.FC<NewAppointmentModalProps> = ({
 
     setSaving(true);
     setErrorMsg(null);
+    // Gọi API tạo mới hoặc cập nhật lịch hẹn, đồng bộ store Zustand và báo lỗi từ server nếu thất bại.
     try {
       const p = patients.find((item) => item.id === patientId);
       const store = useDoctorDataStore.getState();

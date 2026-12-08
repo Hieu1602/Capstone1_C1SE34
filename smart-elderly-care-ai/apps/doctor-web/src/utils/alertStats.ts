@@ -17,6 +17,7 @@ export function classifyAlertCategory(
   alertType?: string
 ): 'fall' | 'heart_alert' | 'spo2_alert' | 'sos_alert' | null {
   const type = (alertType || '').toUpperCase();
+  // Trả về null ngay khi loại cảnh báo bị thiếu hoặc rỗng để không tính nhầm vào thống kê sự cố y tế.
   if (!type) return null;
   if (
     type.startsWith('APPOINTMENT_') ||
@@ -148,6 +149,7 @@ export function useAlertChartPeriod() {
   const isNextDisabled = chartRange === '7D' ? isCurrentWeek : isCurrentMonth;
   const isCurrentPeriod = chartRange === '7D' ? isCurrentWeek : isCurrentMonth;
 
+  // Lùi mốc thời gian biểu đồ cảnh báo về 7 ngày trước hoặc 1 tháng trước tùy theo chế độ lọc đang chọn.
   const handlePrevChart = () => {
     setChartAnchorDate((prev) => {
       const d = new Date(prev);
@@ -160,6 +162,7 @@ export function useAlertChartPeriod() {
     });
   };
 
+  // Tiến mốc thời gian biểu đồ thêm 1 tuần hoặc 1 tháng và chặn thao tác nếu đang ở kỳ hiện tại.
   const handleNextChart = () => {
     if (isNextDisabled) return;
     setChartAnchorDate((prev) => {
@@ -173,10 +176,12 @@ export function useAlertChartPeriod() {
     });
   };
 
+  // Đặt lại mốc thời gian neo của biểu đồ thống kê cảnh báo về ngày hiện tại.
   const handleResetCurrentChart = () => {
     setChartAnchorDate(new Date());
   };
 
+  // Phân tích chuỗi tháng được chọn để đặt mốc biểu đồ về hôm nay hoặc đầu tháng tương ứng.
   const handleMonthSelect = (mStr: string) => {
     const [y, m] = mStr.split('-').map(Number);
     const nowDate = new Date();

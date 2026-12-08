@@ -1,3 +1,4 @@
+// Hiển thị thẻ tóm tắt sinh hiệu và xu hướng sức khỏe từng cụ theo vòng đeo tay tại trang chủ.
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

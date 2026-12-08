@@ -1,3 +1,4 @@
+// Hiển thị banner chào mừng bác sĩ trên dashboard kèm ca khám kế tiếp, số bệnh nhân và nút thao tác nhanh.
 import React from 'react';
 import { Clock, Plus, Volume2, RefreshCw } from 'lucide-react';
 import { AppointmentItem } from '../../types';

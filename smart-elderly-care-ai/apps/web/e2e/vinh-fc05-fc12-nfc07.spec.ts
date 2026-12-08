@@ -1,3 +1,4 @@
+// Bộ kiểm thử Playwright và API cho quản lý hộ gia đình, lời mời thành viên, phân quyền RBAC và cảnh báo còi NFC07.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,6 +49,7 @@ function recordRow(row: Row) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: Row[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Bắt lỗi đọc hoặc phân tích JSON tệp kết quả cũ bị hỏng để khởi tạo danh sách rỗng thay vì làm sập test.
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -144,6 +146,7 @@ asyncio.run(main())
 
 // Xóa dữ liệu hộ gia đình, thành viên và người dùng thử nghiệm trong PostgreSQL.
 function cleanupHouseholdActors() {
+  // Bắt lỗi dọn dẹp dữ liệu hộ gia đình thử nghiệm trong PostgreSQL để tiến trình teardown không làm hỏng kết quả suite.
   try {
     runPy(`
 import asyncio, asyncpg
@@ -174,6 +177,7 @@ async function loginUI(page: Page, localPhone: string, pwd: string) {
   ]);
   if (await homeMarker.isVisible().catch(() => false)) {
     await page.evaluate(() => {
+      // Bỏ qua ngoại lệ khi xóa localStorage và sessionStorage trên ngữ cảnh trình duyệt bị hạn chế nhằm đăng xuất sạch trước test.
       try {
         localStorage.clear();
         sessionStorage.clear();
@@ -198,6 +202,7 @@ async function loginUI(page: Page, localPhone: string, pwd: string) {
   await homeMarker.waitFor({ timeout: 20_000 });
 }
 
+// Khởi tạo các tài khoản chủ hộ, thành viên và hai căn nhà mẫu trước khi chạy bộ test FC05, FC12, NFC07.
 test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
   test.beforeAll(() => {
     seedHouseholdActors();
@@ -291,6 +296,7 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
     await page.waitForTimeout(300);
     const copiedBadge = await page.getByText(/Đã chép|Đã sao chép/i).first().isVisible().catch(() => false);
     const clipText = await page.evaluate(async () => {
+      // Bắt lỗi thiếu quyền đọc clipboard trên trình duyệt và trả về chuỗi rỗng để kiểm thử sao chép liên kết tiếp tục chạy.
       try { return await navigator.clipboard.readText(); } catch { return ''; }
     });
     recordRow({
@@ -341,6 +347,7 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
     const invitePhoneInput = page.getByPlaceholder(/Nhập số điện thoại/i).first();
     await invitePhoneInput.waitFor({ timeout: 10_000 });
 
+    // Tự động bấm nút Đồng ý nếu hộp thoại cảnh báo xuất hiện nhằm giải phóng màn hình cho bước kiểm thử tiếp theo.
     const clearAlertIfVisible = async () => {
       await page.waitForTimeout(300);
       const ok = page.getByText('Đồng ý', { exact: true }).first();
@@ -353,7 +360,9 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
     // TC-FC05-05: Invalid phone format (12345)
     let apiCalled5 = false;
     let apiStatus5: number | null = null;
+    // Theo dõi yêu cầu POST tới endpoint thành viên để kiểm chứng giao diện chặn số điện thoại sai định dạng trước khi gọi API.
     const onReq5 = (req: any) => { if (req.url().includes('/members') && req.method() === 'POST') apiCalled5 = true; };
+    // Ghi nhận mã trạng thái HTTP từ phản hồi POST thêm thành viên để đối chiếu kết quả kiểm thử mời số không hợp lệ.
     const onRes5 = (res: any) => { if (res.url().includes('/members') && res.request().method() === 'POST') apiStatus5 = res.status(); };
     page.on('request', onReq5);
     page.on('response', onRes5);
@@ -379,6 +388,7 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
         : 'HouseInviteScreen / HouseDetailScreen does not validate phone regex before POST /members.',
     });
 
+    // Mở lại tab Tài khoản khi ô nhập số điện thoại bị ẩn để đảm bảo bước mời thành viên tiếp theo thao tác đúng.
     const ensureInviteInput = async () => {
       if (!(await invitePhoneInput.isVisible().catch(() => false))) {
         await page.getByText('Tài khoản', { exact: true }).click();
@@ -408,6 +418,7 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
     // TC-FC05-06: Owner inviting their own phone number
     await ensureInviteInput();
     let apiCalled6 = false;
+    // Theo dõi yêu cầu POST thêm thành viên nhằm xác nhận ứng dụng chặn chủ hộ tự mời số điện thoại của chính mình.
     const onReq6 = (req: any) => { if (req.url().includes('/members') && req.method() === 'POST') apiCalled6 = true; };
     page.on('request', onReq6);
     await invitePhoneInput.fill(OWNER_A_LOCAL);
@@ -459,6 +470,7 @@ asyncio.run(check())
     await ensureInviteInput();
     await invitePhoneInput.fill(INVITEE_LOCAL);
     let inviteHits = 0;
+    // Đếm số lần gọi POST thêm thành viên khi nhấn đúp nút mời để kiểm tra cơ chế chống gửi trùng lời mời.
     const onReq = (req: any) => { if (req.url().includes('/members') && req.method() === 'POST') inviteHits += 1; };
     page.on('request', onReq);
     const addBtn = page.getByText('Thêm thành viên', { exact: true });
@@ -502,6 +514,7 @@ asyncio.run(check())
     });
   });
 
+  // Kiểm thử chấp nhận/từ chối lời mời, phân quyền chủ hộ với người chăm sóc, cô lập dữ liệu chéo nhà và mã mời.
   test('TC-FC05-07..13, 15..16 & TC-FC12-04..12: Accept, Decline, RBAC, Isolation, Invite Codes & Remove/Leave', async ({ request }) => {
     // Obtain live tokens for Owner A, Invitee, Member B, Owner B, Joinee
     const tok = async (ph: string) => {
@@ -662,7 +675,7 @@ asyncio.run(check())
 import asyncio, uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import HTTPException
-from app.api.v1.endpoints.mobile.houses import list_house_members
+from app.api.rest.endpoints.care.houses import list_house_members
 from app.crud.crud_house import crud_house
 
 async def run():

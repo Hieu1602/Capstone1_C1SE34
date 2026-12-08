@@ -31,6 +31,7 @@ export const api = axios.create({
 // Interceptor to attach JWT token
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('seca_admin_token');
+  // Đính kèm Bearer token xác thực vào header Authorization nếu phát hiện token quản trị trong request interceptor.
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -41,6 +42,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (error) => {
+    // Bắt lỗi HTTP 401 ngoài endpoint đăng nhập để xóa phiên hết hạn và ép chuyển hướng về trang login.
     if (error.response?.status === 401 && !error.config.url?.includes('/auth/login')) {
       localStorage.removeItem('seca_admin_token');
       localStorage.removeItem('seca_admin_user');

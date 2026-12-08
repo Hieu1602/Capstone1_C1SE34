@@ -52,6 +52,7 @@ def get_video_source(cli_source: str = "") -> str | int:
 
     # Nếu có cấu hình TAPO_HOST trong .env
     if os.getenv("TAPO_HOST"):
+        # Thử tạo URL RTSP camera Tapo khi có cấu hình, nếu lỗi sẽ chuyển dự phòng sang webcam mặc định.
         try:
             from src.drivers.tapo import rtsp_url
             url = rtsp_url()
@@ -66,6 +67,7 @@ def get_video_source(cli_source: str = "") -> str | int:
 
 def try_connect_mqtt():
     """Khởi tạo kết nối MQTT tùy chọn tới EMQX broker theo chuẩn dự án."""
+    # Thử kết nối MQTT broker để đẩy cảnh báo ngã, nếu thất bại thì hạ về chế độ chạy độc lập.
     try:
         from src.services.mqtt_client import MQTTClient
 
@@ -164,6 +166,7 @@ def main():
     recordings_dir.mkdir(parents=True, exist_ok=True)
     device_id = os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main"))
 
+    # Vòng lặp đọc khung hình phát hiện té ngã, bắt Ctrl+C và giải phóng camera, MQTT cùng mô hình AI.
     try:
         while True:
             ret, frame = cap.read()
@@ -187,6 +190,7 @@ def main():
                     # Ghi nhận đoạn video té ngã (MP4)
                     clip_filename = f"{event_id}.mp4"
                     clip_path = recordings_dir / clip_filename
+                    # Ghi bộ đệm khung hình thành clip MP4 làm bằng chứng té ngã và ghi log lỗi nếu xuất video thất bại.
                     try:
                         h, w = frame.shape[:2]
                         fourcc = cv2.VideoWriter_fourcc(*'mp4v')

@@ -1,3 +1,4 @@
+// Modal chỉnh sửa hồ sơ bác sĩ gồm họ tên, giới tính, học vị, chuyên khoa, bệnh viện và ảnh đại diện.
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Image, Modal,

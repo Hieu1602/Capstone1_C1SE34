@@ -63,6 +63,7 @@ class MQTTSubscriber:
         """Dừng subscriber."""
         self._running = False
         if self._client:
+            # Dừng vòng lặp và ngắt kết nối MQTT client an toàn khi tắt service, bỏ qua lỗi ngắt kết nối.
             try:
                 self._client.loop_stop()
                 self._client.disconnect()
@@ -88,6 +89,7 @@ class MQTTSubscriber:
 
     def _run(self) -> None:
         while self._running:
+            # Giữ kết nối MQTT bền bỉ bằng cách bắt lỗi mạng, ghi log và tự kết nối lại sau 5 giây.
             try:
                 self._connect_and_loop()
             except Exception as exc:  # noqa: BLE001
@@ -128,6 +130,7 @@ class MQTTSubscriber:
     # Giải mã JSON từ MQTT message và điều phối đến handler theo loại topic.
     def _on_message(self, client, userdata, message):
         topic   = message.topic
+        # Giải mã payload MQTT từ UTF-8 sang JSON và loại bỏ message hỏng định dạng để tránh lỗi xử lý.
         try:
             payload = json.loads(message.payload.decode("utf-8"))
         except json.JSONDecodeError:
@@ -143,6 +146,7 @@ class MQTTSubscriber:
 
         if msg_type == "telemetry":
             for handler in self._telemetry_handlers:
+                # Chạy từng telemetry handler đã đăng ký và cô lập lỗi từng handler để không làm gián đoạn handler khác.
                 try:
                     handler(payload)
                 except Exception as exc:  # noqa: BLE001
@@ -151,6 +155,7 @@ class MQTTSubscriber:
         elif msg_type == "alert":
             logger.warning("[MQTTSub] ALERT nhận: %s", payload)
             for handler in self._alert_handlers:
+                # Chạy từng alert handler đã đăng ký và cô lập lỗi để các bộ xử lý cảnh báo còn lại vẫn chạy.
                 try:
                     handler(payload)
                 except Exception as exc:  # noqa: BLE001

@@ -1,3 +1,4 @@
+// Cung cấp các hàm tiện ích chuẩn hóa tiếng Việt, ghép đúng vòng đeo tay theo bệnh nhân và xử lý dữ liệu ngày.
 import { formatDateYMD, getTodayStr } from '../components/health/useHealthTabConfig';
 
 // Chuẩn hóa tên (bỏ dấu tiếng Việt, chữ thường)
@@ -46,6 +47,7 @@ export function findAssignedBand(
   const pId = String(selectedPatientId || currentPatient?.id || currentPatient?.elderly_id || '');
 
   const bands = (iotDevices || []).filter(isSmartbandDevice);
+  // Trả về null ngay khi không có thiết bị vòng đeo tay nào nhằm tránh gán nhầm dữ liệu sức khỏe của cụ khác.
   if (bands.length === 0) return null;
 
   // 1. Khớp theo ID người cao tuổi

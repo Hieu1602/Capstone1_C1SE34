@@ -23,8 +23,10 @@ class NotificationService {
 
   // Khởi tạo hoặc khôi phục Web AudioContext để phát âm thanh trên web
   private _getAudioContext(): any {
+    // Trả về null để tránh lỗi truy cập đối tượng window khi chạy ngoài môi trường trình duyệt web
     if (typeof window === 'undefined') return null;
     const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    // Bỏ qua việc tạo bộ phát âm thanh khi trình duyệt không hỗ trợ Web Audio API
     if (!AudioCtx) return null;
     if (!this.webAudioCtx || this.webAudioCtx.state === 'closed') {
       this.webAudioCtx = new AudioCtx();
@@ -43,6 +45,7 @@ class NotificationService {
 
     // 1. Rung lặp lại liên tục trên Web Mobile (Chrome / Firefox Android)
     if ('vibrate' in navigator) {
+      // Kích hoạt rung cảnh báo lặp lại trên trình duyệt di động và bỏ qua nếu API rung bị chặn
       try {
         navigator.vibrate([0, 1000, 400, 1000, 400, 1000, 800]);
         this.webVibTimer = setInterval(() => {
@@ -59,8 +62,10 @@ class NotificationService {
       if (!ctx) return;
 
       let isHigh = true;
+      // Phát một nhịp còi báo động luân phiên hai tần số bằng Web Audio khi cờ báo động đang bật
       const playBeep = () => {
         if (!this.webIsAlarmPlaying) return;
+        // Tạo dao động sóng răng cưa phát âm thanh còi báo động trên web và bỏ qua lỗi AudioContext
         try {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
@@ -84,6 +89,7 @@ class NotificationService {
   // Phát âm thanh chuông báo nhẹ một lần bằng Web Audio API
   private _playWebChime(): void {
     if (typeof window === 'undefined') return;
+    // Phát âm thanh chuông báo nhẹ một nhịp bằng sóng sine trên web và bỏ qua nếu trình duyệt chặn
     try {
       const ctx = this._getAudioContext();
       if (!ctx) return;
@@ -112,6 +118,7 @@ class NotificationService {
       this.webVibTimer = null;
     }
     if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+      // Gọi API dừng rung thiết bị trên trình duyệt web và bỏ qua nếu không được hỗ trợ
       try {
         navigator.vibrate(0);
       } catch (_) {}
@@ -126,6 +133,7 @@ class NotificationService {
       await this.requestNotificationPermission();
       await this.checkAndPromptNotificationPermission();
     } else if (Platform.OS === 'ios') {
+      // Xin quyền hiển thị cảnh báo, huy hiệu và âm thanh trên iOS qua expo-notifications, fallback im lặng khi lỗi
       try {
         const Notifications = require('expo-notifications');
         await Notifications.requestPermissionsAsync({
@@ -149,12 +157,14 @@ class NotificationService {
   async requestNotificationPermission(): Promise<boolean> {
     if (Platform.OS !== 'android') return true;
 
+    // Kiểm tra và xin quyền thông báo POST_NOTIFICATIONS trên Android 13 trở lên, trả về false nếu lỗi
     try {
       // Android 13+ (API level 33+) yêu cầu xin quyền runtime POST_NOTIFICATIONS
       if (Platform.Version >= 33) {
         const hasPermission = await PermissionsAndroid.check(
           PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
         );
+        // Hiển thị hộp thoại xin quyền POST_NOTIFICATIONS trên Android khi ứng dụng chưa được cấp quyền thông báo
         if (!hasPermission) {
           const status = await PermissionsAndroid.request(
             PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
@@ -185,9 +195,11 @@ class NotificationService {
    */
   async checkAndPromptNotificationPermission(): Promise<boolean> {
     if (Platform.OS !== 'android') return true;
+    // Kiểm tra trạng thái bật thông báo hệ thống Android và nhắc người dùng mở cài đặt nếu đang bị tắt
     try {
       if (NativeNotificationModule?.areNotificationsEnabled) {
         const enabled = await NativeNotificationModule.areNotificationsEnabled();
+        // Cảnh báo người dùng khi quyền thông báo hệ thống bị tắt và điều hướng thẳng tới màn hình cài đặt
         if (!enabled) {
           Alert.alert(
             '⚠️ Bật thông báo khẩn cấp',
@@ -217,10 +229,13 @@ class NotificationService {
 
   // Khởi chạy dịch vụ chạy nền Android theo dõi cảnh báo từ máy chủ
   startBackgroundMonitor(serverUrl: string): void {
+    // Chỉ kích hoạt dịch vụ theo dõi chạy nền khi ứng dụng đang chạy trên Android có native module
     if (Platform.OS === 'android' && NativeNotificationModule) {
+      // Lấy access token hiện tại và khởi chạy Android Foreground Service theo dõi cảnh báo, bắt lỗi nếu thất bại
       try {
         const { useAuthStore } = require('../store/useAuthStore');
         const token = useAuthStore.getState().accessToken || '';
+        // Ưu tiên khởi chạy service chạy nền kèm token xác thực và fallback sang hàm cũ nếu không hỗ trợ
         if (NativeNotificationModule.startBackgroundMonitorWithToken) {
           NativeNotificationModule.startBackgroundMonitorWithToken(serverUrl, token);
         } else if (NativeNotificationModule.startBackgroundMonitor) {
@@ -236,6 +251,7 @@ class NotificationService {
   // Dừng dịch vụ chạy nền theo dõi cảnh báo trên Android
   stopBackgroundMonitor(): void {
     if (Platform.OS === 'android' && NativeNotificationModule?.stopBackgroundMonitor) {
+      // Gửi lệnh dừng dịch vụ chạy nền Android và ghi cảnh báo nếu module native gặp lỗi khi tắt
       try {
         NativeNotificationModule.stopBackgroundMonitor();
       } catch (err) {
@@ -359,6 +375,7 @@ class NotificationService {
       }
     }
     if (Platform.OS === 'android' && NativeNotificationModule?.tryClaimIncidentNotification) {
+      // Xác nhận quyền thông báo sự cố ở tầng native để chống trùng lặp, bỏ qua nếu module native lỗi
       try {
         const claimed = await NativeNotificationModule.tryClaimIncidentNotification(cleanId);
         if (!claimed) {
@@ -401,6 +418,7 @@ class NotificationService {
 
       // 2. Bắn thông báo lên thanh trạng thái qua NativeNotificationModule
       if (Platform.OS === 'android' && NativeNotificationModule) {
+        // Phát còi báo động khẩn cấp kèm tự động gọi sau 30 giây hoặc hiện thông báo thường qua native Android
         try {
           if (isCritical) {
             // Báo động nguy hiểm: Hú chuông báo động, rung liên tục, tự động gọi số khẩn cấp sau 30s reo chuông nếu không ai tắt chuông
@@ -468,6 +486,7 @@ class NotificationService {
       } else {
         this._playWebChime();
         if ('vibrate' in navigator) {
+          // Rung nhẹ một nhịp ngắn cho thông báo thường trên trình duyệt web và bỏ qua nếu bị chặn
           try {
             navigator.vibrate([0, 150]);
           } catch (_) {}
@@ -481,12 +500,14 @@ class NotificationService {
    */
   stopEmergencyAlarm(): void {
     if (Platform.OS !== 'web') {
+      // Hủy ngay chế độ rung đang chạy trên thiết bị di động và ghi cảnh báo nếu thao tác thất bại
       try {
         Vibration.cancel();
       } catch (e) {
         console.warn('[NotificationService] Lỗi huỷ rung:', e);
       }
       if (Platform.OS === 'android' && NativeNotificationModule?.stopAlarm) {
+        // Tắt ngay chuông báo động trên module native Android và ghi cảnh báo nếu xảy ra ngoại lệ
         try {
           NativeNotificationModule.stopAlarm();
         } catch (e) {

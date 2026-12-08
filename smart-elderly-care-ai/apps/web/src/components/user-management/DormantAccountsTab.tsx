@@ -1,3 +1,4 @@
+// Tab liệt kê tài khoản ngủ đông theo mốc 3 tháng, 6 tháng, 1 năm và mở xử lý hàng loạt.
 import React from 'react';
 import { Moon, AlertTriangle, Lock, Trash2, RefreshCw } from 'lucide-react';
 import { User } from '../../types';

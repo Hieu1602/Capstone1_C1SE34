@@ -20,6 +20,7 @@ export function useCameraVideoMode(
     const writing = useRef(false);
     // GET bắt đầu trước POST không được ghi đè kết quả đổi chế độ đã xác nhận.
     const changes = useRef(0);
+    // Reset trạng thái chế độ ngày đêm khi đổi camera và thiết lập polling cập nhật mỗi 15 giây
     useEffect(() => {
         const current = ++generation.current;
         let timer: ReturnType<typeof setTimeout>;
@@ -28,8 +29,10 @@ export function useCameraVideoMode(
         setError("");
         setPending(false);
         if (!id || !connection.active) return;
+        // Gọi API đọc chế độ ngày đêm hiện tại và tránh ghi đè nếu đang có lệnh ghi mới hơn
         const load = async () => {
             const version = changes.current;
+            // Đọc chế độ ngày đêm từ API camera, báo lỗi khi dịch vụ gián đoạn và hẹn lịch polling kế tiếp
             try {
                 const response = await cameraApi.videoMode(id);
                 if (
@@ -41,11 +44,13 @@ export function useCameraVideoMode(
                     setError("");
                 }
             } catch {
+                // Chỉ cập nhật thông báo lỗi đọc chế độ ngày đêm khi hook chưa bị hủy do rời màn hình
                 if (!cancelled)
                     setError(
                         "Không đọc được chế độ ngày/đêm. Kiểm tra dịch vụ camera.",
                     );
             } finally {
+                // Chỉ đặt lịch gọi lại đọc chế độ ngày đêm sau 15 giây nếu phiên theo dõi chưa bị hủy
                 if (!cancelled) timer = setTimeout(load, 15000);
             }
         };
@@ -64,9 +69,11 @@ export function useCameraVideoMode(
         changes.current++;
         writing.current = true;
         setPending(true);
+        // Gửi lệnh đổi chế độ ngày/đêm qua connection.run và luôn giải phóng cờ writing, pending ở finally
         try {
             return await connection.run(async () => {
                 const response = await cameraApi.setVideoMode(next, id);
+                // Chỉ cập nhật chế độ video khi phiên camera hiện tại chưa bị đổi hoặc hủy giữa chừng
                 if (current === generation.current) {
                     setMode(response.data.mode);
                     setError("");

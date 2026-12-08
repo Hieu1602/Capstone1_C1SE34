@@ -1,3 +1,4 @@
+// Suite E2E chạy pytest hợp nhất cảm biến FC19, tạo ảnh bằng chứng từng test case và bảng tổng hợp báo cáo
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,7 @@ function escapeHtml(text: string): string {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Thực thi suite pytest hợp nhất cảm biến FC19 trên thư mục edge và dựng ảnh chụp kết quả kiểm thử
 test('Run FC19 sensor fusion pytest suite and render evidence screenshots', async ({ page }) => {
   test.setTimeout(120_000);
   fs.mkdirSync(SHOT_DIR, { recursive: true });

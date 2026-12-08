@@ -1,3 +1,4 @@
+// Modal xác nhận xóa nhóm thiết bị mà vẫn giữ nguyên các thiết bị con ở trạng thái chưa nhóm.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, TouchableWithoutFeedback } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

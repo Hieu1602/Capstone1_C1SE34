@@ -159,13 +159,16 @@ def build_payload(device: str, s: dict, sim_dt, send_ts: bool, nulls: bool) -> d
 
 def post_json(url: str, payload: dict, token: str = "", timeout: float = 10):
     headers = {"Content-Type": "application/json"}
+    # Gắn header Bearer token xác thực vào yêu cầu HTTP gửi mẫu sinh hiệu khi người dùng cung cấp token.
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers)
+    # Gửi HTTP POST mẫu sinh hiệu, bắt HTTPError đọc tối đa 200 ký tự chi tiết lỗi hoặc bắt lỗi kết nối.
     try:
         with request.urlopen(req, timeout=timeout) as resp:
             return resp.status in (200, 201), resp.status, ""
     except error.HTTPError as e:
+        # Bắt lỗi khi giải mã nội dung HTTPError nhằm lấy tối đa 200 ký tự mô tả lỗi hoặc trả về chuỗi rỗng.
         try:
             detail = e.read().decode("utf-8", errors="ignore")[:200]
         except Exception:
@@ -179,6 +182,7 @@ def post_json(url: str, payload: dict, token: str = "", timeout: float = 10):
 def parse_dt(v):
     if not v:
         return None
+    # Chuyển chuỗi thời gian ISO sang datetime UTC, trả None nếu chuỗi sai định dạng tránh văng lỗi ValueError.
     try:
         dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
         return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
@@ -388,6 +392,7 @@ class Watch:
         payload = build_payload(self.a.device, s, self.sim_now, self.a.send_ts, self.a.nulls)
         if self.a.dry_run:
             ok, status, detail = True, 0, ""
+            # Kiểm tra chế độ dry-run kèm cờ verbose để in payload JSON ra màn hình thay vì gửi HTTP đến API vitals.
             if self.a.verbose:
                 print("   payload:", json.dumps(payload, ensure_ascii=False))
         else:
@@ -482,6 +487,7 @@ def run_scenario(args, name: str) -> bool:
     if spec.get("needs_ts") and not args.send_ts:
         print("Kịch bản này cần giờ mẫu: tự bật --send-ts (backend phải nhận trường 'time').")
         args.send_ts = True
+    # Chạy kịch bản kiểm thử đồng hồ ảo và dùng khối finally khôi phục cờ send_ts về giá trị ban đầu.
     try:
         return _run_scenario(args, name, spec)
     finally:
@@ -522,6 +528,7 @@ def _run_scenario(args, name: str, spec: dict) -> bool:
         return True
     host = args.host.rstrip("/")
     inc_url = args.incidents_url or (f"{host}/api/v1/incidents" if multi else f"{host}/api/v1/incidents?device_id={args.device}")
+    # Gọi API lấy danh sách sự cố tạo ra sau khi chạy kịch bản, in hướng dẫn kiểm tra URL hoặc token nếu lỗi.
     try:
         incidents = fetch_incidents(inc_url, args.token, start)
     except Exception as e:
@@ -533,7 +540,9 @@ def _run_scenario(args, name: str, spec: dict) -> bool:
         print(f"   - {i.get('alert_type')}  [{i.get('alert_level', '')}]  thiết bị {str(i.get('device_id', ''))[:8]}  "
               f"{str(i.get('message', ''))[:70]}")
 
+    # Phân nhánh đánh giá kết quả kiểm thử riêng cho kịch bản đa thiết bị thay vì luồng đơn thiết bị thông thường.
     if multi:
+        # Gọi API lấy bản đồ thông tin hai thiết bị để đối chiếu tách biệt cảnh báo, dùng dict rỗng nếu gọi API lỗi.
         try:
             dmap = fetch_devices(args.devices_url or f"{host}/api/v1/devices", args.token)
         except Exception as e:
@@ -580,6 +589,7 @@ def run_interactive(args):
     with KeyReader() as keys:
         if keys.mode is None:
             print("(Không có TTY: không dùng được phím tắt, chạy cố định chế độ ban đầu.)")
+        # Bắt tín hiệu ngắt bàn phím trong vòng lặp phát mẫu để dừng đồng hồ ảo an toàn mà không văng lỗi.
         try:
             while True:
                 step += 1
@@ -595,8 +605,10 @@ def run_interactive(args):
                 end = time.time() + args.interval / args.speed
                 while time.time() < end:
                     ch = keys.get()
+                    # Kiểm tra có ký tự phím vừa bấm để xử lý lệnh thoát, bật tắt mất kết nối BLE hoặc đổi chế độ.
                     if ch:
                         k = ch.lower()
+                        # Kiểm tra phím Q, Ctrl+C hoặc Esc để kích hoạt KeyboardInterrupt thoát vòng lặp mô phỏng đồng hồ ảo ngay lập tức.
                         if k in ("q", "\x03", "\x1b"):
                             raise KeyboardInterrupt
                         if k == "g":

@@ -1,3 +1,4 @@
+// Thẻ hiển thị cảnh báo sự cố hoặc thông báo nhà kèm ảnh bằng chứng camera, nút xác nhận và phản hồi nhanh
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

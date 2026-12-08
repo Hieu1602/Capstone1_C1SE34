@@ -28,6 +28,7 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
   const { iotDevices, activeDevice, fetchDevicesFromBackend } = useDeviceStore();
   const { patientsList, fetchPatientsList } = usePatientStore();
 
+  // Tải quyền người dùng, danh sách thiết bị và danh sách người cao tuổi ngay khi màn hình cấu hình được mount.
   useEffect(() => {
     fetchMyPermissions().finally(() => setCheckingPerms(false));
     fetchDevicesFromBackend();
@@ -42,6 +43,7 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     route?.params?.deviceId ? String(route.params.deviceId) : ''
   );
 
+  // Tự động chọn vòng đeo tay đầu tiên làm mặc định khi danh sách thay đổi hoặc ID đang chọn không hợp lệ.
   useEffect(() => {
     if (watchDevices.length > 0 && !watchDevices.some((w) => String(w.id) === selectedWatchId)) {
       setSelectedWatchId(String(watchDevices[0].id));
@@ -53,6 +55,7 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     [watchDevices, selectedWatchId]
   );
 
+  // Lấy tên hiển thị của người đeo vòng tay từ wearer_name hoặc tra cứu theo elderly_id trong danh sách bệnh nhân.
   const getWearerLabel = (w: any) => {
     if (w?.wearer_name) return w.wearer_name;
     if (w?.elderly_id) {
@@ -98,7 +101,9 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     setImmobilitySec(algoSettings.immobilitySec.toString());
   }, [algoSettings, isEditing]);
 
+  // Kiểm tra quyền, validate các ngưỡng sinh hiệu an toàn, lưu vào store và đồng bộ cấu hình xuống server.
   const handleSave = async () => {
+    // Chặn lưu thay đổi khi tài khoản thành viên chưa được chủ hộ cấp quyền cấu hình thiết bị và thuật toán AI.
     if (!canManageDevices) {
       LocalizedAlert.alert(
         'Không có quyền thay đổi',
@@ -113,14 +118,17 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     const newFallAngle = Number(fallAngle) || 60;
     const newImmobilitySec = Number(immobilitySec) || 30;
 
+    // Chặn lưu nếu ngưỡng nhịp tim tối thiểu nằm ngoài khoảng an toàn 40 đến 80 bpm.
     if (newMinHR < 40 || newMinHR > 80) {
       LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Nhịp tim tối thiểu phải nằm trong khoảng 40 - 80 bpm.');
       return;
     }
+    // Chặn lưu nếu nhịp tim tối đa ngoài khoảng 90 đến 160 bpm hoặc không lớn hơn ngưỡng tối thiểu.
     if (newMaxHR < 90 || newMaxHR > 160 || newMinHR >= newMaxHR) {
       LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Nhịp tim tối đa phải nằm trong khoảng 90 - 160 bpm và lớn hơn nhịp tim tối thiểu.');
       return;
     }
+    // Chặn lưu nếu ngưỡng SpO2 tối thiểu nằm ngoài khoảng hợp lệ 85% đến 98%.
     if (newMinSpO2 < 85 || newMinSpO2 > 98) {
       LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Ngưỡng SpO₂ tối thiểu phải nằm trong khoảng 85% - 98%.');
       return;
@@ -135,6 +143,7 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
       immobilitySec: newImmobilitySec,
     });
 
+    // Gửi ngưỡng nhịp tim, SpO2 và thời gian bất động lên API cấu hình thiết bị và xử lý lỗi validation.
     try {
       const targetDev = selectedWatch || watchDevices[0] || iotDevices[0];
       const devId = targetDev?.deviceId || targetDev?.id || activeDevice?.id;
@@ -150,6 +159,7 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
         await fetchDevicesFromBackend();
       }
     } catch (e: any) {
+      // Bắt mã lỗi HTTP 422 từ server để hiển thị chi tiết ngưỡng không hợp lệ và dừng luồng lưu thành công.
       if (e?.response?.status === 422) {
         const detail = e.response.data?.detail;
         LocalizedAlert.alert('Ngưỡng không hợp lệ', typeof detail === 'string' ? detail : 'Giá trị thấp phải nhỏ hơn giá trị cao.');
@@ -161,6 +171,7 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     setIsEditing(false);
     const title = 'Cập nhật ngưỡng thành công';
     const msg = 'Đã lưu và đồng bộ các ngưỡng an toàn y tế và thuật toán cảnh báo xuống AI Edge Hub.';
+    // Phân nhánh dùng window.alert trên web hoặc Alert.alert trên mobile để báo lưu ngưỡng thành công và quay lại.
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.alert(`${title}\n${msg}`);
       navigation.goBack();

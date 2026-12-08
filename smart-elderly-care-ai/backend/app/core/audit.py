@@ -50,6 +50,7 @@ async def record_audit_log(
     """
     ip = ip_address or get_client_ip(request)
     act = action or event
+    # Chèn bản ghi audit_logs vào DB và bắt mọi ngoại lệ kèm rollback nhằm không làm hỏng nghiệp vụ chính
     try:
         await db.execute(
             text("""
@@ -77,11 +78,14 @@ async def record_audit_log(
                 "new_value": new_value,
             },
         )
+        # Chỉ commit phiên DB sau khi ghi audit log nếu cờ commit bật và rollback khi ghi log thất bại
         if commit:
             await db.commit()
     except Exception as exc:
         logger.warning("[AuditLog] Không thể ghi audit log: %s", exc)
+        # Chỉ thực hiện rollback transaction khi ghi audit log lỗi nếu hàm này được phép tự quản lý commit
         if commit:
+            # Thử rollback phiên DB sau lỗi ghi audit log và nuốt ngoại lệ để không che khuất lỗi gốc
             try:
                 await db.rollback()
             except Exception:

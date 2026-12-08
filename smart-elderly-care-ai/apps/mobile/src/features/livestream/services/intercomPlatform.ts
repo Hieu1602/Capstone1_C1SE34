@@ -24,6 +24,7 @@ export function isIntercomSupported(): boolean {
  * @remarks Tác động: Nạp module native; ném lỗi hướng dẫn nếu module không có trong bản build.
  */
 export function createIntercomPlatform(): IntercomPlatform {
+    // Kiểm tra hỗ trợ native WebRTC và chặn sớm với thông báo rõ nếu đang chạy trên Expo Go
     if (!isIntercomSupported()) {
         throw new Error(
             "Đàm thoại cần development build có react-native-webrtc; Expo Go không hỗ trợ.",
@@ -31,6 +32,7 @@ export function createIntercomPlatform(): IntercomPlatform {
     }
     // Nạp khi người dùng gọi; Expo Go vẫn xem video được khi thiếu module native.
     let rtc: typeof import("react-native-webrtc");
+    // Nạp động module react-native-webrtc và ném lỗi hướng dẫn dùng development build nếu thiếu thư viện
     try {
         rtc = require("react-native-webrtc");
     } catch {
@@ -38,6 +40,7 @@ export function createIntercomPlatform(): IntercomPlatform {
             "Đàm thoại cần development build có react-native-webrtc; Expo Go không hỗ trợ.",
         );
     }
+    // Cấu hình chế độ âm thanh ưu tiên phát ra loa ngoài và cho phép ghi âm khi đàm thoại
     const routeToSpeaker = () => {
         void setAudioModeAsync({
             playsInSilentMode: true,

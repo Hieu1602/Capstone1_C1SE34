@@ -45,6 +45,7 @@ export const AppointmentsPage: React.FC = () => {
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(() => searchParams.get('date'));
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  // Đọc tham số date trên URL để tự động lọc danh sách lịch khám đúng ngày được chọn
   useEffect(() => {
     const dateParam = searchParams.get('date');
     if (dateParam) setSelectedDateStr(dateParam);
@@ -53,6 +54,7 @@ export const AppointmentsPage: React.FC = () => {
   // Mở từ thông báo (/appointments?apt=<id>): chọn đúng tab + ngày, cuộn tới và làm nổi bật lịch đó
   const focusAptId = searchParams.get('apt');
   const [highlightAptId, setHighlightAptId] = useState<string | null>(null);
+  // Tìm lịch khám từ tham số apt trên URL, đợi tải xong mới báo lỗi nếu đã bị xóa
   useEffect(() => {
     if (!focusAptId) return;
     const target = appointments.find((a) => a.id === focusAptId);
@@ -84,6 +86,7 @@ export const AppointmentsPage: React.FC = () => {
     );
   }, [focusAptId, appointments, isLoadingAppointments, isRevalidating, setSearchParams]);
 
+  // Cuộn màn hình tới thẻ lịch khám được chọn và tự tắt hiệu ứng nổi bật sau 4 giây
   useEffect(() => {
     if (!highlightAptId) return;
     const scrollTimer = setTimeout(() => {
@@ -96,16 +99,20 @@ export const AppointmentsPage: React.FC = () => {
     };
   }, [highlightAptId]);
 
+  // Hiển thị thông báo toast ngắn trên trang lịch khám và tự ẩn sau 3 giây
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
   };
 
+  // Tải toàn bộ dữ liệu lịch khám vào store ngay khi trang AppointmentsPage được mount
   useEffect(() => {
     fetchAllData();
   }, [fetchAllData]);
 
+  // Gọi API xác nhận lịch khám, cập nhật trạng thái CONFIRMED trong store và báo toast cho bác sĩ
   const handleConfirmAppointment = async (apt: AppointmentItem) => {
+    // Gọi API xác nhận lịch khám và báo toast lỗi nếu yêu cầu thất bại để tránh im lặng
     try {
       const updated = await doctorApi.confirmAppointment(apt.id);
       const store = useDoctorDataStore.getState();
@@ -121,7 +128,9 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
 
+  // Đánh dấu hoàn tất ca khám kèm ghi chú lâm sàng, đồng bộ store và tải lại dữ liệu
   const handleComplete = async (apt: AppointmentItem) => {
+    // Gọi API hoàn tất lịch khám, đồng bộ trạng thái COMPLETED vào store và báo toast nếu cập nhật thất bại.
     try {
       const updated = await doctorApi.completeAppointment(apt.id, apt.clinical_notes || 'Hoàn tất ca khám');
       const store = useDoctorDataStore.getState();
@@ -137,7 +146,9 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
 
+  // Xác nhận hủy lịch khám kèm lý do, cập nhật trạng thái CANCELLED trong store và làm mới dữ liệu.
   const handleConfirmCancel = async (aptId: string, reason: string) => {
+    // Gọi API hủy cuộc hẹn, cập nhật store sang CANCELLED kèm lý do và ném lại lỗi nếu thất bại.
     try {
       const cancelled = await doctorApi.cancelAppointment(aptId, reason);
       const store = useDoctorDataStore.getState();
@@ -156,11 +167,13 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
 
+  // Lưu lịch khám đang chọn để dời lịch và mở modal tạo hoặc chỉnh sửa cuộc hẹn.
   const handleReschedule = (apt: AppointmentItem) => {
     setReschedulingApt(apt);
     setShowCreateModal(true);
   };
 
+  // Hiển thị thông báo toast giải thích web chưa hỗ trợ phát loa thủ công vì hệ thống tự nhắc lịch.
   const handleBroadcastReminder = (_apt: AppointmentItem) => {
     showToast('Chưa hỗ trợ phát loa trực tiếp từ Web — hệ thống tự động phát trước 24 giờ & 2 giờ.');
   };
@@ -184,6 +197,7 @@ export const AppointmentsPage: React.FC = () => {
       const matchesDate = !selectedDateStr
         ? true
         : (() => {
+            // Kiểm tra ngày hẹn khớp ngày đang chọn và bắt lỗi parse ngày không hợp lệ để tránh crash bộ lọc.
             try {
               const dt = new Date(apt.scheduled_at);
               return !isNaN(dt.getTime()) && toLocalYMD(dt) === selectedDateStr;

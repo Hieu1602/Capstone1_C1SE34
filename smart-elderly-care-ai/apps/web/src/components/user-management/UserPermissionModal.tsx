@@ -18,6 +18,7 @@ export const UserPermissionModal: React.FC<UserPermissionModalProps> = ({
   onClose,
   onNavigateToRulesTab,
 }) => {
+  // Không render modal xem chi tiết quyền hạn khi chưa chọn tài khoản người dùng cần kiểm tra.
   if (!user) return null;
 
   return (

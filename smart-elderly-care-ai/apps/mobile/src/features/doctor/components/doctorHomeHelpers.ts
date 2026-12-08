@@ -1,3 +1,4 @@
+// Tập hợp hàm tiện ích cho trang chủ bác sĩ gồm timeout API, kiểm tra trực tuyến và tính điểm an toàn.
 import { PatientCardData } from './types';
 
 // Các hàm tiện ích hỗ trợ màn hình chính của bác sĩ
@@ -25,6 +26,7 @@ export const isPatientOnline = (p: PatientCardData | null | undefined, nowMs: nu
 /** Định dạng giờ hẹn khám theo chuẩn HH:mm (24h). */
 export const formatAptTime = (dateStr?: string) => {
   if (!dateStr) return '--:--';
+  // Bắt lỗi phân tích chuỗi ngày hẹn không hợp lệ khi định dạng giờ khám và trả về chuỗi dự phòng.
   try {
     const d = new Date(dateStr);
     return isNaN(d.getTime()) ? '--:--' : d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -62,6 +64,7 @@ export const getSafetyScore = (p: PatientCardData | null, activeOnline = true): 
     if (p.skin_temp_max >= 38.0 || p.skin_temp_max <= 35.0) score -= 20;
     else if (p.skin_temp_max >= 37.5) score -= 8;
   }
+  // Giới hạn trần điểm an toàn tối đa 48 với trạng thái DANGER, 74 với WARNING và kẹp trong khoảng 0-100.
   if (p.health_status === 'DANGER') score = Math.min(score, 48);
   else if (p.health_status === 'WARNING') score = Math.min(score, 74);
   return Math.max(0, Math.min(100, score));

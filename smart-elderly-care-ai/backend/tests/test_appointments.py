@@ -24,7 +24,7 @@ import pytest
 from sqlalchemy import delete
 
 from app.api.deps import get_current_user_optional
-from app.api.v1.api import api_router
+from app.api.rest.api import api_router
 from app.api.websockets.vitals_ws import alert_clients
 from app.core.database import AsyncSessionFactory, engine, get_db, get_redis
 from app.crud import crud_doctor
@@ -305,6 +305,7 @@ async def test_broadcast_alert_ws_prunes_dead_sockets():
     snapshot = list(alert_clients)
     alert_clients.clear()
     alert_clients.extend([bad_ws, good_ws])
+    # Kiểm tra broadcast_alert_ws tự loại bỏ socket lỗi và luôn khôi phục danh sách alert_clients ban đầu trong khối finally.
     try:
         await broadcast_alert_ws({"type": "APPOINTMENT_DELETED", "appointment_id": "123"})
         good_ws.send_text.assert_awaited_once()
@@ -324,6 +325,7 @@ async def test_broadcast_alert_ws_prunes_dead_sockets():
 async def test_check_conflict_overlap_and_back_to_back_matrix():
     existing_start = datetime(2026, 11, 21, 9, 0, tzinfo=timezone.utc)
 
+    # Hàm giả lập truy vấn DB để kiểm tra xung đột giờ khám theo thời lượng và quy tắc đệm di chuyển.
     async def _run_check(
         cand_start: datetime,
         cand_dur: int,
@@ -498,6 +500,7 @@ async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache()
     await fake_redis.set("cache:incidents:u_1", "[]")
     ws_messages: list[dict] = []
 
+    # Hàm giả lập thu thập payload WebSocket phát ra khi xác nhận lịch hẹn để kiểm tra sự kiện INCIDENT_RESOLVED.
     async def _capture_ws(payload: dict):
         ws_messages.append(payload)
 
@@ -596,9 +599,9 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         mock_db.execute.return_value = MagicMock(scalar_one_or_none=MagicMock(return_value=uuid.uuid4()))
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_apt, 1, 2))),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache,
         ):
             res_post = await client.post(
                 "/api/v1/doctor/appointments",
@@ -636,8 +639,8 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=up_apt)),
             patch.object(crud_appointment, "mark_completed", AsyncMock(return_value=fin_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_done,
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_done,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_done,
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_done,
         ):
             res_comp = await client.post(f"/api/v1/doctor/appointments/{apt_id}/complete")
             assert res_comp.status_code == 200
@@ -657,8 +660,8 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=up_apt)),
             patch.object(crud_appointment, "delete_appointment", AsyncMock(return_value=True)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_del,
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_del,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_del,
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_del,
         ):
             res_del = await client.delete(f"/api/v1/doctor/appointments/{apt_id}")
             assert res_del.status_code == 200
@@ -707,6 +710,7 @@ async def test_main_app_validation_handler_returns_422_on_value_error():
     snapshot = dict(main_app.dependency_overrides)
     main_app.dependency_overrides[get_db] = lambda: mock_db
     main_app.dependency_overrides[get_current_user_optional] = lambda: doc_user
+    # Gửi các payload lỗi schema tới main_app xác nhận trả HTTP 422 và luôn khôi phục dependency_overrides ở khối finally.
     try:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=main_app, raise_app_exceptions=False),
@@ -916,6 +920,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
 
     day = datetime.now(timezone.utc).replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=7)
 
+    # Thực thi luồng tích hợp vòng đời lịch hẹn trên PostgreSQL thật và luôn dọn sạch bản ghi theo thứ tự FK ở finally.
     try:
         with patch.object(redis_service, "_client", AsyncMock(return_value=fake_redis)):
           async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:

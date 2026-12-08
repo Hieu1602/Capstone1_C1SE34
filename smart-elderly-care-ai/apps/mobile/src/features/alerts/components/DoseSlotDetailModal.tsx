@@ -1,3 +1,4 @@
+// Modal hiển thị danh sách chi tiết từng loại thuốc trong một cữ uống kèm hướng dẫn sử dụng từ đơn thuốc
 import React from 'react';
 import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +29,7 @@ export const DoseSlotDetailModal: React.FC<DoseSlotDetailModalProps> = ({
   onClose,
   onConfirmTaken,
 }) => {
+  // Trả về null khi chưa chọn cữ uống thuốc để tránh render modal trống hoặc lỗi đọc thuộc tính rỗng
   if (!slot) return null;
 
   // Tìm hướng dẫn sử dụng từ bản ghi thuốc hoặc đối chiếu đơn thuốc bác sĩ kê

@@ -1,3 +1,4 @@
+// Component hiển thị một dòng thông tin thành viên trong nhà gồm avatar, vai trò, số điện thoại ẩn và nút xóa.
 import { maskPhoneNumber } from '../../../auth/utils/phoneValidation';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';

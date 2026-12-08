@@ -118,17 +118,21 @@ class FallAudioWindowTests(unittest.TestCase):
         self.assertIsNone(recent_audio_event(None, 100.0))
 
 
+# Bộ kiểm thử đơn vị xác minh chuẩn hóa tiếng Việt, khớp từ khóa khẩn cấp, cooldown và nhận diện Zipformer thực tế.
 class VietnameseKeywordSpotterTests(unittest.TestCase):
+    # Kiểm tra chuẩn hóa văn bản tiếng Việt bỏ dấu thanh nhưng giữ nguyên nguyên âm đặc trưng để phân biệt nghĩa.
     def test_normalize_vi_text_handles_tones_and_keeps_vowels(self):
         self.assertEqual(normalize_vi_text("  Đau quá, cứu tôi với! "), "đau qua cưu tôi vơi")
         self.assertNotEqual(normalize_vi_text("đầu quá"), normalize_vi_text("đau quá"))
 
+    # Kiểm tra bộ khớp từ khóa chỉ kích hoạt đúng ranh giới từ hoàn chỉnh, tránh nhận nhầm các cụm từ ghép khác.
     def test_match_keyword_respects_word_boundaries(self):
         spotter = VietnameseKeywordSpotter({"vi_keywords": ["ngã rồi", "đau quá"]})
         self.assertEqual(spotter.match_keyword("Trời ơi tôi bị ngã rồi"), "ngã rồi")
         self.assertIsNone(spotter.match_keyword("Đi qua ngã tư đường"))
         self.assertIsNone(spotter.match_keyword("bắt đầu quá trình"))
 
+    # Kiểm tra nhận diện từ khóa khẩn cấp qua cửa sổ trượt và chặn lặp lại cảnh báo trong thời gian cooldown.
     def test_rolling_window_and_cooldown(self):
         spotter = VietnameseKeywordSpotter({"vi_keywords": ["cứu tôi"], "keyword_cooldown_sec": 4.0})
         spotter._recognizer = object()
@@ -140,6 +144,7 @@ class VietnameseKeywordSpotterTests(unittest.TestCase):
         # Trong thời gian cooldown không lặp lại báo động
         self.assertIsNone(spotter.detect(LOUD, now=12.0))
 
+    # Kiểm tra bộ phân loại âm thanh bỏ qua tiếng TV khi nhận diện từ khóa và chỉ kích hoạt với tiếng người nói.
     def test_sound_classifier_gates_keyword_spotting_by_speech_and_media(self):
         clf = SoundClassifier({"alert_confidence_threshold": 0.25})
         clf._class_names = ["Television", "Speech", "Silence"]
@@ -162,6 +167,7 @@ class VietnameseKeywordSpotterTests(unittest.TestCase):
         self.assertEqual(ev.category, "DISTRESS")
         self.assertEqual(ev.class_name, "Từ khóa: cứu tôi")
 
+    # Kiểm thử đầu cuối mô hình Zipformer tiếng Việt với file wav mẫu nếu thư mục model tồn tại trên máy.
     def test_real_zipformer_end_to_end_if_model_present(self):
         import wave
         model_dir = EDGE_DIR / "src" / "ai" / "audio" / "models" / "zipformer-vi"

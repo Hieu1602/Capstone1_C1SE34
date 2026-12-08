@@ -50,6 +50,7 @@ class MQTTClient:
 
     def connect(self) -> None:
         """Kết nối đến EMQX Broker."""
+        # Khởi tạo client paho-mqtt kèm TLS/xác thực và kết nối bất đồng bộ, bắt ImportError hoặc lỗi mạng để không làm sập Edge Hub.
         try:
             import paho.mqtt.client as mqtt  # type: ignore
 
@@ -141,6 +142,7 @@ class MQTTClient:
         if not self._connected or self._client is None:
             logger.warning("[MQTT] Chưa kết nối, không thể gửi: %s", topic)
             return False
+        # Tuần tự hóa payload JSON và publish lên MQTT broker, bắt ngoại lệ và trả về False nếu gửi gói tin thất bại.
         try:
             result = self._client.publish(
                 topic,
@@ -183,6 +185,7 @@ class MQTTClient:
 
     # Giải mã JSON từ tin nhắn MQTT nhận được và ghi log lệnh cloud.
     def _on_message(self, client, userdata, message):
+        # Giải mã JSON từ lệnh cloud MQTT và ghi log lỗi nếu gói tin sai định dạng để tránh sập callback.
         try:
             payload = json.loads(message.payload.decode("utf-8"))
             logger.info("[MQTT] Nhận lệnh từ cloud: %s → %s", message.topic, payload)

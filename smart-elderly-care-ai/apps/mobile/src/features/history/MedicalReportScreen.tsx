@@ -130,12 +130,14 @@ export default function MedicalReportScreen({ navigation, route }: any) {
     hasNoHouse ? undefined : (routePatientId || activePatientId || undefined)
   );
 
+  // Tự động tải danh sách người cao tuổi ngay khi người dùng đã thuộc một hộ gia đình hợp lệ.
   useEffect(() => {
     if (!hasNoHouse) {
       fetchPatientsList();
     }
   }, [fetchPatientsList, hasNoHouse]);
 
+  // Tự động chọn người cao tuổi đầu tiên làm mặc định khi danh sách có dữ liệu nhưng chưa chọn ai.
   useEffect(() => {
     if (!selectedPatientId && effectivePatientsList && effectivePatientsList.length > 0) {
       const firstId = effectivePatientsList[0].id || effectivePatientsList[0].elderly_id;
@@ -144,6 +146,7 @@ export default function MedicalReportScreen({ navigation, route }: any) {
   }, [effectivePatientsList, selectedPatientId]);
 
   const currentSenior = useMemo(() => {
+    // Trả về null khi chưa có nhà hoặc danh sách bệnh nhân rỗng để tránh lỗi truy xuất phần tử không tồn tại.
     if (hasNoHouse || !effectivePatientsList || effectivePatientsList.length === 0) return null;
     return (
       effectivePatientsList.find((p: any) => String(p.id || p.elderly_id) === String(selectedPatientId)) ||
@@ -223,6 +226,7 @@ export default function MedicalReportScreen({ navigation, route }: any) {
       setLoading(true);
     }
 
+    // Bắt lỗi khi tải song song báo cáo tổng hợp sức khỏe và thông báo nhằm ghi log và tắt loading an toàn.
     try {
       const pId = selectedPatientId ? String(selectedPatientId) : undefined;
       const [res] = await Promise.all([
@@ -288,11 +292,14 @@ export default function MedicalReportScreen({ navigation, route }: any) {
     }
   }, [period, selectedPatientId, deviceId, fetchNotifications]);
 
+  // Kích hoạt tải lại dữ liệu báo cáo y tế mỗi khi hàm fetchReport thay đổi theo chu kỳ hoặc bệnh nhân.
   useEffect(() => {
     fetchReport();
   }, [fetchReport]);
 
+  // Tạo liên kết báo cáo PDF theo chu kỳ và bệnh nhân rồi tải trực tiếp trên web hoặc mở trên mobile.
   const handleExportPDF = async () => {
+    // Bắt lỗi khi tạo hoặc mở liên kết tải báo cáo PDF để thông báo kịp thời thay vì làm treo ứng dụng.
     try {
       const pId = selectedPatientId ? String(selectedPatientId) : undefined;
       const url = reportsApi.getPdfUrl(period, pId, deviceId);
@@ -314,6 +321,7 @@ export default function MedicalReportScreen({ navigation, route }: any) {
         await Linking.openURL(url);
       } catch {
         const supported = await Linking.canOpenURL(url).catch(() => false);
+        // Kiểm tra thiết bị hỗ trợ mở URL tải PDF, nếu không thì hiện hộp thoại chứa liên kết để sao chép.
         if (supported) {
           await Linking.openURL(url);
         } else {
@@ -328,7 +336,9 @@ export default function MedicalReportScreen({ navigation, route }: any) {
     }
   };
 
+  // Tạo liên kết xuất bảng tính Excel chuỗi thời gian và kích hoạt tải xuống trên web hoặc mở trình duyệt mobile.
   const handleExportExcel = async () => {
+    // Bắt lỗi ngoại lệ trong quá trình mở liên kết xuất file Excel và hiển thị thông báo thất bại cho người dùng.
     try {
       const pId = selectedPatientId ? String(selectedPatientId) : undefined;
       const url = reportsApi.getExcelUrl(period, pId, deviceId);
@@ -350,6 +360,7 @@ export default function MedicalReportScreen({ navigation, route }: any) {
         await Linking.openURL(url);
       } catch {
         const supported = await Linking.canOpenURL(url).catch(() => false);
+        // Kiểm tra khả năng mở URL tải Excel trên thiết bị, nếu bị chặn thì hiện đường dẫn để người dùng tự mở.
         if (supported) {
           await Linking.openURL(url);
         } else {

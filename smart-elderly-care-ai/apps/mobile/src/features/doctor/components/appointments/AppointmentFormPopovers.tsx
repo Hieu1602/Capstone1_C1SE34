@@ -1,3 +1,4 @@
+// Các popover nổi chọn bệnh nhân, ngày khám, khung giờ tùy chỉnh và loại hình khám cho form lịch hẹn.
 import React from 'react';
 import { View, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -310,14 +311,17 @@ export const AppointmentFormPopovers: React.FC<AppointmentFormPopoversProps> = (
           style={styles.btnConfirmSmall}
           onPress={() => {
             const trimmed = customTimeInput.trim();
+            // Chặn chuỗi giờ nhập tay sai định dạng HH:mm và cảnh báo bác sĩ nhập lại đúng khung 24 giờ.
             if (trimmed && !/^([01]?\d|2[0-3]):([0-5]\d)$/.test(trimmed)) {
               LocalizedAlert.alert('Giờ không hợp lệ', 'Vui lòng nhập giờ theo định dạng HH:mm (00:00 - 23:59).');
               return;
             }
+            // Chặn đặt lịch vào khung giờ đã qua trong ngày hôm nay và yêu cầu chọn thời gian tương lai.
             if (trimmed && isSlotPast(trimmed)) {
               LocalizedAlert.alert('Khung giờ đã qua', 'Vui lòng chọn khung giờ ở tương lai.');
               return;
             }
+            // Chặn chọn khung giờ đã có lịch khám khác để tránh trùng lịch bác sĩ và hiển thị cảnh báo.
             if (trimmed && isSlotBooked(trimmed)) {
               LocalizedAlert.alert('Khung giờ đã kín', 'Khung giờ này đã có lịch khám khác. Vui lòng chọn giờ khác.');
               return;

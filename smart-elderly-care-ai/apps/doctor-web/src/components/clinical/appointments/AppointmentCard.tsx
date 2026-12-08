@@ -76,6 +76,7 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
 
   let timeStr = '--:--';
   let dateStr = apt.scheduled_at;
+  // Định dạng ngày giờ lịch hẹn sang tiếng Việt và giữ nguyên chuỗi gốc nếu dữ liệu thời gian lỗi.
   try {
     const d = new Date(apt.scheduled_at);
     timeStr = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });

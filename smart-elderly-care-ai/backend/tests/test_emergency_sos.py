@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.endpoints.mobile import emergency
+from app.api.rest.endpoints.care import emergency
 from app.models.user import User
 from app.schemas.emergency import EmergencySOSRequest
 
@@ -47,6 +47,7 @@ def test_trigger_emergency_sos_notifies_household_and_returns_dial_target(monkey
         return_value={"success_count": 1, "failure_count": 0}
     )
 
+    # Hàm giả lập thay thế asyncio.to_thread để chạy trực tiếp send_notifications đồng bộ trong kiểm thử kích hoạt cảnh báo SOS.
     async def send_in_thread(*args, **kwargs):
         return await send_notifications(*args, **kwargs)
 

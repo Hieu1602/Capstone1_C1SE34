@@ -23,10 +23,10 @@ backend_dir = Path(__file__).resolve().parent.parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
-from app.api.v1.endpoints.mobile import devices as mobile_devices_ep  # noqa: E402
-from app.api.v1.endpoints.mobile import support as mobile_support_ep  # noqa: E402
-from app.api.v1.endpoints.web_admin import infrastructure as admin_infra_ep  # noqa: E402
-from app.api.v1.endpoints.web_admin import monitoring as admin_monitoring_ep  # noqa: E402
+from app.api.rest.endpoints.care import devices as mobile_devices_ep  # noqa: E402
+from app.api.rest.endpoints.care import support as mobile_support_ep  # noqa: E402
+from app.api.rest.endpoints.admin import infrastructure as admin_infra_ep  # noqa: E402
+from app.api.rest.endpoints.admin import monitoring as admin_monitoring_ep  # noqa: E402
 from app.crud.crud_device import crud_device  # noqa: E402
 from app.services.redis.redis_service import RedisService  # noqa: E402
 
@@ -84,6 +84,7 @@ def test_tc_fc24_10_heartbeat_timeout_branches_30_59_61_never():
 
     assert svc.TTL_DEVICE_HEARTBEAT == 60
 
+    # Kiểm thử vòng đời heartbeat của gateway ở các mốc 30s, 59s còn trực tuyến và 61s quá hạn ngoại tuyến.
     async def _run():
         # Sent at t=1000.0
         await svc.set_device_heartbeat("GW-EDGE-01")

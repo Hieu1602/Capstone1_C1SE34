@@ -108,10 +108,13 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     /** Lấy danh sách thiết bị đang đăng nhập (kèm vị trí hiện tại nếu đã cấp quyền GPS). */
     const fetchTerminalsData = async () => {
         setIsLoadingTerminals(true);
+        // Tải danh sách thiết bị đang đăng nhập kèm vị trí hiện tại và bắt lỗi API để không treo spinner tải
         try {
             let currentLoc: string | undefined;
+            // Bắt lỗi quyền GPS hoặc timeout 1.5 giây khi lấy tọa độ hiện tại để vẫn tải được danh sách thiết bị
             try {
                 const { status } = await Location.getForegroundPermissionsAsync();
+                // Chỉ truy vấn vị trí GPS và dịch ngược địa chỉ khi người dùng đã cấp quyền truy cập vị trí
                 if (status === "granted") {
                     const pos = await Promise.race([
                         Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
@@ -149,6 +152,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     /** Tải 20 phiên đăng nhập gần nhất từ backend. */
     const fetchLoginHistoriesData = async () => {
         setIsLoadingHistories(true);
+        // Gọi API tải 20 phiên đăng nhập gần nhất và bắt lỗi kết nối hoặc server để tắt trạng thái loading
         try {
             const res = await usersApi.getLoginHistory(20);
             if (Array.isArray(res.data) && res.data.length > 0) {
@@ -164,6 +168,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     /** Định dạng mốc thời gian đăng nhập theo dạng "Hôm nay · HH:mm" hoặc "DD/MM · HH:mm". */
     const formatLoginDate = (dateStr?: string | null) => {
         if (!dateStr) return "Hôm nay · Vừa xong";
+        // Bắt lỗi parse ngày giờ phiên đăng nhập sai định dạng để fallback về chuỗi gốc thay vì crash giao diện
         try {
             const d = new Date(dateStr);
             const now = new Date();
@@ -220,6 +225,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     const handleToggle2FA = async (val: boolean) => {
         setTwoFactorEnabled(val);
         setIsUpdating2FA(true);
+        // Cập nhật trạng thái xác minh 2 bước lên API và bắt lỗi thất bại để hoàn tác switch về giá trị cũ
         try {
             await usersApi.updateTwoFactor(val);
             useAuthStore.getState().setTwoFactorEnabled?.(val);
@@ -302,6 +308,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                     onPress: async () => {
                         setIsDeletingAccount(true);
                         setDeleteError(null);
+                        // Gửi yêu cầu xóa vĩnh viễn tài khoản kèm mật khẩu và bắt lỗi sai mật khẩu hoặc lỗi API để báo lỗi
                         try {
                             const finalReason =
                                 deleteReason === "Khác" && customReason.trim()
@@ -427,6 +434,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
 
         setIsChangingPassword(true);
         setPasswordFeedback(null);
+        // Gọi callback đổi mật khẩu từ trung tâm bảo mật và bắt lỗi sai mật khẩu hiện tại để hiện phản hồi
         try {
             const success = await onSubmitChangePassword(
                 currentPassword,
@@ -2221,6 +2229,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                 isDarkMode={isDarkMode}
                 onClose={() => setIsChangePasswordModalVisible(false)}
                 onSubmit={async (currentPass, newPass, confirmPass) => {
+                    // Chặn thao tác đổi mật khẩu nếu prop callback xử lý từ component cha chưa được truyền vào
                     if (!onSubmitChangePassword) {
                         throw new Error(
                             "Chưa kết nối hàm đổi mật khẩu. Vui lòng thử lại sau.",

@@ -1,3 +1,4 @@
+// Modal quản lý lịch khám gia đình hỗ trợ xem danh sách, xác nhận đón tiếp, đặt mới, dời và hủy lịch hẹn.
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
@@ -66,6 +67,7 @@ interface FamilyAppointmentItem {
 // Định dạng chuỗi thời gian lịch hẹn theo mẫu giờ phút và ngày tháng năm
 function formatAppointmentTime(dateStr?: string): string {
   if (!dateStr) return '--:--';
+  // Bắt lỗi phân tích chuỗi ngày giờ lịch hẹn không hợp lệ và trả về nguyên chuỗi gốc để tránh sập giao diện.
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
@@ -140,6 +142,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
       setRefreshing(false);
       return;
     }
+    // Bắt lỗi mạng khi tải danh sách lịch khám, giữ nguyên dữ liệu hiện có trên màn hình và tắt trạng thái tải.
     try {
       setLoading(true);
       const res = await patientApi.getAppointments(normalizedPatientId);
@@ -159,6 +162,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
       setBusySlots([]);
       return [];
     }
+    // Bắt lỗi API khi lấy các khung giờ bận và đặt lại mảng rỗng để không làm kẹt giao diện đặt lịch.
     try {
       setLoadingBusySlots(true);
       const res = await patientApi.getBusySlots(normalizedPatientId);
@@ -221,6 +225,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     [busySlots, dateOptions, defaultLocationForVisit, fetchBusySlots]
   );
 
+  // Đồng bộ chế độ hiển thị, tải danh sách lịch hẹn và gợi ý khung giờ trống đầu tiên mỗi khi mở modal.
   useEffect(() => {
     if (!visible) return;
     const effectiveMode = canManageRecords ? initialMode : 'LIST';
@@ -243,6 +248,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     [dateOptions, selectedDateKey]
   );
 
+  // Cập nhật hình thức khám tại nhà hoặc phòng khám và tự điền địa điểm mặc định nếu người dùng chưa sửa.
   const handleVisitTypeChange = (nextVt: 'HOME_VISIT' | 'CLINIC') => {
     setVisitType(nextVt);
     if (!locationTouched) {
@@ -250,8 +256,10 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     }
   };
 
+  // Gửi xác nhận gia đình sẵn sàng đón tiếp bác sĩ, cập nhật trạng thái tại chỗ và ghi nhận cảnh báo liên quan.
   const handleConfirmAppointment = async (aptId: string) => {
     if (!normalizedPatientId || !canManageRecords) return;
+    // Bắt lỗi API khi xác nhận đón tiếp lịch khám, hiển thị thông báo lỗi backend và giải phóng trạng thái nút bấm.
     try {
       setConfirmingId(aptId);
       await patientApi.confirmAppointment(normalizedPatientId, aptId);
@@ -281,6 +289,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     }
   };
 
+  // Hiển thị hộp thoại xác nhận trước khi hủy lịch hẹn để tránh thao tác nhầm của thành viên gia đình.
   const handleConfirmCancelAppointment = (apt: FamilyAppointmentItem) => {
     if (!normalizedPatientId || !canManageRecords) return;
     LocalizedAlert.alert(
@@ -292,6 +301,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
           text: 'Hủy lịch',
           style: 'destructive',
           onPress: async () => {
+            // Bắt lỗi từ máy chủ khi hủy lịch khám và tải lại lịch hẹn cùng khung giờ trống khi hủy thành công.
             try {
               setCancellingId(apt.id);
               await patientApi.cancelAppointment(
@@ -316,21 +326,26 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     );
   };
 
+  // Kiểm tra quyền, thời gian hợp lệ và xung đột giờ bận trước khi gửi yêu cầu đặt hoặc dời lịch khám.
   const handleSubmitForm = async () => {
+    // Chặn tài khoản thành viên chỉ xem thực hiện đặt mới hoặc dời lịch khám nhằm bảo vệ phân quyền gia đình.
     if (!canManageRecords) {
       LocalizedAlert.alert('Không có quyền', 'Tài khoản thành viên chỉ xem không thể đặt hoặc dời lịch khám.');
       return;
     }
+    // Ngăn gửi yêu cầu đặt lịch khám nếu không tìm thấy mã định danh bệnh nhân hợp lệ sau khi chuẩn hóa.
     if (!normalizedPatientId) {
       LocalizedAlert.alert('Chưa có hồ sơ', 'Không tìm thấy mã bệnh nhân hợp lệ để đặt lịch khám.');
       return;
     }
 
     const scheduledDate = buildLocalDateTime(selectedDateObj, selectedTimeSlot);
+    // Chặn gửi biểu mẫu khi ngày giờ khám được ghép không hợp lệ để tránh gửi timestamp lỗi lên máy chủ.
     if (!scheduledDate || isNaN(scheduledDate.getTime())) {
       LocalizedAlert.alert('Thời gian không hợp lệ', 'Vui lòng chọn ngày và khung giờ khám.');
       return;
     }
+    // Ngăn đặt hoặc dời lịch khám vào thời điểm hiện tại hoặc quá khứ bằng kiểm tra mốc thời gian thực.
     if (scheduledDate.getTime() <= Date.now()) {
       LocalizedAlert.alert('Thời gian không hợp lệ', 'Thời gian hẹn phải ở trong tương lai.');
       return;
@@ -338,6 +353,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
 
     const excludeId = mode === 'RESCHEDULE' ? editingAppointment?.id : null;
     const conflict = getSlotConflict(selectedDateObj, selectedTimeSlot, visitType, busySlots, excludeId);
+    // Chặn đặt lịch khi khung giờ đã chọn trùng với lịch bận của bác sĩ hoặc bệnh nhân và cảnh báo chi tiết.
     if (conflict) {
       LocalizedAlert.alert(SLOT_CONFLICT_ALERT[conflict].title, SLOT_CONFLICT_ALERT[conflict].message);
       return;
@@ -348,6 +364,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
       ? `[Yêu cầu lịch khám] ${notesInput.trim()}`
       : 'Gia đình yêu cầu khám sức khỏe';
 
+    // Xử lý gửi API đặt hoặc dời lịch, làm mới khung giờ bận và báo riêng lỗi 409 khi khung giờ vừa kín.
     try {
       setSubmitting(true);
       if (mode === 'RESCHEDULE' && editingAppointment) {
@@ -395,6 +412,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     }
   };
 
+  // Kích hoạt trạng thái làm mới khi kéo xuống và gọi tải lại đồng thời danh sách lịch hẹn cùng khung giờ bận.
   const onRefresh = () => {
     setRefreshing(true);
     fetchAppointments();
@@ -402,8 +420,11 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
   };
 
   const filteredAppointments = appointments.filter((apt) => {
+    // Lọc danh sách lịch hẹn sắp tới bao gồm cả lịch đang chờ và lịch đã được xác nhận.
     if (activeTab === 'UPCOMING') return apt.status === 'UPCOMING' || apt.status === 'CONFIRMED';
+    // Lọc hiển thị các lịch hẹn đã hoàn tất khi người dùng chọn tab đã khám xong.
     if (activeTab === 'COMPLETED') return apt.status === 'COMPLETED';
+    // Lọc các lịch hẹn đã bị hủy để hiển thị riêng trong tab lịch đã hủy.
     if (activeTab === 'CANCELLED') return apt.status === 'CANCELLED';
     return true;
   });

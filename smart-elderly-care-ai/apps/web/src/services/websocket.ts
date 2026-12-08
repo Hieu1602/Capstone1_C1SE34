@@ -30,6 +30,7 @@ class AdminWebSocketClient {
     const wsUrl = `${wsBase.replace(/\/+$/, '')}/ws/alerts${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 
     this.isConnecting = true;
+    // Khởi tạo kết nối WebSocket cảnh báo thời gian thực và tự động lên lịch kết nối lại nếu khởi tạo lỗi.
     try {
       this.ws = new WebSocket(wsUrl);
 
@@ -41,6 +42,7 @@ class AdminWebSocketClient {
       };
 
       this.ws.onmessage = (event) => {
+        // Parse dữ liệu JSON từ tin nhắn WebSocket để phát cho listener và bỏ qua chuỗi pong không phải JSON.
         try {
           if (event.data === 'pong') return;
           const data = JSON.parse(event.data);

@@ -87,6 +87,7 @@ export default function AppInfoScreen({ navigation, route }: any) {
   const isEn = i18n.language?.startsWith('en');
   const [docData, setDocData] = React.useState<any>(null);
 
+  // Tải dữ liệu tài liệu hướng dẫn và thông tin ứng dụng từ backend khi mở màn hình.
   React.useEffect(() => {
     supportApi
       .getDocumentation()
@@ -103,6 +104,7 @@ export default function AppInfoScreen({ navigation, route }: any) {
   const screenWidth = Dimensions.get('window').width || 450;
   const translateX = useRef(new Animated.Value(screenWidth)).current;
 
+  // Chạy hiệu ứng trượt ngang từ phải vào màn hình khi khởi tạo giao diện thông tin ứng dụng.
   useEffect(() => {
     translateX.setValue(screenWidth);
     const raf = requestAnimationFrame(() => {
@@ -115,6 +117,7 @@ export default function AppInfoScreen({ navigation, route }: any) {
     return () => cancelAnimationFrame(raf);
   }, [screenWidth, translateX]);
 
+  // Chạy hiệu ứng trượt đóng màn hình sang phải rồi quay về màn hình trước hoặc trang chủ.
   const handleGoBack = () => {
     Animated.timing(translateX, {
       toValue: screenWidth,

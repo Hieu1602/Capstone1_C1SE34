@@ -1,3 +1,4 @@
+// Suite kiểm thử E2E giám sát nhịp tim thiết bị và hạ tầng đám mây trên Web Admin kết nối EC2
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,6 +53,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Bắt lỗi đọc hoặc parse JSON tệp kết quả kiểm thử FC24 bị hỏng để khởi tạo lại danh sách rỗng
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -148,6 +150,7 @@ async function waitForDashboardLoaded(page: Page) {
 
 test.use({ locale: 'vi-VN' });
 
+// Nhóm kiểm thử E2E giám sát thiết bị và hạ tầng đám mây có bước đăng nhập trước lấy token admin
 test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
   test.beforeAll(async ({ request }) => {
     const aRes = await request.post(`${API_BASE}/auth/login`, {
@@ -163,6 +166,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     userToken = (await uRes.json()).access_token;
   });
 
+  // Kiểm thử danh sách gateway hiển thị trạng thái trực tuyến kèm nhịp tim trên API devices và trang monitoring
   test('TC-FC24-01: Gateways listed as online with heartbeat on Web Admin', async ({ page, request }, testInfo) => {
     // Verify live devices endpoint & UI Devices tab on /monitoring
     const devsRes = await request.get(`${API_BASE}/devices`, {
@@ -203,6 +207,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử biên phát hiện mất kết nối giữa 59 giây và 61 giây cùng tạo cảnh báo qua pytest backend
   test('TC-FC24-02: Offline detection boundary (59s vs 61s) & alert creation', async ({ page }, testInfo) => {
     const out = execFileSync(
       BACKEND_PYTHON,
@@ -231,6 +236,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử gateway chuyển lại trạng thái Online và xóa cảnh báo khi API heartbeat nhận tín hiệu trở lại
   test('TC-FC24-03: Gateway returns to Online & alert cleared when heartbeat resumes', async ({ page, request }, testInfo) => {
     // Probe live heartbeat endpoint
     const hbRes = await request.post(`${API_BASE}/devices/BLE_BAND_001/heartbeat`);
@@ -260,6 +266,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử hiển thị biểu đồ tài nguyên CPU, RAM của AWS EC2, Redis và EMQX trên giao diện Web Admin
   test('TC-FC24-04: AWS EC2, Redis and EMQX resource charts', async ({ page }, testInfo) => {
     await loginWebAdmin(page);
     await page.goto(`${WEB_ADMIN_URL}/monitoring`, { waitUntil: 'domcontentloaded' });
@@ -291,10 +298,12 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử độ tương thích hiển thị biểu đồ không bị tràn khi thu nhỏ cửa sổ trên Chrome, Firefox và Edge
   test('TC-FC24-05: Responsive charts across Chrome, Firefox, and Edge + window resize', async ({}, testInfo) => {
     test.setTimeout(120_000);
     const results: string[] = [];
 
+    // Hàm mở trang monitoring trên trình duyệt chỉ định, đo kích thước SVG biểu đồ trước và sau khi thu gọn viewport
     const checkBrowser = async (label: string, browserInstance: any) => {
       const ctx = await browserInstance.newContext({ viewport: { width: 1440, height: 900 } });
       const p = await ctx.newPage();
@@ -326,6 +335,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
 
     const ffPath = 'C:\\Users\\ACER\\AppData\\Local\\ms-playwright\\firefox-1522\\firefox\\firefox.exe';
     let okFf = false;
+    // Bắt lỗi khởi chạy trình duyệt Firefox cục bộ khi sai phiên bản binary để ghi nhận lỗi thay vì dừng suite
     try {
       const ffBrowser = await firefox.launch({
         headless: true,
@@ -357,6 +367,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     expect(okCh && okEdge).toBe(true);
   });
 
+  // Kiểm thử luồng người dùng tạo phiếu hỗ trợ kỹ thuật trên EC2 và quản trị viên cập nhật trạng thái xử lý
   test('TC-FC24-06: Support ticket submission & Admin status updates', async ({ page, request }, testInfo) => {
     // 1. User creates support ticket on live EC2
     const createRes = await request.post(`${API_BASE}/support/tickets`, {
@@ -402,6 +413,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử chặn người dùng thường không có quyền admin truy cập trang Web Admin và các API quản trị
   test('TC-FC24-07: Non-admin access denial on Web Admin URL and APIs', async ({ page, request }, testInfo) => {
     // 1. UI route guard test
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -439,6 +451,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử hiệu năng hiển thị danh sách 50 gateway giả lập trên Web Admin cùng công cụ lọc và sắp xếp
   test('TC-FC24-08: Fleet list with 50 simulated gateways', async ({ page }, testInfo) => {
     await loginWebAdmin(page);
 
@@ -454,6 +467,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     }));
 
     await page.route('**/api/v1/devices', async (route) => {
+      // Kiểm tra phương thức GET trên route devices để trả về 50 thiết bị giả lập thay vì chặn các lệnh ghi khác
       if (route.request().method() === 'GET') {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock50) });
       } else {
@@ -487,6 +501,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử độ phản hồi bảng điều khiển dưới tải 25 yêu cầu song song và đối chiếu mục tiêu 500 người dùng
   test('TC-FC24-09: Dashboard responsiveness & 500-user load verification', async ({ page, request }, testInfo) => {
     // Measure concurrent API responsiveness burst while viewing dashboard (25 parallel dashboard requests)
     await loginWebAdmin(page);
@@ -514,6 +529,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử các nhánh logic timeout heartbeat tại mốc 30s, 59s, 61s và chưa từng gửi thông qua pytest backend
   test('TC-FC24-10: Heartbeat timeout logic branches (30s, 59s, 61s, never)', async ({ page }, testInfo) => {
     const out = execFileSync(
       BACKEND_PYTHON,
@@ -541,6 +557,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     });
   });
 
+  // Kiểm thử hồi quy toàn trình từ đăng nhập quản trị, kiểm tra gateway, cảnh báo sự cố đến báo cáo ngày
   test('TC-FC24-11: Acceptance regression (login, gateway, alert, report)', async ({ page, request }, testInfo) => {
     // 1. Login Admin UI & wait for Overview dashboard telemetry to load
     await loginWebAdmin(page);
@@ -584,6 +601,7 @@ test.describe('FC23 / TC-FC24 - Fleet Heartbeat & Cloud Monitoring', () => {
     expect(ok).toBe(true);
   });
 
+  // Dựng trang HTML từ kết quả JSON FC24 và chụp ảnh bảng tổng hợp làm bằng chứng kiểm thử tự động
   test('Render FC24 summary table screenshot', async ({ page }) => {
     const list: SummarySheetRow[] = fs.existsSync(RESULTS_JSON)
       ? JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'))

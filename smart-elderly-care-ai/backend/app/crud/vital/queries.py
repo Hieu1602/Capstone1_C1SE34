@@ -66,6 +66,7 @@ class VitalQueriesMixin:
                 query = query.where(VitalSign.time <= et)
             query = query.order_by(VitalSign.time.asc())
         elif target_date:
+            # Chuyển đổi ngày mục tiêu theo múi giờ Việt Nam UTC+7 thành khoảng UTC để lọc đúng lịch sử đo trong ngày.
             try:
                 from datetime import time as dt_time
                 dt = datetime.strptime(target_date.strip(), "%Y-%m-%d").date()
@@ -201,6 +202,7 @@ class VitalQueriesMixin:
         from app.services.redis import redis_service
 
         cache_key = f"cache:vitals:current:{user_id}"
+        # Ưu tiên đọc nhanh trạng thái sinh hiệu hiện tại từ Redis cache, bỏ qua lỗi Redis để truy vấn DB.
         try:
             r = await redis_service._client()
             cached_raw = await r.get(cache_key)
@@ -310,6 +312,7 @@ class VitalQueriesMixin:
                 "device_id": None,
                 "time": None,
             }
+            # Cache trạng thái chưa kết nối thiết bị trong 10 giây lên Redis để giảm tải truy vấn DB lặp lại.
             try:
                 r = await redis_service._client()
                 await r.set(cache_key, json.dumps(empty_res, ensure_ascii=False), ex=10)
@@ -334,6 +337,7 @@ class VitalQueriesMixin:
             smartband_device.is_online = False
             smartband_device.status_text = "Ngoại tuyến • Ngoài vùng phủ sóng (Không mang điện thoại)"
             await db.commit()
+            # Phát WebSocket thông báo thiết bị ngoại tuyến tới bác sĩ và gia đình khi dữ liệu sinh hiệu đã quá hạn.
             try:
                 import json as _json
                 from app.api.websockets.vitals_ws import alert_clients
@@ -345,6 +349,7 @@ class VitalQueriesMixin:
                     "elderly_id": str(smartband_device.elderly_id) if smartband_device.elderly_id else None,
                 }, ensure_ascii=False)
                 for c_ws in list(alert_clients):
+                    # Đẩy trạng thái thiết bị ngoại tuyến qua WebSocket tới từng client và gỡ kết nối chết nếu phát sinh lỗi.
                     try:
                         await c_ws.send_text(status_payload)
                     except Exception:
@@ -367,6 +372,7 @@ class VitalQueriesMixin:
 
         cached_extra: dict = {}
         if is_fresh and (device or latest_vital):
+            # Tìm đọc thêm dữ liệu bước chân, vận động từ Redis theo các khóa định danh thiết bị, bỏ qua nếu lỗi cache.
             try:
                 from app.services.redis import redis_service
                 for key_id in [
@@ -400,6 +406,7 @@ class VitalQueriesMixin:
             "calories_kcal": cached_extra.get("calories_kcal") if is_fresh else None,
             "activity_state": cached_extra.get("activity_state") if is_fresh else None,
         }
+        # Lưu kết quả sinh hiệu hiện tại vào Redis với TTL 10 giây, bỏ qua nếu Redis tạm thời không khả dụng.
         try:
             r = await redis_service._client()
             await r.set(cache_key, json.dumps(result_payload, ensure_ascii=False), ex=10)

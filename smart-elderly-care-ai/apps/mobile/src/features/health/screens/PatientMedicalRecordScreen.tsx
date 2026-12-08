@@ -144,11 +144,14 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
   // Quản lý Đặt lịch hẹn gặp Bác sĩ từ phía Người nhà
   const [isAppointmentModalVisible, setAppointmentModalVisible] = useState(false);
 
+  // Mở hộp thoại modal để người nhà đặt lịch hẹn khám mới với bác sĩ phụ trách cho người cao tuổi.
   const handleOpenAppointmentModal = () => {
     setAppointmentModalVisible(true);
   };
 
+  // Hiển thị thông báo đa nền tảng bằng window.alert trên trình duyệt web hoặc Alert.alert trên thiết bị di động.
   const showAlert = (title: string, message: string) => {
+    // Phân nhánh dùng window.alert trên web vì Alert.alert của React Native không hiển thị hộp thoại native trên trình duyệt.
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.alert(`${title}\n\n${message}`);
     } else {
@@ -161,6 +164,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
   const createAge = calculateAgeFromYear(createDraft.birthYear);
   const createBMI = calculateBMIInfo(createDraft.height, createDraft.weight);
 
+  // Kiểm tra họ tên, năm sinh và gọi API tạo hồ sơ người cao tuổi mới rồi hiển thị kết quả lên giao diện.
   const handleExecuteCreatePatient = async () => {
     const trimmedName = createDraft.name.trim();
     if (!trimmedName || trimmedName.length < 2) {
@@ -171,6 +175,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     const by = !isNaN(byNum) && byNum >= 1900 && byNum <= curYear ? byNum : undefined;
 
     setIsCreatingPatient(true);
+    // Bắt lỗi API tạo hồ sơ bệnh nhân mới để hiển thị thông báo chi tiết từ server và tắt trạng thái đang lưu.
     try {
       await createPatient({
         full_name: trimmedName,
@@ -191,6 +196,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     }
   };
 
+  // Hiện hộp thoại xác nhận cảnh báo giải phóng thiết bị trước khi thực hiện xóa vĩnh viễn hồ sơ người cao tuổi.
   const handleConfirmDeletePatient = () => {
     Alert.alert(
       'Xác nhận xóa hồ sơ',
@@ -201,6 +207,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
           text: 'Xóa hồ sơ',
           style: 'destructive',
           onPress: async () => {
+            // Bắt lỗi API khi xóa hồ sơ bệnh nhân để thông báo lý do từ backend thay vì im lặng thất bại.
             try {
               const targetId = patientRecord?.id || activePatientId;
               if (targetId) {
@@ -219,6 +226,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
   };
 
   const loadDayVitals = useCallback(async (pId: string | number, dateStr: string) => {
+    // Bắt lỗi gọi patientApi.getVitals khi bệnh nhân chưa có dữ liệu đo trong ngày và đưa bộ đếm số lần đo về 0.
     try {
       const res = await patientApi.getVitals(pId, dateStr);
       if (res.data && Array.isArray(res.data)) {
@@ -243,11 +251,13 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     }, [selectedDate, activePatientId, route?.params?.patientId, fetchPatientRecord, fetchPatientsList, setActivePatientId, loadDayVitals])
   );
 
+  // Tải hồ sơ bệnh án, số lượt đo trong ngày và đăng ký lắng nghe WebSocket cập nhật cảnh báo hoặc lịch hẹn.
   useEffect(() => {
     const targetId = route?.params?.patientId || activePatientId || 1;
     fetchPatientRecord(targetId, selectedDate);
     loadDayVitals(targetId, selectedDate);
     alertsWS.connect();
+    // Lọc các sự kiện WebSocket cập nhật hồ sơ y tế hoặc lịch hẹn để tự động tải lại dữ liệu bệnh án mới nhất.
     const handleWs = (event: any) => {
       if (
         event?.type === 'ALERT_NEW' ||
@@ -268,6 +278,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     };
   }, [selectedDate, fetchPatientRecord, loadDayVitals]);
 
+  // Nạp thông tin hiện tại của người cao tuổi vào state nháp rồi mở modal chỉnh sửa hồ sơ cá nhân.
   const openEditPatientModal = () => {
     setPatientDraft({
       name: patientRecord?.name || '',
@@ -280,6 +291,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     setEditPatientVisible(true);
   };
 
+  // Xác thực dữ liệu nhập gồm tên, năm sinh, chiều cao, cân nặng, tính BMI và gọi API cập nhật hồ sơ bệnh nhân.
   const executeSavePatientInfo = async () => {
     const trimmedName = patientDraft.name.trim();
     if (!trimmedName || trimmedName.length < 2) {
@@ -309,6 +321,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     const targetId = patientRecord?.id || '1';
 
     setIsSavingPatient(true);
+    // Bắt lỗi lưu cập nhật hồ sơ bệnh nhân để log cảnh báo, thông báo người dùng và luôn tắt spinner lưu dữ liệu.
     try {
       await updatePatientRecord(targetId, {
         name: trimmedName,
@@ -334,7 +347,9 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     }
   };
 
+  // Kiểm tra tên người cao tuổi hợp lệ và hiện hộp thoại xác nhận trước khi gửi yêu cầu lưu thay đổi hồ sơ.
   const handleSavePatientInfo = () => {
+    // Chặn lưu hồ sơ khi trường họ tên chỉ chứa khoảng trắng hoặc để trống nhằm đảm bảo dữ liệu đầu vào hợp lệ.
     if (!patientDraft.name.trim()) return Alert.alert('Thiếu thông tin', 'Vui lòng nhập họ tên người cao tuổi.');
     Alert.alert(
       'Xác nhận lưu hồ sơ',
@@ -346,6 +361,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     );
   };
 
+  // Kiểm tra thay đổi chưa lưu trên form chỉnh sửa hồ sơ để hỏi xác nhận người dùng trước khi đóng modal.
   const handleCloseEditPatient = () => {
     const isDirty =
       patientDraft.name.trim() !== (patientRecord?.name || '').trim() ||
@@ -353,6 +369,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
       patientDraft.blood !== (patientRecord?.blood_type || 'A+') ||
       patientDraft.birthYear !== (patientRecord?.birth_year || '');
 
+    // Chặn đóng nhầm modal khi form đã bị chỉnh sửa bằng hộp thoại chọn tiếp tục sửa, bỏ qua hoặc lưu thay đổi.
     if (isDirty) {
       Alert.alert(
         'Thay đổi chưa lưu',
@@ -372,9 +389,12 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     }
   };
 
+  // Xác thực tên bệnh lý và mã bệnh nhân rồi thêm tiền sử bệnh mới vào hồ sơ bệnh án qua API cập nhật.
   const handleAddCondition = async () => {
+    // Ngăn thêm bệnh lý mới khi người dùng chưa nhập tên bệnh hoặc tiền sử bệnh vào ô biểu mẫu.
     if (!condDraft.name.trim()) return Alert.alert('Lỗi', 'Vui lòng nhập tên bệnh lý hoặc tiền sử bệnh.');
     const targetPatientId = patientRecord?.id || activePatientId;
+    // Chặn gọi API cập nhật bệnh lý khi chưa xác định được ID hồ sơ bệnh nhân đang chọn để tránh lỗi gửi sai.
     if (!targetPatientId) return Alert.alert('Lỗi', 'Chưa xác định được hồ sơ bệnh nhân.');
     const next = [
       ...conditions,
@@ -391,8 +411,10 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     Alert.alert('Thành công', 'Đã thêm tiền sử bệnh lý vào hồ sơ.');
   };
 
+  // Kiểm tra ID bệnh nhân và hiện hộp thoại xác nhận trước khi xóa một tiền sử bệnh lý khỏi hồ sơ bệnh án.
   const handleDeleteCondition = (id: string, name: string) => {
     const targetPatientId = patientRecord?.id || activePatientId;
+    // Chặn xóa bệnh lý khi chưa xác định được ID bệnh nhân mục tiêu nhằm tránh gửi yêu cầu xóa sai hồ sơ.
     if (!targetPatientId) return Alert.alert('Lỗi', 'Chưa xác định được hồ sơ bệnh nhân.');
     Alert.alert('Xóa bệnh lý', `Bạn có chắc muốn xóa "${name}" khỏi hồ sơ bệnh án?`, [
       { text: 'Hủy', style: 'cancel' },
@@ -400,30 +422,40 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     ]);
   };
 
+  // Nạp dữ liệu dị ứng thuốc, thực phẩm và lưu ý dinh dưỡng hiện tại vào nháp rồi bật chế độ chỉnh sửa.
   const handleStartEditAllergies = () => {
     setAllergyDraft({ drug: patientRecord?.drug_allergies || '', food: patientRecord?.food_allergies || '', diet: patientRecord?.dietary_notes || '' });
     setIsEditingAllergies(true);
   };
 
+  // Chuẩn hóa khoảng trắng dữ liệu dị ứng từ bản nháp và gọi API cập nhật trực tiếp vào hồ sơ bệnh nhân.
   const handleSaveAllergies = async () => {
     const targetPatientId = patientRecord?.id || activePatientId;
+    // Ngăn lưu thông tin dị ứng và cảnh báo lỗi nếu không xác định được mã hồ sơ bệnh nhân đích.
     if (!targetPatientId) return Alert.alert('Lỗi', 'Chưa xác định được hồ sơ bệnh nhân.');
     setIsEditingAllergies(false);
     await updatePatientRecord(targetPatientId, { drug_allergies: allergyDraft.drug.trim(), food_allergies: allergyDraft.food.trim(), dietary_notes: allergyDraft.diet.trim() });
   };
 
+  // Loại bỏ khoảng trắng khỏi số điện thoại bác sĩ rồi mở trình quay số hệ thống để gọi trực tiếp.
   const handleCallDoctor = async () => {
+    // Kiểm tra sự tồn tại của số điện thoại bác sĩ để thông báo sớm thay vì mở liên kết tel rỗng.
     if (!doctorPhone) return Alert.alert('Thông báo', 'Chưa có số điện thoại của bác sĩ phụ trách.');
     const url = `tel:${doctorPhone.replace(/\s+/g, '')}`;
+    // Bắt lỗi hệ điều hành không thể mở trình gọi điện qua URI tel và hiển thị thông báo lỗi cho người dùng.
     try {
+      // Kiểm tra thiết bị có hỗ trợ mở giao thức gọi điện trước khi quay số, nếu không thì hiện số bác sĩ.
       if (await Linking.canOpenURL(url)) await Linking.openURL(url);
       else Alert.alert('Thông báo', `Gọi số bác sĩ phụ trách: ${doctorPhone}`);
     } catch { Alert.alert('Lỗi', 'Không thể khởi chạy ứng dụng gọi điện thoại.'); }
   };
 
+  // Xin quyền truy cập camera hoặc thư viện ảnh để người dùng chụp, cắt vuông và chọn ảnh khuôn mặt bệnh nhân.
   const handlePickFaceImage = async (fromCamera = false) => {
+    // Bắt lỗi ngoại lệ trong quá trình xin quyền hoặc khởi chạy camera và thư viện ảnh trên thiết bị di động.
     try {
       const perm = fromCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      // Ngừng chọn ảnh và yêu cầu cấp quyền camera hoặc thư viện nếu người dùng từ chối quyền truy cập hệ thống.
       if (perm.status !== 'granted') return Alert.alert('Quyền truy cập', `Vui lòng cấp quyền ${fromCamera ? 'Camera' : 'Thư viện ảnh'}.`);
       const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [1, 1], quality: 0.8 };
       const res = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
@@ -755,6 +787,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
                   activeText: isDarkMode ? '#FCD34D' : '#92400E',
                 },
               ].map((f) => {
+                // So khớp chuỗi dị ứng đang nhập với nhãn gợi ý, hỗ trợ tách nhiều từ khóa cách nhau bởi dấu gạch chéo.
                 const isChipMatched = (raw: string, chip: string) => {
                   const low = (raw || '').toLowerCase();
                   if (!low.trim()) return false;
@@ -772,6 +805,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
                   return false;
                 };
 
+                // Bật hoặc tắt thẻ dị ứng vào chuỗi nháp, tự xóa các mục khác khi chọn tùy chọn Không dị ứng.
                 const toggleChip = (chip: string) => {
                   if (chip === 'Không dị ứng') {
                     const already = isChipMatched(f.val, chip);

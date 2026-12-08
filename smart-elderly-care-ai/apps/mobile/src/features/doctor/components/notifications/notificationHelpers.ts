@@ -1,3 +1,4 @@
+// Định nghĩa kiểu thông báo hợp nhất, khuyến nghị y tế, định dạng thời gian và gộp nguồn thông báo cho bác sĩ.
 import { Ionicons } from '@expo/vector-icons';
 import type { Incident } from '../../../../store/useAlertStore';
 import type { SystemAnnouncement } from '../../../../services/api';
@@ -46,6 +47,7 @@ export interface UnifiedNotification {
 // Định dạng chuỗi ngày giờ thành giờ phút theo chuẩn tiếng Việt 24 giờ
 function formatTime(dateStr?: string): string {
   if (!dateStr) return '--:--';
+  // Bắt lỗi parse ngày giờ thông báo không hợp lệ để tránh văng ứng dụng và trả về ký tự dự phòng.
   try {
     const d = new Date(dateStr);
     return isNaN(d.getTime()) ? '--:--' : d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -57,6 +59,7 @@ function formatTime(dateStr?: string): string {
 // Định dạng ngày thông báo theo kiểu hôm nay hoặc ngày tháng kèm giờ
 export function formatDate(dateStr?: string): string {
   if (!dateStr) return '';
+  // Bắt lỗi định dạng ngày thông báo bị hỏng, trả về chuỗi rỗng nếu không thể chuyển sang ngày hợp lệ.
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return '';
@@ -160,6 +163,7 @@ export function buildUnifiedNotifications(params: {
   } = params;
   const allPatients = patients.length > 0 ? patients : warningPatients;
   const unifiedList: UnifiedNotification[] = [];
+  // Chuyển chuỗi thời gian thông báo sang timestamp mili-giây để sắp xếp thứ tự, trả về 0 nếu thiếu hoặc lỗi.
   const toTs = (s?: string | null) => {
     if (!s) return 0;
     const t = new Date(s).getTime();

@@ -1,3 +1,4 @@
+// Modal cài đặt bật tắt thông báo khẩn cấp, lịch khám, cấp quyền Web Push và thử chuông báo
 import React, { useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, X, Volume2, CheckCircle2, AlertTriangle } from 'lucide-react';

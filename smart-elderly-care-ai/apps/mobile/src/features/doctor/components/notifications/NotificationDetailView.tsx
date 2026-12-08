@@ -1,3 +1,4 @@
+// Giao diện xem chi tiết thông báo y tế, sinh hiệu bệnh nhân liên quan và phản hồi lời mời tham gia nhà.
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +31,7 @@ const fmtDateTime = (iso?: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
+  // Đệm số 0 ở đầu cho ngày giờ dưới 10 để định dạng thời gian đọc thông báo chuẩn xác.
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())} ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
 };

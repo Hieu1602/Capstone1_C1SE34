@@ -8,7 +8,7 @@ from app.models.incident import Incident
 from app.models.device import Device
 from app.models.system_notification import SystemNotification
 from app.core.database import AsyncSessionFactory
-from app.api.v1.endpoints.web_admin.users import (
+from app.api.rest.endpoints.admin.users import (
     get_user_dormancy_level,
     check_user_deletion_guards,
     check_user_locking_guards,
@@ -179,6 +179,7 @@ async def test_guard_rules_and_db_flow():
         await db.commit()
         print("🧹 Cleaned up test entities successfully.")
 
+# Chạy trực tiếp các ca kiểm thử tính toán trạng thái ngủ đông, vô hiệu hóa token và luồng khóa tài khoản admin.
 if __name__ == "__main__":
     test_dormancy_calculation()
     test_token_version_invalidation()

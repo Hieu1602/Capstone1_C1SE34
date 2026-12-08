@@ -38,8 +38,10 @@ export const AIMaintenancePage: React.FC = () => {
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [testResult, setTestResult] = useState<any>(null);
 
+  // Tải danh sách mô hình AI từ máy chủ và khởi tạo bản đồ ngưỡng tin cậy ban đầu cho từng mô hình.
   const fetchModels = async () => {
     setLoading(true);
+    // Bắt lỗi tải danh sách mô hình AI từ backend để thông báo lỗi kết nối và dừng trạng thái loading.
     try {
       const data = await aiApi.getModels();
       setModels(data);
@@ -55,17 +57,21 @@ export const AIMaintenancePage: React.FC = () => {
     }
   };
 
+  // Tải danh sách mô hình AI và ngưỡng cấu hình ban đầu một lần khi trang bảo trì AI được mở.
   useEffect(() => {
     fetchModels();
   }, []);
 
+  // Hiển thị thông báo kết quả cập nhật cấu hình AI trên giao diện và tự động ẩn sau 3,5 giây.
   const showNotice = (type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
   };
 
+  // Gửi ngưỡng tin cậy mới của mô hình AI lên NPU Edge Hub và cập nhật lại state giao diện.
   const handleUpdateThreshold = async (model: AIModelStatus) => {
     const val = thresholds[model.id];
+    // Bắt lỗi API khi nạp ngưỡng tin cậy mới vào NPU Edge Hub để thông báo cập nhật thất bại.
     try {
       await aiApi.updateThreshold(model.id, val);
       setModels((prev) =>
@@ -80,12 +86,14 @@ export const AIMaintenancePage: React.FC = () => {
     }
   };
 
+  // Chọn mô hình AI cần kiểm thử, xóa kết quả mô phỏng cũ và mở modal chạy thử nghiệm.
   const handleOpenTest = (model: AIModelStatus) => {
     setActiveTestModel(model);
     setTestResult(null);
     setTestModalOpen(true);
   };
 
+  // Giả lập suy luận theo từng mô hình YOLO Pose, YAMNet hoặc nhận diện khuôn mặt để trả kết quả test.
   const runSimulation = () => {
     if (!activeTestModel) return;
     setIsSimulating(true);
@@ -404,7 +412,7 @@ export const AIMaintenancePage: React.FC = () => {
                 {activeTestModel.id === 'model-yamnet' &&
                   'Gửi mẫu phổ âm thanh tiếng kêu khẩn cấp 4.5 giây để đánh giá độ tin cậy phân loại phân lớp Scream/Speech.'}
                 {activeTestModel.id === 'model-face-recog' &&
-                  'So khớp vector khuôn mặt (512 chiều) với cơ sở dữ liệu MinIO đã đăng ký.'}
+                  'So khớp vector khuôn mặt (512 chiều) với cơ sở dữ liệu AWS S3 đã đăng ký.'}
                 {activeTestModel.id === 'model-gemini-rag' &&
                   'Gửi tình huống sinh hiệu bất thường giả định để kiểm tra phản hồi tư vấn y tế lão khoa.'}
               </div>

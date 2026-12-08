@@ -12,7 +12,7 @@ from fastapi import FastAPI
 import httpx
 from sqlalchemy import select, delete
 
-from app.api.v1.api import api_router
+from app.api.rest.api import api_router
 from app.core.database import AsyncSessionFactory, engine, get_db, get_redis
 from app.models.user import User
 from app.models.house import House

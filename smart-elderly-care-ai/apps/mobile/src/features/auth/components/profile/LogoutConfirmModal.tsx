@@ -38,6 +38,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
     onConfirm,
     useModal = true,
 }) => {
+    // Không render modal xác nhận đăng xuất khi visible là false nhằm tránh che chắn thao tác người dùng
     if (!visible) return null;
 
     // Nội dung lớp phủ + thẻ xác nhận ở giữa màn hình

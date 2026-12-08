@@ -45,12 +45,16 @@ def test_send_vitals_payload_structure(monkeypatch):
     import urllib.request
     captured = {}
 
+    # Lớp phản hồi HTTP giả hỗ trợ context manager nhằm thay thế kết nối mạng khi kiểm thử gửi sinh hiệu.
     class MockResponse:
+        # Phương thức vào khối with của MockResponse trả về chính đối tượng phản hồi giả để phục vụ kiểm thử.
         def __enter__(self):
             return self
+        # Phương thức thoát khối with của MockResponse đóng ngữ cảnh phản hồi HTTP giả mà không phát sinh ngoại lệ.
         def __exit__(self, *args):
             pass
 
+    # Hàm giả lập urllib.request.urlopen ghi nhận URL, JSON body và headers gửi lên backend để kiểm tra cấu trúc payload.
     def mock_urlopen(req, timeout=None):
         import json
         captured["url"] = req.full_url

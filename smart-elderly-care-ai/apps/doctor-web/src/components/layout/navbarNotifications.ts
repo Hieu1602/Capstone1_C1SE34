@@ -18,6 +18,7 @@ import { toLocalYMD } from '../../utils/dateFilter';
 // Định dạng thời gian hiển thị ngắn gọn trên thanh thông báo theo hôm nay hoặc ngày giờ.
 function formatNavbarDate(dateStr?: string): string {
   if (!dateStr) return 'Vừa xong';
+  // Parse ngày giờ thông báo theo múi giờ cục bộ và trả về 'Vừa xong' nếu chuỗi lỗi
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return 'Vừa xong';
@@ -71,6 +72,7 @@ export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Pro
   const patList: DoctorPatientCard[] =
     patRes.status === 'fulfilled' && Array.isArray(patRes.value) ? patRes.value : [];
 
+  // Kiểm tra kết quả API sự cố thành công trước khi duyệt danh sách và lọc bỏ cảnh báo thiết bị
   if (incRes.status === 'fulfilled' && Array.isArray(incRes.value)) {
     incRes.value.forEach((inc: Incident) => {
       const rawMsg = cleanNotificationText(inc.message || '');
@@ -219,6 +221,7 @@ export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Pro
   // 2. Bệnh nhân có trạng thái sinh hiệu NGUY CẤP (chỉ khi trực tuyến và có dữ liệu sinh hiệu)
   patList.forEach((p, idx) => {
     const pId = `pat_${p.id}`;
+    // Tạo thêm cảnh báo khẩn cho bệnh nhân đang online ở trạng thái DANGER nếu chưa có trùng lặp
     if (Boolean(p.is_online) && p.health_status === 'DANGER' && !unifiedList.some((item) => item.id === pId)) {
       unifiedList.push({
         id: pId,
@@ -293,18 +296,22 @@ export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Pro
     });
   }
 
+  // Chuyển chuỗi thời gian sang mili-giây Unix và trả về 0 nếu thiếu hoặc sai định dạng ngày
   const tsOf = (s?: string) => {
     if (!s) return 0;
     const t = new Date(s).getTime();
     return isNaN(t) ? 0 : t;
   };
   const timeById = new Map<string, number>();
+  // Thu thập mốc thời gian của thông báo hệ thống vào bản đồ sắp xếp khi API thành công
   if (sysRes.status === 'fulfilled' && Array.isArray(sysRes.value)) {
     sysRes.value.forEach((s: SystemNotification) => timeById.set(`sys_${s.id}`, tsOf(s.published_at || s.created_at)));
   }
+  // Lưu mốc thời gian tạo của từng sự cố vào bản đồ phục vụ sắp xếp thông báo mới nhất
   if (incRes.status === 'fulfilled' && Array.isArray(incRes.value)) {
     incRes.value.forEach((i: Incident) => timeById.set(`inc_${i.id}`, tsOf(i.created_at)));
   }
+  // Lưu thời gian hẹn khám từ API thành công để sắp xếp chung các thông báo giảm dần
   if (aptRes.status === 'fulfilled' && Array.isArray(aptRes.value)) {
     aptRes.value.forEach((a: AppointmentItem) => timeById.set(`apt_${a.id}`, tsOf(a.scheduled_at)));
   }

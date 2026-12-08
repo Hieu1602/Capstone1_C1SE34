@@ -15,6 +15,7 @@ export const RoleUnsavedFloatingBar: React.FC<RoleUnsavedFloatingBarProps> = ({
   onReset,
   onSave,
 }) => {
+  // Không render thanh công cụ nổi ở đáy màn hình khi vai trò đang chỉnh sửa chưa có thay đổi chưa lưu.
   if (!isVisible) return null;
 
   return (

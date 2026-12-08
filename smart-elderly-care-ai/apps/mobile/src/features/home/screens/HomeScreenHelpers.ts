@@ -1,3 +1,4 @@
+// Cung cấp thông điệp toast chuyển chế độ, hàm tính quyền thành viên nhà và phân giải thông tin bệnh nhân.
 export type ModeToastState = {
   title: string;
   body: string;

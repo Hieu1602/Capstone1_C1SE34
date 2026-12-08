@@ -1,3 +1,4 @@
+// Modal toàn màn hình điều hướng người dùng chọn cách mời thành viên qua tài khoản, chia sẻ hoặc sao chép link.
 import React from 'react';
 import {
   View,

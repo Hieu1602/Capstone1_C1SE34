@@ -118,6 +118,7 @@ def build_rag_user_prompt(
         else "Không tìm thấy đoạn trích cẩm nang khớp trực tiếp."
     )
 
+    # Rẽ nhánh tạo prompt ngữ cảnh và hướng dẫn trả lời bằng tiếng Anh khi người dùng chọn ngôn ngữ en.
     if language == "en":
         history_block = ""
         if chat_history:
@@ -125,6 +126,7 @@ def build_rag_user_prompt(
             for h in chat_history:
                 sender = "User" if h.get("sender") == "user" else "SmartCare AI"
                 lines.append(f"{sender}: {h.get('text', '')}")
+            # Chỉ ghép khối lịch sử hội thoại tiếng Anh vào prompt khi chat_history có ít nhất một tin nhắn.
             if lines:
                 history_block = "[RECENT CONVERSATION HISTORY]\n" + "\n".join(lines) + "\n\n"
 
@@ -157,6 +159,7 @@ def build_rag_user_prompt(
         for h in chat_history:
             sender = "Người dùng" if h.get("sender") == "user" else "Trợ lý AI"
             lines.append(f"{sender}: {h.get('text', '')}")
+        # Chỉ chèn khối lịch sử hội thoại tiếng Việt vào prompt khi danh sách tin nhắn trước đó không rỗng.
         if lines:
             vi_history_block = "[LỊCH SỬ ĐỐI ĐÁP LIÊN TỤC TRƯỚC ĐÓ]\n" + "\n".join(lines) + "\n\n"
 

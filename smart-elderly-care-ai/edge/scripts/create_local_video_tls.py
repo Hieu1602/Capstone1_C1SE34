@@ -14,6 +14,7 @@ def main():
     directory = Path(__file__).resolve().parents[2] / ".local" / "video-tls"
     directory.mkdir(parents=True, exist_ok=True)
     certificate, private_key = directory / "certificate.pem", directory / "private-key.pem"
+    # Chặn trường hợp chỉ tồn tại chứng chỉ hoặc khóa riêng lẻ loi để tránh ghi đè cặp TLS cục bộ.
     if certificate.exists() != private_key.exists():
         raise RuntimeError("Incomplete TLS pair; inspect local files before regenerating")
     if not certificate.exists():
@@ -49,6 +50,7 @@ def main():
     complete = set()
     for _ in range(10):
         for peer, outgoing, incoming in ((client, client_out, server_in), (server, server_out, client_in)):
+            # Thực hiện từng bước bắt tay TLS trên MemoryBIO và bỏ qua SSLWantReadError khi còn chờ thêm dữ liệu.
             try:
                 peer.do_handshake()
                 complete.add(peer)
@@ -57,6 +59,7 @@ def main():
             data = outgoing.read()
             if data:
                 incoming.write(data)
+        # Kiểm tra cả client và server đã hoàn tất bắt tay TLS trong bộ nhớ để xác nhận chứng chỉ hợp lệ.
         if len(complete) == 2:
             print("Local TLS certificate verified for video-metadata; valid for up to 365 days.")
             return

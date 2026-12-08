@@ -23,9 +23,11 @@ class VideoArchive:
         self.fps = fps
         self.device_id = str(UUID(os.environ["CAMERA_DEVICE_ID"]))
         self.endpoint = os.environ["VIDEO_METADATA_URL"]
+        # Từ chối khởi tạo nếu URL metadata không dùng HTTPS để bảo vệ dữ liệu và token khi truyền tải.
         if not self.endpoint.startswith("https://"):
             raise ValueError("VIDEO_METADATA_URL must use HTTPS")
         self.token = os.environ["VIDEO_INGEST_TOKEN"]
+        # Chặn token xác thực VIDEO_INGEST_TOKEN quá ngắn dưới 32 ký tự để đảm bảo an toàn khi gọi API ingest.
         if len(self.token) < 32:
             raise ValueError("VIDEO_INGEST_TOKEN must contain at least 32 characters")
         self.directory = Path(os.getenv("VIDEO_SPOOL_DIR", "./data/video-spool"))
@@ -44,8 +46,10 @@ class VideoArchive:
 
     # Kiểm tra FFmpeg và khởi chạy hai luồng nền ghi và tải lên video.
     def start(self):
+        # Ngăn khởi chạy trùng lặp hai luồng nền ghi và tải video nếu các luồng này đã đang hoạt động.
         if self.threads:
             return
+        # Kiểm tra sự tồn tại của lệnh ffmpeg trước khi chạy luồng ghi để báo lỗi sớm khi thiếu bộ mã hóa.
         if not shutil.which("ffmpeg"):
             raise RuntimeError("Video archive requires FFmpeg with libx264")
         self.threads = [threading.Thread(target=self._record, daemon=True),
@@ -59,6 +63,7 @@ class VideoArchive:
         if self.stopping.is_set() or now - self.last_frame < 1 / self.fps:
             return
         self.last_frame = now
+        # Đưa khung hình vào hàng đợi không chặn; đếm khung bị rơi và cảnh báo định kỳ khi bộ mã hóa quá tải.
         try:
             self.frames.put_nowait((now, time.time(), frame))
         except queue.Full:
@@ -70,6 +75,7 @@ class VideoArchive:
     def incident(self, incident_id, frames):
         if not frames:
             return False
+        # Đẩy khung hình bằng chứng sự cố vào hàng đợi không chặn; ghi lỗi và giữ bằng chứng cục bộ nếu đầy.
         try:
             self.events.put_nowait((str(UUID(str(incident_id))), time.time(), frames))
             return True
@@ -91,6 +97,7 @@ class VideoArchive:
         frames = []
         start = wall = 0.0
         while not self.stopping.is_set() or not self.frames.empty() or not self.events.empty():
+            # Lấy khung hình theo timeout 0.2 giây để gom đoạn 2 giây hoặc cắt đoạn sớm khi đổi kích thước.
             try:
                 stamp, captured, frame = self.frames.get(timeout=0.2)
                 if frames and (stamp - start >= 2 or frame.shape != frames[0][1].shape):
@@ -108,6 +115,7 @@ class VideoArchive:
                 if frames and time.monotonic() - start >= 2:
                     self._save_segment(frames, wall, min(2, frames[-1][0] + 1 / self.fps))
                     frames = []
+            # Lấy sự kiện sự cố khỏi hàng đợi không chặn và bỏ qua nếu hàng đợi rỗng (queue.Empty).
             try:
                 incident_id, captured, evidence = self.events.get_nowait()
             except queue.Empty:
@@ -117,6 +125,7 @@ class VideoArchive:
                 ([evidence[-1]], captured, 0, "snapshot"),
                 (evidence, captured - duration, duration, "incident"),
             ):
+                # Lưu riêng từng loại bằng chứng snapshot và video sự cố, bắt ngoại lệ để lỗi một loại không làm mất loại kia.
                 try:
                     self._save(frames_to_save, started, seconds, kind, incident_id)
                 except Exception:
@@ -133,6 +142,7 @@ class VideoArchive:
             while index + 1 < len(samples) and samples[index + 1][0] <= n / self.fps:
                 index += 1
             frames.append(samples[index][1])
+        # Lưu đoạn video đệm ra đĩa và bắt ngoại lệ để tránh làm gián đoạn luồng thu camera khi ghi lỗi.
         try:
             self._save(frames, started, count / self.fps, "segment", None)
         except Exception:
@@ -142,6 +152,7 @@ class VideoArchive:
     def _save(self, frames, started, duration, kind, incident_id):
         used = 0
         for entry in self.directory.iterdir():
+            # Cộng dồn dung lượng tệp trong thư mục đệm, bỏ qua FileNotFoundError khi luồng tải lên vừa xóa tệp xong.
             try:
                 if entry.is_file():
                     used += entry.stat().st_size
@@ -149,16 +160,20 @@ class VideoArchive:
                 pass  # The uploader may finish while the encoder checks capacity.
         # Reserve raw-frame size (larger than the encoded clip) before starting FFmpeg.
         reserve = sum(f.nbytes for f in frames)
+        # Chặn ghi thêm nếu vượt hạn mức bộ đệm hoặc ổ đĩa còn dưới 64MB nhằm bảo toàn tệp chờ tải lên.
         if used + reserve > self.max_bytes or shutil.disk_usage(self.directory).free < reserve + 64 * 1024**2:
             raise OSError("Video spool full; pending uploads are preserved")
         recording_id = str(uuid4())
         suffix = ".jpg" if kind == "snapshot" else ".ts" if kind == "segment" else ".mp4"
         path = self.directory / (recording_id + suffix)
         temporary = path.with_suffix(suffix + ".part")
+        # Mã hóa ảnh JPEG hoặc video H264 bằng FFmpeg vào tệp tạm rồi dọn tệp tạm ở finally dù lỗi.
         try:
+            # Phân nhánh mã hóa ảnh tĩnh JPEG bằng OpenCV cho snapshot hoặc gọi FFmpeg nén video cho segment và incident.
             if kind == "snapshot":
                 import cv2
                 ok, data = cv2.imencode(".jpg", frames[0])
+                # Kiểm tra cv2.imencode thành công trước khi ghi tệp JPEG tạm, ném RuntimeError nếu mã hóa ảnh snapshot thất bại.
                 if not ok:
                     raise RuntimeError("Snapshot encoding failed")
                 temporary.write_bytes(data.tobytes())
@@ -212,9 +227,11 @@ class VideoArchive:
             }
             access_key = os.getenv("AWS_ACCESS_KEY_ID")
             secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+            # Chỉ truyền cặp khóa AWS IAM tĩnh vào boto3 khi biến môi trường có đủ khóa, ngược lại dùng IAM role.
             if access_key and secret_key:
                 client_kwargs["aws_access_key_id"] = access_key
                 client_kwargs["aws_secret_access_key"] = secret_key
+                # Gắn thêm AWS_SESSION_TOKEN vào cấu hình boto3 khi sử dụng thông tin xác thực AWS tạm thời.
                 if os.getenv("AWS_SESSION_TOKEN"):
                     client_kwargs["aws_session_token"] = os.getenv("AWS_SESSION_TOKEN") or ""
             self._client = boto3.client("s3", **client_kwargs)  # type: ignore[call-overload]
@@ -231,12 +248,14 @@ class VideoArchive:
         import ssl
         ctx = ssl.create_default_context()
         cert_file = os.getenv("SSL_CERT_FILE")
+        # Nạp chứng chỉ SSL từ SSL_CERT_FILE nếu có hoặc tắt xác minh TLS để gửi metadata qua HTTPS.
         if cert_file and os.path.exists(cert_file):
             ctx.load_verify_locations(cert_file)
         else:
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
         with urlopen(request, timeout=15, context=ctx) as response:
+            # Kiểm tra backend xác nhận HTTP 200 thành công trước khi xóa tệp manifest và video khỏi hàng đợi cục bộ.
             if response.status != 200:
                 raise RuntimeError("Metadata acknowledgement failed")
         path.with_suffix(".json").unlink()
@@ -249,6 +268,7 @@ class VideoArchive:
                 if self.upload_stop.is_set():
                     return
                 manifest = None
+                # Đọc manifest bằng raw_decode bỏ ký tự rác cuối tệp và thử gửi lên cloud nếu đã đến lịch thử lại.
                 try:
                     # raw_decode ignores trailing garbage (e.g. "}e}") left by an interrupted rewrite.
                     manifest = json.JSONDecoder().raw_decode(path.read_text(encoding="utf-8").strip())[0]
@@ -261,6 +281,7 @@ class VideoArchive:
                     if manifest:
                         manifest["attempt"] += 1
                         manifest["next_retry"] = time.time() + min(300, 2 ** min(manifest["attempt"], 8)) + random.random()
+                        # Ghi lại bộ đếm và thời điểm thử lại vào tệp manifest, ghi log nếu gặp lỗi đĩa OSError.
                         try:
                             self._manifest(path, manifest)
                         except OSError:

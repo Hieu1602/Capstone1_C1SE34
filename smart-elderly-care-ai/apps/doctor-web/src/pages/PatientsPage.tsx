@@ -54,6 +54,7 @@ export const PatientsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get('search') || '');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'NORMAL' | 'WARNING' | 'OFFLINE' | 'ONLINE'>('ALL');
 
+  // Đồng bộ từ khóa tìm kiếm từ query param search trên URL vào state tìm kiếm của trang bệnh nhân.
   useEffect(() => {
     const qFromUrl = searchParams.get('search');
     if (qFromUrl !== null && qFromUrl !== searchQuery) {
@@ -61,6 +62,7 @@ export const PatientsPage: React.FC = () => {
     }
   }, [searchParams]);
 
+  // Cập nhật từ khóa tìm kiếm bệnh nhân vào state và đồng bộ lên tham số search của URL.
   const handleSearchChange = (val: string) => {
     setSearchQuery(val);
     if (val.trim()) {
@@ -88,10 +90,12 @@ export const PatientsPage: React.FC = () => {
   const [showAppointmentModal, setShowAppointmentModal] = useState(false);
   const [contactModalPatient, setContactModalPatient] = useState<DoctorPatientCard | null>(null);
 
+  // Tải danh sách bệnh nhân khi khởi tạo trang hoặc khi hàm loadPatients thay đổi.
   useEffect(() => {
     loadPatients();
   }, [loadPatients]);
 
+  // Tự động mở ngăn kéo chi tiết bệnh nhân khi URL có query param id khác với bệnh nhân đang chọn.
   useEffect(() => {
     const idFromUrl = searchParams.get('id');
     if (idFromUrl && idFromUrl !== selectedPatientId) {
@@ -99,6 +103,7 @@ export const PatientsPage: React.FC = () => {
     }
   }, [searchParams]);
 
+  // Đồng bộ lịch hẹn từ store vào ngăn kéo chi tiết bệnh nhân đang mở và cập nhật lại cache của bệnh nhân đó.
   useEffect(() => {
     if (!selectedPatientId || storeAppointments.length === 0) return;
     const synced = storeAppointments.filter((a) => a.patient_id === selectedPatientId);
@@ -109,6 +114,7 @@ export const PatientsPage: React.FC = () => {
     }
   }, [selectedPatientId, storeAppointments]);
 
+  // Lắng nghe sự kiện WebSocket thay đổi đơn thuốc để xóa cache và tải lại đơn thuốc của bệnh nhân đang xem.
   useEffect(() => {
     return doctorWebSocket.subscribe((event: any) => {
       const aType = String(event?.alert_type || event?.type || event?.data?.alert_type || '');
@@ -122,6 +128,7 @@ export const PatientsPage: React.FC = () => {
     });
   }, [selectedPatientId]);
 
+  // Mở ngay ngăn kéo chi tiết bệnh nhân từ cache hoặc dữ liệu optimistic rồi tải song song chi tiết, đơn thuốc, lịch và biểu đồ.
   const handleSelectPatient = async (patientId: string, forceRefresh = false) => {
     // 1. Mở Drawer tức thì (0ms) với dữ liệu có sẵn hoặc từ Cache
     setSelectedPatientId(patientId);
@@ -211,6 +218,7 @@ export const PatientsPage: React.FC = () => {
     }
   };
 
+  // Đóng ngăn kéo chi tiết bệnh nhân và xóa tham số id khỏi URL trong khi vẫn giữ lại từ khóa tìm kiếm.
   const handleCloseDrawer = () => {
     setSelectedPatientId(null);
     if (searchParams.has('id')) {
@@ -228,6 +236,7 @@ export const PatientsPage: React.FC = () => {
       return;
     }
     setIsLoadingAnalytics(true);
+    // Gọi API lấy dữ liệu phân tích sinh hiệu theo bộ lọc ngày, lưu cache và giữ nguyên dữ liệu cũ nếu lỗi mạng.
     try {
       const data = await doctorApi.getAnalytics(patientId, filter.days, filter.startDate, filter.endDate);
       setAnalytics(data);
@@ -239,15 +248,18 @@ export const PatientsPage: React.FC = () => {
     }
   };
 
+  // Kích hoạt tải dữ liệu biểu đồ sinh hiệu khi bác sĩ chuyển sang tab VITALS của bệnh nhân đang chọn.
   const handleDrawerTabChange = async (tab: DrawerTabKey) => {
     if (tab === 'VITALS' && selectedPatientId) await loadAnalytics(selectedPatientId, vitalFilter);
   };
 
+  // Lưu bộ lọc thời gian sinh hiệu mới và gọi API tải lại biểu đồ cho bệnh nhân đang xem.
   const handleVitalFilterChange = async (newFilter: VitalFilterState) => {
     setVitalFilter(newFilter);
     if (selectedPatientId) await loadAnalytics(selectedPatientId, newFilter);
   };
 
+  // Xóa cache ngăn kéo của bệnh nhân đang chọn rồi buộc tải lại cả thông tin chi tiết lẫn danh sách bệnh nhân.
   const handleRefreshDetail = async () => {
     if (selectedPatientId) {
       patientDrawerCache.delete(selectedPatientId);
@@ -289,9 +301,13 @@ export const PatientsPage: React.FC = () => {
       }
 
       const isWarn = isAtRisk(p);
+      // Lọc giữ lại bệnh nhân đang trực tuyến và không có cảnh báo bất thường khi chọn bộ lọc NORMAL.
       if (statusFilter === 'NORMAL') return matchesSearch && Boolean(p.is_online) && !isWarn;
+      // Lọc giữ lại các bệnh nhân đang có trạng thái cảnh báo sức khỏe bất thường khi chọn bộ lọc WARNING.
       if (statusFilter === 'WARNING') return matchesSearch && isWarn;
+      // Lọc giữ lại các bệnh nhân có thiết bị đang ngoại tuyến khi chọn bộ lọc OFFLINE.
       if (statusFilter === 'OFFLINE') return matchesSearch && !p.is_online;
+      // Lọc giữ lại các bệnh nhân có thiết bị đang trực tuyến khi chọn bộ lọc ONLINE.
       if (statusFilter === 'ONLINE') return matchesSearch && Boolean(p.is_online);
       return matchesSearch;
     });

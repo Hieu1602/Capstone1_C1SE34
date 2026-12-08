@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api.v1.api import api_router
+from app.api.rest.api import api_router
 from app.api.websockets.vitals_ws import ws_router
 from app.core.config import settings
 from app.core.database import close_db, init_db
@@ -73,6 +73,7 @@ async def lifespan(app: FastAPI):
 
     # Background task: Tự động đồng bộ các avatar dạng static file cục bộ lên Base64 trong database
     async def _sync_local_avatars_to_cloud():
+        # Bọc quá trình chuyển ảnh đại diện cục bộ sang Base64 khi khởi động để không làm sập lifespan ứng dụng.
         try:
             import io, base64
             from PIL import Image
@@ -102,6 +103,7 @@ async def lifespan(app: FastAPI):
                         img.save(buf, format='JPEG', quality=85)
                         u.avatar_url = f"data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode('utf-8')}"
                         updated_count += 1
+                # Chỉ commit phiên database khi có ít nhất một ảnh đại diện cũ được chuyển sang Base64 thành công.
                 if updated_count > 0:
                     await session.commit()
                     logger.info("✅ Auto-migrated %d local avatar(s) to cloud Base64.", updated_count)
@@ -162,6 +164,7 @@ _ALLOWED_ORIGIN_REGEX = __import__("re").compile(
 )
 
 
+# Tạo header CORS động theo origin hợp lệ trong whitelist hoặc regex LAN/Firebase để gắn vào các phản hồi lỗi.
 def _cors_headers_for(request: Request) -> dict[str, str]:
     origin = request.headers.get("origin") or ""
     if origin and (origin in _EXACT_ALLOWED_ORIGINS or _ALLOWED_ORIGIN_REGEX.match(origin)):
@@ -192,6 +195,7 @@ async def localize_api_messages(request: Request, call_next):
 async def http_exception_handler(request: Request, exc: HTTPException):
     language = getattr(request.state, "language", "vi")
     content = {"detail": exc.detail}
+    # Dịch nội dung thông báo lỗi HTTPException theo ngôn ngữ yêu cầu, giữ nguyên thông báo gốc nếu dịch lỗi.
     try:
         content = translate_payload(content, language)
     except Exception:

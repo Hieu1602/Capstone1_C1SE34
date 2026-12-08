@@ -71,10 +71,13 @@ export default function LoginScreen({ navigation, route }: any) {
   // Tiền lấy vị trí địa lý chạy ngầm (hoàn toàn không làm chậm nút Đăng nhập)
   const cachedLocationRef = React.useRef<string | undefined>(undefined);
 
+  // Lấy ngầm vị trí gần nhất đã cấp quyền khi mở màn hình đăng nhập để ghi nhận địa điểm phiên login
   React.useEffect(() => {
     (async () => {
+      // Kiểm tra quyền vị trí và dịch ngược tọa độ sang địa chỉ thực tế, nuốt lỗi ngầm để không cản trở đăng nhập
       try {
         const { status } = await Location.getForegroundPermissionsAsync();
+        // Chỉ đọc tọa độ gần nhất và dịch địa chỉ khi ứng dụng đã được cấp sẵn quyền vị trí foreground
         if (status === 'granted') {
           const lastPos = await Location.getLastKnownPositionAsync();
           if (lastPos?.coords) {
@@ -155,12 +158,14 @@ export default function LoginScreen({ navigation, route }: any) {
     setOtpErrorMessage(null);
     let tokensApplied = false;
 
+    // Xác thực OTP 2FA, bổ sung lấy hồ sơ người dùng nếu thiếu rồi lưu phiên đăng nhập và xóa header nếu lỗi
     try {
       const normalizedAccount = normalizePhone(phone);
       const res = await authApi.verifyLogin2fa(twoFactorToken, otp, normalizedAccount);
       const { access_token, refresh_token, user: preloadedUser } = res.data;
 
       let userProfile = preloadedUser;
+      // Gắn tạm token Bearer để gọi API lấy hồ sơ người dùng khi phản hồi đăng nhập chưa trả kèm user
       if (!userProfile) {
         api.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
         userProfile = (await usersApi.getMe()).data;
@@ -170,6 +175,7 @@ export default function LoginScreen({ navigation, route }: any) {
       applySuccessfulLogin(access_token, refresh_token, userProfile);
     } catch (error: any) {
       delete api.defaults.headers.common['Authorization'];
+      // Thu hồi trạng thái đăng nhập bằng logout nếu phiên đã áp dụng token nhưng quá trình xử lý vẫn ném lỗi
       if (tokensApplied) logout();
       console.error('[Login 2FA] Error:', error);
       const detailMsg = error?.response?.data?.detail;
@@ -184,6 +190,7 @@ export default function LoginScreen({ navigation, route }: any) {
   /** Gửi lại mã OTP 2FA qua SMS khi bộ đếm 60 giây đã hết. */
   const handleResend2fa = async () => {
     if (!twoFactorToken || resendSeconds > 0) return;
+    // Gọi API gửi lại mã OTP 2FA qua SMS, đặt lại bộ đếm 60 giây và xóa thông báo lỗi cũ
     try {
       setLoading(true);
       await authApi.resendLogin2fa(twoFactorToken);
@@ -208,6 +215,7 @@ export default function LoginScreen({ navigation, route }: any) {
 
   // Xử lý đăng nhập kết nối trực tiếp với Database qua Backend FastAPI
   const handleLogin = async () => {
+    // Chặn đăng nhập và báo lỗi yêu cầu người dùng tích đồng ý Điều khoản dịch vụ và Chính sách riêng tư
     if (!isAgreed) {
       const msg = 'Vui lòng tích chọn đồng ý với Điều khoản dịch vụ & Chính sách quyền riêng tư.';
       setErrorMessage(msg);
@@ -215,6 +223,7 @@ export default function LoginScreen({ navigation, route }: any) {
     }
 
     const trimmedPhone = phone.trim();
+    // Chặn gửi yêu cầu đăng nhập và báo lỗi khi người dùng bỏ trống số điện thoại hoặc mật khẩu
     if (!trimmedPhone || !password.trim()) {
       const msg = 'Vui lòng nhập số điện thoại và mật khẩu.';
       setErrorMessage(msg);
@@ -222,6 +231,7 @@ export default function LoginScreen({ navigation, route }: any) {
     }
 
     const phoneCheck = validatePhoneNumber(trimmedPhone);
+    // Từ chối định dạng số điện thoại sai bằng thông báo lỗi chung để tránh lộ thông tin tài khoản
     if (!phoneCheck.isValid) {
       setErrorMessage('Số điện thoại hoặc mật khẩu không chính xác.');
       return;
@@ -235,6 +245,7 @@ export default function LoginScreen({ navigation, route }: any) {
     setFontScale(1);
     let tokensApplied = false;
 
+    // Gửi yêu cầu đăng nhập OAuth2, chuyển sang bước OTP nếu bật 2FA hoặc lưu token và thông tin người dùng
     try {
       // 1. Gửi request OAuth2 Password Grant lên Backend FastAPI
       const res = await authApi.login(normalizedAccount, password, cachedLocationRef.current);
@@ -252,6 +263,7 @@ export default function LoginScreen({ navigation, route }: any) {
       const { access_token, refresh_token, user: preloadedUser } = res.data;
 
       let userProfile = preloadedUser;
+      // Gắn header Authorization để gọi API lấy thông tin tài khoản khi response login không trả sẵn dữ liệu user
       if (!userProfile) {
         api.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
         userProfile = (await usersApi.getMe()).data;
@@ -261,6 +273,7 @@ export default function LoginScreen({ navigation, route }: any) {
       applySuccessfulLogin(access_token, refresh_token, userProfile);
     } catch (error: any) {
       delete api.defaults.headers.common['Authorization'];
+      // Gọi logout hoàn tác phiên nếu đã lưu token trước khi phát sinh lỗi trong luồng đăng nhập chính
       if (tokensApplied) logout();
       console.error('[Login] Error:', error);
 
@@ -268,13 +281,14 @@ export default function LoginScreen({ navigation, route }: any) {
       const detailMsg = error?.response?.data?.detail;
       const isNetworkErr = error?.message?.includes('Network Error') || error?.code === 'ERR_NETWORK' || !error?.response;
 
+      // Bắt lỗi mất mạng hoặc không nhận được phản hồi server để hiển thị thông báo kiểm tra kết nối
       if (isNetworkErr) {
         const msg = 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.';
         setErrorMessage(msg);
-        Alert.alert('Không thể kết nối', msg);
         return;
       }
 
+      // Bắt lỗi HTTP 403 khi tài khoản bị tạm khóa do nhập sai mật khẩu quá 5 lần và hiện cảnh báo
       if (status === 403) {
         const msg = detailMsg || 'Tài khoản đã bị tạm khóa do nhập sai mật khẩu quá 5 lần.';
         setErrorMessage(msg);

@@ -9,7 +9,7 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.endpoints.web_admin import users
+from app.api.rest.endpoints.admin import users
 from app.models.user import User
 
 

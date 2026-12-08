@@ -27,6 +27,7 @@ LOG = logging.getLogger(__name__)
 
 def get_mqtt_client():
     """Khởi tạo MQTT Client kết nối đến EMQX để gửi cảnh báo té ngã."""
+    # Bắt lỗi khởi tạo hoặc kết nối tới MQTT broker để trả về None, giữ dịch vụ camera vẫn khởi động được.
     try:
         from src.services.mqtt_client import MQTTClient
         host = os.getenv("MQTT_BROKER_HOST", "127.0.0.1")
@@ -101,6 +102,7 @@ class CameraFallDetector:
             if not cache_file:
                 cache_file = str(candidates[0])
 
+        # Bắt lỗi nạp mô hình FaceReIDManager để gán None, giúp hệ thống phát hiện té ngã vẫn hoạt động bình thường.
         try:
             from src.ai.vision.face_reid import FaceReIDManager
             self.face_manager = FaceReIDManager(cache_file=cache_file)
@@ -114,11 +116,13 @@ class CameraFallDetector:
         """Đồng bộ khuôn mặt từ hồ sơ bệnh án qua Backend API."""
         if not self.face_manager:
             return
+        # Bắt lỗi mạng hoặc giải mã dữ liệu khi đồng bộ khuôn mặt bệnh nhân từ Backend nhằm tránh văng luồng nền.
         try:
             import urllib.request
             from urllib.parse import quote
             # Endpoint yêu cầu token ingest riêng của camera (cùng token với video archive).
             cam_id, token = os.getenv("CAMERA_DEVICE_ID", ""), os.getenv("VIDEO_INGEST_TOKEN", "")
+            # Kiểm tra thiếu CAMERA_DEVICE_ID hoặc VIDEO_INGEST_TOKEN để bỏ qua đồng bộ khuôn mặt, tránh gọi API backend bị từ chối xác thực.
             if not cam_id or not token:
                 LOG.warning("[FaceReID] Thiếu CAMERA_DEVICE_ID/VIDEO_INGEST_TOKEN; bỏ qua đồng bộ khuôn mặt.")
                 return
@@ -129,6 +133,7 @@ class CameraFallDetector:
                 f"http://backend:8000/api/v1/patients/enrolled-faces{query}",
             ]
             for url in urls:
+                # Bắt lỗi kết nối hoặc HTTP timeout khi gọi từng URL danh sách khuôn mặt để tự động chuyển sang địa chỉ backend dự phòng.
                 try:
                     req = urllib.request.Request(url, headers={"User-Agent": "TapoCameraFaceReID/1.0", "Authorization": f"Bearer {token}"})
                     with urllib.request.urlopen(req, timeout=15) as response:  # endpoint truy vấn RDS ~3s
@@ -157,6 +162,7 @@ class CameraFallDetector:
                                     continue
                                 enrolled_from_img = False
                                 if avatar:
+                                    # Bắt lỗi giải mã base64 hoặc tải ảnh đại diện bệnh nhân từ URL để chuyển sang dùng embedding HOG dự phòng.
                                     try:
                                         import base64
                                         import numpy as np
@@ -195,6 +201,7 @@ class CameraFallDetector:
         if self.task and not self.task.done():
             return
         if self.detector is None:
+            # Bắt lỗi nạp mô hình YOLOv8-Pose (RKNN/ONNX) để camera vẫn phát live bình thường dù AI phát hiện ngã chưa sẵn sàng.
             try:
                 from src.ai.vision.pose_detector import PoseDetector
                 root = Path(__file__).resolve().parents[2]
@@ -231,6 +238,7 @@ class CameraFallDetector:
     # Vòng lặp bất đồng bộ định kỳ đồng bộ danh sách khuôn mặt đã đăng ký.
     async def _sync_loop(self):
         while True:
+            # Bắt CancelledError để thoát vòng lặp đồng bộ khuôn mặt và tạm nghỉ 15 giây trước khi thử lại nếu gặp sự cố.
             try:
                 await asyncio.to_thread(lambda: None)
                 # urllib + SFace chặn luồng: chạy ngoài event loop để không treo stream camera.
@@ -245,6 +253,7 @@ class CameraFallDetector:
     async def _loop(self):
         last_frame_id = -1
         while True:
+            # Bắt CancelledError để dừng vòng lặp nhận diện ngã và giữ tác vụ không sập khi đọc frame hoặc suy luận AI lỗi.
             try:
                 await asyncio.sleep(0.01)
                 active_cam = self.get_active_driver_fn() if self.get_active_driver_fn else self.camera
@@ -318,6 +327,7 @@ class CameraFallDetector:
         if dx == 0 and dy == 0:
             return
         self._last_ptz_track_time = now
+        # Bắt lỗi gửi lệnh xoay motor PTZ khi bám theo đối tượng để tránh làm dừng vòng lặp nhận diện té ngã.
         try:
             await asyncio.to_thread(self.on_track_ptz, dx, dy)
         except Exception as exc:
@@ -351,6 +361,7 @@ class CameraFallDetector:
 
         # Thử nhận diện khuôn mặt trực tiếp từ frame hiện tại nếu track chưa nhận diện được
         if not is_elderly and self.face_manager and current_frame is not None and hasattr(res, "keypoints") and res.keypoints:
+            # Bắt lỗi cắt khuôn mặt từ keypoints và nhận diện Face Re-ID trực tiếp để fallback an toàn sang cảnh báo chưa rõ danh tính.
             try:
                 from src.ai.vision.face_reid import extract_face_roi
                 for kps in res.keypoints:
@@ -383,6 +394,7 @@ class CameraFallDetector:
         # 2. Lưu ảnh chụp hiện trường tại khoảnh khắc ngã
         thumb_name = f"{event_id}.jpg"
         thumb_path = self.recorder.directory / thumb_name
+        # Bắt lỗi ghi ảnh snapshot khoảnh khắc té ngã xuống đĩa để không cản trở việc lưu clip và gửi cảnh báo MQTT.
         try:
             cv2.imwrite(str(thumb_path), current_frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
         except Exception as e:
@@ -401,6 +413,7 @@ class CameraFallDetector:
 
         archive = getattr(self.camera, "archive", None)
         if archive:
+            # Bắt lỗi tải đoạn video sự cố lên archive đám mây để đảm bảo cảnh báo té ngã qua MQTT vẫn gửi kịp thời.
             try:
                 archive.incident(event_id, frames)
             except Exception as e:
@@ -429,6 +442,7 @@ class CameraFallDetector:
         if not frames:
             return
         h, w = frames[0].shape[:2]
+        # Bắt lỗi hoặc timeout khi nén clip té ngã bằng FFmpeg để tự động dự phòng sang ghi MP4 qua OpenCV.
         try:
             subprocess.run([
                 "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
@@ -438,6 +452,7 @@ class CameraFallDetector:
                 "-f", "mp4", str(path)
             ], input=b"".join(f.tobytes() for f in frames), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=True)
         except Exception:
+            # Bắt lỗi khi ghi tệp video ngã bằng phương án dự phòng OpenCV VideoWriter nhằm tránh làm gián đoạn luồng xử lý sự cố.
             try:
                 fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # type: ignore[attr-defined]
                 writer = cv2.VideoWriter(str(path), fourcc, 25.0, (w, h))
@@ -467,6 +482,7 @@ class CameraFallDetector:
     ):
         if not self.mqtt:
             return
+        # Bắt lỗi đóng gói thông tin Face Re-ID, âm thanh và đẩy cảnh báo té ngã lên MQTT để bảo vệ vòng lặp AI.
         try:
             notes_dict = {
                 "patient_id": patient_id,
@@ -506,6 +522,7 @@ class CameraFallDetector:
             self.mqtt.publish_alert(payload)
             LOG.info("Đã gửi cảnh báo té ngã MQTT kèm video & Face Re-ID: %s (Người: %s)", clip_name, patient_name or "Chưa rõ")
             if getattr(self, "on_fall_alert", None):
+                # Bắt lỗi khi gọi callback bật còi báo động trên camera sau lúc đã gửi xong cảnh báo té ngã qua MQTT.
                 try:
                     self.on_fall_alert()
                 except Exception as cb_err:
@@ -520,6 +537,7 @@ class CameraFallDetector:
                 t.cancel()
                 await asyncio.gather(t, return_exceptions=True)
         if self.mqtt:
+            # Bắt mọi lỗi khi ngắt kết nối MQTT lúc tắt bộ phát hiện té ngã để tiến trình đóng dịch vụ hoàn tất sạch.
             try:
                 self.mqtt.disconnect()
             except Exception:
@@ -544,6 +562,7 @@ class CameraAudioDetector:
         self.task = None
         self._proc = None
         self.classifier = None
+        # Bắt lỗi nạp mô hình âm thanh YAMNet để đặt classifier thành None, giúp ứng dụng camera tiếp tục chạy không gián đoạn.
         try:
             from src.ai.audio.sound_classifier import SoundClassifier
             thresh = float(os.getenv("YAMNET_CONFIDENCE_THRESHOLD", "0.25"))
@@ -564,6 +583,7 @@ class CameraAudioDetector:
         from src.ai.audio.sound_classifier import CLASS_VI_LABELS
 
         while True:
+            # Bắt CancelledError để thoát vòng lặp âm thanh YAMNet và nghỉ 1 giây thử lại khi đọc hoặc phân loại chunk gặp lỗi.
             try:
                 if not self.enabled or not self.classifier:
                     await asyncio.sleep(1.0)
@@ -589,10 +609,12 @@ class CameraAudioDetector:
     # Kết thúc tiến trình con âm thanh một cách an toàn hoặc buộc dừng.
     async def _terminate_proc(self):
         if self._proc and self._proc.returncode is None:
+            # Bắt lỗi hoặc timeout 2 giây khi dừng mềm tiến trình con âm thanh để ép buộc kết thúc bằng lệnh kill().
             try:
                 self._proc.terminate()
                 await asyncio.wait_for(self._proc.wait(), timeout=2.0)
             except Exception:
+                # Bắt ngoại lệ khi ép dừng tiến trình con âm thanh bằng kill() phòng trường hợp tiến trình đã tự thoát trước đó.
                 try:
                     self._proc.kill()
                 except Exception:
@@ -633,6 +655,7 @@ class CameraAudioDetector:
                     "vi_label": vi_desc,
                 }, ensure_ascii=False),
             }
+            # Bắt lỗi phát cảnh báo âm thanh bất thường qua MQTT để tác vụ lưu clip và ảnh bằng chứng phía sau vẫn chạy.
             try:
                 mqtt.publish_alert(payload)
             except Exception as e:
@@ -645,8 +668,10 @@ class CameraAudioDetector:
                 clip_path = self.fall_detector.recorder.directory / clip_name
                 thumb_name = f"{event_id}.jpg"
                 thumb_path = self.fall_detector.recorder.directory / thumb_name
+                # Lưu bất đồng bộ đoạn clip đệm và ảnh chụp khung hình cuối làm bằng chứng khi phát hiện âm thanh khẩn cấp.
                 async def _save_evidence():
                     await asyncio.to_thread(self.fall_detector._save_clip, frames, clip_path)
+                    # Bắt lỗi ghi ảnh thumbnail bằng chứng sự kiện âm thanh để tránh phát sinh ngoại lệ bị bỏ rơi trong tác vụ nền.
                     try:
                         cv2.imwrite(str(thumb_path), frames[-1], [cv2.IMWRITE_JPEG_QUALITY, 90])
                     except Exception:

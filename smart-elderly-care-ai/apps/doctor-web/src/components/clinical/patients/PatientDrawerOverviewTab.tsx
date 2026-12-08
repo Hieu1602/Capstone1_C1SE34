@@ -1,3 +1,4 @@
+// Tab tổng quan hồ sơ bệnh nhân hiển thị nhóm máu, BMI, dị ứng thuốc thực phẩm, dinh dưỡng và ghi chú.
 import React from 'react';
 import {
   Droplet,

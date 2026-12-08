@@ -43,6 +43,7 @@ class DocumentLoader:
             return []
 
         text = ""
+        # Bắt lỗi đọc hoặc giải mã file tài liệu theo từng định dạng và trả về rỗng tránh dừng nạp RAG.
         try:
             if ext in {".txt", ".md"}:
                 text = self._read_text_file(path)
@@ -165,6 +166,7 @@ class DocumentLoader:
         """Đọc file text với fallback bảng mã phổ biến tiếng Việt."""
         encodings = ["utf-8", "utf-8-sig", "cp1258", "latin-1"]
         for enc in encodings:
+            # Thử lần lượt nhiều bảng mã khi mở file văn bản để tránh lỗi UnicodeDecodeError trên tài liệu tiếng Việt.
             try:
                 with open(path, "r", encoding=enc) as f:
                     return f.read()
@@ -178,12 +180,14 @@ class DocumentLoader:
         """Trích xuất text từ file PDF an toàn từng trang bằng pypdf."""
         from pypdf import PdfReader
 
+        # Bọc quá trình mở và đọc file PDF bằng PdfReader để xử lý file hỏng không làm sập trình nạp.
         try:
             reader = PdfReader(str(path))
             num_pages = min(len(reader.pages), max_pages)
             extracted: List[str] = []
 
             for idx in range(num_pages):
+                # Bỏ qua từng trang PDF bị lỗi trích xuất văn bản để vẫn giữ được nội dung các trang còn lại.
                 try:
                     page = reader.pages[idx]
                     page_text = page.extract_text() or ""

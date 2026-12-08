@@ -15,6 +15,7 @@ export const AdminMarqueeBanner: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
 
   const fetchBroadcasts = useCallback(async () => {
+    // Gọi API lấy thông báo quản trị cho bác sĩ và fallback về mảng rỗng khi mất mạng
     try {
       const list = await systemNotificationsApi.getActiveBroadcasts('doctors');
       setAnnouncements(Array.isArray(list) ? list : []);
@@ -23,6 +24,7 @@ export const AdminMarqueeBanner: React.FC = () => {
     }
   }, []);
 
+  // Tải thông báo ban đầu và lắng nghe WebSocket để làm mới banner ngay khi có tin mới
   useEffect(() => {
     fetchBroadcasts();
 
@@ -35,12 +37,14 @@ export const AdminMarqueeBanner: React.FC = () => {
     return () => unsub();
   }, [fetchBroadcasts]);
 
+  // Ẩn hoàn toàn thanh chạy chữ khi bác sĩ đã tắt hoặc chưa có thông báo nào
   if (dismissed || announcements.length === 0) {
     return null;
   }
 
   const primary = announcements[0];
 
+  // Ánh xạ mã loại thông báo hệ thống sang nhãn tiếng Việt hiển thị trên banner
   const getTypeText = (type: string) => {
     switch (type) {
       case 'system_maintenance':
@@ -60,6 +64,7 @@ export const AdminMarqueeBanner: React.FC = () => {
     .map((item) => `[${getTypeText(item.type)}] ${item.title}: ${item.body}`)
     .join('      ✦      ');
 
+  // Chuyển dữ liệu thông báo đang chọn sang dạng UnifiedNotification để mở modal xem chi tiết
   const handleClick = (item: SystemNotification) => {
     const typeLabel = getTypeText(item.type);
     setSelectedNotif({

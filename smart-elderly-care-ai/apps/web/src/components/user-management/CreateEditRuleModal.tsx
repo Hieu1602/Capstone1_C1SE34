@@ -1,3 +1,4 @@
+// Modal tạo mới hoặc chỉnh sửa quy tắc phân quyền kèm theo dõi thay đổi chưa lưu và xác nhận trước khi lưu.
 import React, { useState, useMemo } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { PermissionRule, UserRole } from '../../types';
@@ -68,6 +69,7 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
     }
   }, [editingRule, ruleName, ruleDescription, ruleTargetRole, ruleModule, rulePermissions, ruleIsActive]);
 
+  // Kiểm tra trạng thái chỉnh sửa chưa lưu để hiện hộp thoại cảnh báo trước khi đóng modal quy tắc.
   const handleRequestClose = () => {
     if (isDirty) {
       setShowUnsavedModal(true);
@@ -76,6 +78,7 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
     }
   };
 
+  // Khôi phục các trường biểu mẫu quy tắc về giá trị ban đầu hoặc rỗng rồi đóng các modal đang mở.
   const handleDiscardChanges = () => {
     if (editingRule) {
       setRuleName(editingRule.name);
@@ -96,20 +99,25 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
     onClose();
   };
 
+  // Chặn reload trang mặc định của form và mở hộp thoại xác nhận trước khi lưu quy tắc phân quyền.
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setShowSaveModal(true);
   };
 
+  // Đóng các modal xác nhận và kích hoạt callback onSubmit với sự kiện giả để lưu quy tắc phân quyền.
   const handleConfirmSave = () => {
     setShowSaveModal(false);
     setShowUnsavedModal(false);
     const dummyEvent = { preventDefault: () => {} } as React.FormEvent;
+    // Truyền sự kiện form giả lên component cha để hoàn tất lưu quy tắc phân quyền sau khi người dùng xác nhận.
     onSubmit(dummyEvent);
   };
 
+  // Trả về null để không dựng giao diện modal quy tắc phân quyền khi cờ isOpen đang ở trạng thái đóng.
   if (!isOpen) return null;
 
+  // Thêm hoặc loại bỏ một mã quyền khỏi danh sách quyền của quy tắc khi người dùng nhấn chọn.
   const handleTogglePermission = (permId: string) => {
     if (rulePermissions.includes(permId)) {
       setRulePermissions(rulePermissions.filter((p) => p !== permId));
@@ -118,6 +126,7 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
     }
   };
 
+  // Chọn hoặc bỏ chọn toàn bộ mã quyền trong một nhóm mà không tạo phần tử trùng lặp trong mảng quyền.
   const handleSelectGroupAll = (groupItems: { id: string }[]) => {
     const groupItemIds = groupItems.map((i) => i.id);
     const allSelected = groupItemIds.every((id) => rulePermissions.includes(id));

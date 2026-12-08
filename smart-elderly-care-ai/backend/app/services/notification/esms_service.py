@@ -36,6 +36,7 @@ def send_esms_sms(
     """
     api_key = (settings.ESMS_API_KEY or "").strip()
     secret_key = (settings.ESMS_SECRET_KEY or "").strip()
+    # Chặn gửi SMS và báo lỗi cấu hình ngay nếu thiếu API key hoặc Secret key eSMS
     if not api_key or not secret_key:
         raise RuntimeError("ESMS_API_KEY hoặc ESMS_SECRET_KEY chưa được cấu hình.")
 
@@ -66,6 +67,7 @@ def send_esms_sms(
         temp_id,
     )
 
+    # Bắt lỗi mạng hoặc HTTP khi gọi eSMS API gửi tin nhắn và chuyển sang RuntimeError
     try:
         with httpx.Client(timeout=15.0) as client:
             response = client.post(ESMS_SEND_URL, json=payload)
@@ -87,6 +89,7 @@ def send_esms_sms(
         fallback_payload = dict(payload)
         fallback_payload.pop("TempID", None)
         fallback_payload.pop("Params", None)
+        # Thử gửi lại SMS không kèm TempID khi cổng eSMS báo lỗi 789 chưa cấu hình template
         try:
             with httpx.Client(timeout=15.0) as client:
                 retry_response = client.post(ESMS_SEND_URL, json=fallback_payload)
@@ -121,6 +124,7 @@ def get_esms_balance() -> Dict[str, Any]:
     """Kiểm tra số dư tài khoản eSMS."""
     api_key = (settings.ESMS_API_KEY or "").strip()
     secret_key = (settings.ESMS_SECRET_KEY or "").strip()
+    # Chặn truy vấn số dư tài khoản eSMS và báo lỗi nếu thiếu cặp khóa xác thực
     if not api_key or not secret_key:
         raise RuntimeError("ESMS_API_KEY hoặc ESMS_SECRET_KEY chưa được cấu hình.")
 

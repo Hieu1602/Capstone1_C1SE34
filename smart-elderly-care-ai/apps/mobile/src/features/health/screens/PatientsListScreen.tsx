@@ -99,14 +99,17 @@ export default function PatientsListScreen({ navigation }: any) {
     }, [loadData])
   );
 
+  // Bật trạng thái kéo để làm mới, tải lại danh sách bệnh nhân rồi tắt biểu tượng đang tải khi hoàn tất.
   const handleRefresh = async () => {
     setRefreshing(true);
     await loadData();
     setRefreshing(false);
   };
 
+  // Cập nhật ID bệnh nhân đang chọn vào store và điều hướng sang màn hình hồ sơ bệnh án chi tiết.
   const handleSelectPatient = (p: any) => {
     const pId = p.id || p.elderly_id;
+    // Đảm bảo bệnh nhân có ID hợp lệ trước khi gán làm bệnh nhân hiện tại và chuyển sang màn hình hồ sơ.
     if (pId) {
       setActivePatientId(pId);
       navigation.navigate('PatientMedicalRecord', {
@@ -120,7 +123,9 @@ export default function PatientsListScreen({ navigation }: any) {
   const createAge = calculateAgeFromYear(createDraft.birthYear);
   const createBMI = calculateBMIInfo(createDraft.height, createDraft.weight);
 
+  // Hiển thị hộp thoại thông báo tương thích đa nền tảng, dùng window alert trên web và Alert gốc trên mobile.
   const showAlert = (title: string, msg: string) => {
+    // Phân nhánh hiển thị cảnh báo bằng window alert khi chạy trên trình duyệt web để tránh lỗi thiếu Alert native.
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.alert(`${title}\n\n${msg}`);
     } else {
@@ -128,6 +133,7 @@ export default function PatientsListScreen({ navigation }: any) {
     }
   };
 
+  // Kiểm tra dữ liệu biểu mẫu và gửi yêu cầu tạo mới hồ sơ người cao tuổi lên hệ thống máy chủ.
   const handleExecuteCreate = async () => {
     const trimmed = createDraft.name.trim();
     if (!trimmed || trimmed.length < 2) {
@@ -138,6 +144,7 @@ export default function PatientsListScreen({ navigation }: any) {
     const by = !isNaN(byNum) && byNum >= 1900 && byNum <= curYear ? byNum : undefined;
 
     setIsSubmitting(true);
+    // Bắt lỗi API hoặc mạng khi tạo hồ sơ người cao tuổi, hiển thị chi tiết lỗi backend và tắt trạng thái gửi.
     try {
       const created = await createPatient({
         full_name: trimmed,
@@ -151,6 +158,7 @@ export default function PatientsListScreen({ navigation }: any) {
       setIsCreateVisible(false);
       setCreateDraft({ name: '', birthYear: '', gender: 'Nam', blood: 'Chưa rõ', weight: '', height: '', phone: '' });
       showAlert('Thành công 🎉', `Đã thêm hồ sơ cụ ${trimmed}!`);
+      // Chỉ điều hướng sang màn hình hồ sơ bệnh án mới khi API trả về ID hồ sơ đã tạo thành công.
       if (created?.id) {
         navigation.navigate('PatientMedicalRecord', { patientId: created.id, patientName: trimmed });
       }

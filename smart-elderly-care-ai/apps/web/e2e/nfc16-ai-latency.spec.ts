@@ -1,3 +1,4 @@
+  // Bộ kiểm thử E2E đo độ trễ phản hồi chatbot AI y tế NFC16 qua các kịch bản tải, mạng và đồng thời
   import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,12 +49,14 @@ type SummarySheetRow = {
   comments: string;
 };
 
+// Lấy số lần lặp kiểm thử từ biến môi trường hoặc chọn mặc định theo chế độ smoke hay chạy đầy đủ
 function countFor(envName: string, fullDefault: number, smokeDefault: number): number {
   const raw = process.env[envName];
   if (raw) return Number(raw);
   return IS_SMOKE ? smokeDefault : fullDefault;
 }
 
+// Tính toán thống kê độ trễ gồm số mẫu, giá trị nhỏ nhất, trung bình, phân vị p95 và lớn nhất
 function summarize(samples: number[]): LatencySummary {
   const sorted = [...samples].sort((a, b) => a - b);
   const sum = sorted.reduce((acc, v) => acc + v, 0);
@@ -67,14 +70,17 @@ function summarize(samples: number[]): LatencySummary {
   };
 }
 
+// Kiểm tra thời gian phản hồi có nhỏ hơn nghiêm ngặt ngưỡng SLA mặc định 3000ms hay không
 function isWithinLatencyLimit(latencyMs: number, limitMs = SLA_MS): boolean {
   return latencyMs < limitMs;
 }
 
+// Thêm mới hoặc cập nhật kết quả kiểm thử độ trễ NFC16 theo mã test case vào tệp JSON và Markdown
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Bắt lỗi đọc hoặc parse JSON báo cáo NFC16 bị hỏng để khởi tạo lại mảng rỗng khi ghi kết quả
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -102,6 +108,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Đăng nhập API bằng tài khoản chủ hộ, kiểm tra HTTP 200 và trả về access_token phục vụ gọi chatbot
 async function loginApi(request: APIRequestContext): Promise<string> {
   const res = await request.post(`${API_BASE}/api/v1/auth/login`, {
     form: { username: OWNER_PHONE, password: OWNER_PASS },
@@ -112,6 +119,7 @@ async function loginApi(request: APIRequestContext): Promise<string> {
   return body.access_token as string;
 }
 
+// Gửi câu hỏi tới chatbot SSE, đo độ trễ phản hồi, tên engine và độ dài câu trả lời
 async function askChatbot(request: APIRequestContext, token: string, message: string) {
   const t0 = performance.now();
   const res = await request.post(`${API_BASE}/api/v1/chatbot/chat`, {
@@ -131,8 +139,10 @@ async function askChatbot(request: APIRequestContext, token: string, message: st
   if (isStream) {
     for (const line of rawText.split(/\r?\n/)) {
       if (!line.startsWith('data: ')) continue;
+      // Bỏ qua các dòng sự kiện SSE không phải JSON hợp lệ để tránh gián đoạn vòng lặp tính độ dài phản hồi
       try {
         const evt = JSON.parse(line.slice(6));
+        // Kiểm tra sự kiện SSE kiểu token có nội dung văn bản để cộng dồn độ dài câu trả lời đang stream
         if (evt.type === 'token' && evt.text) answerLen += String(evt.text).length;
         if (evt.type === 'done') {
           answerLen = Math.max(answerLen, String(evt.answer || '').length);
@@ -141,6 +151,7 @@ async function askChatbot(request: APIRequestContext, token: string, message: st
       } catch {}
     }
   } else {
+    // Bắt lỗi parse JSON khi phản hồi chatbot không ở dạng stream nhằm tránh sập hàm đo lúc API trả lỗi
     try {
       const body = JSON.parse(rawText);
       engine = String(body?.engine || '');
@@ -157,6 +168,7 @@ async function askChatbot(request: APIRequestContext, token: string, message: st
   };
 }
 
+// Tạo chuỗi câu hỏi y tế lặp lại đủ độ dài mục tiêu khoảng 1000 ký tự để kiểm thử thông điệp dài
 function buildLongMessage(targetLen = 1000): string {
   const base =
     'Người cao tuổi 72 tuổi có tiền sử tăng huyết áp và tiểu đường nhẹ, sáng nay đo nhịp tim 78 bpm, SpO2 97%, hơi mệt và chóng mặt nhẹ khi đứng dậy. Xin tư vấn chế độ ăn uống, theo dõi sinh hiệu và dấu hiệu cần đi khám. ';
@@ -185,9 +197,11 @@ const VITALS_QUESTIONS = [
   'Hôm nay có cảnh báo té ngã hay bất thường nào không?',
 ];
 
+// Nhóm kiểm thử độ trễ chatbot AI NFC16 cấu hình timeout 180 giây cho toàn bộ các ca đo SLA 3 giây
 test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
   test.setTimeout(180_000);
 
+  // Đo độ trễ câu hỏi ngắn tới chatbot đảm bảo không lỗi và tối đa dưới 3 giây
   test('TC-NFC16-01: First streamed token / response arrives within 3.0s for short questions', async ({ request }, testInfo) => {
     const n = countFor('NFC16_01_COUNT', 30, 3);
     const token = await loginApi(request);
@@ -198,6 +212,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     for (let i = 0; i < n; i++) {
       const r = await askChatbot(request, token, SHORT_QUESTIONS[i % SHORT_QUESTIONS.length]);
       times.push(r.ms);
+      // Kiểm tra phản hồi khác HTTP 200 hoặc câu trả lời rỗng ở bài đo câu ngắn để ghi nhận lỗi SLA
       if (r.status !== 200 || r.answerLen === 0) errors++;
       if (r.isStream) streamCount++;
     }
@@ -220,6 +235,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     expect(s.maxMs).toBeLessThan(SLA_MS);
   });
 
+  // Kiểm thử độ trễ truy vấn AI kèm ngữ cảnh sinh hiệu người cao tuổi đảm bảo phản hồi dưới 3 giây
   test('TC-NFC16-02: Latency with vitals context injected < 3.0s', async ({ request }, testInfo) => {
     const n = countFor('NFC16_02_COUNT', 20, 2);
     const token = await loginApi(request);
@@ -229,6 +245,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     for (let i = 0; i < n; i++) {
       const r = await askChatbot(request, token, VITALS_QUESTIONS[i % VITALS_QUESTIONS.length]);
       times.push(r.ms);
+      // Phát hiện phản hồi khác HTTP 200 hoặc nội dung rỗng khi hỏi kèm ngữ cảnh sinh hiệu để tính số lỗi
       if (r.status !== 200 || r.answerLen === 0) errors++;
     }
 
@@ -249,6 +266,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     expect(s.maxMs).toBeLessThan(SLA_MS);
   });
 
+  // Kiểm thử độ trễ chatbot khi xử lý thông điệp y tế dài khoảng 1000 ký tự vẫn đạt ngưỡng dưới 3 giây
   test('TC-NFC16-03: Latency with ~1,000-character long messages < 3.0s', async ({ request }, testInfo) => {
     const n = countFor('NFC16_03_COUNT', 10, 2);
     const token = await loginApi(request);
@@ -259,6 +277,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     for (let i = 0; i < n; i++) {
       const r = await askChatbot(request, token, longMsg);
       times.push(r.ms);
+      // Đếm lỗi khi câu hỏi dài 1000 ký tự trả về mã HTTP khác 200 hoặc câu trả lời rỗng
       if (r.status !== 200 || r.answerLen === 0) errors++;
     }
 
@@ -279,6 +298,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     expect(s.maxMs).toBeLessThan(SLA_MS);
   });
 
+  // Dùng Chrome CDP giả lập mạng Wi-Fi và 4G để kiểm thử độ trễ gọi API chatbot trên trình duyệt
   test('TC-NFC16-04: Latency on Wi-Fi and 4G network emulation < 3.0s', async ({ page, request }, testInfo) => {
     const n = countFor('NFC16_04_COUNT', 15, 2);
     const token = await loginApi(request);
@@ -287,6 +307,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Network.enable');
 
+    // Áp dụng cấu hình băng thông và độ trễ CDP rồi gọi lặp chatbot trong trình duyệt để đo hiệu năng mạng
     const measureProfile = async (label: string, downloadBps: number, uploadBps: number, rttMs: number) => {
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false,
@@ -300,6 +321,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
           let errs = 0;
           for (let i = 0; i < count; i++) {
             const t0 = performance.now();
+            // Bắt lỗi mạng hoặc gián đoạn fetch trong trình duyệt dưới điều kiện giả lập Wi-Fi/4G để tăng biến đếm lỗi
             try {
               const r = await fetch(`${apiBase}/api/v1/chatbot/chat`, {
                 method: 'POST',
@@ -345,6 +367,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     expect(lte4g.summary.maxMs).toBeLessThan(SLA_MS);
   });
 
+  // Kiểm thử biên SLA dưới 3000ms xác nhận mốc 2.9 giây đạt còn 3.0 và 3.1 giây bị đánh trượt
   test('TC-NFC16-05: Boundary evaluation (2.9s passes; 3.0s and 3.1s fail)', async () => {
     const r29 = isWithinLatencyLimit(2900);
     const r30 = isWithinLatencyLimit(3000);
@@ -366,6 +389,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     expect(r31).toBe(false);
   });
 
+  // Gửi đồng thời nhiều yêu cầu chatbot bằng Promise.all để kiểm tra tất cả người dùng nhận phản hồi dưới 3 giây
   test('TC-NFC16-06: Latency with simultaneous users < 3.0s', async ({ request }, testInfo) => {
     const users = countFor('NFC16_06_USERS', 20, 5);
     const token = await loginApi(request);

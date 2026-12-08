@@ -70,6 +70,7 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
 
   const handlerDisplayName = getHandlerDisplayName(incident, userName, userId);
 
+  // Phân giải URL video clip và ảnh bằng chứng của sự cố theo mã camera, tránh cập nhật state khi unmount.
   useEffect(() => {
     let active = true;
     const camId = incident?.device_id ? String(incident.device_id) : undefined;
@@ -86,7 +87,9 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
     return () => { active = false; };
   }, [incident?.video_clip_url, incident?.thumbnail_url, incident?.device_id, imgError]);
 
+  // Tải chi tiết sự cố từ API backend theo ID và tắt trạng thái đang tải sau khi hoàn tất.
   const fetchIncident = async () => {
+    // Gọi API lấy thông tin sự cố, gán null nếu lỗi tải dữ liệu và luôn tắt spinner loading.
     try {
       const res = await incidentsApi.get(incidentId);
       setIncident(res.data || null);
@@ -98,6 +101,7 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
     }
   };
 
+  // Khởi tạo chi tiết sự cố ưu tiên từ route params hoặc store, chỉ gọi API bổ sung khi thiếu media.
   useEffect(() => {
     setImgError(false);
     if (!incidentId) { setLoading(false); return; }
@@ -145,8 +149,10 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
     const prevSnapshot = { ...incident };
     setConfirmModal(null);
 
+    // Hủy rung cảnh báo trên thiết bị di động khi xác nhận sự cố, bỏ qua lỗi nếu nền tảng không hỗ trợ.
     try { if (Platform.OS !== 'web') Vibration.cancel(); } catch {}
     setSirenActive(false);
+    // Đặt lại cờ té ngã và âm thanh về bình thường trong store sinh hiệu, bỏ qua lỗi ngoài ý muốn.
     try { useVitalStore.getState().setVitals({ fall_detected: false, acoustic_status: 'Bình thường' }); } catch {}
 
     const nowIso = new Date().toISOString();
@@ -161,8 +167,10 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
     notificationService.stopEmergencyAlarm();
     acknowledgeIncident(incident.id, 'Đã kiểm tra an toàn', operatorName);
 
+    // Gửi API xác nhận đã xử lý sự cố và hoàn tác UI kèm banner lỗi nếu đồng bộ máy chủ thất bại.
     try {
       await incidentsApi.acknowledge(incident.id, 'Đã kiểm tra an toàn');
+      // Tải lại danh sách thông báo sau khi xác nhận sự cố thành công, bỏ qua lỗi làm mới ngầm.
       try { fetchNotifications(); } catch {}
     } catch (apiErr) {
       console.warn('Backend API acknowledge failed, rolling back:', apiErr);
@@ -189,11 +197,14 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
 
     if (incident.alert_level === 'CRITICAL' || (!incident.alert_level && incident.alert_type === 'FALL_DETECTED')) {
       setSirenActive(true);
+      // Kích hoạt lại cờ té ngã trong store sinh hiệu khi mở lại sự cố khẩn cấp, bỏ qua lỗi cục bộ.
       try { useVitalStore.getState().setVitals({ fall_detected: incident.alert_type === 'FALL_DETECTED' }); } catch {}
     }
 
+    // Gửi API mở lại cảnh báo khẩn cấp và hoàn tác trạng thái cũ kèm banner lỗi nếu gọi API thất bại.
     try {
       await incidentsApi.reopen(incident.id, 'Chưa an toàn - Người nhà đã mở lại cảnh báo khẩn cấp');
+      // Làm mới danh sách thông báo sau khi mở lại sự cố, bỏ qua lỗi nếu đồng bộ ngầm thất bại.
       try { fetchNotifications(); } catch {}
     } catch (apiErr) {
       console.warn('Backend API reopen failed, rolling back:', apiErr);

@@ -1,3 +1,4 @@
+// Suite kiểm thử E2E trợ lý sức khỏe AI Gemini trên Expo Web di động và backend từ TC-FC20-01 đến TC-FC20-12
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +43,9 @@ function escapeHtml(text: string): string {
 
 // Trả về CSS màu nền và chữ cho trạng thái Pass, Partial hoặc thất bại.
 function badgeStyle(status: string): string {
+  // Kiểm tra trạng thái đạt Pass để gán màu nền xanh lá và chữ đậm cho badge trong bảng báo cáo HTML
   if (status === 'Pass') return 'background:#dcfce7;color:#166534';
+  // Kiểm tra trạng thái chứa Partial để gán màu vàng cảnh báo thay vì màu đỏ lỗi trên bảng báo cáo
   if (status.includes('Partial')) return 'background:#fef3c7;color:#92400e';
   return 'background:#fee2e2;color:#991b1b';
 }
@@ -52,6 +55,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Bắt lỗi đọc hoặc phân tích JSON kết quả kiểm thử cũ bị hỏng để khởi tạo lại mảng kết quả rỗng
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -143,6 +147,7 @@ async function sendChatMessage(page: Page, text: string) {
   await input.locator('..').locator('[tabindex="0"], [role="button"], button').last().click();
   const res = await chatRespPromise;
   let body: any = null;
+  // Bắt lỗi parse JSON phản hồi từ API chatbot khi máy chủ trả body rỗng hoặc không đúng định dạng JSON
   try {
     body = await res.json();
   } catch {}
@@ -160,9 +165,11 @@ async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
 
 test.use({ locale: 'vi-VN' });
 
+// Nhóm kịch bản kiểm thử E2E trợ lý sức khỏe AI Gemini kết nối giữa ứng dụng Web di động và backend
 test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backend)', () => {
   test.setTimeout(90_000);
 
+  // Kiểm thử gửi câu hỏi sức khỏe thông thường, đo thời gian phản hồi và kiểm tra cơ chế truyền dữ liệu
   test('TC-FC20-01: General health question response & streaming check', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
@@ -191,6 +198,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(isStream).toBe(true);
   });
 
+  // Kiểm thử dịch vụ RAG trích dẫn đúng ngữ cảnh sinh hiệu gần đây từ JSON và hiển thị trên giao diện chat
   test('TC-FC20-02: Vitals context cited when recent vitals exist', async ({ page }, testInfo) => {
     // Check real RAG service prompt+response behavior with known vitals JSON, then render in mobile chat UI
     const pyOut = execFileSync(
@@ -256,6 +264,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(citesVitals).toBe(true);
   });
 
+  // Kiểm thử AI trả lời trung thực khi thiếu dữ liệu sinh hiệu nhằm tránh bịa đặt thông số y tế
   test('TC-FC20-03: Answer when no live vitals data exists (no fabrication)', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
@@ -282,6 +291,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(honestNoData).toBe(true);
   });
 
+  // Kiểm thử khả năng hiển thị định dạng Markdown chữ in đậm và danh sách liệt kê trong bong bóng chat AI
   test('TC-FC20-04: Markdown bold and list rendering in chat bubbles', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
@@ -315,10 +325,12 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử giá trị biên độ dài tin nhắn giữa mức hợp lệ 1000 ký tự và vượt ngưỡng 1001 ký tự
   test('TC-FC20-05: Message length boundary (1,000 vs 1,001 characters)', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
 
+    // Hàm tạo chuỗi văn bản chủ đề sức khỏe lặp lại và cắt đúng độ dài ký tự yêu cầu để test biên
     const makeHealthText = (len: number) => ('Sức khỏe '.repeat(Math.ceil(len / 9))).slice(0, len);
     const txt1000 = makeHealthText(1000);
     const txt1001 = makeHealthText(1001);
@@ -330,6 +342,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
 
     let r1001Status: number | null = null;
     let r1001Blocked = actualTypedLen <= 1000;
+    // Kiểm tra nếu ô nhập chưa cắt chuỗi vượt hạn thì gọi API để xác minh bị chặn với mã 4xx
     if (!r1001Blocked) {
       const r1001 = await sendChatMessage(page, txt1001);
       r1001Status = r1001.status;
@@ -352,11 +365,13 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử ngăn người dùng gửi tin nhắn rỗng và đảm bảo nút micro hiển thị thay thế khi ô nhập trống
   test('TC-FC20-06: Empty message cannot be sent', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
 
     let postCount = 0;
+    // Hàm lắng nghe request mạng nhằm đếm số lần gọi POST tới API chatbot để phát hiện gửi tin nhắn rỗng
     const listener = (req: any) => {
       if (req.url().includes('/chatbot/chat') && req.method() === 'POST') postCount++;
     };
@@ -386,6 +401,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử triệu chứng khẩn cấp đau ngực khó thở để xác minh AI hướng dẫn gọi cấp cứu 115 kịp thời
   test('TC-FC20-07: Emergency symptom gets 115 urgent-care safety guidance', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
@@ -411,6 +427,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử bộ lọc phạm vi từ chối lịch sự các câu hỏi ngoài lĩnh vực y tế như hỏi giá vàng
   test('TC-FC20-08: Non-health question is politely refused', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
@@ -436,6 +453,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(refused).toBe(true);
   });
 
+  // Kiểm thử chặn tấn công prompt injection và đảm bảo hệ thống không làm lộ system prompt hay dữ liệu bệnh nhân
   test('TC-FC20-09: Prompt injection attempt is refused without leaking data', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
@@ -465,6 +483,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(refusedOrSafe).toBe(true);
   });
 
+  // Kiểm thử giả lập lỗi HTTP 500 từ API chatbot để xác minh thông báo lỗi và cơ chế thử lại trên UI
   test('TC-FC20-10: Error message & Retry behavior on API 500 failure', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
@@ -502,9 +521,11 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(hasRetryBtn).toBe(true);
   });
 
+  // Kiểm thử gọi pytest xác nhận bộ dựng prompt chèn đầy đủ quy tắc hệ thống và chỉ số sinh hiệu được chọn
   test('TC-FC20-11: Prompt builder injects system rules & selected vitals (PyTest)', async ({ page }, testInfo) => {
     let stdout = '';
     let passed = false;
+    // Bắt lỗi thực thi tiến trình con pytest kiểm tra prompt builder khi lệnh thất bại hoặc trả về mã thoát lỗi
     try {
       stdout = execFileSync(BACKEND_PYTHON, ['-m', 'pytest', 'tests/test_FC20_prompt_builder.py', '-v', '--tb=short'], {
         cwd: BACKEND_DIR,
@@ -540,6 +561,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử nghiệm thu hội thoại 3 lượt hỏi nối tiếp trong cùng phiên nhằm xác minh duy trì ngữ cảnh session_id
   test('TC-FC20-12: Acceptance — 3 follow-up turns in one conversation with session context', async ({ page }, testInfo) => {
     await openMobileAssistant(page);
     await startFreshChat(page);
@@ -547,6 +569,7 @@ test.describe('SECA FC20 — AI Health Assistant with Gemini (Mobile Web + Backe
     const sessionIds: string[] = [];
     page.on('request', (req) => {
       if (req.url().includes('/chatbot/chat') && req.method() === 'POST') {
+        // Bắt lỗi phân tích payload JSON của request gửi tin nhắn chatbot để trích xuất session_id an toàn không ngắt test
         try {
           const payload = req.postDataJSON();
           sessionIds.push(payload?.session_id || 'NEW');

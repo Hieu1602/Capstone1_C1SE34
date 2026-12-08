@@ -1,11 +1,14 @@
+// Module cung cấp các hàm tính khung giờ ISO và điều hướng đoạn video trên dòng thời gian lưu trữ
 import type { ArchivedRecording } from "../../../services/camera";
 
 // Các hàm tính toán khung thời gian và mốc giây trên dòng thời gian video lưu trữ
 /** Tạo khoảng thời gian ISO 1 giờ từ ngày (YYYY-MM-DD) và giờ (0-23). */
 export function archiveWindow(day: string, hour: string) {
+    // Kiểm tra định dạng ngày YYYY-MM-DD và giờ 0 đến 23 để chặn đầu vào sai trước khi tạo Date
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{1,2}$/.test(hour) || Number(hour) > 23)
         throw new Error("Ngày hoặc giờ không hợp lệ");
     const start = new Date(`${day}T${hour.padStart(2, "0")}:00:00`);
+    // Chặn ngày không tồn tại trên lịch như 30/02 bị JS tự tràn tháng khi khởi tạo Date
     if (Number.isNaN(start.getTime()) || start.getDate() !== Number(day.slice(8)))
         throw new Error("Ngày không hợp lệ");
     return { start: start.toISOString(), end: new Date(start.getTime() + 3600000).toISOString() };

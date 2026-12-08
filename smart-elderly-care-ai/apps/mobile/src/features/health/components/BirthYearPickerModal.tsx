@@ -1,3 +1,4 @@
+// Modal cho phép chọn năm sinh từ 1920 đến 1970 kèm tuổi và tự động cuộn tới năm đang chọn.
 import React, { useEffect, useRef } from 'react';
 import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

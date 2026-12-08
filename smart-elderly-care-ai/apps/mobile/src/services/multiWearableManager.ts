@@ -2,6 +2,7 @@
 // Safe for both Mobile (Native) and Web environments.
 
 let BleManagerClass: any = null;
+// Nạp động thư viện BLE trên mobile và bỏ qua im lặng nếu chạy trên web hoặc thiếu module
 try {
   if (Platform.OS !== 'web') {
     BleManagerClass = require('react-native-ble-plx')?.BleManager;
@@ -27,8 +28,10 @@ export class MultiWearableManager {
 
   // Khởi tạo nếu chưa có và trả về đối tượng BleManager trên thiết bị di động.
   getManager(): BleManager | null {
+    // Ngừng khởi tạo BleManager và trả về null khi đang chạy trên web hoặc thiếu thư viện BLE
     if (Platform.OS === 'web' || !BleManagerClass) return null;
     if (!this.manager) {
+      // Khởi tạo thực thể BleManager quản lý Bluetooth và ghi cảnh báo nếu phần cứng không hỗ trợ
       try {
         this.manager = new BleManagerClass();
       } catch (e) {
@@ -98,6 +101,7 @@ export class MultiWearableManager {
     onData: (data: { heartRate?: number; spo2?: number; temperature?: number }) => void
   ): Promise<boolean> {
     if (!rawDevice) return false;
+    // Kết nối thiết bị BLE, khám phá service và theo dõi chỉ số sức khỏe qua callback, bắt lỗi kết nối
     try {
       const connected = await rawDevice.connect();
       await connected.discoverAllServicesAndCharacteristics();
@@ -153,9 +157,11 @@ export class MultiWearableManager {
     callback: (deviceId: string, m: Measurement) => void,
   ): Promise<void> {
     const { device } = deviceInfo;
+    // Chặn thao tác kết nối và báo lỗi sớm khi đối tượng thiết bị BLE không tồn tại
     if (!device) {
       throw new Error('Thiết bị BLE không hợp lệ hoặc không có kết nối phần cứng.');
     }
+    // Kết nối thiết bị đeo theo ID và bắt đầu nhận dữ liệu đo, ghi cảnh báo nếu thất bại
     try {
       const connected = await device.connect();
       await connected.discoverAllServicesAndCharacteristics();
@@ -195,6 +201,7 @@ class WearableInstance {
 
   // Theo dõi nhịp tim, SpO2 và nhiệt độ qua characteristic BLE
   async start(callback: (m: Measurement) => void): Promise<void> {
+    // Đăng ký theo dõi characteristic BLE theo UUID dịch vụ và phát dữ liệu chỉ số sức khỏe tương ứng
     const monitorChar = async (
       serviceUuid: string,
       charUuid: string,
@@ -246,6 +253,7 @@ class WearableInstance {
         'spo2',
       );
     } catch {}
+    // Đăng ký nhận dữ liệu nhiệt độ cơ thể qua BLE và bỏ qua nếu thiết bị không hỗ trợ cảm biến này
     try {
       await monitorChar(
         WearableInstance.TEMPERATURE_SERVICE,

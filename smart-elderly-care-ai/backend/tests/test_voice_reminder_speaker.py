@@ -10,7 +10,7 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI
 
-from app.api.v1.endpoints.mobile import camera
+from app.api.rest.endpoints.camera import camera
 from app.services import camera_speaker
 from app.services.scheduler.voice_reminder_scheduler import (
     VoiceReminderSchedulerService,
@@ -204,6 +204,7 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
 
         spoken_texts: list[str] = []
 
+        # Giả lập hàm phát giọng nói để thu thập nội dung câu nhắc được kích hoạt bởi bộ lập lịch.
         async def fake_speak(_dev, text, force=False):
             spoken_texts.append(text)
             return {"ok": True}

@@ -15,6 +15,7 @@ export function isIntercomSupported(): boolean {
  * @returns Các hàm tạo peer, lấy mic và điều khiển phần tử audio.
  */
 export function createIntercomPlatform(): IntercomPlatform {
+    // Kiểm tra trình duyệt có hỗ trợ RTCPeerConnection trước khi khởi tạo phần tử audio và kết nối WebRTC
     if (typeof RTCPeerConnection === "undefined") {
         throw new Error("Trình duyệt không hỗ trợ WebRTC.");
     }
@@ -31,6 +32,7 @@ export function createIntercomPlatform(): IntercomPlatform {
          * @returns Promise chứa local MediaStream.
          */
         getMicrophone: () => {
+            // Kiểm tra quyền truy cập mediaDevices và báo yêu cầu HTTPS hoặc localhost nếu trình duyệt chặn mic
             if (!navigator?.mediaDevices?.getUserMedia) {
                 throw new Error(
                     "Trình duyệt cần HTTPS hoặc localhost để cấp quyền microphone.",

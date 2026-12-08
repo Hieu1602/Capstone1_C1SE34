@@ -1,3 +1,4 @@
+// Trang tổng quan hiển thị KPI hệ thống, biểu đồ sinh hiệu đa khung thời gian và trạng thái thiết bị thực.
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -45,6 +46,7 @@ export const DashboardPage: React.FC = () => {
   });
   const [loading, setLoading] = useState(true);
 
+  // Bật tắt chỉ số trên biểu đồ sinh hiệu nhưng luôn giữ lại tối thiểu một đường dữ liệu đang hiển thị.
   const toggleMetric = (key: MetricKey) => {
     setActiveMetrics((prev) => {
       const activeCount = Object.values(prev).filter(Boolean).length;
@@ -53,6 +55,7 @@ export const DashboardPage: React.FC = () => {
     });
   };
 
+  // Tải song song thiết bị, người dùng, Redis, sự cố, dịch vụ và sinh hiệu khi khởi tạo trang tổng quan.
   useEffect(() => {
     Promise.all([
       devicesApi.list().catch(() => []),

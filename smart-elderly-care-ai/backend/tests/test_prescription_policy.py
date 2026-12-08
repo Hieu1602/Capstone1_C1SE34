@@ -1,3 +1,4 @@
+# Bộ kiểm thử phân quyền chỉnh sửa và truy cập đơn thuốc theo vai trò bác sĩ, chủ nhà và thành viên.
 import asyncio
 from types import SimpleNamespace
 
@@ -31,12 +32,15 @@ async def test_cross_house_doctor_cannot_edit_prescriptions():
     from fastapi import HTTPException
     from app.services.prescription_policy import ensure_can_edit_prescriptions
 
+    # Lớp DB giả lập hồ sơ bệnh nhân thuộc nhà khác nhưng người dùng không phải thành viên của nhà đó.
     class EmptyMemberDB:
+        # Trả về hồ sơ người cao tuổi giả lập theo khóa chính khi kiểm thử trường hợp bác sĩ ngoài nhà.
         async def get(self, model, key):
             if getattr(model, "__name__", "") == "ElderlyProfile":
                 return SimpleNamespace(id=key, house_id=uuid.uuid4())
             return None
 
+        # Trả về kết quả truy vấn rỗng để giả lập người dùng không thuộc hộ gia đình nhằm kiểm tra lỗi 403.
         async def execute(self, stmt):
             return SimpleNamespace(scalar_one_or_none=lambda: None)
 
@@ -58,10 +62,13 @@ async def test_house_member_access_and_manage_records_gate():
     patient_id = uuid.uuid4()
     owner_id = uuid.uuid4()
 
+    # Lớp DB giả lập trả về hồ sơ bệnh nhân, thông tin nhà và quyền thành viên tương ứng để kiểm thử.
     class HouseDB:
+        # Lưu đối tượng thành viên giả lập vào DB kiểm thử để mô phỏng các mức quyền khác nhau trong nhà.
         def __init__(self, member_obj):
             self.member_obj = member_obj
 
+        # Tra cứu giả lập bản ghi ElderlyProfile hoặc House theo tên model phục vụ kiểm thử phân quyền.
         async def get(self, model, key):
             name = getattr(model, "__name__", "")
             if name == "ElderlyProfile":
@@ -70,6 +77,7 @@ async def test_house_member_access_and_manage_records_gate():
                 return SimpleNamespace(id=house_id, owner_id=owner_id)
             return None
 
+        # Trả về đối tượng thành viên đã cấu hình để kiểm tra quyền đọc và chặn chỉnh sửa bằng lỗi 403.
         async def execute(self, stmt):
             return SimpleNamespace(scalar_one_or_none=lambda: self.member_obj)
 
@@ -147,7 +155,7 @@ async def test_date_only_prescription_inclusive_until_end_of_vn_day():
     from datetime import datetime, timedelta, timezone
     from types import SimpleNamespace
     from fastapi import BackgroundTasks
-    from app.api.v1.endpoints.mobile.reminders import (
+    from app.api.rest.endpoints.care.reminders import (
         MedicationItemIn,
         PrescriptionCreateIn,
         create_prescription,

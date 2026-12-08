@@ -1,3 +1,4 @@
+# Kiểm thử đơn vị các hàm mã hóa, giải mã tham số và phản hồi Xiaomi khớp dữ liệu thực tế.
 from urllib.parse import unquote
 
 from huami_token.mi_crypto import (

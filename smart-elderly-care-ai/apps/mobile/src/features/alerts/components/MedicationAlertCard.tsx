@@ -1,3 +1,4 @@
+// Component tính trạng thái uống thuốc và hiển thị thẻ nhắc cữ thuốc kèm nút xác nhận, hoãn nhắc và phát loa
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

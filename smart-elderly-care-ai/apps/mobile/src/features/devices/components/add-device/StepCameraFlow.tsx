@@ -1,3 +1,4 @@
+// Component điều hướng bước chọn dòng camera và hướng dẫn chuẩn bị nguồn, reset, kết nối Wi-Fi.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

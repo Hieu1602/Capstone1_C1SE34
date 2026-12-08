@@ -58,6 +58,7 @@ export const validateFullName = (
 ): { isValid: boolean; message?: string } => {
     const trimmed = fullName.trim().replace(/\s+/g, " ");
 
+    // Chặn họ tên rỗng hoặc chỉ chứa khoảng trắng trước khi kiểm tra các quy tắc khác.
     if (!trimmed) {
         return {
             isValid: false,
@@ -65,6 +66,7 @@ export const validateFullName = (
         };
     }
 
+    // Từ chối họ tên có chứa chữ số để đảm bảo dữ liệu danh tính hợp lệ.
     if (/\d/.test(trimmed)) {
         return {
             isValid: false,
@@ -72,6 +74,7 @@ export const validateFullName = (
         };
     }
 
+    // Chặn ký tự đặc biệt hoặc chữ cái ngoài bảng tiếng Việt chuẩn trong họ tên.
     if (!VIETNAMESE_NAME_REGEX.test(trimmed)) {
         return {
             isValid: false,
@@ -80,6 +83,7 @@ export const validateFullName = (
         };
     }
 
+    // Giới hạn độ dài họ tên từ 4 đến 50 ký tự để tránh tên quá ngắn hoặc rác.
     if (trimmed.length < 4 || trimmed.length > 50) {
         return {
             isValid: false,
@@ -88,6 +92,7 @@ export const validateFullName = (
     }
 
     const words = trimmed.split(" ").filter(Boolean);
+    // Yêu cầu họ tên phải có tối thiểu hai từ tách biệt để đủ cả họ và tên.
     if (words.length < 2) {
         return {
             isValid: false,
@@ -98,6 +103,7 @@ export const validateFullName = (
 
     // Kiểm tra ký tự lặp vô nghĩa (ví dụ: aaaa, bbbb, zzzzz)
     for (const w of words) {
+        // Phát hiện và chặn từ lặp cùng một ký tự từ ba lần trở lên như tên giả.
         if (/^(.)\1{2,}$/i.test(w)) {
             return {
                 isValid: false,
@@ -109,6 +115,7 @@ export const validateFullName = (
 
     // Kiểm tra từ cấm / bậy bạ
     for (const w of words) {
+        // Chặn các từ ngữ nhạy cảm hoặc không phù hợp nằm trong danh sách cấm đặt tên.
         if (BANNED_NAME_WORDS.has(w.toLowerCase())) {
             return {
                 isValid: false,

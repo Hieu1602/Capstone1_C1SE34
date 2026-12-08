@@ -59,6 +59,7 @@ class ArchiveTests(unittest.TestCase):
     def test_worker_persists_backoff_after_failed_upload(self):
         self.archive._save([np.zeros((8, 8, 3), dtype=np.uint8)], time.time(), 0, "snapshot", str(uuid4()))
         path = next(Path(self.temp.name).glob("*.json"))
+        # Hàm giả lập _deliver dừng vòng lặp sau một lượt và ném OSError offline để kiểm tra tăng biến attempt và backoff.
         def fail(manifest):
             self.archive.upload_stop.set()
             raise OSError("offline")
@@ -72,6 +73,7 @@ class ArchiveTests(unittest.TestCase):
     def test_manifest_with_trailing_garbage_is_still_delivered(self):
         path = Path(self.temp.name) / "x.json"
         path.write_text('{"metadata": {}, "attempt": 0, "next_retry": 0}e}')
+        # Hàm giả lập _deliver dừng vòng lặp sau khi xác nhận manifest ban đầu có số lần thử attempt bằng 0.
         def deliver(manifest):
             self.archive.upload_stop.set()
             self.assertEqual(manifest["attempt"], 0)
@@ -133,12 +135,14 @@ class ArchiveTests(unittest.TestCase):
 
     # Kiểm tra bộ mã hóa tạo ra đoạn video H.264 hai giây phát được bằng FFmpeg.
     def test_encoder_produces_playable_two_second_h264(self):
+        # Kiểm tra gói imageio_ffmpeg trước khi chạy bài kiểm thử mã hóa FFmpeg thật, tự động bỏ qua nếu chưa cài đặt.
         try:
             import imageio_ffmpeg
         except ImportError:
             self.skipTest("Install imageio-ffmpeg to run real encoder validation")
         executable = imageio_ffmpeg.get_ffmpeg_exe()
         run = subprocess.run
+        # Hàm bọc subprocess.run chuyển lệnh ffmpeg giả lập thành thực thi ffmpeg thật để kiểm thử nén video H.264.
         def encode(command, **kwargs):
             return run([executable, *command[1:]], **kwargs)
         frame = np.zeros((32, 32, 3), dtype=np.uint8)

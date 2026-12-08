@@ -1,3 +1,4 @@
+# Bộ kiểm thử hợp nhất cảnh báo té ngã camera với sinh hiệu đồng hồ, ngưỡng nền và phát hiện âm thanh.
 import json
 import unittest
 from types import SimpleNamespace

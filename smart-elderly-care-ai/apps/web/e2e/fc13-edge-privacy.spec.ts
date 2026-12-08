@@ -1,3 +1,4 @@
+// Bộ kiểm thử E2E FC13 chạy pytest kiểm chứng mô hình biên ONNX, hiệu năng suy luận và quyền riêng tư cục bộ.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,7 +44,9 @@ function escapeHtml(text: string): string {
 
 // Trả về chuỗi CSS màu nền và chữ cho huy hiệu theo trạng thái kiểm thử.
 function badgeStyle(status: string): string {
+  // Trả về CSS màu xanh lá cho huy hiệu khi trạng thái kiểm thử đạt chuẩn Pass hoàn toàn.
   if (status === 'Pass') return 'background:#dcfce7;color:#166534';
+  // Kiểm tra trạng thái vừa có Pass vừa có Fail để tô màu vàng cảnh báo đạt một phần trên bảng kết quả.
   if (status.includes('Fail') && status.includes('Pass')) return 'background:#fef3c7;color:#92400e';
   return 'background:#fee2e2;color:#991b1b';
 }
@@ -53,6 +56,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Đọc JSON kết quả FC13 đã lưu và rơi về mảng rỗng nếu tệp hỏng để tránh lỗi cập nhật bảng.
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -139,6 +143,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     test.setTimeout(240_000);
     fs.mkdirSync(SHOT_DIR, { recursive: true });
 
+    // Thực thi bộ pytest kiểm thử mô hình biên trên laptop, bắt lỗi lệnh chạy và ném thông báo kèm stdout/stderr chi tiết.
     try {
       pytestStdout = execFileSync(
         PYTHON_EXE,
@@ -173,6 +178,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     rawMetrics = JSON.parse(fs.readFileSync(RAW_METRICS_JSON, 'utf8'));
   });
 
+  // Kiểm thử TC-FC13-01 xác nhận mô hình YOLOv8-Pose dự phòng ONNX nạp thành công trên laptop và trích xuất đủ 17 điểm khớp.
   test('TC-FC13-01: YOLOv8-Pose ONNX fallback loads on laptop runtime', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-01'];
     expect(m).toBeTruthy();
@@ -193,6 +199,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-01.png');
   });
 
+  // Kiểm thử TC-FC13-02 đo tốc độ suy luận 45 khung hình trên CPU đạt từ 3 FPS trở lên.
   test('TC-FC13-02: Sustained pose inference FPS on laptop CPU', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-02'];
     expect(m).toBeTruthy();
@@ -212,6 +219,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-02.png');
   });
 
+  // Kiểm thử TC-FC13-03 xác minh sai số lượng tử hóa dưới 3 px, bắt đúng té ngã và không báo giả.
   test('TC-FC13-03: Quantized-input keypoint stability and Fall vs ADL accuracy', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-03'];
     expect(m).toBeTruthy();
@@ -233,6 +241,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-03.png');
   });
 
+  // Kiểm thử TC-FC13-04 xác nhận tệp mô hình hỏng ném RuntimeError an toàn và tự phục hồi qua nhánh ONNX.
   test('TC-FC13-04: Corrupted or missing model refuses inference cleanly', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-04'];
     expect(m).toBeTruthy();
@@ -252,6 +261,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-04.png');
   });
 
+  // Kiểm thử TC-FC13-05 xác minh video gốc không truyền ra ngoài và khuôn mặt được làm mờ cục bộ.
   test('TC-FC13-05: Raw video stays local and faces are blurred', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-05'];
     expect(m).toBeTruthy();
@@ -271,6 +281,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-05.png');
   });
 
+  // Kiểm thử TC-FC13-06 xác minh phát hiện té ngã và hàng đợi outbox vẫn hoạt động bền bỉ khi mất mạng.
   test('TC-FC13-06: Fall detection and durable outbox keep working offline', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-06'];
     expect(m).toBeTruthy();
@@ -290,6 +301,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-06.png');
   });
 
+  // Kiểm thử TC-FC13-07 xác minh không lưu video ra ổ đĩa ngoài sự cố mà chỉ giữ khung hình trong RAM.
   test('TC-FC13-07: Zero persistent video files written without incidents', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-07'];
     expect(m).toBeTruthy();
@@ -309,6 +321,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-07.png');
   });
 
+  // Kiểm thử TC-FC13-08 kiểm tra ổn định tải CPU liên tục và nhiệt độ sau thử nghiệm dưới 75 độ C.
   test('TC-FC13-08: Sustained CPU load stability and laptop thermal zone < 75 C', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-08'];
     expect(m).toBeTruthy();
@@ -330,6 +343,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-08.png');
   });
 
+  // Kiểm thử TC-FC13-09 xác minh 3 nhánh nạp mô hình hợp lệ, thiếu tệp và sai runtime xử lý an toàn.
   test('TC-FC13-09: White-box model-loading branches (valid / missing / incompatible)', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-09'];
     expect(m).toBeTruthy();
@@ -350,6 +364,7 @@ test.describe.serial('SECA FC13 — Edge Model Quantization & Local Privacy (Lap
     await renderCaseShot(page, testInfo, row, m, 'tc-fc13-09.png');
   });
 
+  // Kiểm thử nghiệm thu phát hiện té ngã, ẩn danh toàn bộ khung hình và đảm bảo không rò rỉ video ra ngoài
   test('TC-FC13-10: End-to-end fall detection & local privacy acceptance on laptop', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-FC13-10'];
     expect(m).toBeTruthy();

@@ -1,3 +1,4 @@
+// Component màn hình hoàn tất cấu hình thiết bị thành công kèm thông tin tóm tắt và điều hướng.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +26,7 @@ export const StepSetupSuccess: React.FC<StepSetupSuccessProps> = ({
   onNavigateHome,
   onNavigateCamera,
 }) => {
+  // Chỉ hiển thị màn hình thông báo thành công khi trạng thái luồng đạt bước SETUP_SUCCESS.
   if (currentStep !== 'SETUP_SUCCESS') return null;
 
   const isCamera = successInfo.icon === 'videocam' || successInfo.type.toLowerCase().includes('camera');

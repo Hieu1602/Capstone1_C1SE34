@@ -29,10 +29,12 @@ export const MedicalRecordModal: React.FC<MedicalRecordModalProps> = ({ patient,
   const [dietaryNotes, setDietaryNotes] = useState(patient.dietary_notes || 'Ăn giảm muối, hạn chế đường tinh luyện');
   const [doctorNotes, setDoctorNotes] = useState(patient.doctor_notes || '');
 
+  // Ngăn tải lại trang khi gửi form, bật trạng thái đang lưu và gửi dữ liệu cập nhật hồ sơ bệnh án.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setErrorMsg(null);
+    // Gọi API cập nhật nhóm máu, BMI, huyết áp, dị ứng và ghi chú bác sĩ, báo lỗi nếu lưu thất bại.
     try {
       await doctorApi.updateMedicalRecord(patient.id, {
         blood_type: bloodType,

@@ -1,3 +1,4 @@
+// Component phát video lưu trữ đa nền tảng qua HTML video, WebView trên Expo Go và react-native-video.
 import React, { useEffect, useMemo, useRef } from "react";
 import { Platform, View } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
@@ -9,6 +10,7 @@ const isExpoGo =
     (Constants as any).appOwnership === "expo";
 
 if (Platform.OS !== "web" && !isExpoGo) {
+    // Nạp động thư viện react-native-video khi chạy bản native, bỏ qua lỗi nếu module chưa cài đặt.
     try {
         Video = require("react-native-video").default;
     } catch {}
@@ -142,6 +144,7 @@ export default function ArchivePlayer({
     latestPaused.current = paused;
     const source = useMemo(() => ({ uri, ...(hls ? { type: "m3u8" } : {}) }), [uri, hls]);
 
+    // Tiêm JavaScript đồng bộ URL, mốc tua và trạng thái tạm dừng vào trình phát trong WebView.
     const syncWebView = () => {
         if (!webViewRef.current) return;
         const payload = JSON.stringify({ uri, startAt, seekVersion, paused });
@@ -173,6 +176,7 @@ export default function ArchivePlayer({
         if (Platform.OS === "web" && htmlVideoRef.current) {
             const v = htmlVideoRef.current;
             if (v.readyState >= 1 && loadedUri.current === uri && Math.abs(v.currentTime - startAt) > 0.35) {
+                // Gán mốc thời gian tua video trên web, bỏ qua lỗi nếu trình duyệt chưa sẵn sàng seek.
                 try { v.currentTime = startAt; } catch {}
             }
             if (!paused) {
@@ -222,6 +226,7 @@ export default function ArchivePlayer({
                         loadedUri.current = uri;
                         const target = latestStartAt.current;
                         if (target > 0 && Math.abs(e.target.currentTime - target) > 0.35) {
+                            // Tua video HTML về đúng mốc startAt khi vừa nạp metadata, tự fallback muted nếu bị chặn autoplay.
                             try { e.target.currentTime = target; } catch {}
                         }
                         if (!latestPaused.current) {
@@ -270,6 +275,7 @@ export default function ArchivePlayer({
                     source={{ html: WEBVIEW_PLAYER_HTML }}
                     onLoadEnd={syncWebView}
                     onMessage={(event) => {
+                        // Parse thông điệp JSON tiến trình, kết thúc hoặc lỗi từ WebView, bỏ qua gói tin sai định dạng.
                         try {
                             const data = JSON.parse(event.nativeEvent.data);
                             if (data.type === 'progress') onProgress?.(data.currentTime);

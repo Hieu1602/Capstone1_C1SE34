@@ -1,3 +1,4 @@
+// Modal menu đáy hiển thị hai tùy chọn chỉnh sửa hoặc xóa nhóm thiết bị IoT đang chọn.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, TouchableWithoutFeedback } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

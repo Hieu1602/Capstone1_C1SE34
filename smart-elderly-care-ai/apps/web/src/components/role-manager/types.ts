@@ -1,3 +1,4 @@
+// Định nghĩa kiểu dữ liệu cho vai trò hệ thống, nhóm quyền hạn, bảng màu và props của RoleManager.
 import React from 'react';
 import { User, UserRole } from '../../types';
 

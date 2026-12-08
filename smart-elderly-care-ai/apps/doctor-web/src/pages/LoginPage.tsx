@@ -127,17 +127,21 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Xử lý submit biểu mẫu đăng nhập bác sĩ, lấy token xác thực, kiểm tra quyền và lưu phiên làm việc.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setLoading(true);
 
+    // Gọi API đăng nhập lấy token và thông tin người dùng, phân loại lỗi timeout, mất mạng hoặc sai thông tin.
     try {
       const data = await authApi.login(phone.trim(), password);
       const token = data.access_token || data.token;
       const user = data.user;
+      // Kiểm tra phản hồi đăng nhập phải có đủ token và thông tin user để chặn dữ liệu xác thực rỗng từ máy chủ.
       if (!token || !user) throw new Error('Dữ liệu xác thực không hợp lệ từ máy chủ.');
 
+      // Chặn tài khoản không phải vai trò bác sĩ truy cập cổng bác sĩ gia đình và hiển thị cảnh báo từ chối.
       if (user.role !== 'doctor') {
         setErrorMessage(
           `Truy cập bị từ chối: Tài khoản "${user.full_name}" có vai trò là [${user.role}]. Cổng thông tin này chỉ dành riêng cho Bác sĩ gia đình.`
@@ -150,6 +154,7 @@ export const LoginPage: React.FC = () => {
     } catch (err: any) {
       const detail = err.response?.data?.detail;
       const rawMsg = String(err.message || '');
+      // Phân loại lỗi quá thời gian chờ hoặc mất kết nối backend localhost:8000 để hiển thị thông báo dễ hiểu cho người dùng.
       if (err.code === 'ECONNABORTED' || rawMsg.includes('timeout')) {
         setErrorMessage('Máy chủ phản hồi quá thời gian chờ. Vui lòng thử lại ngay.');
       } else if (err.code === 'ERR_NETWORK' || rawMsg.includes('Network Error')) {

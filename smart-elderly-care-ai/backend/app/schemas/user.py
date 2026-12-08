@@ -21,28 +21,36 @@ BANNED_WORDS = {
 # Chuẩn hóa khoảng trắng và kiểm tra họ tên tiếng Việt không chứa số.
 def validate_vietnamese_full_name(name: str) -> str:
     cleaned = re.sub(r"\s+", " ", name.strip()) if name else ""
+    # Từ chối họ tên rỗng hoặc toàn khoảng trắng ngay đầu hàm kiểm tra để tránh lưu tài khoản vô danh.
     if not cleaned:
         raise ValueError("Họ và tên không được để trống.")
+    # Chặn họ tên chứa chữ số nhằm ngăn nhập nhầm số điện thoại hoặc chuỗi giả mạo vào tên.
     if re.search(r"\d", cleaned):
         raise ValueError("Họ và tên không được chứa chữ số.")
+    # Loại bỏ họ tên chứa ký tự đặc biệt ngoài chữ cái tiếng Việt và dấu câu cơ bản cho phép.
     if not re.match(VIETNAMESE_NAME_PATTERN, cleaned, re.UNICODE):
         raise ValueError(
             "Họ và tên chỉ được chứa chữ cái tiếng Việt và khoảng trắng, không chứa ký tự đặc biệt."
         )
+    # Giới hạn độ dài họ tên từ 3 đến 60 ký tự để tránh tên quá ngắn hoặc tràn giao diện.
     if len(cleaned) < 3 or len(cleaned) > 60:
         raise ValueError("Họ và tên phải có độ dài từ 3 đến 60 ký tự.")
     words = cleaned.split()
+    # Yêu cầu họ tên có tối thiểu 2 từ để đảm bảo nhập đầy đủ cả họ lẫn tên thật.
     if len(words) < 2:
         raise ValueError(
             "Vui lòng nhập đầy đủ cả Họ và Tên (tối thiểu 2 từ, ví dụ: Nguyễn Văn A)."
         )
     for w in words:
         clean_w = re.sub(r"[^\w]", "", w.lower())
+        # Phát hiện và chặn các từ lặp ký tự liên tiếp như aaa để ngăn người dùng nhập tên rác.
         if re.match(r"^(.)\1{2,}$", clean_w, re.IGNORECASE):
             raise ValueError(
                 "Họ và tên chứa từ lặp ký tự không hợp lệ. Vui lòng nhập tên thật."
             )
+        # Kiểm tra từng từ trong họ tên với danh sách từ cấm nhằm ngăn từ thô tục hoặc giả mạo.
         if clean_w in BANNED_WORDS:
+            # Cho phép ngoại lệ từ admin khi ghép cùng system trong tên tài khoản quản trị hệ thống.
             if clean_w == "admin" and "system" in cleaned.lower():
                 continue
             raise ValueError(
@@ -65,7 +73,9 @@ class UserBase(BaseModel):
     @model_validator(mode="after")
     def validate_identifier(self):
         normalized_phone = self.phone.strip() if self.phone else ""
+        # Kiểm tra số điện thoại rỗng sau chuẩn hóa để ép nhập với tài khoản thường nhưng miễn cho elderly.
         if not normalized_phone:
+            # Tự động gán nhãn Chưa có SĐT nếu hồ sơ thuộc vai trò elderly không có số điện thoại.
             if getattr(self, "role", None) == "elderly":
                 self.phone = "Chưa có SĐT"
                 return self
@@ -122,8 +132,10 @@ class UserUpdate(BaseModel):
                 data["preferred_language"] = data["language"]
             if "phone_number" in data and "phone" not in data:
                 data["phone"] = data["phone_number"]
+            # Cắt khoảng trắng trường full_name trong payload cập nhật người dùng trước khi Pydantic validate chi tiết.
             if "full_name" in data and data["full_name"] is not None:
                 cleaned_name = str(data["full_name"]).strip()
+                # Ngăn cập nhật full_name thành chuỗi chỉ có khoảng trắng khi gọi API chỉnh sửa thông tin cá nhân.
                 if not cleaned_name:
                     raise ValueError("Tên không được để trống.")
                 data["full_name"] = cleaned_name
@@ -186,6 +198,7 @@ class PasswordChange(BaseModel):
     # Kiểm tra mật khẩu mới và trường xác nhận mật khẩu phải khớp nhau.
     @model_validator(mode="after")
     def check_passwords_match(self) -> "PasswordChange":
+        # Chặn yêu cầu đổi mật khẩu khi mật khẩu mới và trường xác nhận nhập lại không trùng khớp.
         if self.new_password != self.confirm_new_password:
             raise ValueError("Mật khẩu mới và xác nhận mật khẩu mới không khớp.")
         return self

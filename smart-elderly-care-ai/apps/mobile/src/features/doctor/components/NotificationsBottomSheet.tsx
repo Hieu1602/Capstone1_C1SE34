@@ -72,6 +72,7 @@ export default function NotificationsBottomSheet({
   const [respondingId, setRespondingId] = useState<string | null>(null);
   const [selectedNotification, setSelectedNotification] = useState<UnifiedNotification | null>(null);
 
+  // Xóa chi tiết đang xem khi đóng sheet và đồng bộ trạng thái đã đọc từ cache rồi server khi mở.
   useEffect(() => {
     if (!visible) {
       setSelectedNotification(null);
@@ -123,6 +124,7 @@ export default function NotificationsBottomSheet({
   });
 
   const unreadCount = unifiedList.filter((i) => !i.isRead).length;
+  // Báo số lượng thông báo chưa đọc mới nhất ra component cha mỗi khi giá trị này thay đổi.
   useEffect(() => {
     onUnreadCountChange?.(unreadCount);
   }, [unreadCount, onUnreadCountChange]);
@@ -138,6 +140,7 @@ export default function NotificationsBottomSheet({
     return true;
   });
 
+  // Ghi nhận ID thông báo cùng các biến thể ID sự cố vào tập đã đọc để đồng bộ trạng thái.
   const addReadId = (set: Set<string>, item: UnifiedNotification) => {
     set.add(item.id);
     if (item.rawIncidentId) {
@@ -146,9 +149,11 @@ export default function NotificationsBottomSheet({
     }
   };
 
+  // Gửi phản hồi chấp nhận hoặc từ chối lời mời tham gia căn nhà trực tiếp từ danh sách thông báo.
   const handleRespondInviteFromSheet = async (item: UnifiedNotification, action: 'accept' | 'reject') => {
     if (!item.rawIncident) return;
     setRespondingId(item.id);
+    // Bắt lỗi API phản hồi lời mời vào nhà, hiển thị thông báo lỗi máy chủ và tắt trạng thái đang xử lý.
     try {
       if (onRespondHouseInvite) {
         await onRespondHouseInvite(item.rawIncident, action);
@@ -177,6 +182,7 @@ export default function NotificationsBottomSheet({
     }
   };
 
+  // Đánh dấu đã đọc thông báo thường và đồng bộ server, trừ lời mời nhà và cảnh báo khẩn cấp.
   const handleItemPress = async (item: UnifiedNotification) => {
     // Không tự động acknowledge lời mời tham gia nhà hoặc sự cố đã xử lý sẵn khi mới bấm xem chi tiết
     if (item.type !== 'HOUSE_INVITE') {
@@ -197,6 +203,7 @@ export default function NotificationsBottomSheet({
     setSelectedNotification(item);
   };
 
+  // Đóng bottom sheet thông báo rồi điều hướng tới màn hình lịch khám hoặc hồ sơ bệnh nhân tương ứng.
   const handleNavigateFromDetail = (item: UnifiedNotification) => {
     onClose();
     setTimeout(() => {
@@ -213,6 +220,7 @@ export default function NotificationsBottomSheet({
     }, 120);
   };
 
+  // Đánh dấu tất cả thông báo đủ điều kiện là đã đọc, giữ nguyên lời mời nhà chưa phản hồi.
   const handleMarkAllRead = async () => {
     const updated = new Set(readIds);
     unifiedList.forEach((item) => {

@@ -1,3 +1,4 @@
+// Modal chỉnh sửa tên nhóm thiết bị, kiểm tra trùng tên và chọn lọc các thiết bị thuộc nhóm.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

@@ -20,6 +20,7 @@ async def test_tc_FC20_11_prompt_builder_injects_selected_elderly_vitals_only() 
     service = ChatbotRAGService()
     captured: dict[str, str] = {}
 
+    # Giả lập gọi AI Gemini để lưu lại system prompt và user prompt phục vụ kiểm thử nội dung ngữ cảnh.
     async def fake_generate(system_prompt: str, user_prompt: str):
         captured["system_prompt"] = system_prompt
         captured["user_prompt"] = user_prompt

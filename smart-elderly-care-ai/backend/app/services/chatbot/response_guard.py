@@ -238,6 +238,7 @@ class ResponseGuard:
             r"[áàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]", re.IGNORECASE
         )
 
+        # Kiểm tra một từ có hợp lệ tiếng Việt có dấu hoặc không dấu để lọc câu hỏi vô nghĩa.
         def _is_valid_word(w: str) -> bool:
             if w in COMMON_VOCABULARY:
                 return True

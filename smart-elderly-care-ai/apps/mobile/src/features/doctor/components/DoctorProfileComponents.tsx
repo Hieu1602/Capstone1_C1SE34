@@ -303,6 +303,7 @@ export const DoctorChangePasswordModal: React.FC<DoctorChangePasswordModalProps>
     { valid: /[0-9]/.test(newPassword) && /[^A-Za-z0-9]/.test(newPassword), text: 'Có số & ký tự đặc biệt (!@#$)' },
   ];
 
+  // Render ô nhập mật khẩu tái sử dụng với nhãn, màu viền lỗi và trạng thái ẩn hiện tùy chỉnh.
   const renderPwdField = (
     key: 'old' | 'new' | 'confirm', label: string, val: string,
     onChange: (v: string) => void, placeholder: string, borderColor = colors.border, marginTop = 0,

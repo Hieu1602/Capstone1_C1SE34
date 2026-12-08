@@ -1,3 +1,4 @@
+// Cung cấp các hàm tiện ích kiểm tra trùng lịch bác sĩ, chọn khung giờ trống và phân loại lịch hẹn gia đình.
 export interface BusySlotLike {
   id: string;
   scheduled_at: string;
@@ -86,6 +87,7 @@ export function getUpcomingDateOptions(days = 15, baseDate = new Date()): DateOp
 // Kết hợp ngày và chuỗi giờ HH:mm thành đối tượng Date cục bộ.
 export function buildLocalDateTime(date: Date, timeSlot: string): Date | null {
   const match = timeSlot.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  // Trả về null nếu chuỗi giờ truyền vào không khớp định dạng HH:mm hợp lệ để tránh tạo ngày sai.
   if (!match) return null;
   const hh = Number(match[1]);
   const mm = Number(match[2]);
@@ -121,6 +123,7 @@ export function getSlotConflict(
   durationMinutes = 30
 ): SlotConflictKind | null {
   const slotStart = buildLocalDateTime(date, timeSlot);
+  // Thoát sớm và trả về null khi không phân tích được mốc thời gian bắt đầu của khung giờ cần kiểm tra.
   if (!slotStart) return null;
   const slotStartMs = slotStart.getTime();
   const slotEndMs = slotStartMs + durationMinutes * 60_000;
@@ -138,6 +141,7 @@ export function getSlotConflict(
     }
     return exStartMs < slotEndMs && exEndMs > slotStartMs;
   });
+  // Xác nhận khung giờ còn trống và khả dụng khi không có lịch hẹn bác sĩ nào bị trùng lặp.
   if (overlapping.length === 0) return null;
   if (overlapping.some((s) => (s.kind || 'BUSY') !== 'PENDING')) return 'BUSY';
   if (overlapping.some((s) => s.is_own)) return 'OWN_PENDING';
@@ -177,8 +181,10 @@ export function isFamilyRequestedAppointment(apt: FamilyAppointmentLike): boolea
 
 // Kiểm tra người nhà có quyền quản lý hoặc thao tác với lịch hẹn này không.
 export function canFamilyManageAppointment(apt: FamilyAppointmentLike): boolean {
+  // Chặn thao tác quản lý của gia đình đối với các lịch hẹn đã hoàn thành hoặc đã bị hủy.
   if (apt.status !== 'UPCOMING' && apt.status !== 'CONFIRMED') return false;
   const notes = apt.clinical_notes || '';
+  // Cho phép gia đình thao tác hủy hoặc dời lịch nếu lịch đã xác nhận hoặc vừa được bác sĩ dời.
   if (
     apt.status === 'CONFIRMED' ||
     notes.includes('[ĐÃ XÁC NHẬN ĐÓN TIẾP]') ||
@@ -205,7 +211,9 @@ export function getFamilyAppointmentStatusInfo(apt: FamilyAppointmentLike): {
   const hasConfirmTag = (apt.clinical_notes || '').includes('[ĐÃ XÁC NHẬN ĐÓN TIẾP]');
   const isConfirmed = apt.status === 'CONFIRMED' || hasConfirmTag;
 
+  // Phân nhánh xử lý nhãn trạng thái và quyền xác nhận đối với các lịch hẹn vẫn đang chờ diễn ra.
   if (isUpcoming) {
+    // Trả về nhãn chờ bác sĩ duyệt và ẩn nút xác nhận của gia đình nếu lịch do gia đình chủ động đặt.
     if (isFamilyRequested) {
       return {
         label: apt.status === 'CONFIRMED' ? 'ĐÃ XÁC NHẬN' : 'CHỜ BÁC SĨ XÁC NHẬN',

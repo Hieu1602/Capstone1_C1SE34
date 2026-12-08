@@ -55,6 +55,7 @@ export default function AdminMarqueeBanner({
 
   // Tải danh sách thông báo hoạt động từ API Backend
   const fetchBroadcasts = useCallback(async () => {
+    // Bắt lỗi gọi API lấy thông báo quản trị đang kích hoạt để banner không gây crash giao diện.
     try {
       const res = await adminBroadcastsApi.getActive(targetAudience);
       if (res.data && Array.isArray(res.data) && res.data.length > 0) {
@@ -67,6 +68,7 @@ export default function AdminMarqueeBanner({
     }
   }, [targetAudience]);
 
+  // Tự động gọi API tải danh sách thông báo phát sóng mỗi khi đối tượng nhận thay đổi.
   useEffect(() => {
     fetchBroadcasts();
   }, [fetchBroadcasts]);
@@ -85,6 +87,7 @@ export default function AdminMarqueeBanner({
     const distance = containerWidth + textWidth;
     const duration = Math.max((distance / speed) * 1000, 4000);
 
+    // Chạy vòng lặp hoạt ảnh chữ chạy ngang từ mép trái ra mép phải khi không bị tạm dừng.
     const runLoop = () => {
       if (isPausedRef.current) return;
 
@@ -109,6 +112,7 @@ export default function AdminMarqueeBanner({
     runLoop();
   }, [containerWidth, textWidth, speed, animatedTranslateX]);
 
+  // Kích hoạt hoạt ảnh marquee khi đã đo đủ kích thước khung và dừng hoạt ảnh lúc unmount.
   useEffect(() => {
     if (containerWidth > 0 && textWidth > 0 && announcements.length > 0) {
       startMarqueeAnimation();

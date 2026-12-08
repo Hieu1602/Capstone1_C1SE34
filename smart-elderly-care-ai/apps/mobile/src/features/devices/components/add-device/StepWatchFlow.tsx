@@ -1,3 +1,4 @@
+// Component hướng dẫn chọn nguồn đồng hồ sức khỏe, kiểm tra bật Bluetooth và xin quyền quét BLE.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

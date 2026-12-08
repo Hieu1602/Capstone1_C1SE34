@@ -38,10 +38,12 @@ export const ForgotPasswordPage: React.FC = () => {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
+  // Tự động focus vào ô nhập chữ số OTP đầu tiên sau khi chuyển sang bước xác minh mã.
   useEffect(() => {
     if (step === 'verify') setTimeout(() => otpInputRefs.current[0]?.focus(), 100);
   }, [step]);
 
+  // Trích xuất thông báo lỗi từ mảng detail của API hoặc chuỗi lỗi trả về kèm thông báo fallback mặc định.
   const getApiErrorMessage = (error: any, fallback: string) => {
     const detail = error?.response?.data?.detail;
     if (Array.isArray(detail)) {
@@ -60,6 +62,7 @@ export const ForgotPasswordPage: React.FC = () => {
     }
     setIsLoading(true);
     setFeedback(null);
+    // Gửi yêu cầu cấp mã OTP đặt lại mật khẩu qua SMS và hiển thị lỗi chi tiết từ API nếu gửi thất bại.
     try {
       await authApi.requestPasswordResetOtp(normalizedPhone);
       setStep('verify');
@@ -84,6 +87,7 @@ export const ForgotPasswordPage: React.FC = () => {
     const normalizedPhone = phone.replace(/\s+/g, '');
     setIsLoading(true);
     setFeedback(null);
+    // Gọi API xác thực mã OTP 6 chữ số để chuyển sang bước tạo mật khẩu mới hoặc báo mã sai, hết hạn.
     try {
       const res = await authApi.verifyOtp(normalizedPhone, otp);
       if (res?.verified !== false) {
@@ -99,10 +103,12 @@ export const ForgotPasswordPage: React.FC = () => {
     }
   };
 
+  // Gửi lại mã OTP mới tới số điện thoại đã nhập, xóa trắng OTP cũ và hiện thông báo trạng thái.
   const handleResendCode = async () => {
     const normalizedPhone = phone.replace(/\s+/g, '');
     setIsLoading(true);
     setFeedback(null);
+    // Gọi API gửi lại mã OTP khôi phục mật khẩu, focus lại ô đầu tiên và bắt lỗi API nếu không gửi được.
     try {
       await authApi.requestPasswordResetOtp(normalizedPhone);
       setOtp('');
@@ -132,6 +138,7 @@ export const ForgotPasswordPage: React.FC = () => {
     }
     setIsLoading(true);
     setFeedback(null);
+    // Gửi số điện thoại, mã OTP và mật khẩu mới để hoàn tất đặt lại mật khẩu hoặc báo lỗi API nếu thất bại.
     try {
       await authApi.completePasswordReset({
         phone: phone.replace(/\s+/g, ''),
@@ -149,6 +156,7 @@ export const ForgotPasswordPage: React.FC = () => {
     }
   };
 
+  // Lọc chỉ lấy ký tự số khi nhập hoặc dán OTP 6 số và tự động chuyển focus sang ô tiếp theo.
   const handleOtpDigitChange = (index: number, value: string) => {
     const digitsOnly = value.replace(/[^0-9]/g, '');
     if (!digitsOnly) {

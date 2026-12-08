@@ -78,6 +78,7 @@ export default function RegisterScreen({ route, navigation }: any) {
 
     // Đếm ngược thời gian chờ gửi lại OTP mỗi giây (giữ nguyên một interval duy nhất trong suốt 60s)
     const isCountingDown = resendSeconds > 0;
+    // Chạy bộ đếm ngược mỗi giây khi đang chờ gửi lại OTP và dọn interval khi hết giờ hoặc unmount
     useEffect(() => {
         if (!isCountingDown) return undefined;
         const timer = setInterval(() => {
@@ -100,6 +101,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         const cleanCchn = cchnNumber.trim();
         const cleanName = fullName.trim();
 
+        // Chặn kiểm tra chứng chỉ hành nghề nếu chưa nhập họ tên bác sĩ để phục vụ đối soát dữ liệu
         if (!cleanName) {
             Alert.alert(
                 "Chưa nhập họ tên",
@@ -107,6 +109,7 @@ export default function RegisterScreen({ route, navigation }: any) {
             );
             return;
         }
+        // Chặn gọi API tra cứu khi người dùng chưa nhập mã số Chứng chỉ hành nghề y tế
         if (!cleanCchn) {
             Alert.alert(
                 "Chưa nhập CCHN",
@@ -117,6 +120,7 @@ export default function RegisterScreen({ route, navigation }: any) {
 
         setVerifyingCchn(true);
         setCchnVerifiedInfo(null);
+        // Gọi API xác minh CCHN theo họ tên, tự điền chuyên khoa và nơi công tác nếu trường còn trống
         try {
             const response = await authApi.verifyCchn(cleanCchn, cleanName);
             const data = response.data;
@@ -148,6 +152,7 @@ export default function RegisterScreen({ route, navigation }: any) {
     const handleBlurPhone = async () => {
         const formatted = normalizePhone(phone);
         if (!formatted || formatted.length < 9) return;
+        // Kiểm tra nhanh SĐT đã tồn tại khi rời ô nhập để báo lỗi sớm trước lúc bấm đăng ký
         try {
             const checkRes = await authApi.checkPhone(formatted);
             if (checkRes.data?.exists) {
@@ -177,6 +182,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         }
 
         const nameValidation = validateFullName(fullName);
+        // Chặn tiếp tục và cảnh báo nếu họ tên nhập vào không vượt qua bước kiểm tra tính hợp lệ
         if (!nameValidation.isValid) {
             const msg = nameValidation.message || "Họ và tên không hợp lệ.";
             setErrorMessage(msg);
@@ -184,6 +190,7 @@ export default function RegisterScreen({ route, navigation }: any) {
             return;
         }
 
+        // Bắt buộc tài khoản bác sĩ phải nhập số Chứng chỉ hành nghề y khoa trước khi gửi mã OTP
         if (accountType === "doctor" && !cchnNumber.trim()) {
             const msg = "Vui lòng nhập Số Chứng chỉ hành nghề y khoa của Bác sĩ.";
             setErrorMessage(msg);
@@ -192,6 +199,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         }
 
         const phoneValidation = validatePhoneNumber(formattedPhone);
+        // Chặn gửi OTP và hiển thị cảnh báo khi số điện thoại đăng ký không đúng định dạng hợp lệ
         if (!phoneValidation.isValid) {
             const msg = phoneValidation.message || "Số điện thoại không hợp lệ. Vui lòng kiểm tra lại.";
             setErrorMessage(msg);
@@ -199,6 +207,7 @@ export default function RegisterScreen({ route, navigation }: any) {
             return;
         }
 
+        // Chặn đăng ký và cảnh báo độ dài mật khẩu bắt buộc phải nằm trong khoảng 8 đến 16 ký tự
         if (password.length < 8 || password.length > 16) {
             const msg = "Mật khẩu chưa đủ mạnh: Độ dài phải từ 8 đến 16 ký tự.";
             setErrorMessage(msg);
@@ -218,6 +227,7 @@ export default function RegisterScreen({ route, navigation }: any) {
             return;
         }
 
+        // Chặn gửi đăng ký khi mật khẩu và ô nhập lại mật khẩu xác nhận không trùng khớp nhau
         if (password !== confirmPassword) {
             const msg = "Mật khẩu và xác nhận lại mật khẩu không trùng khớp.";
             setErrorMessage(msg);
@@ -226,6 +236,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         }
 
         setLoading(true);
+        // Kiểm tra trùng SĐT, xác minh bổ sung CCHN nếu là bác sĩ rồi gửi OTP để sang bước xác thực
         try {
             // 1. Kiểm tra nhanh số điện thoại đã tồn tại trong hệ thống chưa TRƯỚC KHI gửi OTP
             try {
@@ -258,6 +269,7 @@ export default function RegisterScreen({ route, navigation }: any) {
             } catch (_) {}
 
             if (accountType === "doctor" && !cchnVerifiedInfo?.valid) {
+                // Thử xác minh ngầm CCHN lần nữa trước khi gửi OTP, bỏ qua lỗi mạng để không chặn luồng chính
                 try {
                     const verifyRes = await authApi.verifyCchn(
                         cchnNumber.trim(),
@@ -280,6 +292,7 @@ export default function RegisterScreen({ route, navigation }: any) {
                 error.response?.data?.detail ||
                 "Không thể gửi mã xác minh. Vui lòng thử lại.";
 
+            // Bắt lỗi HTTP 409 khi SĐT đã tồn tại và gợi ý chuyển ngay sang màn hình Đăng nhập
             if (status === 409) {
                 errorMsg =
                     error?.response?.data?.detail ||
@@ -317,12 +330,14 @@ export default function RegisterScreen({ route, navigation }: any) {
         if (resendSeconds > 0) return;
 
         const formattedPhone = normalizePhone(phone);
+        // Chặn gửi lại OTP nếu số điện thoại sau chuẩn hóa bị rỗng và cảnh báo người dùng nhập lại
         if (!formattedPhone) {
             Alert.alert("Thiếu thông tin", "Vui lòng nhập số điện thoại trước.");
             return;
         }
 
         setLoading(true);
+        // Gửi lại mã OTP đăng ký qua API, kích hoạt đếm ngược 60 giây và báo lỗi nếu kết nối SMS hỏng
         try {
             await authApi.requestOtp(formattedPhone);
             startResendCountdown();
@@ -346,6 +361,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         setErrorMessage(null);
         const formattedPhone = normalizePhone(phone);
 
+        // Chặn hoàn tất đăng ký khi mã OTP nhập vào chưa đủ đúng 6 chữ số quy định
         if (otp.length !== 6) {
             const msg = "Vui lòng nhập đủ 6 chữ số mã xác thực OTP.";
             setErrorMessage(msg);
@@ -357,6 +373,7 @@ export default function RegisterScreen({ route, navigation }: any) {
         }
 
         setLoading(true);
+        // Xác thực OTP rồi gọi API tạo tài khoản bác sĩ hoặc thành viên tương ứng với vai trò đã chọn
         try {
             await authApi.verifyOtp(formattedPhone, otp);
 
@@ -401,6 +418,7 @@ export default function RegisterScreen({ route, navigation }: any) {
                     otp_code: otp,
                 });
 
+                // Đăng xuất và reset toàn bộ store cục bộ sau khi đăng ký thành viên mới, tránh dính dữ liệu phiên cũ
                 try {
                     useAuthStore.getState().logout();
                     useDeviceStore.getState().resetDeviceStore?.();
@@ -440,6 +458,7 @@ export default function RegisterScreen({ route, navigation }: any) {
 
             let errorMsg = "Không thể tạo tài khoản. Vui lòng kiểm tra lại thông tin.";
 
+            // Phân loại lỗi mất kết nối, trùng SĐT (409), OTP sai (400) hoặc dữ liệu sai (422) để báo rõ nguyên nhân
             if (isNetworkErr) {
                 errorMsg = "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
             } else if (status === 409) {
@@ -479,6 +498,7 @@ export default function RegisterScreen({ route, navigation }: any) {
             setStep("select_role");
             return;
         }
+        // Quay lại màn hình trước nếu ngăn xếp điều hướng còn trang trước, ngược lại điều hướng thẳng về Login
         if (navigation.canGoBack()) {
             navigation.goBack();
         } else {
@@ -559,21 +579,25 @@ export default function RegisterScreen({ route, navigation }: any) {
                             fullName={fullName}
                             setFullName={(val) => {
                                 setFullName(val);
+                                // Xóa thông báo lỗi cũ ngay khi người dùng sửa lại họ tên để tránh gây nhiễu trên biểu mẫu
                                 if (errorMessage) setErrorMessage(null);
                             }}
                             phone={phone}
                             setPhone={(val) => {
                                 setPhone(val);
+                                // Xóa thông báo lỗi cũ ngay khi người dùng chỉnh sửa lại số điện thoại trên form đăng ký
                                 if (errorMessage) setErrorMessage(null);
                             }}
                             password={password}
                             setPassword={(val) => {
                                 setPassword(val);
+                                // Xóa thông báo lỗi cũ ngay khi người dùng thay đổi nội dung ô nhập mật khẩu đăng ký
                                 if (errorMessage) setErrorMessage(null);
                             }}
                             confirmPassword={confirmPassword}
                             setConfirmPassword={(val) => {
                                 setConfirmPassword(val);
+                                // Xóa thông báo lỗi cũ ngay khi người dùng chỉnh sửa lại ô xác nhận mật khẩu trên form
                                 if (errorMessage) setErrorMessage(null);
                             }}
                             showPassword={showPassword}
@@ -583,6 +607,7 @@ export default function RegisterScreen({ route, navigation }: any) {
                             cchnNumber={cchnNumber}
                             setCchnNumber={(val) => {
                                 setCchnNumber(val);
+                                // Xóa thông báo lỗi đăng ký cũ ngay khi người dùng sửa lại số chứng chỉ hành nghề.
                                 if (errorMessage) setErrorMessage(null);
                             }}
                             workplace={workplace}
@@ -613,6 +638,7 @@ export default function RegisterScreen({ route, navigation }: any) {
                             otp={otp}
                             setOtp={(val) => {
                                 setOtp(val);
+                                // Xóa thông báo lỗi xác thực cũ ngay khi người dùng nhập lại mã OTP.
                                 if (errorMessage) setErrorMessage(null);
                             }}
                             resendSeconds={resendSeconds}

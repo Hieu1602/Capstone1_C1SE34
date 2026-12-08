@@ -38,6 +38,7 @@ export const ForgotOtpStep: React.FC<ForgotOtpStepProps> = ({
   const inputRef = useRef<any>(null);
   const [isFocused, setIsFocused] = useState(false);
 
+  // Tự động focus vào ô nhập mã OTP sau 150ms khi bước xác thực hiển thị và dọn timer lúc unmount
   useEffect(() => {
     // Tự động focus khi màn hình hiển thị
     const timer = setTimeout(() => {

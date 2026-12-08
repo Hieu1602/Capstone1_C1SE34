@@ -42,6 +42,7 @@ export const SettingsPage: React.FC = () => {
     };
   });
 
+  // Đồng bộ họ tên, chuyên khoa, nơi công tác, số CCHN và ảnh đại diện từ store người dùng vào state form cài đặt.
   useEffect(() => {
     const nextAvatar = getDoctorAvatarUri(user?.avatar_url);
     setDocInfo((prev) => ({
@@ -55,6 +56,7 @@ export const SettingsPage: React.FC = () => {
     setEditForm((prev) => ({ ...prev, avatarUri: nextAvatar }));
   }, [user?.avatar_url, user?.full_name, user?.specialty, user?.workplace, user?.cchn_number]);
 
+  // Gọi API lấy lại hồ sơ bác sĩ mới nhất khi vào trang cài đặt để cập nhật store và bỏ qua lỗi ngầm.
   useEffect(() => {
     authApi
       .getMe()
@@ -64,7 +66,9 @@ export const SettingsPage: React.FC = () => {
       .catch(() => {});
   }, []);
 
+  // Lắng nghe sự kiện cập nhật hồ sơ bác sĩ hoặc storage để đồng bộ ngay ảnh đại diện mới trên trang cài đặt.
   useEffect(() => {
+    // Đồng bộ ảnh đại diện mới nhất từ store vào state hiển thị và form chỉnh sửa khi hồ sơ bác sĩ thay đổi.
     const handleProfileUpdate = () => {
       const latestUser = useDoctorAuthStore.getState().user;
       const nextAvatar = getDoctorAvatarUri(latestUser?.avatar_url);
@@ -90,8 +94,10 @@ export const SettingsPage: React.FC = () => {
   >('NONE');
   const [isPreviewAvatarOpen, setIsPreviewAvatarOpen] = useState(false);
 
+  // Đăng ký và gỡ sự kiện bàn phím toàn cục để đóng modal xem ảnh đại diện khi đang mở.
   useEffect(() => {
     if (!isPreviewAvatarOpen) return;
+    // Đóng cửa sổ phóng to ảnh đại diện bác sĩ ngay lập tức khi người dùng nhấn phím Escape.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsPreviewAvatarOpen(false);
     };
@@ -122,11 +128,13 @@ export const SettingsPage: React.FC = () => {
   );
   const [toastMsg, setToastMsg] = useState('');
 
+  // Hiển thị thông báo nhanh trên giao diện cài đặt rồi tự động ẩn sau 3 giây.
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 3000);
   };
 
+  // Chuyển đổi giao diện sáng hoặc tối, lưu tùy chọn vào localStorage và thông báo trạng thái cho bác sĩ.
   const toggleDarkMode = () => {
     const next = !isDarkMode;
     setIsDarkMode(next);
@@ -137,24 +145,30 @@ export const SettingsPage: React.FC = () => {
 
   const fetchStatsAndDevices = useCallback(async () => {
     setLoadingTerminals(true);
+    // Gọi song song API bệnh nhân, lịch khám và thiết bị bằng Promise.allSettled để tránh lỗi một nhánh làm hỏng toàn bộ.
     try {
       const [patRes, aptRes, termRes] = await Promise.allSettled([
         doctorApi.getPatients(),
         doctorApi.getAppointments(),
         authApi.getTerminals(),
       ]);
+      // Chỉ cập nhật tổng số bệnh nhân khi API trả về thành công và đúng định dạng mảng hợp lệ.
       if (patRes.status === 'fulfilled' && Array.isArray(patRes.value)) setPatientCount(patRes.value.length);
+      // Chỉ cập nhật tổng số lịch khám khi API trả về thành công và dữ liệu đúng dạng mảng.
       if (aptRes.status === 'fulfilled' && Array.isArray(aptRes.value)) setAppointmentCount(aptRes.value.length);
+      // Chỉ cập nhật danh sách thiết bị đăng nhập khi API terminals thành công và trả về mảng hợp lệ.
       if (termRes.status === 'fulfilled' && Array.isArray(termRes.value)) setTerminals(termRes.value);
     } finally {
       setLoadingTerminals(false);
     }
   }, []);
 
+  // Tự động tải thống kê số lượng và danh sách phiên đăng nhập thiết bị ngay khi vào trang cài đặt.
   useEffect(() => {
     fetchStatsAndDevices();
   }, [fetchStatsAndDevices]);
 
+  // Cập nhật ảnh đại diện mới vào state, localStorage, store xác thực và phát sự kiện đồng bộ cho các thành phần khác.
   const syncAvatarLocally = (avatarUri: string | null) => {
     const next = { ...docInfo, avatarUri };
     setDocInfo(next);
@@ -164,6 +178,7 @@ export const SettingsPage: React.FC = () => {
     window.dispatchEvent(new Event('doctor-profile-updated'));
   };
 
+  // Đọc file ảnh bác sĩ vừa chọn thành data URL để hiển thị tức thì và tải lên máy chủ lưu trữ.
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -171,6 +186,7 @@ export const SettingsPage: React.FC = () => {
     reader.onload = async () => {
       const dataUrl = String(reader.result);
       syncAvatarLocally(dataUrl);
+      // Thử tải ảnh đại diện qua endpoint upload multipart trước và chuyển sang cập nhật JSON nếu tải file thất bại.
       try {
         const updatedMe = await authApi.uploadAvatar(file);
         if (updatedMe?.avatar_url) {
@@ -178,6 +194,7 @@ export const SettingsPage: React.FC = () => {
         }
         showToast('Đã cập nhật ảnh đại diện Bác sĩ thành công.');
       } catch {
+        // Dự phòng lưu ảnh đại diện dạng data URL qua API updateMe và báo lỗi nếu máy chủ vẫn từ chối.
         try {
           const updatedMe = await authApi.updateMe({ avatar_url: dataUrl });
           if (updatedMe?.avatar_url) {
@@ -192,12 +209,15 @@ export const SettingsPage: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
+  // Đặt lại ảnh đại diện bác sĩ về mặc định ở giao diện cục bộ và gửi yêu cầu xóa ảnh trên máy chủ.
   const handleResetAvatar = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     syncAvatarLocally(null);
+    // Gọi API xóa ảnh đại diện trên máy chủ và fallback sang cập nhật avatar_url rỗng nếu endpoint xóa gặp lỗi.
     try {
       await authApi.deleteAvatar();
     } catch {
+      // Thử xóa liên kết avatar bằng API updateMe và bỏ qua lỗi mạng để giữ trải nghiệm đặt lại cục bộ mượt mà.
       try {
         await authApi.updateMe({ avatar_url: null });
       } catch {}
@@ -205,10 +225,12 @@ export const SettingsPage: React.FC = () => {
     showToast('Đã đặt lại ảnh đại diện mặc định (Chữ M nền xanh y tế).');
   };
 
+  // Kiểm tra tên không rỗng, chuẩn hóa thông tin chuyên môn bác sĩ rồi lưu đồng thời vào máy chủ và localStorage.
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editForm.name.trim()) return;
     setSavingProfile(true);
+    // Cập nhật hồ sơ bác sĩ ở local, store và máy chủ trong khối try/finally để luôn tắt trạng thái đang lưu.
     try {
       const updated: DoctorProfileInfo = {
         ...editForm,
@@ -233,6 +255,7 @@ export const SettingsPage: React.FC = () => {
         ...(updated.avatarUri === null ? { avatar_url: null } : {}),
       });
       window.dispatchEvent(new Event('doctor-profile-updated'));
+      // Đồng bộ xóa ảnh cũ hoặc cập nhật thông tin bác sĩ lên API và bỏ qua lỗi để không chặn đóng modal.
       try {
         if (updated.avatarUri === null && user?.avatar_url) {
           await authApi.deleteAvatar();
@@ -248,6 +271,7 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  // Kiểm tra hợp lệ mật khẩu cũ, độ dài 8-16 ký tự và khớp xác nhận trước khi gọi API đổi mật khẩu.
   const handleSavePassword = async (oldPwd: string, newPwd: string, confirmPwd: string) => {
     setPwdError('');
     if (!oldPwd.trim()) return setPwdError('Vui lòng nhập mật khẩu hiện tại.');
@@ -258,6 +282,7 @@ export const SettingsPage: React.FC = () => {
     if (oldPwd === newPwd) return setPwdError('Mật khẩu mới phải khác mật khẩu hiện tại.');
 
     setSavingPwd(true);
+    // Gửi yêu cầu đổi mật khẩu bác sĩ lên máy chủ, bắt lỗi API từ chối để hiển thị thông báo chi tiết.
     try {
       await authApi.changePassword({
         current_password: oldPwd,
@@ -278,7 +303,9 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  // Thu hồi phiên đăng nhập trên thiết bị được chọn, tải lại danh sách thiết bị và thông báo kết quả.
   const handleRevokeTerminal = async (terminalId: string) => {
+    // Gọi API xóa phiên đăng nhập thiết bị và bắt lỗi mạng hoặc máy chủ để báo không thể thu hồi phiên.
     try {
       await authApi.deleteTerminal(terminalId);
       await fetchStatsAndDevices();

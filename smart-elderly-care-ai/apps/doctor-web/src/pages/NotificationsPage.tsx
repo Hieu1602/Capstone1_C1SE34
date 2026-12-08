@@ -52,6 +52,7 @@ export const NotificationsPage: React.FC = () => {
 
   // Lắng nghe sự kiện đồng bộ từ thanh Navbar hoặc các tab/component khác (0ms)
   useEffect(() => {
+    // Đồng bộ danh sách ID thông báo đã đọc giữa các tab hoặc thành phần qua CustomEvent và localStorage.
     const handleSync = (e: Event) => {
       const customEvent = e as CustomEvent<SyncPayload>;
       const nextSet = customEvent.detail?.readIds ? new Set(customEvent.detail.readIds) : getStoredReadIds();
@@ -81,6 +82,7 @@ export const NotificationsPage: React.FC = () => {
 
   const loadData = useCallback(async () => {
     setIsRefreshing(true);
+    // Gọi song song API sự cố, bệnh nhân, lịch hẹn và thông báo bằng Promise.allSettled để tránh một lỗi làm hỏng cả trang.
     try {
       const [iRes, pRes, aRes, sRes] = await Promise.allSettled([
         incidentsApi.list(undefined, 100),
@@ -100,6 +102,7 @@ export const NotificationsPage: React.FC = () => {
     }
   }, []);
 
+  // Tải danh sách thông báo và lắng nghe sự kiện WebSocket cảnh báo mới hoặc xử lý sự cố để tự động làm mới.
   useEffect(() => {
     loadData();
     const unsub = doctorWebSocket.subscribe((data) => {
@@ -117,6 +120,7 @@ export const NotificationsPage: React.FC = () => {
     return () => unsub();
   }, [loadData]);
 
+  // Đưa phân trang thông báo về trang 1 mỗi khi người dùng thay đổi tab, mức độ cảnh báo hoặc từ khóa tìm kiếm.
   useEffect(() => setPage(1), [activeTab, severity, search]);
 
   // Đánh dấu đã đọc khi xem chi tiết
@@ -129,12 +133,14 @@ export const NotificationsPage: React.FC = () => {
     setShowModal(true);
   };
 
+  // Xác nhận tiếp nhận xử lý sự cố trên server, đánh dấu đã đọc cục bộ và gắn tên bác sĩ vào bản ghi.
   const handleAcknowledge = async (item: UnifiedNotification) => {
     if (item.rawIncidentId) incidentsApi.acknowledge(item.rawIncidentId).catch(console.warn);
     const next = markAsRead(item.id, item.rawIncidentId);
     setReadIds(next);
     const doctorUser = useDoctorAuthStore.getState().user;
     const doctorName = doctorUser?.full_name ? `BS. ${doctorUser.full_name}` : 'Bác sĩ phụ trách';
+    // Đối chiếu thông báo theo ID mục hoặc rawIncidentId để cập nhật đồng bộ danh sách và hộp thoại chi tiết đang mở.
     const isMatch = (n: UnifiedNotification) =>
       n.id === item.id || Boolean(n.rawIncidentId && n.rawIncidentId === item.rawIncidentId);
 
@@ -169,8 +175,10 @@ export const NotificationsPage: React.FC = () => {
     );
   };
 
+  // Tách memberId từ ghi chú sự cố lời mời để chấp nhận hoặc từ chối vào hộ gia đình và xác nhận sự cố.
   const handleRespondInvite = async (incident: Incident, action: 'accept' | 'reject') => {
     const memberId = incident.notes?.match(/MEMBER_ID:([a-fA-F0-9-]+)/)?.[1] || incident.device_id || incident.id;
+    // Gọi API phản hồi lời mời hộ gia đình, acknowledge sự cố tương ứng và làm mới store dữ liệu, ghi log nếu lỗi.
     try {
       await householdApi.respondInvite(memberId, action);
       await incidentsApi.acknowledge(incident.id, action === 'accept' ? 'Đã đồng ý vào nhà' : 'Đã từ chối vào nhà');

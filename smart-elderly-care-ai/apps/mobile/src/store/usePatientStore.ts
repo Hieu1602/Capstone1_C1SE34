@@ -117,6 +117,7 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
   isLoadingList: false,
 
   fetchPatientsList: async () => {
+    // Kiểm tra quyền tài khoản và hộ gia đình trước khi gọi API để chặn tải bệnh nhân khi chưa có nhà.
     try {
       const authState = require('./useAuthStore').useAuthStore.getState();
       const isSpecial = authState.userRole === 'admin' || authState.userRole === 'doctor' || authState.role === 'admin' || authState.role === 'doctor';
@@ -127,9 +128,11 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
     } catch {}
 
     set({ isLoadingList: true });
+    // Gọi API lấy danh sách người cao tuổi, đồng bộ hồ sơ đang chọn và xóa rỗng state nếu mất kết nối.
     try {
       const res = await patientApi.list();
       if (Array.isArray(res.data)) {
+        // Kiểm tra lại hộ gia đình sau phản hồi API để tránh ghi đè danh sách bệnh nhân nếu người dùng vừa rời hộ.
         try {
           const currentAuth = require('./useAuthStore').useAuthStore.getState();
           const currentIsSpecial = currentAuth.userRole === 'admin' || currentAuth.userRole === 'doctor' || currentAuth.role === 'admin' || currentAuth.role === 'doctor';
@@ -169,6 +172,7 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
   },
 
   createPatient: async (data: any) => {
+    // Gửi yêu cầu tạo hồ sơ bệnh nhân mới, tải lại danh sách và tự động chọn người vừa tạo hoặc ném lỗi API.
     try {
       const res = await patientApi.create(data);
       if (res.data) {
@@ -186,6 +190,7 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
   },
 
   deletePatient: async (patientId: string | number) => {
+    // Gọi API xóa hồ sơ bệnh nhân, cập nhật lại danh sách và chuyển sang người kế tiếp hoặc báo lỗi nếu thất bại.
     try {
       const res = await patientApi.delete(patientId);
       if (res.data?.success) {
@@ -206,6 +211,7 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
   },
 
   fetchReminders: async (patientId?: string | number) => {
+    // Kiểm tra quyền tài khoản và hộ gia đình trước khi tải nhắc nhở để tránh gọi API thừa khi chưa vào hộ.
     try {
       const authState = require('./useAuthStore').useAuthStore.getState();
       const isSpecial = authState.userRole === 'admin' || authState.userRole === 'doctor' || authState.role === 'admin' || authState.role === 'doctor';
@@ -226,6 +232,7 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
     } catch {}
 
     set({ isLoadingReminders: true });
+    // Tải lịch nhắc uống thuốc hôm nay, lọc trùng đơn bác sĩ, bắn thông báo khi đến giờ và fallback giữ state cũ.
     try {
       const firstPatient = get().patientsList?.[0];
       const targetId = patientId || get().activePatientId || firstPatient?.id || firstPatient?.elderly_id || undefined;
@@ -341,6 +348,7 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
       };
     });
 
+    // Đồng bộ trạng thái đã uống thuốc lên máy chủ và hoàn tác cập nhật lạc quan trên giao diện nếu API gặp lỗi.
     try {
       if (idOrName && !idOrName.startsWith('med-')) {
         const firstPatient = get().patientsList?.[0];
@@ -399,9 +407,11 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
   },
 
   fetchPatientRecord: async (patientId?: number | string | null, target_date?: string) => {
+    // Kiểm tra quyền và hộ gia đình trước khi tải bệnh án nhằm chặn gọi API khi tài khoản chưa thuộc hộ nào.
     try {
       const authState = require('./useAuthStore').useAuthStore.getState();
       const isSpecial = authState.userRole === 'admin' || authState.userRole === 'doctor' || authState.role === 'admin' || authState.role === 'doctor';
+      // Chặn tải bệnh án nếu không phải bác sĩ hay quản trị viên mà tài khoản chưa tham gia hộ gia đình nào.
       if (!isSpecial && (!authState.household_id || authState.has_house === false)) {
         set({ patientRecord: null, isLoadingPatient: false });
         return null;
@@ -409,11 +419,13 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
     } catch {}
 
     const targetId = patientId ?? get().activePatientId;
+    // Thoát sớm và xóa sạch bệnh án đang hiển thị nếu chưa xác định được mã người cao tuổi cần truy vấn.
     if (!targetId) {
       set({ patientRecord: null, isLoadingPatient: false });
       return null;
     }
     set({ isLoadingPatient: true });
+    // Gọi API lấy hồ sơ bệnh án chi tiết theo mã bệnh nhân và ngày chọn, đặt rỗng fallback nếu truy vấn lỗi.
     try {
       const res = await patientApi.getMedicalRecord(targetId, target_date);
       if (res.data && res.data.name && res.data.name.trim() !== '') {
@@ -432,6 +444,7 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
     set((state) => ({
       patientRecord: state.patientRecord ? { ...state.patientRecord, ...data } : (data as PatientMedicalRecord),
     }));
+    // Gửi cập nhật hồ sơ bệnh án lên máy chủ và ghi nhận lỗi dự phòng mà không làm gián đoạn phản hồi giao diện.
     try {
       const res = await patientApi.updateMedicalRecord(patientId, data);
       if (res.data) {
@@ -447,6 +460,7 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
   },
 
   enrollPatientFace: async (patientId: number | string, formData: FormData) => {
+    // Tải ảnh khuôn mặt đăng ký AI, thêm timestamp chống cache ảnh đại diện và ném lỗi nếu API thất bại.
     try {
       const res = await patientApi.enrollFace(patientId, formData);
       if (res.data) {

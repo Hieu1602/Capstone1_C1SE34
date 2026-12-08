@@ -52,6 +52,7 @@ export const EscalationStatusBanner: React.FC<EscalationStatusBannerProps> = ({
     return () => unsub();
   }, []);
 
+  // Ẩn banner cảnh báo leo thang khi không còn sự cố khẩn cấp nào đang chờ xử lý
   if (activeCriticalIncidents.length === 0) return null;
 
   return (

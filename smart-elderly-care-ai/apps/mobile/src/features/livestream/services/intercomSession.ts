@@ -72,6 +72,7 @@ export class IntercomSession {
                 ),
             30000,
         );
+        // Thiết lập luồng mic, ICE, SDP với camera và gọi fail để dọn phiên nếu đàm thoại lỗi
         try {
             const platform = this.options.platform;
             if (this.options.mode === "talk") {
@@ -89,6 +90,7 @@ export class IntercomSession {
             // Kết nối WebRTC duy nhất của phiên.
             const peer = platform.createPeer();
             this.peer = peer;
+            // Đánh dấu phiên đàm thoại đã kết nối, bật mic và đặt giới hạn tự ngắt sau 5 phút
             const markConnected = () => {
                 if (this.closed || this.connected) return;
                 this.connected = true;
@@ -267,6 +269,7 @@ export class IntercomSession {
              * @returns Không có giá trị trả về.
              */
             let settleTimer: ReturnType<typeof setTimeout> | undefined;
+            // Dọn toàn bộ timer, listener ICE và tín hiệu abort trước khi resolve hoặc reject kết nối
             const finish = (error?: Error) => {
                 clearTimeout(timer);
                 clearTimeout(settleTimer);
@@ -283,6 +286,7 @@ export class IntercomSession {
             const changed = () => {
                 if (peer.iceGatheringState === "complete") finish();
             };
+            // Hoàn tất thu thập ICE ngay khi hết candidate hoặc đặt timeout 800ms tránh chờ quá lâu
             const onCandidate = (event: Event & { candidate?: unknown }) => {
                 if (!event.candidate) {
                     finish();
