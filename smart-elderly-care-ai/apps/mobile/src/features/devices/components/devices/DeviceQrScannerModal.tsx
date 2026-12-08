@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Modal quét mã QR / mã vạch S/N trên ứng dụng di động dùng `expo-camera` (nạp động an toàn),
+ * đo khung ngắm giới hạn vùng quét, bỏ qua mã MAC và hỗ trợ nhập tay mã S/N dự phòng.
+ */
 // Modal mở camera quét mã QR hoặc mã vạch S/N thiết bị kèm kiểm tra khung ngắm và nhập tay.
 import React, { useEffect, useRef, useState } from 'react';
 import {

@@ -1,4 +1,10 @@
-"""Kiểm thử không cần camera thật: auth, API, stale frames và ghi lỗi."""
+"""
+TỔNG QUAN FILE:
+Bộ unit test cho dịch vụ camera Tapo (`tapo_camera`) không cần phần cứng camera thật.
+Kiểm thử mã hóa thông tin RTSP, khung hình quá hạn (stale frame), throttling AI, dọn tệp ghi cũ, xác thực HTTP, snapshot, MJPEG, PTZ và truy vấn lịch sử SD.
+
+Kiểm thử không cần camera thật: auth, API, stale frames và ghi lỗi.
+"""
 import asyncio
 import os
 from pathlib import Path
@@ -34,6 +40,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertFalse(camera.is_connected())
         camera._updated = time.monotonic()
         frame = camera.get_latest_frame()
+        assert frame is not None
         frame[:] = 255
         self.assertFalse(camera._frame.any())
 
@@ -204,6 +211,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status, 202)
             self.assertEqual((await self.client.post("/recordings", json={"seconds": 1}, auth=self.auth)).status, 409)
             release.set()
+            assert self.recorder.task is not None
             await asyncio.wait_for(self.recorder.task, 10)
         self.assertIsNotNone(self.recorder.error)
         self.assertEqual(list(Path(self.temp.name).iterdir()), [])

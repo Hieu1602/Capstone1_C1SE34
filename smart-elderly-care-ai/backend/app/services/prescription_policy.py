@@ -1,6 +1,9 @@
 """
-prescription_policy.py – Chỉ BÁC SĨ đang phụ trách bệnh nhân mới được thêm / sửa / xóa đơn thuốc.
-Chủ nhà, người nhà, người chăm sóc chỉ được xem (đơn thuốc là chỉ định y khoa).
+TỔNG QUAN FILE: prescription_policy.py (backend/app/services/prescription_policy.py)
+- Vai trò: Chính sách phân quyền nghiệp vụ cho Đơn thuốc và Hồ sơ Bệnh nhân:
+  chỉ Bác sĩ đang phụ trách (`HouseMember` ACTIVE thuộc hộ gia đình) mới được thêm/sửa/xóa đơn thuốc;
+  Chủ nhà / Người nhà chỉ có quyền xem đơn thuốc và truy cập/quản lý lịch theo cờ quyền trong nhà.
+- Ai gọi: Các endpoint bác sĩ (`doctor.py`), nhắc thuốc (`reminders.py`) và bệnh nhân (`patients.py`).
 """
 
 import uuid
@@ -16,8 +19,10 @@ FAMILY_VIEW_ONLY_DETAIL = "Chỉ bác sĩ phụ trách mới được thêm, s�
 NOT_ASSIGNED_DETAIL = "Bạn không phải bác sĩ phụ trách bệnh nhân này nên không thể thay đổi đơn thuốc."
 
 
-# Kiểm tra vai trò người dùng có phải là bác sĩ kê đơn không.
 def is_prescriber_role(role) -> bool:
+    """
+    Kiểm tra chuỗi vai trò `role` có phải là bác sĩ được phép kê đơn (`'doctor'`) hay không.
+    """
     return str(role or "").lower() == "doctor"
 
 
@@ -53,7 +58,14 @@ async def _get_patient_and_membership(
 
 
 async def ensure_can_edit_prescriptions(db: AsyncSession, user, elderly_id: str) -> uuid.UUID:
-    """Trả về UUID bệnh nhân nếu người dùng là bác sĩ thuộc nhà của bệnh nhân; ngược lại 403/404."""
+    """
+    Xác minh `user` phải là bác sĩ đang phụ trách trong cùng căn nhà của bệnh nhân `elderly_id`.
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - user: Tài khoản đang thao tác trên đơn thuốc.
+    - elderly_id: Chuỗi UUID hồ sơ người cao tuổi.
+    Trả về: `UUID` của bệnh nhân nếu hợp lệ; ném HTTP 401/403/404 nếu thiếu quyền kê đơn.
+    """
     # Trả về HTTP 401 nếu người dùng chưa xác thực trước khi kiểm tra quyền sửa đơn thuốc
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Chưa xác thực.")
@@ -73,7 +85,12 @@ async def ensure_can_access_patient(
     elderly_id: str,
     require_manage_records: bool = False,
 ) -> uuid.UUID:
-    """Cho phép admin, chủ nhà hoặc thành viên ACTIVE trong nhà truy cập hồ sơ bệnh nhân."""
+    """
+    Kiểm tra quyền xem (hoặc quản lý lịch) hồ sơ người cao tuổi của Admin, Chủ nhà hoặc Thành viên `ACTIVE`.
+
+    - require_manage_records: Đặt `True` nếu thao tác cần quyền chỉnh sửa hồ sơ/lịch (`can_manage_records`).
+    Trả về: `UUID` hợp lệ của bệnh nhân; ném HTTP 403 nếu không có quyền truy cập.
+    """
     patient_uuid, _, house, member = await _get_patient_and_membership(db, user, elderly_id)
     if (getattr(user, "role", "") or "").lower() == "admin":
         return patient_uuid
@@ -104,7 +121,11 @@ async def resolve_accessible_patient_id(
     patient_id: str | None,
     require_manage_records: bool = False,
 ) -> uuid.UUID | None:
-    """Xác thực patient_id được truyền hoặc chọn hồ sơ đầu tiên trong nhà của user."""
+    """
+    Xác thực quyền truy cập `patient_id` truyền vào, hoặc tự chọn hồ sơ người cao tuổi đầu tiên trong nhà nếu bỏ trống.
+
+    Trả về: `UUID` bệnh nhân hợp lệ hoặc `None` nếu tài khoản chưa có nhà / chưa có hồ sơ người cao tuổi.
+    """
     # Chặn yêu cầu chưa xác thực bằng lỗi HTTP 401 trước khi phân giải mã bệnh nhân truy cập được.
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Chưa xác thực.")

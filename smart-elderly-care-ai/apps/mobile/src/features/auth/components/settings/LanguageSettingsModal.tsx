@@ -1,6 +1,9 @@
-// ==============================================================================
-// LanguageSettingsModal – Modal chuyển đổi ngôn ngữ ứng dụng (Tiếng Việt / English)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: LanguageSettingsModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Modal trượt ngang cho phép chuyển đổi ngôn ngữ toàn ứng dụng giữa Tiếng Việt (`vi`) và Tiếng Anh (`en`).
+ * - Ai gọi / Nơi sử dụng: `GeneralSettingsModal` / `ProfileScreen` trong `mobile`.
+ * - Luồng dữ liệu: Nhận `languageMode` hiện tại -> gọi `onSelectLanguage` và đóng modal khi chọn xong.
+ */
 
 import React from "react";
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';

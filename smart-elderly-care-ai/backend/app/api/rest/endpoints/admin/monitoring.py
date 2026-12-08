@@ -1,10 +1,9 @@
 """
-monitoring.py – Phân hệ 3: Giám sát hoạt động hệ thống (System Monitoring).
-Chức năng:
-- Theo dõi tình trạng hoạt động của máy chủ và 5 dịch vụ backend cốt lõi.
-- Theo dõi hiệu năng hệ thống (CPU, RAM, Disk, Uptime) theo thời gian thực.
-- Phát hiện lỗi ứng dụng, lỗi kết nối dịch vụ và sự cố vận hành (Incidents).
-- Giám sát luồng telemetry và thiết bị IoT online/offline.
+TỔNG QUAN FILE: monitoring.py (backend/app/api/rest/endpoints/admin/monitoring.py)
+- Vai trò: Phân hệ 3 của Web Admin — API giám sát sức khỏe hệ thống: kiểm tra trạng thái & độ trễ của
+  5 dịch vụ cốt lõi (FastAPI, PostgreSQL, Redis, MQTT Broker, Doctor Web), đo CPU/RAM/Disk và theo dõi sự cố vận hành.
+- Ai gọi: Trang Giám sát Hệ thống trên cổng Web Admin (`apps/web`).
+- Luồng xử lý: Chạy probe TCP / `SELECT 1` / Redis ping / `psutil` theo thời gian thực khi Admin mở trang giám sát.
 """
 
 import asyncio
@@ -25,7 +24,14 @@ router = APIRouter()
 
 
 async def _probe_tcp_port(host: str, port: int, timeout: float = 1.0) -> Dict[str, Any]:
-    """Kiểm tra socket TCP trực tiếp đến cổng dịch vụ và đo độ trễ mạng."""
+    """
+    Kiểm tra kết nối TCP tới một cặp `host:port` để xác định dịch vụ đang sống (`healthy`) hay mất kết nối (`down`).
+
+    - host: Địa chỉ IP/hostname cần dò.
+    - port: Cổng TCP của dịch vụ.
+    - timeout: Thời gian chờ tối đa (giây).
+    Trả về: Dict `{"status": "healthy"|"down", "latency_ms": float}`.
+    """
     start = time.perf_counter()
     # Mở kết nối TCP kèm giới hạn thời gian để đo độ trễ cổng dịch vụ và báo down nếu quá hạn
     try:
@@ -47,11 +53,11 @@ async def get_services_health(
     current_user: User = Depends(get_current_admin),
 ) -> List[Dict[str, Any]]:
     """
-    Giám sát sức khỏe các vi dịch vụ cốt lõi:
-    1. FastAPI Core ASGI
-    2. PostgreSQL 16 (TimescaleDB)
-    3. Redis Cache & PubSub
-    4. EMQX MQTT Broker
+    Kiểm tra sức khỏe và độ trễ của 5 dịch vụ nền tảng: FastAPI Core, PostgreSQL 16, Redis, EMQX MQTT và Doctor Web.
+
+    - db: Phiên làm việc DB dùng để chạy `SELECT 1` đo độ trễ SQL.
+    - current_user: Tài khoản Admin đang thực hiện kiểm tra.
+    Trả về: Danh sách thông tin trạng thái, CPU/RAM và độ trễ của từng dịch vụ.
     """
     services = []
 
@@ -169,7 +175,11 @@ async def get_services_health(
 
 @router.get("/metrics", summary="Chỉ số hiệu năng phần cứng CPU, RAM, Disk")
 async def get_metrics() -> Dict[str, Any]:
-    """Đọc dữ liệu thời gian thực về tải CPU, bộ nhớ RAM và ổ đĩa."""
+    """
+    Đọc thông số phần cứng thời gian thực (phần trăm CPU, RAM đã dùng/tổng, dung lượng đĩa) qua `psutil`.
+
+    Trả về: Dict các chỉ số phần cứng hiện tại (dùng giá trị fallback nếu môi trường không hỗ trợ `psutil`).
+    """
     # Đọc thông số CPU, RAM và dung lượng đĩa thực tế qua psutil, dùng dữ liệu dự phòng nếu thư viện lỗi
     try:
         import psutil

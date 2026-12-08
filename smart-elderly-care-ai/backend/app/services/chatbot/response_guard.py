@@ -1,13 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-response_guard.py – Bộ phòng vệ an toàn & Phân loại phạm vi y tế cho Chatbot SECA.
-Vị trí: backend/app/services/chatbot/response_guard.py
-
-Chức năng:
-1. Intent & Scope Classification: Nhận diện câu hỏi ngoài phạm vi y tế (lập trình, viết code, toán, thơ, giải trí...)
-   để từ chối lịch sự, tránh việc RAG nhặt bừa cẩm nang y tế trả lời bừa bãi.
-2. Leakage Protection: Ngăn chặn và loại bỏ triệt để việc rò rỉ prompt nội bộ, metadata kỹ thuật (BR-5, CLINICAL CONTEXT).
-3. Markdown Normalization: Chuẩn hóa thực thể HTML, khoảng trắng thừa và ký tự escape lỗi.
+TỔNG QUAN FILE: response_guard.py (services/chatbot)
+- Vai trò: Lớp bảo vệ đầu vào và đầu ra cho chatbot (chặn chửi thề, spam ký tự vô nghĩa, câu hỏi ngoài phạm vi y tế, và ẩn thông tin nhạy cảm khi trả lời).
+- Ai gọi / Nơi sử dụng: ChatbotRAGService (`rag_service.py`) gọi trước khi xử lý truy vấn và sau khi nhận văn bản trả lời từ LLM.
+- Luồng dữ liệu: Câu hỏi vào -> chuẩn hóa teencode/leetspeak & kiểm tra từ vựng hợp lệ -> từ chối lịch sự nếu sai phạm vi/tục tĩu; phản hồi ra -> giải mã HTML, che SĐT cá nhân và xóa vết rò rỉ system prompt.
 """
 from __future__ import annotations
 
@@ -238,8 +234,8 @@ class ResponseGuard:
             r"[áàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]", re.IGNORECASE
         )
 
-        # Kiểm tra một từ có hợp lệ tiếng Việt có dấu hoặc không dấu để lọc câu hỏi vô nghĩa.
         def _is_valid_word(w: str) -> bool:
+            """Kiểm tra một từ có nằm trong từ vựng tiếng Việt/Anh chuẩn hoặc có dấu thanh hợp lệ hay không."""
             if w in COMMON_VOCABULARY:
                 return True
             if VIETNAMESE_TONE_PATTERN.search(w):
@@ -326,12 +322,12 @@ class ResponseGuard:
 
     @classmethod
     def sanitize_response(cls, text: str) -> str:
-        """
-        Làm sạch văn bản phản hồi:
-        - Unescape HTML entities (&#x67; -> g, &amp; -> &)
-        - ẨN TRIỆT ĐỂ SỐ ĐIỆN THOẠI CÁ NHÂN để bảo vệ quyền riêng tư người dùng
-        - Xóa bỏ triệt để các vết rò rỉ prompt / metadata hệ thống
-        - Chuẩn hóa khoảng trắng và dòng trống thừa
+        """Làm sạch câu trả lời trước khi gửi người dùng: giải mã HTML, che số điện thoại cá nhân và xóa dấu vết system prompt.
+
+        Tham số:
+            text: Chuỗi phản hồi thô từ LLM hoặc bộ tổng hợp cục bộ.
+        Trả về:
+            Chuỗi Markdown sạch, an toàn quyền riêng tư.
         """
         if not text:
             return ""

@@ -100,6 +100,7 @@ def _build_test_app(mock_db: AsyncMock, state: dict) -> FastAPI:
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử từ chối tạo mới và cập nhật lịch hẹn với mốc thời gian trong quá khứ.
 @pytest.mark.asyncio
 async def test_create_and_update_reject_past_scheduled_at():
     db = AsyncMock()
@@ -175,6 +176,7 @@ async def test_create_and_update_reject_past_scheduled_at():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử thông báo tạo lịch dùng đúng tên loại khám hoặc nhãn tiếng Việt, không lộ mã enum.
 @pytest.mark.asyncio
 async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_type():
     doc_id = uuid.uuid4()
@@ -242,6 +244,7 @@ async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_typ
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử chuỗi lịch định kỳ lưu đầy đủ thông tin buổi khám và trả danh sách created_appointments.
 @pytest.mark.asyncio
 async def test_recurring_series_persists_exam_fields_and_returns_created_appointments():
     doc_id = uuid.uuid4()
@@ -366,6 +369,7 @@ async def test_recurring_series_persists_exam_fields_and_returns_created_appoint
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử phân quyền bác sĩ phụ trách hộ gia đình và điều kiện doctor_id khi admin đặt lịch.
 @pytest.mark.asyncio
 async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_guard():
     doc_id = uuid.uuid4()
@@ -480,6 +484,7 @@ async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_gua
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử xác nhận lịch đã dời giờ đồng bộ xác nhận luôn sự cố APPOINTMENT_RESCHEDULED.
 @pytest.mark.asyncio
 async def test_rescheduled_appointment_confirm_and_incident_ack_sync():
     apt_id = uuid.uuid4()
@@ -594,6 +599,7 @@ async def test_rescheduled_appointment_confirm_and_incident_ack_sync():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử _get_redis_safe của VoiceReminderSchedulerService await sạch sẽ không phát RuntimeWarning.
 @pytest.mark.asyncio
 async def test_voice_reminder_get_redis_safe_awaits_cleanly_without_runtime_warning():
     svc = VoiceReminderSchedulerService()
@@ -624,6 +630,7 @@ async def test_voice_reminder_get_redis_safe_awaits_cleanly_without_runtime_warn
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử endpoint /patients/*/busy-slots ẩn PII cùng quyền dời và hủy lịch từ phía gia đình.
 @pytest.mark.asyncio
 async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards():
     fam_id = uuid.uuid4()

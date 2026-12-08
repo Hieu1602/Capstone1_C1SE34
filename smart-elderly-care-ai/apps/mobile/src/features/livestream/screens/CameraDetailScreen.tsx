@@ -1,5 +1,23 @@
 /**
- * Ghép Header, Live View, thanh thao tác, lưới chức năng, danh sách Playback và SOS.
+ * ============================================================================
+ * TỔNG QUAN FILE: CameraDetailScreen.tsx (apps/mobile/src/features/livestream/screens/)
+ * ============================================================================
+ * - Vai trò: Màn hình chi tiết camera chính, ghép nối thanh tiêu đề, khung xem trực tiếp,
+ *   thanh 4 thao tác nhanh, panel điều khiển (Talk / Call / Pan-Tilt), lưới 5 chức năng,
+ *   danh sách Video sự cố, nút gọi khẩn cấp SOS 115 và các modal Xem lại & Tải xuống,
+ *   Cài đặt camera, Chăm sóc AI, Cấu hình RTSP và Xác nhận xóa thiết bị.
+ * - Ai gọi / Nơi sử dụng:
+ *   + `AppNavigator.tsx`: đăng ký route `<Stack.Screen name="CameraDetail" component={CameraDetailScreen} />`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1) Kiểm tra quyền xem camera (`canViewCamera`); nếu bị thu hồi quyền thì báo lỗi và quay lại.
+ *   2) Xác định `effectiveCameraId` theo ưu tiên `route.params` -> `useDeviceStore.camera` ->
+ *      camera đầu tiên trong `iotDevices`, rồi khởi tạo `useCameraConnection` và `useCameraIntercom`.
+ *   3) Đồng bộ âm lượng loa vật lý của camera với `useCameraSpeakerVolumeStore` và debounce
+ *      lưu lên API (`setSpeakerVolume`) 250ms để tránh gửi quá nhiều request khi kéo thanh trượt.
+ *   4) Quản lý modal `"recordings"` (gồm tab `"playback"` dùng `CameraTimeline` và tab `"download"`
+ *      hiển thị ảnh chụp/clip thủ công trong 30 ngày từ AWS S3), modal `"ai_care"`, `"settings"`,
+ *      modal cấu hình RTSP và modal xóa camera.
+ * ============================================================================
  */
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
@@ -51,11 +69,15 @@ import CameraControlIcon from "../components/CameraControlIcon";
 import type { CameraMoveDirection } from "../hooks/useCameraConnection";
 import { getAlertConfig, formatFriendlyTime } from "../../alerts/utils/alertConfig";
 import { cameraDetailStyles as styles } from "./cameraDetailStyles";
+
+/** Props điều hướng và tham số route đầu vào cho màn hình chi tiết camera. */
 interface Props {
+    /** Đối tượng điều hướng dùng để quay lại hoặc chuyển sang màn hình sự cố/cảnh báo/SOS. */
     navigation: {
         goBack: () => void;
         navigate?: (screen: string, params?: any) => void;
     };
+    /** Tham số truyền từ màn hình trước (ID camera, tên, phòng, streamUrl, tab hoặc panel mở sẵn). */
     route?: {
         params?: {
             cameraId?: string;
@@ -67,19 +89,25 @@ interface Props {
         };
     };
 }
+
+/** Loại modal phụ đang mở trên màn hình chi tiết camera (Cài đặt, Bản ghi, Chăm sóc AI hoặc đóng). */
 type DetailSheet = "settings" | "recordings" | "ai_care" | null;
+
 /**
- * Ghép các component với hook video/audio và modal bản ghi/cài đặt.
- * @param props - Điều hướng và tham số camera.
- * @param props.navigation - Bộ điều hướng dùng cho thao tác quay lại.
- * @param props.route - ID, tên và phòng của camera được chọn.
- * @returns Cây giao diện React theo props và theme hiện tại.
- * @remarks Tác động: Các hook quản lý kết nối; thao tác SOS và mở video sự kiện có thể rời ứng dụng.
+ * Màn hình chi tiết camera: ghép các component giao diện với hook kết nối video/audio và các modal phụ.
+ * @param props - Điều hướng và tham số camera được chọn.
+ * @param props.navigation - Bộ điều hướng dùng cho thao tác quay lại hoặc mở màn hình liên quan.
+ * @param props.route - Chứa ID, tên, phòng, URL luồng và tab/panel khởi tạo (nếu có).
+ * @returns Cây giao diện màn hình chi tiết camera theo theme hiện tại.
+ * @remarks Tác động: Các hook tự quản lý polling/WebRTC; thao tác SOS và mở video sự kiện có thể chuyển màn hình.
  */
 export default function CameraDetailScreen({ navigation, route }: Props) {
+    // Lấy vùng an toàn tai thỏ/thanh điều hướng và bảng màu theme hiện tại.
     const insets = useSafeAreaInsets();
     const { colors, isDarkMode } = useTheme();
+    // Trạng thái mở modal cấu hình đường dẫn RTSP của camera.
     const [showRtspConfigModal, setShowRtspConfigModal] = useState<boolean>(false);
+    // Kiểm tra vai trò và quyền hạn từ store xác thực để phân quyền xem camera và quản trị thiết bị.
     const { permissions, userRole, role } = useAuthStore();
     const isOwnerOrAdmin =
         userRole === 'admin' ||
@@ -120,10 +148,12 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         navigation.goBack();
     };
 
+    // Lấy thông tin camera mặc định từ store phòng trường hợp mở màn hình không có route.params đầy đủ.
     const storeCamera = useDeviceStore((state) => state.camera);
     const iotDevices = useDeviceStore((state) => state.iotDevices);
     const defaultCam = (iotDevices || []).find((d) => d.type === "camera");
 
+    // Tính toán ID, tên, vị trí phòng và streamUrl hiệu lực theo thứ tự ưu tiên: route.params -> storeCamera -> defaultCam.
     const effectiveCameraId =
         route?.params?.cameraId ||
         storeCamera?.id ||
@@ -146,24 +176,29 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         defaultCam?.streamUrl ||
         "";
 
+    // ID camera đang được chọn điều khiển (có thể đổi khi người dùng bấm chọn ô khác trong lưới 2x2).
     const [selectedCameraId, setSelectedCameraId] = useState<string | undefined>(
         effectiveCameraId,
     );
+    // Chất lượng video luồng trực tiếp ("1080p" | "720p" | "auto").
     const [quality, setQuality] = useState<VideoQuality>("auto");
+    // Khởi tạo hook kết nối video/cài đặt và hook đàm thoại/âm thanh WebRTC cho camera đang chọn.
     const connection = useCameraConnection(selectedCameraId, quality);
     const intercom = useCameraIntercom(connection, selectedCameraId);
+    // Đọc/ghi mức âm lượng loa phần cứng của camera được cache cục bộ theo cameraId.
     const cachedCameraSpeakerVolume = useCameraSpeakerVolumeStore(
         (state) => state.volumes[cameraSpeakerVolumeKey(selectedCameraId)],
     );
     const setCachedCameraSpeakerVolume = useCameraSpeakerVolumeStore((state) => state.setVolume);
     const [cameraSpeakerVolume, setCameraSpeakerVolume] = useState(cachedCameraSpeakerVolume ?? 80);
+    // Danh sách sự cố từ store; lọc chỉ giữ sự cố có video clip thuộc đúng camera đang xem.
     const allIncidents = useAlertStore((state) => state.incidents);
     // Chỉ sự cố có video ghi hình của camera đang xem.
     const incidents = useMemo(
         () => allIncidents.filter((i) => i.video_clip_url && (!effectiveCameraId || !i.device_id || i.device_id === effectiveCameraId)),
         [allIncidents, effectiveCameraId],
     );
-    // Điều hướng sang màn hình IncidentDetail kèm đầy đủ thông tin và video clip của sự cố đã chọn
+    // Điều hướng sang màn hình IncidentDetail kèm đầy đủ thông tin và video clip của sự cố đã chọn.
     const openIncidentVideo = (item: (typeof incidents)[number]) =>
         navigation.navigate?.("IncidentDetail", {
             incidentId: item.id,
@@ -183,17 +218,22 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
     const [panel, setPanel] = useState<CameraPanel>(null);
     // Hiện/ẩn thanh kéo âm lượng khi nhấn nút loa trên QuickActionBar.
     const [showVolumeControl, setShowVolumeControl] = useState(false);
+    // Timer và dữ liệu tạm phục vụ debounce lưu âm lượng loa camera lên backend.
     const cameraSpeakerVolumeSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pendingCameraSpeakerVolume = useRef<{ volume: number; cameraId?: string } | null>(null);
-    // Modal cài đặt hoặc danh sách Playback đang hiển thị.
+    // Modal cài đặt, Chăm sóc AI hoặc danh sách Playback đang hiển thị.
     const [sheet, setSheet] = useState<DetailSheet>(route?.params?.tab === "playback" ? "recordings" : null);
+    // URI video hoặc ảnh xem trước trong tab Tải xuống của modal bản ghi.
     const [recordingUri, setRecordingUri] = useState("");
     const [previewImageUri, setPreviewImageUri] = useState("");
+    // Tab hiện tại trong modal Bản ghi: "playback" (Xem lại) hoặc "download" (Tải xuống).
     const [archiveTab, setArchiveTab] = useState<"playback" | "download">("playback");
+    // Danh sách tệp ảnh chụp/video thủ công đã lưu và trạng thái đang tải/tải xuống/xóa.
     const [archiveFiles, setArchiveFiles] = useState<ArchivedRecording[]>([]);
     const [loadingArchive, setLoadingArchive] = useState(false);
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    // Bộ đếm request tránh xung đột kết quả phát/tải tệp và giá trị Animated chuyển tab bản ghi.
     const recordingRequest = useRef(0);
     const archiveFade = useRef(new Animated.Value(1)).current;
     // Tạo hiệu ứng mờ dần hiển thị mượt mà mỗi khi mở sheet hoặc đổi tab xem bản ghi
@@ -384,10 +424,8 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         }
     }, []);
     /**
-     * Mở/đóng modal cài đặt hoặc Playback sau khi dừng audio.
-     * @param next - settings, recordings hoặc null để đóng.
-     * @returns Không có giá trị trả về.
-     * @remarks Tác động: Đóng intercom và cập nhật modal đang chọn.
+     * Lưu cấu hình nguồn RTSP mới cho camera lên backend và cập nhật store mặc định nếu được chọn.
+     * @param deviceData - Thông tin cấu hình camera từ form `StepCameraRtspConfig`.
      */
     const handleApplyRtspConfig = async (deviceData: {
         name: string;
@@ -397,7 +435,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         ip: string;
         isDefault: boolean;
     }) => {
-        // Cập nhật cấu hình RTSP lên server, lưu camera mặc định và vẫn làm mới kết nối khi lỗi
+        // Cập nhật cấu hình RTSP lên server, lưu camera mặc định và vẫn làm mới kết nối khi lỗi.
         try {
             setShowRtspConfigModal(false);
             if (selectedCameraId) {
@@ -405,6 +443,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                     stream_url: deviceData.streamUrl,
                 });
             }
+            // Nếu người dùng đánh dấu đây là camera mặc định thì lưu vào useDeviceStore.
             if (deviceData.isDefault) {
                 useDeviceStore.getState().setCameraDefault({
                     id: selectedCameraId || "cam-default",
@@ -428,7 +467,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         }
     };
 
-    // Dừng intercom và đóng thanh âm lượng trước khi mở modal bản ghi hoặc cài đặt camera
+    // Dừng intercom và đóng thanh âm lượng trước khi mở modal bản ghi, cài đặt hoặc chăm sóc AI.
     const openSheet = (next: DetailSheet) => {
         if (next === "recordings") {
             intercom.stop();
@@ -438,14 +477,14 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         setSheet(next);
     };
     /**
-     * Chuyển panel Talk/Voice Call/Pan-Tilt hoặc đóng panel.
-     * @param next - Panel mới; null để trở về Function Grid.
-     * @returns Không có giá trị trả về.
+     * Chuyển panel Talk/Voice Call/Pan-Tilt hoặc đóng panel để quay về Function Grid.
+     * @param next - Panel mới; `null` để đóng panel và hiển thị lại dashboard dưới video.
      */
     const changePanel = (next: CameraPanel) => {
         setPanel(next);
         setFeedback(null);
     };
+    // Chuẩn hóa tên camera hiển thị (loại bỏ tiền tố "Camera Camera " nếu bị lặp) và style dùng chung.
     const name = (
         connection.status?.name ||
         effectiveCameraName ||
@@ -490,11 +529,13 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             style={[styles.screen, { backgroundColor: colors.background }]}
             edges={["top", "bottom"]}
         >
+            {/* Thanh tiêu đề trên cùng: nút quay lại, tên camera và nút cài đặt (chỉ hiện cho chủ hộ/admin) */}
             <CameraDetailHeader
                 name={name}
                 onBack={() => navigation.goBack()}
                 onSettings={isOwnerOrAdmin ? () => openSheet("settings") : undefined}
             />
+            {/* Khung xem video trực tiếp 16:9 (hỗ trợ lưới 2x2 và toàn màn hình ngang) */}
             <CameraViewer
                 connection={connection}
                 intercom={intercom}
@@ -504,6 +545,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                 selectedCameraId={selectedCameraId}
                 showVolumeControl={!panel && showVolumeControl}
             />
+            {/* Thanh 4 thao tác nhanh ngay dưới video: Chụp ảnh, Ghi hình, Loa camera, Gọi thoại */}
             <QuickActionBar
                 recording={connection.isRecording}
                 speakerEnabled={
@@ -521,7 +563,9 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                 onSpeakerToggle={() => setShowVolumeControl((prev) => !prev)}
                 onCall={() => changePanel("call")}
             />
+            {/* Vùng điều khiển nửa dưới màn hình: thông báo trạng thái, panel chức năng hoặc dashboard cuộn */}
             <View style={styles.controls}>
+                {/* Thông báo tiến trình đang quay video thủ công khi đang ở giao diện dashboard */}
                 {!panel && connection.isRecording && (
                     <Text
                         accessibilityLiveRegion="polite"
@@ -530,6 +574,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                         {`Đang quay video camera (${connection.recordingSeconds}s)… Bấm lại nút quay để dừng và lưu.`}
                     </Text>
                 )}
+                {/* Thông báo trạng thái kết nối âm thanh hoặc lỗi micro khi chưa mở panel điều khiển */}
                 {!panel &&
                     (intercom.state === "connecting" ||
                         intercom.state === "connected" ||
@@ -547,6 +592,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                     : "Đang nghe âm thanh camera")}
                         </Text>
                     )}
+                {/* Panel điều khiển trượt (Đàm thoại / Gọi thoại / Xoay PTZ) thay thế dashboard khi được mở */}
                 <CameraControlPanel
                     panel={panel}
                     onPanelChange={changePanel}
@@ -558,8 +604,10 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                     canManageAudio={isOwnerOrAdmin}
                     feedback={feedback}
                 />
+                {/* Dashboard mặc định hiển thị khi không có panel nào đang mở */}
                 {!panel && (
                     <ScrollView contentContainerStyle={styles.dashboard}>
+                        {/* Lưới 5 chức năng chính: Đàm thoại, Xoay camera, Còi báo động, Chế độ riêng tư, Chăm sóc AI */}
                         <FunctionGrid
                             onTalk={() => changePanel("talk")}
                             onPanTilt={() => changePanel("pan")}
@@ -579,6 +627,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                             }}
                             careActive={connection.fallDetection === true}
                         />
+                        {/* Nút dẫn vào màn hình "Xem lại & Tải xuống" lịch sử ghi hình */}
                         <TouchableOpacity
                             accessibilityRole="button"
                             onPress={() => openSheet("recordings")}
@@ -599,6 +648,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                             />
                         </TouchableOpacity>
 
+                        {/* Thẻ "Video sự cố" hiển thị tối đa 5 cảnh báo có video clip gần nhất của camera này */}
                         <View style={[styles.card, cardStyle, styles.alertCard]}>
                             <View style={styles.alertCardHeader}>
                                 <View style={styles.alertHeaderTitleGroup}>
@@ -763,6 +813,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                     </ScrollView>
                 )}
             </View>
+            {/* Nút gọi khẩn cấp SOS 115 nổi cố định ở góc dưới màn hình */}
             <TouchableOpacity
                 accessibilityRole="button"
                 style={styles.sos}
@@ -772,12 +823,14 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                 <Ionicons name="call" size={18} color="#FFF" />
                 <Text style={styles.sosText}>SOS 115</Text>
             </TouchableOpacity>
+            {/* Modal đa năng: toàn màn hình cho "Xem lại & Tải xuống", hoặc bottom sheet cho "Chăm sóc AI" & "Cài đặt" */}
             <Modal
                 visible={sheet !== null}
                 transparent={sheet !== "recordings"}
                 animationType="slide"
                 onRequestClose={() => setSheet(null)}
             >
+                {/* Nhánh 1: Giao diện toàn màn hình chứa 2 tab "Xem lại" (Timeline) và "Tải xuống" (Kho lưu trữ S3) */}
                 {sheet === "recordings" ? (
                     <View
                         style={[
@@ -790,6 +843,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                         ]}
                     >
                         <StatusBar barStyle={isDarkMode ? "light-content" : "dark-content"} />
+                        {/* Thanh đầu modal bản ghi: nút quay lại và 2 tab chuyển đổi Xem lại / Tải xuống */}
                         <View style={styles.archiveHeader}>
                             <TouchableOpacity
                                 accessibilityRole="button"
@@ -825,12 +879,15 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                     </TouchableOpacity>
                                 ))}
                             </View>
+                            {/* Nội dung theo tab đang chọn kèm hiệu ứng mờ dần archiveFade */}
                             <Animated.View style={[{ flex: 1 }, { opacity: archiveFade }]}>
                                 <ScrollView contentContainerStyle={styles.archiveContent}>
+                                    {/* Tab "Xem lại": render CameraTimeline; Tab "Tải xuống": xem trước ảnh/video và danh sách tệp */}
                                     {archiveTab === "playback" ? (
                                         <CameraTimeline key={selectedCameraId || "default"} cameraId={selectedCameraId} />
                                     ) : (
                                         <View style={styles.downloadContent}>
+                                            {/* Khung xem trước ảnh chụp nhanh khi người dùng chọn mở một ảnh */}
                                             {previewImageUri ? <>
                                                 <Image
                                                     source={{ uri: previewImageUri }}
@@ -842,6 +899,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                                     <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
                                                 </TouchableOpacity>
                                             </> : null}
+                                            {/* Trình phát ArchivePlayer khi người dùng chọn xem một video clip đã lưu */}
                                             {recordingUri ? <>
                                                 <ArchivePlayer key={recordingUri} uri={recordingUri}
                                                     onEnd={() => {}}
@@ -954,6 +1012,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                             </Animated.View>
                         </View>
                 ) : (
+                    /* Nhánh 2: Bottom sheet dùng chung cho cài đặt "Chăm sóc AI" và "Cài đặt camera" */
                     <View style={styles.overlay}>
                         <TouchableOpacity
                             style={StyleSheet.absoluteFill}
@@ -984,6 +1043,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                             </View>
                             <Animated.View style={{ flex: 1 }}>
                                 <ScrollView contentContainerStyle={styles.sheetContent}>
+                                    {/* Tùy theo sheet đang chọn để render cấu hình Chăm sóc AI hoặc Cài đặt thiết bị camera */}
                                     {sheet === "ai_care" ? (
                                         <CameraAiCareSettings
                                             enabled={connection.fallDetection}

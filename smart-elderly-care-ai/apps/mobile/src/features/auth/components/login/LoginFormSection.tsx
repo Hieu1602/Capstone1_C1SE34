@@ -1,6 +1,9 @@
-// ==============================================================================
-// LoginFormSection.tsx – Phần biểu mẫu đăng nhập bằng số điện thoại & mật khẩu
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: LoginFormSection.tsx (features/auth/components/login)
+ * - Vai trò: Hiển thị phần biểu mẫu đăng nhập chính bằng số điện thoại và mật khẩu kèm checkbox điều khoản dịch vụ.
+ * - Nơi sử dụng: Màn hình Đăng nhập (`LoginScreen`).
+ * - Luồng dữ liệu: Nhận state (`phone`, `password`, `isAgreed`, `loading`, `errorMessage`, `successMessage`) và callback từ `LoginScreen` -> phản ánh lỗi SĐT hoặc đẩy sự kiện đăng nhập/quên mật khẩu/đăng ký.
+ */
 
 import React from 'react';
 import {

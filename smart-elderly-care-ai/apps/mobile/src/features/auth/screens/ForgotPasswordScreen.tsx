@@ -1,13 +1,9 @@
-// ==============================================================================
-// ForgotPasswordScreen.tsx – Màn hình Khôi phục / Đặt lại Mật khẩu
-// ------------------------------------------------------------------------------
-// Hệ thống giám sát người cao tuổi Smart Elderly Care AI (C1SE.34)
-//
-// Trách nhiệm của màn hình:
-// 1. Bước 1 ('request'): Nhập số điện thoại tài khoản -> Gọi API gửi mã OTP xác thực.
-// 2. Bước 2 ('verify'): Nhập mã xác minh OTP 6 số -> Gọi API kiểm tra tính hợp lệ.
-// 3. Bước 3 ('newPassword'): Nhập mật khẩu mới, kiểm tra yêu cầu bảo mật và lưu mật khẩu.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ForgotPasswordScreen.tsx (apps/mobile/src/features/auth/screens)
+ * - Vai trò: Màn hình Khôi phục / Đặt lại mật khẩu 3 bước (`request` SĐT -> `verify` OTP 6 số -> `newPassword`) trên Mobile App.
+ * - Ai gọi / Nơi sử dụng: Navigator xác thực (`AuthNavigator` / `AppNavigator`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Điều phối `ForgotRequestStep`, `ForgotOtpStep`, `ForgotResetStep` và gọi các endpoint khôi phục của `authApi`.
+ */
 
 import React, { useState } from 'react';
 import {

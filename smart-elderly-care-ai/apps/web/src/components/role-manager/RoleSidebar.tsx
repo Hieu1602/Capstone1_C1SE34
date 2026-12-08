@@ -1,18 +1,34 @@
-// Thanh bên liệt kê các vai trò, đánh dấu vai trò hệ thống và cung cấp nút tạo mới, xóa hoặc quay lại.
+/**
+ * TỔNG QUAN FILE: RoleSidebar.tsx (apps/web/src/components/role-manager)
+ * - Vai trò: Thanh bên liệt kê danh sách vai trò khi đang xem/chỉnh sửa quyền, đánh dấu vai trò mặc định và cung cấp nút tạo mới, xóa hoặc quay lại danh sách chính.
+ * - Ai gọi / Nơi sử dụng: Giao diện chi tiết phân quyền trong Web Admin.
+ * - Luồng dữ liệu: Nhận `roles` và `selectedRoleId` từ cha -> người dùng click vai trò hoặc nút hành động sẽ kích hoạt callback tương ứng.
+ */
 import React from 'react';
 import { ArrowLeft, Plus, Shield, Lock, Trash2 } from 'lucide-react';
 import { SystemRole } from './types';
 
+/** Props đầu vào cho thanh bên `RoleSidebar`. */
 interface RoleSidebarProps {
+  /** Danh sách tất cả vai trò hiển thị ở thanh bên. */
   roles: SystemRole[];
+  /** ID vai trò đang được chọn để tô sáng. */
   selectedRoleId: string;
+  /** Callback khi người dùng chọn một vai trò khác. */
   onSelectRole: (role: SystemRole) => void;
+  /** Callback quay về giao diện danh sách vai trò dạng lưới. */
   onBackToList: () => void;
+  /** Callback tạo vai trò mới. */
   onCreateNewRole: () => void;
+  /** Callback xóa vai trò tùy chỉnh theo `roleId`. */
   onDeleteRole: (roleId: string) => void;
 }
 
-// Thanh bên chọn vai trò, tạo mới, xóa hoặc quay lại danh sách
+/**
+ * Thanh bên điều hướng nhanh giữa các vai trò trong màn hình chỉnh sửa ma trận quyền.
+ *
+ * @param props - Danh sách vai trò, ID đang chọn và các callback chuyển/tạo/xóa vai trò.
+ */
 export const RoleSidebar: React.FC<RoleSidebarProps> = ({
   roles,
   selectedRoleId,

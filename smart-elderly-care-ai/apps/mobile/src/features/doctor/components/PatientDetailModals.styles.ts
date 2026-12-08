@@ -1,3 +1,5 @@
+// src/features/doctor/components/PatientDetailModals.styles.ts
+// Định nghĩa style cho các modal chi tiết bệnh nhân trên ứng dụng Bác sĩ mobile
 import { StyleSheet } from 'react-native';
 
 /** Bộ style dùng chung cho các modal chi tiết bệnh nhân (kê đơn, chỉnh sửa thông tin, nhắc lịch). */

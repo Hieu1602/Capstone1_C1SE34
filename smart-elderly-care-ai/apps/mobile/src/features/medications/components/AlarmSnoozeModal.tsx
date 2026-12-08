@@ -1,12 +1,20 @@
-// ==============================================================================
-// TỆP: AlarmSnoozeModal.tsx
-// PHÂN HỆ: Modal Tạm dừng chuông báo động (Snooze Alarm BottomSheet)
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// MÔ TẢ CHỨC NĂNG:
-//   - Cho phép người chăm sóc tạm tắt còi hú báo động tại Loa Hub (15p, 30p, 1h, hoặc vô hạn).
-//   - Tùy chọn chế độ thông báo: Chỉ rung (VIBRATE) hoặc Im lặng hoàn toàn (SILENT).
-//   - Đồng bộ trạng thái tắt chuông cho toàn bộ thành viên trong gia đình qua Backend API.
-// ==============================================================================
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: AlarmSnoozeModal.tsx (apps/mobile/src/features/medications/components/AlarmSnoozeModal.tsx)
+ * ============================================================================
+ * - TÁC GIẢ: Phan Nguyễn Giáng My
+ * - Vai trò: Component Modal dạng Bottom Sheet giúp người chăm sóc tạm dừng tiếng còi hú báo động
+ *   trên Loa Hub trong khoảng thời gian tùy chọn (15 phút, 1 giờ, 2 giờ hoặc đến khi tự bật lại),
+ *   chọn kiểu báo thay thế khi có sự cố và đồng bộ cài đặt cho cả gia đình.
+ * - Ai gọi / Nơi sử dụng:
+ *   Được render trực tiếp trong `HomeScreen.tsx` (khi người dùng bấm nút tạm tắt chuông báo động).
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   Là controlled component (không giữ state nội bộ): toàn bộ giá trị đang chọn (`selectedDuration`,
+ *   `selectedMode`, `syncAllFamily`) và trạng thái snooze hiện tại (`isSnoozeActive`, `remainingMinutes`,
+ *   `alarmSnooze`) được `HomeScreen` truyền xuống qua props; khi người dùng bấm xác nhận hoặc bật lại chuông,
+ *   component gọi lại `onConfirm` / `onCancel` để `HomeScreen` cập nhật store và gọi Backend API.
+ * ============================================================================
+ */
 
 import React from 'react';
 import {
@@ -20,26 +28,49 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 
-// Định nghĩa các thuộc tính đầu vào (Props) cho Modal tạm dừng báo động
+/**
+ * Các thuộc tính đầu vào (Props) cho Modal tạm dừng chuông báo động `AlarmSnoozeModal`.
+ */
 interface AlarmSnoozeModalProps {
+  /** Điều khiển trạng thái đóng/mở Modal. */
   visible: boolean;
+  /** Callback đóng Modal (khi chạm nền tối, bấm nút X hoặc nút Back hệ thống). */
   onClose: () => void;
+  /** Callback lưu cấu hình tạm dừng chuông lên Backend API. */
   onConfirm: () => void;
+  /** Callback hủy chế độ tạm dừng và bật lại chuông báo động ngay lập tức. */
   onCancel: () => void;
+  /** Thời lượng tạm dừng đang chọn tính theo phút (`15`, `60`, `120`, hoặc `0` = đến khi tự bật lại). */
   selectedDuration: number;
+  /** Hàm cập nhật thời lượng tạm dừng tại component cha. */
   setSelectedDuration: (val: number) => void;
+  /** Kiểu báo động thay thế khi đang tạm tắt còi: `'VIBRATE'` (chỉ rung điện thoại) hoặc `'SILENT'` (im lặng hoàn toàn). */
   selectedMode: 'VIBRATE' | 'SILENT';
+  /** Hàm cập nhật kiểu báo thay thế tại component cha. */
   setSelectedMode: (val: 'VIBRATE' | 'SILENT') => void;
+  /** Cờ bật đồng bộ cấu hình tạm tắt chuông tới toàn bộ tài khoản người thân trong gia đình. */
   syncAllFamily: boolean;
+  /** Hàm cập nhật cờ đồng bộ gia đình tại component cha. */
   setSyncAllFamily: (val: boolean) => void;
+  /** Trạng thái cho biết hệ thống hiện có đang trong thời gian tạm tắt chuông hay không. */
   isSnoozeActive: boolean;
+  /** Số phút tạm tắt còn lại để hiển thị trên banner thông báo. */
   remainingMinutes: number;
+  /** Dữ liệu chi tiết trạng thái snooze hiện tại từ store/backend (`until`, `mode`, ...). */
   alarmSnooze: any;
+  /** Bảng màu theme sáng/tối truyền từ `HomeScreen`. */
   colors: any;
+  /** Cờ xác định giao diện hiện tại là Dark Mode (`true`) hay Light Mode (`false`). */
   isDarkMode: boolean;
 }
 
-// Modal tạm dừng còi báo động với tùy chọn thời lượng và đồng bộ gia đình
+/**
+ * Component `AlarmSnoozeModal`: Hiển thị Bottom Sheet cho phép chọn thời lượng tạm tắt còi báo động,
+ * chế độ rung/im lặng và tùy chọn đồng bộ cho toàn bộ thành viên gia đình.
+ *
+ * @param props - Tập hợp trạng thái snooze, hàm cập nhật lựa chọn và callback xác nhận/hủy.
+ * @returns Cây giao diện `Modal` trượt từ cạnh dưới màn hình.
+ */
 export function AlarmSnoozeModal({
   visible,
   onClose,
@@ -64,18 +95,21 @@ export function AlarmSnoozeModal({
       animationType="slide"
       onRequestClose={onClose}
     >
+      {/* Lớp phủ toàn màn hình đẩy Bottom Sheet xuống sát cạnh dưới */}
       <View style={styles.modalOverlay}>
+        {/* Vùng nền tối bán trong suốt phía trên: chạm vào sẽ đóng modal */}
         <TouchableOpacity
           style={styles.modalBackdrop}
           activeOpacity={1}
           onPress={onClose}
         />
 
+        {/* Thân Bottom Sheet chính chứa tiêu đề, các tùy chọn và hàng nút hành động */}
         <View style={[styles.bottomSheetContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {/* Thanh kéo nhỏ (Handle) */}
+          {/* Thanh kéo nhỏ (Handle) đặc trưng của Bottom Sheet */}
           <View style={[styles.sheetHandle, isDarkMode && { backgroundColor: '#475569' }]} />
 
-          {/* Header */}
+          {/* Header: Tiêu đề, mô tả phạm vi giữ giám sát AI 24/7 và nút đóng X */}
           <View style={styles.sheetHeader}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>Tạm dừng chuông báo động</Text>
@@ -91,7 +125,7 @@ export function AlarmSnoozeModal({
             </TouchableOpacity>
           </View>
 
-          {/* Banner trạng thái nếu đang tạm tắt */}
+          {/* Banner trạng thái màu vàng: chỉ hiển thị khi chuông đang ở chế độ tạm tắt (isSnoozeActive) */}
           {isSnoozeActive && (
             <View
               style={[
@@ -116,7 +150,7 @@ export function AlarmSnoozeModal({
             </View>
           )}
 
-          {/* 1. Tùy chọn thời gian */}
+          {/* Mục 1: Lưới 2x2 chọn thời lượng tạm tắt chuông (value = 0 biểu thị tắt cho đến khi tự bật lại) */}
           <Text style={[styles.sheetSectionTitle, { color: colors.textPrimary }]}>
             1. Tùy chọn thời gian tạm tắt:
           </Text>
@@ -164,7 +198,7 @@ export function AlarmSnoozeModal({
             })}
           </View>
 
-          {/* 2. Tùy chọn kiểu báo */}
+          {/* Mục 2: Thẻ chọn kiểu cảnh báo thay thế khi có sự cố phát sinh trong thời gian tạm tắt còi */}
           <Text style={[styles.sheetSectionTitle, { color: colors.textPrimary }]}>
             2. Tùy chọn kiểu báo khi có sự cố:
           </Text>
@@ -243,7 +277,7 @@ export function AlarmSnoozeModal({
             })}
           </View>
 
-          {/* 3. Tùy chọn đồng bộ */}
+          {/* Mục 3: Công tắc đồng bộ trạng thái tạm tắt chuông cho toàn bộ thành viên gia đình */}
           <View
             style={[
               styles.syncSectionRow,
@@ -269,7 +303,7 @@ export function AlarmSnoozeModal({
             />
           </View>
 
-          {/* Action Buttons */}
+          {/* Hàng nút hành động: hiện thêm nút "Bật lại chuông" nếu chế độ snooze đang kích hoạt */}
           <View style={styles.sheetActionRow}>
             {isSnoozeActive && (
               <TouchableOpacity
@@ -299,7 +333,9 @@ export function AlarmSnoozeModal({
   );
 }
 
+// Bảng style cho Bottom Sheet tạm dừng chuông báo động
 const styles = StyleSheet.create({
+  // --- Khung phủ & Bottom Sheet ---
   modalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -348,6 +384,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginLeft: 8,
   },
+  // --- Banner trạng thái đang tạm tắt ---
   activeSnoozeBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -365,6 +402,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontWeight: '500',
   },
+  // --- Các lựa chọn thời gian, kiểu báo và công tắc đồng bộ ---
   sheetSectionTitle: {
     fontSize: 13.5,
     fontWeight: '700',
@@ -435,6 +473,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16,
   },
+  // --- Hàng nút Xác nhận & Bật lại chuông ---
   sheetActionRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,10 +1,8 @@
 """
-vital_state_machine.py – Máy trạng thái theo dõi sinh hiệu, phát hiện loạn nhịp & cửa sổ trượt (Redis).
-Thiết kế theo kiến trúc 4 tầng chuẩn y khoa:
-- Tầng 1: Lọc nhiễu chất lượng tín hiệu (SQI, is_worn, HR > 0).
-- Tầng 2: Xác thực thời gian & Hysteresis (SUSPECT >= 20s -> EPISODE; về baseline >= 60s mới đóng cơn).
-- Tầng 3: Ngữ cảnh vận động (Thiếu cờ is_exercising = không miễn trừ; nhịp tăng tương xứng vận động).
-- Tầng 4: Cửa sổ trượt 60 phút (Redis Sorted Set) gom đếm cơn tái diễn (PAF), nâng cấp cảnh báo có cooldown.
+TỔNG QUAN FILE: vital_state_machine.py (services/vitals)
+- Vai trò: Máy trạng thái 4 tầng theo dõi biến động nhịp tim bất thường (`NORMAL` -> `SUSPECT` -> `EPISODE` -> `RECOVERY`) và cửa sổ trượt 60 phút trên Redis.
+- Ai gọi / Nơi sử dụng: `VitalIngestionMixin` (`crud/vital/ingestion.py`) khi tiếp nhận mẫu sinh hiệu từ vòng đeo tay BLE.
+- Luồng dữ liệu: Nhận `VitalSample` -> lọc chất lượng tín hiệu SQI/is_worn -> dùng Redis lock xử lý tuần tự cho từng cụ -> phát hiện cơn kéo dài hoặc tái diễn trong 60 phút và trả cảnh báo có cooldown.
 """
 
 import json
@@ -37,9 +35,9 @@ SQI_MIN = 0.5                # Ngưỡng chất lượng tín hiệu tối thi�
 SUSTAINED_EPISODE_SEC = 600  # Cơn đơn lẻ kéo dài >= 10 phút ngồi yên -> Báo động ngay
 
 
-# Dataclass lưu trữ một mẫu dữ liệu sinh hiệu và trạng thái đeo thiết bị.
 @dataclass
 class VitalSample:
+    """Mẫu dữ liệu sinh hiệu tức thời tại một thời điểm (nhịp tim, SpO2, huyết áp, trạng thái đeo và chỉ số chất lượng tín hiệu)."""
     ts: float                      # Timestamp tính bằng giây (time.time())
     hr: Optional[int]              # Nhịp tim (bpm)
     spo2: Optional[int] = None     # SpO2 (%)
@@ -51,9 +49,9 @@ class VitalSample:
     activity_state: str = ""       # Chuỗi trạng thái vận động
 
 
-# Dataclass lưu thông tin tóm tắt của một đợt bất thường sinh hiệu.
 @dataclass
 class EpisodeSummary:
+    """Bản tóm tắt kết quả một đợt bất thường sinh hiệu đã kết thúc (thời lượng, nhịp đỉnh, lý do đóng cơn)."""
     elder_id: str
     start_ts: float
     end_ts: float
@@ -66,18 +64,14 @@ class EpisodeSummary:
 
 
 class VitalStateMachine:
-    """
-    Quản lý máy trạng thái sinh hiệu & cửa sổ trượt phân tích loạn nhịp theo từng cụ già.
-    Trạng thái: NORMAL -> SUSPECT -> EPISODE -> RECOVERY
-    Mỗi cụ được xử lý tuần tự thông qua Redis Lock để chống race condition.
-    """
+    """Quản lý máy trạng thái theo dõi loạn nhịp & cửa sổ trượt trên Redis theo từng người cao tuổi (chống race bằng Distributed Lock)."""
 
-    # Khởi tạo máy trạng thái sinh hiệu với nhịp tim nền mặc định 72.
     def __init__(self):
+        """Khởi tạo máy trạng thái với nhịp tim nghỉ nền mặc định `72` bpm."""
         self.default_baseline_hr = 72
 
-    # Lấy kết nối Redis bất đồng bộ cho máy trạng thái sinh hiệu.
     async def _get_redis(self) -> Redis:
+        """Lấy Redis async client dùng lưu trạng thái máy trạng thái và khóa phân tán."""
         return await get_redis()
 
     # ==========================================================================
@@ -90,13 +84,15 @@ class VitalStateMachine:
         hr_high_limit: Optional[int] = None,
         hr_low_limit: Optional[int] = None,
     ) -> str:
-        """
-        Phân loại mẫu đo:
-        - INVALID: Dữ liệu nhiễu (tháo đồng hồ, hr=0, sqi < SQI_MIN) -> Không phá hủy cơn hiện tại.
-        - EXEMPT_ACTIVITY: Nhịp tăng tương xứng vận động thể lực -> Ghi log mức 0.
-        - ABNORMAL: Nhịp tim bất thường vượt ngưỡng.
-        - NORMAL: Nhịp tim đã hồi phục về vùng an toàn.
-        - BORDERLINE: Vùng đệm trễ (giữ nguyên trạng thái hiện tại).
+        """Phân loại một mẫu sinh hiệu thành `INVALID`, `EXEMPT_ACTIVITY`, `ABNORMAL`, `NORMAL` hoặc `BORDERLINE`.
+
+        Tham số:
+            s: Mẫu sinh hiệu `VitalSample` đầu vào.
+            baseline_rest: Nhịp tim nghỉ nền của người cao tuổi.
+            hr_high_limit: Ngưỡng nhịp tim cao cá nhân hóa (tùy chọn).
+            hr_low_limit: Ngưỡng nhịp tim chậm cá nhân hóa (tùy chọn).
+        Trả về:
+            Chuỗi trạng thái phân loại dùng điều khiển chuyển trạng thái máy trạng thái.
         """
         # Tầng 1: Kiểm tra chất lượng tín hiệu
         if not s.is_worn or s.hr in (None, 0) or s.sqi < SQI_MIN:
@@ -142,9 +138,16 @@ class VitalStateMachine:
         hr_high_limit: Optional[int] = None,
         hr_low_limit: Optional[int] = None,
     ) -> Optional[Dict[str, Any]]:
-        """
-        Xử lý 1 mẫu sinh hiệu tuần tự cho từng cụ qua Redis Distributed Lock.
-        Trả về dictionary cảnh báo nếu đạt điều kiện kích hoạt, ngược lại trả về None.
+        """Xử lý tuần tự một mẫu sinh hiệu mới cho `elder_id` dưới khóa phân tán Redis 3 giây.
+
+        Tham số:
+            elder_id: Mã người cao tuổi cần theo dõi trạng thái.
+            s: Mẫu đo `VitalSample` mới nhận được.
+            baseline_rest: Nhịp tim nền khi nghỉ ngơi (mặc định 72 bpm).
+            hr_high_limit: Ngưỡng nhịp tim cao tùy chỉnh theo hồ sơ.
+            hr_low_limit: Ngưỡng nhịp tim thấp tùy chỉnh theo hồ sơ.
+        Trả về:
+            Dict cảnh báo nếu đạt điều kiện kích hoạt, hoặc `None` nếu bình thường/đang theo dõi tiếp.
         """
         baseline = baseline_rest or self.default_baseline_hr
         redis = await self._get_redis()
@@ -349,7 +352,7 @@ class VitalStateMachine:
 
     # Chuyển đổi các trường trạng thái sang chuỗi để lưu vào Redis.
     async def _save_state(self, redis: Redis, key: str, st: Dict[str, Any]):
-        mapping = {
+        mapping: Dict[Any, Any] = {
             "state": str(st["state"]),
             "since": str(st["since"]),
             "abn_count": str(st["abn_count"]),

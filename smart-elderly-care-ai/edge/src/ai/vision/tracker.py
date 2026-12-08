@@ -1,13 +1,8 @@
 """
-tracker.py
-Multi-Person Tracker: ByteTrack + Causal Track Stitching for Fall Detection.
-
-Responsibilities:
-- Assign consistent track IDs to detected persons across video frames (ByteTrack):
-  Kalman filter dự đoán bbox, ghép Hungarian 2 vòng (detection điểm cao, rồi điểm thấp
-  để giữ track khi người bị che khuất).
-- Re-stitch tracks when a person falls and their bounding box changes abruptly or is briefly lost.
-- Maintain temporal keypoint history for each track (up to 30 frames / 2.0s).
+TỔNG QUAN FILE: tracker.py (edge/src/ai/vision)
+- Vai trò: Bộ theo dõi đa người (`PersonTracker`, `TrackedPerson`) dùng Kalman Filter + ghép Hungarian 2 vòng kiểu ByteTrack kết hợp khâu nối track khi té ngã.
+- Ai gọi / Nơi sử dụng: `PoseDetector` (`pose_detector.py`) trong luồng Vision Edge.
+- Luồng dữ liệu: Nhận danh sách bbox & 17 keypoint mỗi frame -> giữ ổn định ID qua từng frame, gọi `KinematicFallEngine` đánh giá ngã/đột quỵ và `FaceReIDManager` nhận diện người cao tuổi.
 """
 
 import time
@@ -27,9 +22,9 @@ from .kinematics import (
 )
 
 
-# Dataclass lưu thông tin người theo dõi gồm bbox, khớp xương, lịch sử và tư thế.
 @dataclass
 class TrackedPerson:
+    """Dataclass lưu trạng thái theo dõi một người gồm bbox, keypoint, lịch sử 30 frame, tư thế và thông tin nhận diện khuôn mặt."""
     track_id: int
     bbox: Tuple[float, float, float, float]  # (x1, y1, x2, y2)
     keypoints: List[Tuple[float, float, float]] = field(default_factory=list)  # [(x, y, conf), ...]
@@ -66,7 +61,6 @@ class PersonTracker:
     Theo dõi nhiều người qua các khung hình camera và lưu trữ lịch sử chuyển động.
     """
 
-    # Khởi tạo bộ theo dõi đa người với ngưỡng IoU, ghép track và ngồi lâu.
     def __init__(
         self,
         iou_threshold: float = 0.30,
@@ -78,6 +72,7 @@ class PersonTracker:
         high_score_threshold: float = 0.6,
         low_iou_threshold: float = 0.5,
     ):
+        """Khởi tạo bộ theo dõi đa người với ngưỡng IoU ByteTrack, khoảng cách khâu nối track và ngưỡng ngồi lâu."""
         self.iou_threshold = iou_threshold
         self.high_score_threshold = high_score_threshold
         self.low_iou_threshold = low_iou_threshold
@@ -90,9 +85,9 @@ class PersonTracker:
         self.kinematic_engine = KinematicFallEngine(config=kinematic_config)
         self.face_manager = FaceReIDManager(cache_file=face_cache_file)
 
-    # Tính chỉ số giao trên hợp IoU giữa hai khung giới hạn hình chữ nhật.
     @staticmethod
     def _compute_iou(boxA: Tuple[float, float, float, float], boxB: Tuple[float, float, float, float]) -> float:
+        """Tính chỉ số Intersection over Union (IoU) giữa hai hộp giới hạn hình chữ nhật."""
         xA = max(boxA[0], boxB[0])
         yA = max(boxA[1], boxB[1])
         xB = min(boxA[2], boxB[2])
@@ -108,9 +103,9 @@ class PersonTracker:
         iou = interArea / float(boxAArea + boxBArea - interArea + 1e-6)
         return iou
 
-    # Tính tọa độ tâm của một khung giới hạn hình chữ nhật.
     @staticmethod
     def _get_center(box: Tuple[float, float, float, float]) -> Tuple[float, float]:
+        """Tính tọa độ tâm `(cx, cy)` của một hộp giới hạn hình chữ nhật."""
         return ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
 
     @staticmethod

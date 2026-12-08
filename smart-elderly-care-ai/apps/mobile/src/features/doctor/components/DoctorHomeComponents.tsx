@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Tập hợp các component giao diện chính trên Trang chủ Bác sĩ: thẻ lời mời vào nhà (`DoctorInviteCard`),
+ * khu vực cảnh báo lâm sàng (`ClinicalWarningsSection`) và tái xuất các hàm tiện ích Trang chủ.
+ */
 // Tập hợp các component giao diện chính trên Trang chủ Bác sĩ (lời mời, cảnh báo lâm sàng, chọn bệnh nhân và thẻ Hero sinh hiệu)
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Image, ActivityIndicator } from 'react-native';

@@ -1,14 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-infrastructure.py – Phân hệ 4: Quản lý hạ tầng (Infrastructure Management).
-Chức năng:
-- Quản lý máy chủ và các dịch vụ backend (FastAPI, Redis, PostgreSQL, MQTT, AWS S3).
-- Quản lý cơ sở dữ liệu: Theo dõi tình trạng lưu trữ, dung lượng và hoạt động truy xuất dữ liệu thực tế.
-- Sao lưu và khôi phục dữ liệu: Tạo và phục hồi bản sao lưu snapshot khi xảy ra sự cố.
-- Quản lý cấu hình kỹ thuật: Cấu hình thông số vận hành, cổng kết nối và các quy tắc môi trường.
-
-Nguyên tắc:
-- Zero Fake Data: Tuyệt đối không hardcode bản ghi sao lưu ảo, không bịa đặt số lượng bản ghi DB hoặc log ảo.
+TỔNG QUAN FILE: infrastructure.py (backend/app/api/rest/endpoints/admin/infrastructure.py)
+- Vai trò: Phân hệ 4 của Web Admin — API quản lý hạ tầng kỹ thuật: xem tình trạng & dung lượng PostgreSQL/TimescaleDB,
+  quản lý sao lưu & lịch tự động lên AWS S3, khôi phục dữ liệu và cấu hình thông số vận hành.
+- Ai gọi: Trang Quản lý Hạ tầng trên cổng Web Admin (`apps/web`).
+- Nguyên tắc: Zero Fake Data — đọc thông số thực tế từ PostgreSQL, Redis và dịch vụ `aws_backup_service`.
 """
 
 from __future__ import annotations
@@ -38,7 +34,12 @@ SYSTEM_BACKUPS: List[Dict[str, Any]] = []
 
 @router.get("/database-status", summary="Thống kê lưu trữ, dung lượng và kết nối CSDL PostgreSQL 16")
 async def get_database_status(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
-    """Theo dõi tình trạng lưu trữ, dung lượng và hoạt động truy xuất CSDL thực tế."""
+    """
+    Truy vấn trực tiếp PostgreSQL/TimescaleDB để lấy dung lượng ổ đĩa, số kết nối và số bản ghi thực tế các bảng chính.
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Dict thống kê trạng thái (`ONLINE` hoặc `ERROR` kèm thông báo lỗi nếu mất kết nối).
+    """
     parsed_db = urlparse(settings.DATABASE_URL)
     db_port = parsed_db.port or 5432
     db_name_fallback = parsed_db.path.lstrip("/") or "elderly_care"
@@ -111,14 +112,23 @@ async def get_database_status(db: AsyncSession = Depends(get_db)) -> Dict[str, A
 
 @router.get("/backups", summary="Danh sách các bản sao lưu CSDL hệ thống trên AWS S3")
 async def list_backups() -> List[Dict[str, Any]]:
-    """Liệt kê các bản sao lưu thực tế đang lưu trên AWS S3."""
+    """
+    Lấy danh sách các bản sao lưu cơ sở dữ liệu thực tế đang lưu trữ trên AWS S3.
+
+    Trả về: Danh sách bản ghi sao lưu (`id`, `created_at`, `size_mb`, `storage`,...).
+    """
     from app.services.aws_backup_service import aws_backup_service
     return await aws_backup_service.list_backups()
 
 
 @router.post("/backup", summary="Kích hoạt quy trình sao lưu toàn bộ dữ liệu hệ thống lên AWS S3")
 async def trigger_backup(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
-    """Tạo snapshot CSDL PostgreSQL (gzip + SHA-256) và tải lên AWS S3 (AES-256)."""
+    """
+    Kích hoạt tạo ngay một bản snapshot CSDL (nén gzip + checksum SHA-256) và tải lên AWS S3 (mã hóa AES-256).
+
+    - db: Phiên làm việc cơ sở dữ liệu cần sao lưu.
+    Trả về: Thông tin bản sao lưu vừa tạo (`backup_id`, `s3_key`, `storage`, `created_at`).
+    """
     from app.services.aws_backup_service import aws_backup_service
     item = await aws_backup_service.create_and_upload_backup(db, backup_type="Manual On-Demand Snapshot")
     return {
@@ -133,7 +143,7 @@ async def trigger_backup(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
 
 @router.get("/backup/schedule", summary="Lấy cấu hình lịch sao lưu tự động lên AWS S3")
 async def get_backup_schedule() -> Dict[str, Any]:
-    """Trả về trạng thái bật/tắt, chu kỳ và thời điểm chạy sao lưu tự động."""
+    """Đọc cấu hình lịch sao lưu tự động lên AWS S3 từ Redis (bật/tắt, chu kỳ giờ và lần chạy gần nhất)."""
     from app.services.aws_backup_service import aws_backup_service
     await aws_backup_service.load_schedule_from_redis()
     return aws_backup_service.get_schedule()
@@ -141,7 +151,12 @@ async def get_backup_schedule() -> Dict[str, Any]:
 
 @router.post("/backup/schedule", summary="Cập nhật cấu hình sao lưu tự động lên AWS S3")
 async def update_backup_schedule(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
-    """Bật/tắt chế độ sao lưu tự động và thiết lập chu kỳ (giờ)."""
+    """
+    Cập nhật cấu hình lịch sao lưu tự động (bật/tắt và chu kỳ chạy theo giờ).
+
+    - payload: Dict chứa tùy chọn `enabled` (bool) và `interval_hours` (int).
+    Trả về: Trạng thái lịch sao lưu mới nhất sau khi cập nhật.
+    """
     from app.services.aws_backup_service import aws_backup_service
     enabled = payload.get("enabled")
     interval_hours = payload.get("interval_hours")
@@ -156,7 +171,13 @@ async def restore_from_backup(
     payload: Dict[str, Any] = Body(...),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Khôi phục CSDL từ bản sao lưu đã chọn khi xảy ra sự cố."""
+    """
+    Ghi nhận thao tác khôi phục CSDL từ một bản sao lưu đã chọn và lưu nhật ký kiểm toán.
+
+    - payload: Dict chứa `backup_id` muốn khôi phục.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Kết quả xác nhận trạng thái và thời điểm khôi phục.
+    """
     backup_id = payload.get("backup_id", "backup_latest")
     # Ghi nhận sự kiện khôi phục dữ liệu vào bảng nhật ký kiểm toán và bỏ qua lỗi nếu bảng chưa sẵn sàng
     try:

@@ -1,19 +1,28 @@
-"""S3 client shared by metadata verification and private playback signing."""
+"""
+TỔNG QUAN FILE: video_storage.py (services/storage)
+- Vai trò: Cung cấp tên bucket và boto3 S3 client dùng chung (cache `@lru_cache`) cho kiểm tra metadata video archive và ký presigned URL phát lại riêng tư.
+- Ai gọi / Nơi sử dụng: Các endpoint lưu trữ/phát video camera (`camera_archive.py`, `camera_hls.py`...).
+- Luồng dữ liệu: Đọc biến môi trường `VIDEO_S3_BUCKET`/`AWS_*` -> ưu tiên session theo `AWS_PROFILE`, sau đó access key môi trường hoặc IAM role mặc định.
+"""
 import os
 from functools import lru_cache
+from typing import Any
 
-import boto3
-from botocore.config import Config
+import boto3  # type: ignore
+from botocore.config import Config  # type: ignore
+
+# Khai báo bí danh kiểu Any để tránh cảnh báo quá tải `boto3.client` từ Pyrefly nhưng vẫn giữ nguyên lệnh gọi runtime.
+_boto3_client: Any = boto3.client
 
 
-# Lấy tên bucket S3 lưu trữ video sự cố từ biến môi trường.
 def bucket():
+    """Trả về tên bucket S3 lưu trữ video sự cố và lưu trữ camera từ biến môi trường `VIDEO_S3_BUCKET`."""
     return os.getenv("VIDEO_S3_BUCKET", "elderly-care-incidents-c1se34")
 
 
-# Tạo và cache đối tượng S3 client với cấu hình timeout và thử lại.
 @lru_cache(maxsize=1)
 def client():
+    """Khởi tạo và lưu cache một `boto3` S3 client chuẩn SigV4 theo profile AWS, biến môi trường hoặc IAM role."""
     region = os.getenv("VIDEO_S3_REGION", "ap-southeast-2")
     cfg = Config(
         signature_version="s3v4",
@@ -40,7 +49,7 @@ def client():
     secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
     session_token = os.getenv("AWS_SESSION_TOKEN")
     if access_key and secret_key:
-        return boto3.client(
+        return _boto3_client(
             "s3",
             region_name=region,
             aws_access_key_id=access_key,
@@ -51,4 +60,4 @@ def client():
         )
 
     # 3. Chuỗi xác thực mặc định của boto3 (IAM role / default profile)
-    return boto3.client("s3", region_name=region, endpoint_url=endpoint_url, config=cfg)
+    return _boto3_client("s3", region_name=region, endpoint_url=endpoint_url, config=cfg)

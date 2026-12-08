@@ -1,6 +1,9 @@
-// ==============================================================================
-// LoginPhotoCollage.tsx – Khối ảnh ghép trang trí phía trên màn hình Đăng nhập
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: LoginPhotoCollage.tsx (apps/mobile/src/features/auth/components/login)
+ * - Vai trò: Cụm ảnh ghép trang trí phía trên màn hình Đăng nhập kèm nút Quay lại nổi ở góc trên bên trái.
+ * - Ai gọi / Nơi sử dụng: Màn hình Đăng nhập (`LoginScreen`) trong feature `auth` của `mobile`.
+ * - Luồng dữ liệu: Render cố định 6 thẻ ảnh từ `COLLAGE_ITEMS` dựa theo `SCREEN_WIDTH` và gọi callback `onBack` khi nhấn nút quay lại.
+ */
 
 import React from "react";
 import {

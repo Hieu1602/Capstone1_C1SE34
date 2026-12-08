@@ -1,6 +1,10 @@
 """
-houses.py – Endpoints quản lý Căn nhà, Chế độ an ninh và Phân quyền Thành viên (House Members RBAC).
-Vị trí: backend/app/api/rest/endpoints/care/houses.py
+TỔNG QUAN FILE: houses.py (backend/app/api/rest/endpoints/care/houses.py)
+- Vai trò: Quản lý toàn bộ không gian Hộ gia đình (House), Chế độ an ninh (HOME/AWAY/DISARM/ALARM/PRIVACY)
+  và Phân quyền chi tiết cho từng Thành viên / Bác sĩ trong nhà (House Members RBAC).
+- Ai gọi: Ứng dụng di động (`apps/mobile`) và cổng Web (`apps/web`, `apps/doctor-web`).
+- Luồng xử lý chính: Xác định căn nhà hiện tại qua `_resolve_house` -> kiểm tra quyền Chủ hộ hoặc thành viên ACTIVE
+  -> cập nhật thông tin nhà, chế độ an ninh hoặc lời mời/quyền hạn thành viên và ghi Audit Log.
 """
 
 import json
@@ -40,7 +44,14 @@ router = APIRouter()
 
 
 async def _resolve_house(db: AsyncSession, house_id: str, current_user: User) -> House:
-    """Xử lý tra cứu căn nhà hỗ trợ cả 'current', ID số hoặc UUID với tốc độ tối ưu 1 truy vấn."""
+    """
+    Tra cứu đối tượng `House` theo chuỗi `house_id` (hỗ trợ các bí danh `'current'`, `'1'`, `'default'`, `'me'` hoặc UUID thật).
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - house_id: UUID căn nhà hoặc từ khóa đại diện căn nhà hiện tại.
+    - current_user: Người dùng hiện tại dùng để kiểm tra quyền Chủ hộ / Thành viên `ACTIVE`.
+    Trả về: Entity `House`; ném HTTP 403/404 nếu chưa tham gia nhà hoặc không có quyền.
+    """
     is_current = house_id in ("current", "1", "default", "me")
     if not is_current:
         # Thử ép kiểu house_id sang UUID để truy vấn trực tiếp và kiểm tra quyền thành viên ACTIVE, bỏ qua ValueError để fallback.
@@ -101,8 +112,14 @@ async def _resolve_house(db: AsyncSession, house_id: str, current_user: User) ->
     )
 
 
-# Chuyển đổi bản ghi thành viên hộ gia đình sang schema phản hồi HouseMemberOut.
 def _format_member_out(m: HouseMember, house: House) -> HouseMemberOut:
+    """
+    Chuyển đổi bản ghi ORM `HouseMember` sang schema `HouseMemberOut`, tự động cấp đủ cờ quyền nếu là Chủ hộ (`OWNER`).
+
+    - m: Bản ghi thành viên trong nhà (kèm quan hệ `user`).
+    - house: Entity căn nhà chứa thành viên đó.
+    Trả về: `HouseMemberOut` với đầy đủ vai trò (`OWNER` / `DOCTOR` / `MEMBER`) và các cờ quyền chi tiết.
+    """
     user = m.user
     is_owner = (m.user_id == house.owner_id and m.role_in_house == "OWNER")
     full_name = user.full_name if user else "Thành viên"
@@ -158,7 +175,14 @@ async def update_current_house_mode(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Chuyển đổi chế độ an ninh: HOME, AWAY, DISARM, ALARM, PRIVACY."""
+    """
+    Đổi chế độ an ninh cho căn nhà hiện tại (hỗ trợ `HOME`, `AWAY`, `DISARM`, `ALARM`, `PRIVACY`).
+
+    - mode_in: Payload chứa tên chế độ mới.
+    - current_user: Người dùng thực hiện thao tác.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Thông tin `HouseOut` sau khi cập nhật chế độ an ninh.
+    """
     valid_modes = {"HOME", "AWAY", "DISARM", "ALARM", "PRIVACY"}
     normalized_mode = mode_in.mode.upper().strip()
     # Kiểm tra chế độ an ninh có nằm trong danh sách hợp lệ không, trả về HTTP 400 nếu sai giá trị.

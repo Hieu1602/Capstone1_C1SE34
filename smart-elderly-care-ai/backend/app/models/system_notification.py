@@ -1,6 +1,8 @@
 """
-system_notification.py – ORM Model cho quản lý thông báo toàn hệ thống (System Notifications / Announcements).
-Dành cho Cổng Quản trị Web Admin điều phối thông báo đến ứng dụng di động.
+TỔNG QUAN FILE: system_notification.py (models)
+- Vai trò: Định nghĩa ORM Model `SystemNotification` (bảng `system_notifications`) quản lý thông báo phát hành toàn hệ thống từ Web Admin.
+- Ai gọi / Nơi sử dụng: Các API quản trị thông báo trên Web Admin, `doctor-web` và feed thông báo hệ thống trên Mobile.
+- Luồng dữ liệu: Lưu tiêu đề, nội dung, nhóm đối tượng nhận, lịch hẹn phát hành/thu hồi và bộ đếm lượt gửi/đọc.
 """
 
 from __future__ import annotations
@@ -17,8 +19,8 @@ from sqlalchemy.sql import func
 from app.core.database import Base
 
 
-# Model SQLAlchemy ánh xạ bảng system_notifications lưu tiêu đề và nội dung thông báo hệ thống
 class SystemNotification(Base):
+    """ORM Model ánh xạ bảng `system_notifications` lưu thông báo điều phối toàn hệ thống và thống kê tiếp cận."""
     __tablename__ = "system_notifications"
 
     id: Mapped[uuid.UUID] = mapped_column(

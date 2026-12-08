@@ -1,4 +1,15 @@
-// Màn hình mời thành viên hoặc bác sĩ vào nhà qua số điện thoại, mã mời và liên kết chia sẻ.
+/**
+ * TỔNG QUAN FILE: HouseInviteScreen.tsx
+ * - Vai trò: Màn hình điều phối mời thành viên gia đình hoặc bác sĩ tham gia vào ngôi nhà.
+ * - Ai gọi / Nơi sử dụng: Được điều hướng tới từ `HouseDetailScreen.tsx` (khi Chủ hộ bấm "Mời thành viên mới") hoặc từ luồng quản lý gia đình.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Đọc thông tin nhà từ `useVitalStore`, ID hộ và SĐT tài khoản hiện tại từ `useAuthStore`, chế độ màu từ `useTheme`.
+ *   + Cung cấp 3 hình thức mời:
+ *     1. Tài khoản: mở `HouseAccountInviteModal` để nhập SĐT/họ tên/vai trò (Thành viên hoặc Bác sĩ), kiểm tra hợp lệ và gọi `householdApi.addMember`.
+ *     2. Chia sẻ: mở `HouseShareModal` để lấy mã mời 10 phút và gửi qua SMS/Zalo/Native Share (`Share.share`).
+ *     3. Sao chép liên kết: tạo URL mời kèm mã 10 phút và chép vào clipboard (`navigator.clipboard` hoặc `expo-clipboard`).
+ *   + Hiển thị thông báo kết quả nổi (floating toast) khi gửi lời mời thành công, thất bại hoặc đã sao chép liên kết.
+ */
 import React, { useState } from 'react';
 import {
   View,
@@ -24,19 +35,26 @@ import {
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 import { validatePhoneNumber, normalizePhone } from '../../auth/utils/phoneValidation';
 
-// Màn hình điều phối mời thành viên gia đình hoặc bác sĩ tham gia vào nhà.
+/**
+ * Màn hình điều phối mời thành viên gia đình hoặc bác sĩ tham gia vào nhà.
+ * @param props.navigation - Đối tượng điều hướng React Navigation.
+ * @param props.route - Tham số route truyền vào màn hình.
+ */
 export default function HouseInviteScreen({ navigation, route }: any) {
+  // Lấy thông tin căn nhà và hàm làm mới nhà từ store
   const { house, fetchHouseFromBackend } = useVitalStore();
+  // Lấy ID hộ gia đình và SĐT của người đang đăng nhập (tránh tự mời chính mình)
   const { household_id, phone_number, userPhone } = useAuthStore();
   const { isDarkMode } = useTheme();
 
+  // State cấu hình vai trò mời và bật/tắt các modal con
   const [selectedInviteRole] = useState<'MEMBER' | 'ADMIN'>('MEMBER');
   const [inviteRoleType, setInviteRoleType] = useState<'MEMBER' | 'DOCTOR'>('MEMBER');
   const [isAccountInviteModalVisible, setIsAccountInviteModalVisible] = useState(false);
   const [isShareModalVisible, setIsShareModalVisible] = useState(false);
   const [copySuccessToast, setCopySuccessToast] = useState<string | null>(null);
 
-  // State form mời qua SĐT
+  // State form mời qua SĐT và các quyền mặc định
   const [newMemberPhone, setNewMemberPhone] = useState('');
   const [newMemberName, setNewMemberName] = useState('');
   const [newCanViewHealth, setNewCanViewHealth] = useState(true);
@@ -45,6 +63,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
   const [newCanManageRecords, setNewCanManageRecords] = useState(false);
   const [isAddingMember, setIsAddingMember] = useState(false);
 
+  // State lưu thông báo toast toàn màn hình
   const [toastInfo, setToastInfo] = useState<{ message: string; type?: 'success' | 'error' } | null>(null);
 
   // Hiển thị thông báo toast thành công hoặc lỗi và tự động ẩn sau 3,2 giây.
@@ -148,6 +167,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
     setTimeout(() => setCopySuccessToast(null), 3000);
   };
 
+  // Bảng màu theme sáng/tối truyền xuống giao diện màn hình và các modal con
   const bgScreen = isDarkMode ? '#0B0F19' : '#F8FAFC';
   const bgCard = isDarkMode ? '#1E293B' : '#FFFFFF';
   const borderCol = isDarkMode ? '#334155' : '#E2E8F0';
@@ -157,7 +177,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
 
   return (
     <SafeAreaView style={[styles.inviteSafeArea, { backgroundColor: bgScreen }]} edges={['top', 'bottom']}>
-      {/* Top Bar with Back Arrow */}
+      {/* Thanh điều hướng trên cùng chứa nút quay lại */}
       <View style={styles.inviteTopBar}>
         <TouchableOpacity
           style={styles.inviteBackBtn}
@@ -170,12 +190,12 @@ export default function HouseInviteScreen({ navigation, route }: any) {
       </View>
 
       <ScrollView contentContainerStyle={styles.inviteScrollContent} showsVerticalScrollIndicator={false}>
-        {/* Screen Title */}
+        {/* Tiêu đề chính của màn hình */}
         <Text style={[styles.inviteMainTitle, { color: textTitle }]}>
           Mời thành viên gia đình
         </Text>
 
-        {/* House Card */}
+        {/* Thẻ tên căn nhà: chạm vào để mở trang chi tiết thành viên (HouseDetail) */}
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => navigation.navigate('HouseDetail', { from: 'HouseInvite' })}
@@ -196,7 +216,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
           <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
         </TouchableOpacity>
 
-        {/* MỜI THÀNH VIÊN VỚI */}
+        {/* Nhóm các phương thức mời thành viên (Tài khoản, Chia sẻ, Sao chép liên kết) */}
         <View style={{ marginTop: 22 }}>
           <Text style={[styles.inviteSectionSubtitle, { color: textSub }]}>
             Mời thành viên với
@@ -211,7 +231,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
               },
             ]}
           >
-            {/* 1. Tài khoản */}
+            {/* Phương thức 1: Mời trực tiếp bằng số điện thoại tài khoản */}
             <TouchableOpacity
               style={styles.inviteMethodRow}
               activeOpacity={0.7}
@@ -228,7 +248,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
 
             <View style={[styles.inviteMethodDivider, { backgroundColor: isDarkMode ? '#334155' : '#F1F5F9' }]} />
 
-            {/* 2. Chia sẻ */}
+            {/* Phương thức 2: Mở modal tạo mã mời 10 phút và chia sẻ qua Zalo/SMS */}
             <TouchableOpacity
               style={styles.inviteMethodRow}
               activeOpacity={0.7}
@@ -245,7 +265,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
 
             <View style={[styles.inviteMethodDivider, { backgroundColor: isDarkMode ? '#334155' : '#F1F5F9' }]} />
 
-            {/* 3. Sao chép liên kết */}
+            {/* Phương thức 3: Tạo và sao chép nhanh liên kết mời vào clipboard */}
             <TouchableOpacity
               style={styles.inviteMethodRow}
               activeOpacity={0.7}
@@ -257,6 +277,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
               <Text style={[styles.inviteMethodLabel, { color: textTitle }]}>
                 Sao chép liên kết
               </Text>
+              {/* Hiện huy hiệu "Đã chép" tạm thời ngay sau khi copy thành công */}
               {copySuccessToast ? (
                 <View style={styles.copiedBadge}>
                   <Ionicons name="checkmark-circle" size={16} color="#10B981" />
@@ -332,6 +353,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
   );
 }
 
+// StyleSheet định nghĩa thẻ nhà, danh sách 3 phương thức mời và thanh toast thông báo nổi.
 const styles = StyleSheet.create({
   inviteSafeArea: {
     flex: 1,

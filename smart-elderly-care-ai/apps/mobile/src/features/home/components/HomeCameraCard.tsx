@@ -1,3 +1,16 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HomeCameraCard.tsx (apps/mobile/src/features/home/components)
+ * ============================================================================
+ * - Vai trò: Thẻ Camera AI giám sát trực tiếp trên Trang chủ (`HomeScreen`) của gia đình.
+ * - Ai gọi / Nơi sử dụng: `HomeScreen` truyền vào thông tin camera, chế độ ngôi nhà (`HOME`/`AWAY`/`DISARM`),
+ *   trạng thái mic và các callback điều khiển.
+ * - Luồng dữ liệu / Thành phần:
+ *   1. Chuẩn hóa tên hiển thị và chu kỳ tự động làm mới ảnh snapshot camera mỗi 30 giây qua `cameraApi.media`.
+ *   2. Hiển thị badge trạng thái bảo vệ (`Ống kính riêng tư`, `Chế độ thường`, `Vắng nhà`, `Tắt báo động`, `Ở nhà`).
+ *   3. Lớp phủ riêng tư (`camera.isSleep = true`), nút truy cập nhanh xem lại 24/48h và thanh 3 nút điều khiển nhanh
+ *      (Chế độ riêng tư, Đàm thoại 2 chiều, Khiên AI bảo vệ).
+ */
 // ==============================================================================
 // TỆP: HomeCameraCard.tsx
 // PHÂN HỆ: Thẻ Camera AI Giám sát Trực tiếp trên Trang chủ (HomeScreen)
@@ -17,7 +30,7 @@ import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../theme/colors';
 import { cameraApi } from '../../../services/camera';
 
-// Định nghĩa Props điều khiển trạng thái Camera và điều hướng màn hình
+/** Props điều khiển trạng thái camera, chế độ bảo vệ của nhà và các thao tác nhanh trên thẻ Trang chủ. */
 interface HomeCameraCardProps {
   cameraDisplayName: string;
   camera: {
@@ -39,7 +52,10 @@ interface HomeCameraCardProps {
   handleToggleAIProtect: () => void;
 }
 
-// Thẻ hiển thị camera tại nhà với chế độ riêng tư và micro đàm thoại.
+/**
+ * Thẻ hiển thị ảnh chụp nhanh camera, trạng thái bảo vệ AI/Riêng tư, nút xem lại 24/48h
+ * và thanh công cụ bật/tắt riêng tư, đàm thoại hai chiều và khiên AI.
+ */
 export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
   cameraDisplayName,
   camera,
@@ -52,10 +68,11 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
   isMicSpeaking,
   handleToggleAIProtect,
 }) => {
+  // Loại bỏ tiền tố "Camera Camera " bị lặp nếu tên thiết bị từ backend đã có sẵn chữ "Camera"
   const cleanDisplayName = (cameraDisplayName || camera?.name || 'Camera').replace(/^Camera\s+Camera\s+/i, 'Camera ');
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
 
-  // Tải ảnh chụp nhanh camera khi card mount và dùng cờ tránh cập nhật state sau unmount.
+  // Tải ảnh snapshot mới nhất khi mount và làm mới định kỳ 30 giây/lần; hủy timer khi unmount.
   useEffect(() => {
     let isMounted = true;
     // Gọi API lấy URL ảnh snapshot mới nhất của camera và cập nhật state hiển thị.
@@ -80,7 +97,10 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
     }
   }, [camera?.id]);
 
-  // Điều hướng sang màn hình chi tiết camera kèm thông tin phòng, luồng phát và tab phát lại.
+  /**
+   * Điều hướng sang màn hình `CameraDetail`, truyền kèm ID, tên phòng, URL luồng phát
+   * và tùy chọn mở thẳng tab `playback` nếu bấm từ thanh Xem lại 24/48h.
+   */
   const handleOpenDetail = (tab?: 'playback') => {
     navigation.navigate('CameraDetail', {
       cameraId: camera?.id,

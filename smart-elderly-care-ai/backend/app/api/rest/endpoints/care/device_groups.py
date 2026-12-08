@@ -1,8 +1,9 @@
 """
-device_groups.py – Endpoints quản lý Phân vùng Nhóm thiết bị / Khu vực phòng.
-Người làm: DuongVanHieu
-Nghiệp vụ: Quản lý nhóm phòng, kiểm tra tính duy nhất tên nhóm trong căn nhà,
-phân công thiết bị và bảo toàn trạng thái thiết bị khi xóa nhóm.
+TỔNG QUAN FILE: device_groups.py (backend/app/api/rest/endpoints/care/device_groups.py)
+- Vai trò: API quản lý các Nhóm / Khu vực thiết bị theo phòng trong hộ gia đình (Phòng khách, Phòng ngủ,...):
+  tạo nhóm (đảm bảo tên duy nhất trong nhà), đổi tên, gán hàng loạt thiết bị vào nhóm và xóa nhóm an toàn.
+- Ai gọi: Màn hình Quản lý Thiết bị & Tạo/Sửa Nhóm trên Mobile App (`apps/mobile`).
+- Lưu ý an toàn: Khi xóa một nhóm, các thiết bị bên trong chỉ gỡ liên kết nhóm (`group_id = None`) chứ không bị xóa mất.
 """
 
 from typing import List
@@ -29,7 +30,13 @@ router = APIRouter()
 
 
 async def _get_group_or_404(db: AsyncSession, group_id: UUID) -> DeviceGroup:
-    """Tra cứu nhóm khu vực theo UUID hoặc trả về HTTP 404 (Tách logic lặp lại từ lần 3 - Rule DRY)."""
+    """
+    Tra cứu một nhóm thiết bị theo `group_id` UUID; tự động ném HTTP 404 nếu không tìm thấy.
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - group_id: UUID của nhóm thiết bị cần tìm.
+    Trả về: Entity `DeviceGroup`.
+    """
     group = await crud_device_group.get_by_id(db, id=group_id)
     # Trả lỗi HTTP 404 khi không tìm thấy nhóm khu vực thiết bị theo mã yêu cầu.
     if not group:
@@ -41,7 +48,12 @@ async def _get_group_or_404(db: AsyncSession, group_id: UUID) -> DeviceGroup:
 
 
 def _to_group_out(group: DeviceGroup) -> DeviceGroupOut:
-    """Chuyển đổi ORM Model DeviceGroup sang Schema hiển thị kèm số lượng trực tuyến (DRY)."""
+    """
+    Chuyển đổi ORM model `DeviceGroup` sang schema `DeviceGroupOut`, tính sẵn tổng số thiết bị và số thiết bị online.
+
+    - group: Entity `DeviceGroup` kèm danh sách `devices`.
+    Trả về: `DeviceGroupOut` sẵn sàng trả về cho client.
+    """
     devs = group.devices or []
     return DeviceGroupOut(
         id=group.id,
@@ -85,11 +97,12 @@ async def create_device_group(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Tạo nhóm khu vực mới trong nhà.
-    Ràng buộc nghiệp vụ:
-    1. Tên nhóm không được để trống (đã validate trong schema).
-    2. Tên nhóm là duy nhất trong căn nhà (không phân biệt chữ hoa/thường).
-    3. Hỗ trợ gán ngay danh sách thiết bị ban đầu vào nhóm.
+    Tạo nhóm khu vực/phòng mới trong căn nhà (kiểm tra tên không trùng lặp không phân biệt hoa/thường và hỗ trợ gán sẵn thiết bị).
+
+    - group_in: Dữ liệu tên nhóm, mô tả, biểu tượng, màu sắc và danh sách ID thiết bị ban đầu.
+    - current_user: Tài khoản thực hiện tạo nhóm.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Thông tin `DeviceGroupOut` vừa tạo.
     """
     house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
     # Trả lỗi HTTP 404 khi người dùng chưa sở hữu căn nhà nào trước lúc tạo nhóm mới.
@@ -169,9 +182,10 @@ async def delete_device_group(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Xóa nhóm khu vực:
-    Toàn bộ thiết bị trong nhóm sẽ tự động chuyển về trạng thái 'Chưa nhóm' (group_id = NULL)
-    chứ không bị xóa mất khỏi tài khoản.
+    Xóa nhóm thiết bị theo `group_id`; toàn bộ thiết bị thuộc nhóm được chuyển về `'Chưa nhóm'` (`group_id = NULL`).
+
+    - group_id: UUID của nhóm cần xóa.
+    Trả về: Thông báo xác nhận đã xóa thành công.
     """
     group = await _get_group_or_404(db, group_id)
     group_name = group.name

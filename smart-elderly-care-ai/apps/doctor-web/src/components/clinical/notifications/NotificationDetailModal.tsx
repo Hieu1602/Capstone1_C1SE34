@@ -1,6 +1,9 @@
-// src/components/clinical/NotificationDetailModal.tsx
-// Modal chi tiết thông báo lâm sàng & cảnh báo y tế dành cho Bác sĩ gia đình
-// Tích hợp đồng bộ dữ liệu tức thời qua WebSocket Backend
+/**
+ * TỔNG QUAN FILE: NotificationDetailModal.tsx (apps/doctor-web/src/components/clinical/notifications)
+ * - Vai trò: Hộp thoại xem chi tiết thông báo lâm sàng, cảnh báo chỉ số sinh tồn, lời mời bác sĩ gia đình và thông báo quản trị trên `doctor-web`.
+ * - Ai gọi / Nơi sử dụng: Trung tâm thông báo lâm sàng của Bác sĩ (`doctor-web`).
+ * - Luồng dữ liệu: Nhận `UnifiedNotification` từ danh sách thông báo -> hiển thị chi tiết chỉ số/bệnh nhân và gọi callback `onAcknowledge`, `onRespondInvite` hoặc `onNavigate` khi bác sĩ thao tác.
+ */
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -26,6 +29,7 @@ import { getReadAt, NOTIFS_SYNC_EVENT } from '../../../utils/notificationSync';
 import { formatEventTime } from '../../../utils/appointmentHistory';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 
+/** Cấu trúc thông báo chuẩn hóa gộp cảnh báo y tế, lịch hẹn, lời mời và thông báo hệ thống. */
 export interface UnifiedNotification {
   id: string;
   rawIncidentId?: string;
@@ -52,16 +56,27 @@ export interface UnifiedNotification {
   adminNotification?: SystemNotification;
 }
 
+/** Props đầu vào cho hộp thoại chi tiết thông báo `NotificationDetailModal`. */
 interface NotificationDetailModalProps {
+  /** Trạng thái mở hoặc đóng của modal. */
   isOpen: boolean;
+  /** Thông báo đang được chọn để hiển thị chi tiết (`null` khi chưa chọn). */
   notif: UnifiedNotification | null;
+  /** Callback đóng hộp thoại. */
   onClose: () => void;
+  /** Callback xác nhận đã đọc / xử lý thông báo. */
   onAcknowledge?: (item: UnifiedNotification) => Promise<void> | void;
+  /** Callback điều hướng tới màn hình bệnh nhân hoặc lịch khám liên quan. */
   onNavigate?: (url: string) => void;
+  /** Callback chấp nhận hoặc từ chối lời mời chăm sóc bệnh nhân từ gia đình. */
   onRespondInvite?: (incident: Incident, action: 'accept' | 'reject') => Promise<void>;
 }
 
-// Hộp thoại xem chi tiết thông báo lâm sàng, xác nhận đã đọc và phản hồi lời mời.
+/**
+ * Hộp thoại xem chi tiết thông báo lâm sàng, xác nhận đã đọc, mở hồ sơ liên quan hoặc phản hồi lời mời.
+ *
+ * @param props - Trạng thái hiển thị, đối tượng thông báo và các handler tương tác.
+ */
 export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = ({
   isOpen,
   notif,

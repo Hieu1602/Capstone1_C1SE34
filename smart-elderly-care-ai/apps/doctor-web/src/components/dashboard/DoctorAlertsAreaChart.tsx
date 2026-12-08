@@ -1,6 +1,10 @@
-// src/components/dashboard/DoctorAlertsAreaChart.tsx
-// Biểu đồ Đường cong đổ bóng mượt (Smooth Multi-Series Area Chart) phân loại Cảnh báo Y tế & Sự cố
-// Phong cách SaaS Y tế hiện đại (Linear / Stripe): Gradient fill, ẩn trục Y, chú thích tương tác bật/tắt
+/**
+ * TỔNG QUAN FILE: DoctorAlertsAreaChart.tsx (apps/doctor-web/src/components/dashboard/DoctorAlertsAreaChart.tsx)
+ * - Vai trò: Biểu đồ đường cong đổ bóng mượt đa chuỗi (Smooth Multi-Series Area Chart) phân loại 4 nhóm cảnh báo:
+ *   Té ngã AI, Nhịp tim bất thường, SpO2 hạ thấp và Nút SOS khẩn cấp.
+ * - Nơi sử dụng: Trang Dashboard bác sĩ và tab Sinh hiệu trong ngăn kéo chi tiết bệnh nhân (`apps/doctor-web`).
+ * - Luồng dữ liệu: Nhận mảng `data` (`AlertDayStat[]`), khoảng kỳ `7D`/`30D` và các callback điều hướng thời gian / lọc bệnh nhân.
+ */
 
 import React, { useState } from 'react';
 import {
@@ -15,33 +19,55 @@ import {
 import { ChevronLeft, ChevronRight, Calendar, ChevronDown, User } from 'lucide-react';
 import { MonthYearPopover } from './MonthYearPopover';
 
+/** Dữ liệu thống kê số lượng từng loại cảnh báo cho một cột thời gian (1 ngày hoặc 1 tuần). */
 export interface AlertDayStat {
+  /** Nhãn ngắn trục X (`T2..CN` hoặc `Tuần 1..4`). */
   label: string;
+  /** Nhãn đầy đủ hiển thị trong Tooltip (ví dụ `Thứ Hai (08/12)`). */
   fullLabel: string;
+  /** Số cảnh báo té ngã AI. */
   fall: number;
+  /** Số cảnh báo nhịp tim bất thường. */
   heart_alert: number;
+  /** Số cảnh báo SpO2 hạ thấp. */
   spo2_alert: number;
+  /** Số cảnh báo nút SOS khẩn cấp. */
   sos_alert: number;
+  /** Tổng số tất cả cảnh báo trong kỳ đó. */
   total: number;
 }
 
+/** Props đầu vào cho biểu đồ miền thống kê cảnh báo DoctorAlertsAreaChart. */
 interface DoctorAlertsAreaChartProps {
+  /** Mảng dữ liệu thống kê theo ngày hoặc theo tuần. */
   data: AlertDayStat[];
+  /** Chế độ kỳ thống kê hiện tại (`7D` theo tuần hoặc `30D` theo tháng). */
   range: '7D' | '30D';
+  /** Callback đổi chế độ thống kê giữa `7D` và `30D`. */
   onRangeChange: (r: '7D' | '30D') => void;
+  /** Nhãn hiển thị khoảng thời gian đang xem (ví dụ `08/12 - 14/12`). */
   periodLabel?: string;
+  /** Callback lùi về tuần hoặc tháng trước. */
   onPrev?: () => void;
+  /** Callback tiến sang tuần hoặc tháng kế tiếp. */
   onNext?: () => void;
+  /** Cờ khóa nút Tiến khi đang ở tuần/tháng hiện tại. */
   isNextDisabled?: boolean;
+  /** Callback đưa mốc biểu đồ về lại tuần/tháng hiện tại. */
   onResetCurrent?: () => void;
+  /** Cờ cho biết biểu đồ có đang hiển thị kỳ hiện tại hay không. */
   isCurrentPeriod?: boolean;
+  /** Chuỗi `YYYY-MM` dùng để đồng bộ vị trí chọn trong MonthYearPopover. */
   selectedMonthStr?: string;
+  /** Callback khi người dùng chọn trực tiếp một tháng từ popover. */
   onMonthSelect?: (monthStr: string) => void;
-  /** Lọc theo bệnh nhân: '' = tất cả bệnh nhân */
+  /** Danh sách bệnh nhân phục vụ dropdown lọc (chuỗi rỗng = tất cả bệnh nhân). */
   patientOptions?: { id: string; name: string }[];
+  /** ID bệnh nhân hiện đang được lọc (nếu có). */
   selectedPatientId?: string;
+  /** Callback thay đổi bệnh nhân lọc trên biểu đồ. */
   onPatientChange?: (patientId: string) => void;
-  /** Ghi chú nhỏ dưới mô tả (vd: cách tính té ngã khi xem 1 bệnh nhân) */
+  /** Ghi chú nhỏ phía dưới tiêu đề (ví dụ giải thích cách tính té ngã khi xem 1 bệnh nhân). */
   footnote?: string;
 }
 
@@ -62,7 +88,9 @@ const SERIES_CONFIG: SeriesConfig[] = [
   { key: 'sos', dataKey: 'sos_alert', label: 'Nút SOS khẩn cấp', color: '#8B5CF6', gradId: 'gradSos' },
 ];
 
-// Tooltip tùy chỉnh hiển thị số lượng cảnh báo theo loại trên biểu đồ miền.
+/**
+ * Tooltip tùy chỉnh hiển thị chi tiết số lượng từng loại cảnh báo và tổng số khi rê chuột lên biểu đồ.
+ */
 const CustomAreaTooltip = ({ active, payload, label }: any) => {
   // Ẩn tooltip biểu đồ cảnh báo khi không hover hoặc chưa có dữ liệu thống kê tại ngày được trỏ.
   if (!active || !payload || !payload.length) return null;
@@ -119,7 +147,12 @@ const CustomAreaTooltip = ({ active, payload, label }: any) => {
   );
 };
 
-// Biểu đồ miền hiển thị thống kê cảnh báo y tế và sự cố theo ngày.
+/**
+ * Biểu đồ miền phân loại cảnh báo y tế theo ngày/tuần, hỗ trợ tương tác bật/tắt từng đường chú thích và chọn kỳ.
+ *
+ * @param props Dữ liệu thống kê, bộ điều khiển khoảng thời gian 7D/30D và bộ lọc bệnh nhân.
+ * @returns Thẻ biểu đồ vùng thống kê cảnh báo trên Dashboard hoặc hồ sơ bệnh nhân.
+ */
 export const DoctorAlertsAreaChart: React.FC<DoctorAlertsAreaChartProps> = ({
   data,
   range,
@@ -145,6 +178,7 @@ export const DoctorAlertsAreaChart: React.FC<DoctorAlertsAreaChartProps> = ({
     sos: true,
   });
 
+  // Phân tích tháng/năm neo từ chuỗi selectedMonthStr để khởi tạo popover chọn lịch
   const parsedAnchor = (() => {
     if (selectedMonthStr) {
       const [y, m] = selectedMonthStr.split('-').map(Number);
@@ -164,6 +198,7 @@ export const DoctorAlertsAreaChart: React.FC<DoctorAlertsAreaChartProps> = ({
     });
   };
 
+  // Xác định các chuỗi có toàn bộ giá trị bằng 0 để tránh chấm tròn nổi bật gây hiểu nhầm trên đường nền
   const isFallZero = data.every((d) => (d.fall ?? 0) === 0);
   const isHeartZero = data.every((d) => (d.heart_alert ?? 0) === 0);
   const isSpo2Zero = data.every((d) => (d.spo2_alert ?? 0) === 0);

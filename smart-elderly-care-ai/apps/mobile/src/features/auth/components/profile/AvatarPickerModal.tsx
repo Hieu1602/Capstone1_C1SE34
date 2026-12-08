@@ -1,6 +1,9 @@
-// ==============================================================================
-// AvatarPickerModal – Bottom sheet chọn nguồn ảnh đại diện (Camera / Thư viện)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: AvatarPickerModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Bottom sheet cho người dùng chọn chụp ảnh trực tiếp bằng camera hoặc chọn ảnh có sẵn từ thư viện làm ảnh đại diện.
+ * - Ai gọi / Nơi sử dụng: Màn hình Hồ sơ / Cài đặt tài khoản trên ứng dụng di động (`mobile`).
+ * - Luồng dữ liệu: Nhận `visible`, `isDarkMode` và callback `onPickFromCamera` / `onPickFromLibrary` / `onClose`.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from "react";

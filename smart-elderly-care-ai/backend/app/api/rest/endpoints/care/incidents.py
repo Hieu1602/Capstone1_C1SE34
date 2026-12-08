@@ -1,5 +1,10 @@
 """
-incidents.py – API quản lý lịch sử sự kiện và clip video bằng chứng.
+TỔNG QUAN FILE: incidents.py (backend/app/api/rest/endpoints/care/incidents.py)
+- Vai trò: API quản lý Sự cố & Cảnh báo (`Incident`): liệt kê cảnh báo theo phân tuyến vai trò (Smart Alert Routing),
+  xác nhận từng sự cố hoặc đánh dấu đã đọc tất cả, kèm link ảnh/video bằng chứng trên S3.
+- Ai gọi: Màn hình Cảnh báo trên Mobile App (`apps/mobile`) và Trang Thông báo trên Doctor Web (`apps/doctor-web`).
+- Tối ưu & bảo mật: Cache Redis (`TTL=180s`), Batch presigned S3 URLs cho `thumbnail_url` (tránh N+1 query),
+  và bảo vệ các cảnh báo mức `HIGH`/`CRITICAL` không bị tắt nhầm khi bác sĩ bấm "Đọc tất cả".
 """
 
 import logging
@@ -36,9 +41,11 @@ async def list_incidents(
     current_user: User | None = Depends(get_current_user_optional),
 ):
     """
-    Lấy danh sách sự kiện cảnh báo có phân tuyến thông minh (Smart Alert Routing).
-    - Bác sĩ (Doctor Portal): Chỉ nhận Cảnh báo Nguy cấp (CRITICAL) và Lịch khám/Lời mời, kèm Cooldown 15-30 phút chống spam.
-    - Gia đình (Family App): Nhận 100% sự kiện bao gồm tình trạng thiết bị (pin, kết nối) và cảnh báo sinh hiệu.
+    Lấy danh sách sự cố & cảnh báo theo vai trò nhận (Smart Alert Routing), có dùng Redis Cache và ký URL ảnh hàng loạt.
+
+    - device_id, alert_level, target_role, alert_type: Các bộ lọc theo thiết bị, mức độ, vai trò và danh sách loại cảnh báo.
+    - limit, offset: Giới hạn phân trang (tối đa 500 bản ghi).
+    Trả về: Danh sách `IncidentOut` kèm `thumbnail_url` đã ký presigned S3 (hạn 15 phút) nếu có.
     """
     curr_uid = current_user.id if current_user else None
     effective_target_role = target_role or ("doctor" if (current_user and current_user.role == "doctor") else None)
@@ -128,11 +135,12 @@ async def acknowledge_all_incidents(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Xác nhận đã đọc toàn bộ thông báo/cảnh báo và lưu vào CSDL.
+    """
+    Xác nhận đã đọc toàn bộ thông báo thuộc phạm vi của người dùng hiện tại (bắt buộc đăng nhập).
 
-    Bắt buộc đăng nhập: token sai/hết hạn -> 401 (trước đây rơi về nhánh không lọc user,
-    xác nhận nhầm cảnh báo của mọi gia đình). Bác sĩ "đánh dấu tất cả" chỉ áp dụng cho
-    thông báo thường, không tắt cảnh báo khẩn cấp (HIGH/CRITICAL) mà người nhà chưa xử lý.
+    - Lưu ý nghiệp vụ: Khi `current_user` là bác sĩ, thao tác này bỏ qua các cảnh báo khẩn cấp (`HIGH`/`CRITICAL`)
+      để tránh tắt nhầm cảnh báo nguy hiểm mà người nhà chưa xử lý, đồng thời gửi đồng bộ xác nhận lịch khám nếu có.
+    Trả về: `{"status": "success", "acknowledged_count": int}`.
     """
     from app.services.notification.appointment_notify import (
         extract_appointment_id,

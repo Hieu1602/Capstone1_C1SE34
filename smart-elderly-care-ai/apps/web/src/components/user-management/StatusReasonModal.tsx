@@ -1,18 +1,32 @@
-// Modal nhập lý do khi quản trị viên khóa hoặc mở khóa thủ công tài khoản người dùng.
+/**
+ * TỔNG QUAN FILE: StatusReasonModal.tsx (web/components/user-management)
+ * - Vai trò: Modal bắt buộc nhập lý do trước khi quản trị viên khóa thủ công hoặc mở khóa một tài khoản người dùng (phục vụ Audit Log).
+ * - Nơi sử dụng: Trang Quản lý người dùng Web Admin (`UserManagementPage`).
+ * - Luồng dữ liệu: Nhận `user`, `reason` -> tự nhận diện đang khóa hay mở khóa qua `user.status`/`user.is_active` -> gọi `onConfirm` khi submit form.
+ */
 import React from 'react';
 import { Lock, Unlock } from 'lucide-react';
 import { User } from '../../types';
 
+/** Props đầu vào cho hộp thoại nhập lý do khóa hoặc mở khóa tài khoản. */
 export interface StatusReasonModalProps {
+  /** Tài khoản mục tiêu cần đổi trạng thái (`null` nếu modal đóng). */
   user: User | null;
+  /** Chuỗi lý do khóa/mở khóa để ghi nhận kiểm toán. */
   reason: string;
+  /** Callback cập nhật lý do khi quản trị viên gõ vào ô text. */
   onReasonChange: (val: string) => void;
+  /** Cờ báo API cập nhật trạng thái đang chạy. */
   isSubmitting: boolean;
+  /** Callback đóng hộp thoại. */
   onClose: () => void;
+  /** Callback submit xác nhận khóa hoặc mở khóa tài khoản. */
   onConfirm: (e: React.FormEvent) => void;
 }
 
-// Tự động chuyển đổi giao diện khóa/mở khóa dựa trên trạng thái hiện tại của tài khoản.
+/**
+ * Hộp thoại tự động chuyển giao diện Khóa / Mở khóa dựa theo trạng thái hiện tại của `user` và yêu cầu nhập lý do bắt buộc.
+ */
 export const StatusReasonModal: React.FC<StatusReasonModalProps> = ({
   user,
   reason,

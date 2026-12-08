@@ -1,5 +1,8 @@
 """
-support.py – Pydantic Schemas cho Tổng đài CSKH 24/7 và Hướng dẫn sử dụng & Giới thiệu đồ án.
+TỔNG QUAN FILE: support.py (schemas)
+- Vai trò: Định nghĩa Pydantic DTO cho Tổng đài hỗ trợ CSKH 24/7 (`SupportTicket*`, `SupportHotlineOut`), FAQ và tài liệu hướng dẫn (`UserGuideSection`, `ProjectDocOut`).
+- Ai gọi / Nơi sử dụng: Các endpoint `/support/*` phục vụ màn hình Hỗ trợ khách hàng & Giới thiệu dự án trên Mobile/Web.
+- Luồng dữ liệu: Validate phiếu yêu cầu hỗ trợ gửi lên và cấu trúc JSON đường dây nóng, câu hỏi thường gặp, tài liệu kiến trúc AIoT.
 """
 
 import uuid
@@ -8,8 +11,8 @@ from typing import Any, List, Optional
 from pydantic import BaseModel, Field
 
 
-# Schema Pydantic tạo yêu cầu hỗ trợ kỹ thuật theo chủ đề và thiết bị.
 class SupportTicketCreate(BaseModel):
+    """Schema nhận yêu cầu tạo phiếu hỗ trợ kỹ thuật theo chủ đề và loại thiết bị."""
     topic: str = Field(
         default="Hỗ trợ kết nối camera, vòng tay, hub AI",
         description="Chủ đề yêu cầu hỗ trợ",
@@ -24,8 +27,8 @@ class SupportTicketCreate(BaseModel):
     )
 
 
-# Schema Pydantic trả về thông tin chi tiết một phiếu yêu cầu hỗ trợ.
 class SupportTicketOut(BaseModel):
+    """Schema trả về chi tiết một phiếu yêu cầu hỗ trợ kỹ thuật."""
     id: uuid.UUID
     user_id: Optional[uuid.UUID] = None
     user_name: str
@@ -38,8 +41,8 @@ class SupportTicketOut(BaseModel):
     updated_at: Optional[datetime] = None
 
 
-# Schema Pydantic trả về thông tin đường dây nóng và các kênh hỗ trợ.
 class SupportHotlineOut(BaseModel):
+    """Schema trả về thông tin tổng đài CSKH, kênh liên hệ và các chủ đề hỗ trợ."""
     hotline_name: str
     hotline_number: str
     dial_uri: str
@@ -49,15 +52,15 @@ class SupportHotlineOut(BaseModel):
     support_topics: List[str]
 
 
-# Schema Pydantic biểu diễn một câu hỏi thường gặp kèm câu trả lời.
 class FAQItem(BaseModel):
+    """Schema mô tả một câu hỏi thường gặp kèm câu trả lời và phân loại."""
     question: str
     answer: str
     category: str
 
 
-# Schema Pydantic biểu diễn một mục hướng dẫn sử dụng theo từng bước.
 class UserGuideSection(BaseModel):
+    """Schema biểu diễn một mục hướng dẫn sử dụng theo từng bước và mẹo hữu ích."""
     id: str
     title: str
     icon: str
@@ -67,8 +70,8 @@ class UserGuideSection(BaseModel):
     tips: List[str]
 
 
-# Schema Pydantic trả về tài liệu giới thiệu kiến trúc và thiết bị dự án.
 class ProjectDocOut(BaseModel):
+    """Schema trả về tài liệu giới thiệu kiến trúc hệ thống, mô hình AI và danh mục thiết bị IoT."""
     project_name: str
     project_code: str
     version: str

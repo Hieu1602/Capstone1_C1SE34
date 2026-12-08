@@ -1,3 +1,12 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HealthOverallBanner.tsx (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Banner tổng hợp trạng thái sức khỏe (bình thường hoặc cảnh báo) ở đầu màn hình Chi tiết sức khỏe.
+ * - Ai gọi / Nơi sử dụng: `HealthDetailScreen`, nhận cấu hình tính sẵn từ `computeHealthTabConfig`.
+ * - Cách hoạt động: Dựa trên cờ `bannerAlert` để chọn tông màu xanh an toàn hoặc đỏ cảnh báo
+ *   (viền trái, nền vòng icon, màu chữ tiêu đề) kèm phụ đề diễn giải.
+ */
 // Component banner tóm tắt trạng thái sức khỏe tổng quan (bình thường hoặc cảnh báo)
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
@@ -5,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Shadows } from '../../../../theme/colors';
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 
+/** Props cấu hình nội dung và trạng thái cảnh báo của banner tổng quan sức khỏe. */
 interface HealthOverallBannerProps {
   bannerAlert: boolean;
   bannerIcon: keyof typeof Ionicons.glyphMap;
@@ -14,7 +24,10 @@ interface HealthOverallBannerProps {
   colors?: any;
 }
 
-/** Banner hiển thị đánh giá tổng quan tình trạng sinh tồn của người cao tuổi */
+/**
+ * Banner hiển thị đánh giá tổng quan tình trạng sinh tồn của người cao tuổi,
+ * đổi viền và bảng màu tức thì khi `bannerAlert = true`.
+ */
 export const HealthOverallBanner: React.FC<HealthOverallBannerProps> = ({
   bannerAlert,
   bannerIcon,
@@ -31,6 +44,7 @@ export const HealthOverallBanner: React.FC<HealthOverallBannerProps> = ({
         !bannerAlert && isDarkMode && { backgroundColor: colors.card },
       ]}
     >
+      {/* Vòng tròn icon trạng thái: đỏ khi có cảnh báo, xanh lá khi ổn định */}
       <View
         style={[
           styles.overallIconCircle,
@@ -43,6 +57,7 @@ export const HealthOverallBanner: React.FC<HealthOverallBannerProps> = ({
           color={bannerAlert ? Colors.danger : Colors.success}
         />
       </View>
+      {/* Tiêu đề đánh giá ngắn gọn và mô tả chi tiết mốc/khoảng thời gian */}
       <View style={{ flex: 1 }}>
         <Text
           style={[

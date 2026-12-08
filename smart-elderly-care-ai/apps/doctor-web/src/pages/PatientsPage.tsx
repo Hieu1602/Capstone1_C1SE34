@@ -1,5 +1,11 @@
-// src/pages/PatientsPage.tsx
-// Quản lý Danh bạ Bệnh nhân Người cao tuổi & Hồ sơ Bệnh án chi tiết cho Bác sĩ
+/**
+ * TỔNG QUAN FILE: PatientsPage.tsx (apps/doctor-web/src/pages/PatientsPage.tsx)
+ * - Vai trò: Trang Quản lý Danh bạ Bệnh nhân Người cao tuổi và Ngăn kéo Hồ sơ chi tiết (Patient Detail Drawer) cho Bác sĩ:
+ *   tìm kiếm/lọc bệnh nhân, xem bệnh án, đồ thị sinh hiệu, kê đơn thuốc, đặt lịch khám và liên hệ người nhà.
+ * - Nơi sử dụng: Route `/patients` trên `apps/doctor-web`.
+ * - Tối ưu nổi bật: Dùng bộ nhớ đệm `patientDrawerCache` + dữ liệu optimistic từ thẻ bệnh nhân giúp mở ngăn kéo tức thì (0ms)
+ *   trong khi tải ngầm song song 4 API (chi tiết, phân tích, đơn thuốc, lịch khám).
+ */
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -26,6 +32,7 @@ import {
 import { Search, RefreshCw, X, Users, AlertTriangle, Watch } from 'lucide-react';
 import { isAtRisk } from '../utils/patientStatus';
 
+/** Cấu trúc bản ghi bộ nhớ đệm cho ngăn kéo chi tiết của một bệnh nhân. */
 interface PatientDrawerCacheEntry {
   detail: DoctorPatientDetail;
   analyticsByKey: Record<string, AnalyticsData>;
@@ -34,13 +41,22 @@ interface PatientDrawerCacheEntry {
   updatedAt: number;
 }
 
-// Tạo khóa bộ nhớ đệm duy nhất từ chế độ và khoảng ngày lọc sinh hiệu.
+/**
+ * Tạo khóa cache duy nhất cho dữ liệu biểu đồ sinh hiệu dựa theo chế độ xem và khoảng ngày lọc.
+ *
+ * @param f Bộ lọc sinh hiệu hiện tại (`mode`, `days`, `startDate`, `endDate`).
+ * @returns Chuỗi khóa cache duy nhất.
+ */
 const getAnalyticsCacheKey = (f: VitalFilterState) =>
   `${f.mode}:${f.days || 7}:${f.startDate || ''}:${f.endDate || ''}`;
 
 const patientDrawerCache = new Map<string, PatientDrawerCacheEntry>();
 
-// Trang quản lý danh sách bệnh nhân và ngăn kéo theo dõi sinh hiệu chi tiết.
+/**
+ * Trang Danh bạ Bệnh nhân kèm ngăn kéo chi tiết hồ sơ y tế, đồ thị sinh hiệu, đơn thuốc và lịch khám.
+ *
+ * @returns Giao diện quản lý bệnh nhân của Cổng Bác sĩ.
+ */
 export const PatientsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const {
@@ -62,7 +78,11 @@ export const PatientsPage: React.FC = () => {
     }
   }, [searchParams]);
 
-  // Cập nhật từ khóa tìm kiếm bệnh nhân vào state và đồng bộ lên tham số search của URL.
+  /**
+   * Cập nhật từ khóa tìm kiếm bệnh nhân vào state và đồng bộ lên query param `?search=` trên URL.
+   *
+   * @param val Chuỗi tìm kiếm mới từ ô input.
+   */
   const handleSearchChange = (val: string) => {
     setSearchQuery(val);
     if (val.trim()) {
@@ -128,7 +148,13 @@ export const PatientsPage: React.FC = () => {
     });
   }, [selectedPatientId]);
 
-  // Mở ngay ngăn kéo chi tiết bệnh nhân từ cache hoặc dữ liệu optimistic rồi tải song song chi tiết, đơn thuốc, lịch và biểu đồ.
+  /**
+   * Mở ngăn kéo hồ sơ chi tiết của một bệnh nhân: hiển thị ngay từ `patientDrawerCache` hoặc dữ liệu optimistic,
+   * sau đó tải song song chi tiết, phân tích sinh hiệu, đơn thuốc và lịch hẹn khi cần làm mới.
+   *
+   * @param patientId ID hồ sơ bệnh nhân cần mở.
+   * @param forceRefresh Đặt `true` để bỏ qua cache và ép tải lại toàn bộ dữ liệu mới từ server.
+   */
   const handleSelectPatient = async (patientId: string, forceRefresh = false) => {
     // 1. Mở Drawer tức thì (0ms) với dữ liệu có sẵn hoặc từ Cache
     setSelectedPatientId(patientId);
@@ -268,6 +294,7 @@ export const PatientsPage: React.FC = () => {
     }
   };
 
+  // Tổng hợp số lượng bệnh nhân theo trạng thái trực tuyến, cảnh báo và ngoại tuyến
   const stats = useMemo(() => {
     const total = patients.length;
     const online = patients.filter((p) => p.is_online).length;
@@ -275,6 +302,7 @@ export const PatientsPage: React.FC = () => {
     return { total, warning, online, normal: online - warning, offline: total - online };
   }, [patients]);
 
+  // Lọc danh sách bệnh nhân theo từ khóa không dấu (tên, nhà, mã hồ sơ, SĐT) và trạng thái
   const filteredPatients = useMemo(() => {
     const rawQ = searchQuery.trim();
     const qNorm = removeVietnameseTones(rawQ);
@@ -354,6 +382,7 @@ export const PatientsPage: React.FC = () => {
     { key: 'ONLINE' as const, label: `Đang đeo Smartband (${stats.online})` },
   ];
 
+  // Tìm thẻ bệnh nhân tương ứng trong danh sách đang theo dõi để đồng bộ sinh hiệu live vào Drawer
   const selectedPatientCard = useMemo(
     () => patients.find((p) => p.id === selectedPatientId) || undefined,
     [patients, selectedPatientId]
@@ -380,6 +409,7 @@ export const PatientsPage: React.FC = () => {
     });
   }, [selectedPatientCard]);
 
+  // Lấy vị trí bệnh nhân đang chọn để tạo mã hồ sơ MR-xxx hiển thị nhất quán
   const selectedPatientIdx = useMemo(
     () => patients.findIndex((p) => p.id === selectedPatientId),
     [patients, selectedPatientId]

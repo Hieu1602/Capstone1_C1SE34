@@ -1,8 +1,8 @@
 """
-crud_device.py – CRUD / Repository cho Device và DeviceConfig Master model.
-Người làm: DuongVanHieu
-Nghiệp vụ: Tầng truy xuất dữ liệu phần cứng IoT, eager loading quan hệ thiết bị-nhóm-nhà,
-và cập nhật nhịp tim định kỳ (heartbeat) thời gian thực.
+TỔNG QUAN FILE: crud_device.py (crud)
+- Vai trò: Tầng truy xuất dữ liệu (CRUD Repository) cho thiết bị IoT (`Device`) và cấu hình ngưỡng đi kèm (`DeviceConfig`).
+- Ai gọi / Nơi sử dụng: Các REST endpoint quản lý thiết bị (`devices.py`), giám sát hệ thống và dịch vụ xử lý heartbeat từ Edge Hub/BLE.
+- Luồng dữ liệu: Tra cứu thiết bị theo UUID/`device_id`/địa chỉ MAC (nạp sẵn quan hệ house/group/config/elderly) -> lọc theo quyền nhà & quyền xem camera -> tạo mới/cập nhật cấu hình/cập nhật heartbeat.
 """
 
 from datetime import datetime, timezone
@@ -51,22 +51,22 @@ def _apply_device_filters(
     return query
 
 
-# Lớp đóng gói các thao tác truy vấn và cập nhật dữ liệu thiết bị.
 class CRUDDevice:
+    """Lớp đóng gói toàn bộ thao tác truy vấn, lọc phân quyền và cập nhật thiết bị IoT cùng cấu hình ngưỡng."""
 
-    # Truy vấn thiết bị theo UUID kèm nạp sẵn các quan hệ liên quan.
     async def get_by_id(
         self, db: AsyncSession, id: UUID
     ) -> Optional[Device]:
+        """Truy vấn một thiết bị theo UUID khóa chính và nạp sẵn `config`, `group`, `house`, `elderly`."""
         result = await db.execute(
             select(Device).options(*DEVICE_EAGER_LOADS).where(Device.id == id)
         )
         return result.scalar_one_or_none()
 
-    # Truy vấn thiết bị theo chuỗi device_id kèm nạp sẵn các quan hệ liên quan.
     async def get_by_device_id(
         self, db: AsyncSession, device_id: str
     ) -> Optional[Device]:
+        """Truy vấn thiết bị theo mã chuỗi định danh (`device_id`) kèm nạp sẵn các quan hệ liên quan."""
         result = await db.execute(
             select(Device).options(*DEVICE_EAGER_LOADS).where(Device.device_id == device_id)
         )
@@ -230,10 +230,10 @@ class CRUDDevice:
 
         return await self.get_by_id(db, device.id)  # type: ignore
 
-    # Cập nhật thông tin thiết bị trong cơ sở dữ liệu và tải lại bản ghi.
     async def update(
         self, db: AsyncSession, device: Device, obj_in: DeviceUpdate
     ) -> Device:
+        """Cập nhật các trường thông tin được phép thay đổi của `device` vào CSDL và tải lại bản ghi đầy đủ."""
         update_data = obj_in.model_dump(exclude_unset=True)
         for field, value in update_data.items():
             setattr(device, field, value)
@@ -242,13 +242,13 @@ class CRUDDevice:
         refreshed = await self.get_by_id(db, device.id)
         return refreshed or device
 
-    # Cập nhật cấu hình cho thiết bị hoặc khởi tạo cấu hình mới nếu chưa có.
     async def update_config(
         self,
         db: AsyncSession,
         device: Device,
         config_in: Union[DeviceConfigBase, DeviceConfigUpdate, Dict[str, Any]],
     ) -> DeviceConfig:
+        """Cập nhật cấu hình ngưỡng cảnh báo cho `device` (hoặc tự tạo bản ghi `DeviceConfig` mới nếu thiết bị chưa có)."""
         config = device.config
         if not config:
             config = DeviceConfig(device_id=device.id)
@@ -268,14 +268,13 @@ class CRUDDevice:
         await db.refresh(config)
         return config
 
-    # Xóa bản ghi thiết bị khỏi cơ sở dữ liệu và thực hiện flush.
     async def delete(
         self, db: AsyncSession, db_obj: Device
     ) -> None:
+        """Xóa một bản ghi thiết bị `db_obj` khỏi cơ sở dữ liệu."""
         await db.delete(db_obj)
         await db.flush()
 
-    # Cập nhật trạng thái trực tuyến, pin và nhịp tim cho thiết bị theo mã
     async def update_heartbeat(
         self,
         db: AsyncSession,
@@ -283,6 +282,7 @@ class CRUDDevice:
         battery_level: Optional[int] = None,
         status_text: Optional[str] = None,
     ) -> None:
+        """Cập nhật trạng thái trực tuyến (`is_online=True`), thời điểm heartbeat, mức pin và thông điệp trạng thái cho thiết bị."""
         device = await self.get_by_device_id(db, device_id)
         if device:
             device.is_online = True

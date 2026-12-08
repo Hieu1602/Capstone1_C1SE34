@@ -1,8 +1,8 @@
 """
-base.py – Abstract Base Class cho tất cả AI Inference Models.
-
-Cung cấp interface thống nhất để load model, inference, và release tài nguyên.
-Áp dụng Strategy pattern: mỗi model là một ConcreteStrategy.
+TỔNG QUAN FILE: base.py (edge/src/ai)
+- Vai trò: Lớp cơ sở trừu tượng (`BaseAIModel`) quy định giao diện chung (`load_model`, `predict`, `release`, `is_loaded`) cho mọi mô hình AI trên Edge.
+- Ai gọi / Nơi sử dụng: Kế thừa bởi các mô hình Vision / Audio trong `edge/src/ai/*`.
+- Luồng dữ liệu: Áp dụng Strategy + Template Method pattern để `EdgeApp` nạp/chạy/giải phóng mô hình đồng nhất.
 """
 
 import logging
@@ -28,8 +28,8 @@ class BaseAIModel(ABC):
             def release(self) -> None: ...
     """
 
-    # Khởi tạo cấu hình cơ sở, trạng thái tải model và logger cho lớp AI.
     def __init__(self, config: dict) -> None:
+        """Khởi tạo cấu hình cơ sở, cờ trạng thái nạp model và logger theo tên lớp con."""
         self.config = config
         self._model_loaded: bool = False
         self.logger = logging.getLogger(self.__class__.__name__)
@@ -58,7 +58,7 @@ class BaseAIModel(ABC):
         """Kiểm tra model đã được nạp vào bộ nhớ chưa."""
         return self._model_loaded
 
-    # Trả về chuỗi biểu diễn tên lớp AI và trạng thái đã tải model.
     def __repr__(self) -> str:
+        """Trả về chuỗi mô tả tên lớp mô hình AI và trạng thái đã nạp (`loaded` hoặc `unloaded`)."""
         state = "loaded" if self._model_loaded else "unloaded"
         return f"<{self.__class__.__name__} state={state}>"

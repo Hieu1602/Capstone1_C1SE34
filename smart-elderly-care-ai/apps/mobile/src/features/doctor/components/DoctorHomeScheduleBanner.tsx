@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Banner tóm tắt lịch khám hôm nay (`TodayScheduleBanner`) trên Trang chủ Bác sĩ,
+ * hiển thị skeleton khi tải, trạng thái xác nhận từ gia đình hoặc lịch khám kế tiếp.
+ */
 // Component banner hiển thị lịch khám hôm nay (skeleton tải, lịch kế tiếp hoặc trạng thái trống) cho Bác sĩ
 import React from 'react';
 import { View, TouchableOpacity, Image } from 'react-native';

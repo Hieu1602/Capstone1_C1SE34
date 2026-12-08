@@ -1,6 +1,9 @@
-// ==============================================================================
-// Login2FAStep.tsx – Bước xác minh bảo mật 2 lớp (2FA qua SMS OTP) khi đăng nhập
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: Login2FAStep.tsx (features/auth/components/login)
+ * - Vai trò: Giao diện bước xác thực bảo mật 2 lớp (2FA qua mã OTP SMS 6 chữ số) sau bước kiểm tra mật khẩu.
+ * - Nơi sử dụng: Màn hình Đăng nhập (`LoginScreen`) khi tài khoản bật bảo mật 2FA.
+ * - Luồng dữ liệu: Auto-focus `TextInput` ẩn -> che một phần SĐT -> hiển thị đếm ngược `resendSeconds`, lỗi và gọi `onSubmit` / `onResendOtp`.
+ */
 
 import React, { useRef, useState, useEffect } from 'react';
 import {

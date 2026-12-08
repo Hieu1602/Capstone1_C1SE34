@@ -1,4 +1,9 @@
-"""detectors.py – Bộ phát hiện té ngã AI, âm thanh bất thường và kết nối MQTT cho camera Tapo."""
+"""
+TỔNG QUAN FILE: detectors.py (edge/src/services/tapo)
+- Vai trò: Bộ phát hiện té ngã AI trên luồng camera Tapo (`CameraFallDetector`), phát hiện âm thanh bất thường và kết nối gửi cảnh báo qua MQTT (`get_mqtt_client`).
+- Ai gọi / Nơi sử dụng: `create_app` trong `edge/src/services/tapo/app.py`.
+- Luồng dữ liệu: Đồng bộ khuôn mặt bệnh nhân từ Backend (`sync_enrolled_faces`), suy luận tư thế trên frame camera -> kết hợp âm thanh trong cửa sổ `AUDIO_FALL_WINDOW_SEC` -> phát cảnh báo MQTT & ghi clip.
+"""
 
 import asyncio
 from collections import deque
@@ -12,6 +17,7 @@ import re
 import signal
 import subprocess
 import threading
+from typing import Any, Callable, Optional
 import uuid
 import time
 from urllib.parse import urlparse
@@ -63,8 +69,9 @@ def recent_audio_event(audio_detector, at: float):
 
 class CameraFallDetector:
     """Giám sát và nhận diện té ngã AI trực tiếp trên luồng camera kết hợp Face Re-ID hồ sơ bệnh án."""
-    # Khởi tạo bộ phát hiện té ngã camera với driver, recorder, detector và MQTT.
+
     def __init__(self, camera_driver, recorder, detector=None, mqtt=None):
+        """Khởi tạo bộ phát hiện té ngã trên camera với driver, recorder, detector, FaceReIDManager và kết nối MQTT."""
         self.camera = camera_driver
         self.recorder = recorder
         self.detector = detector
@@ -77,7 +84,9 @@ class CameraFallDetector:
         self._last_pose_result = None
         self._last_pose_time = 0.0
         self.auto_tracking_enabled = False
-        self.on_track_ptz = None
+        self.on_track_ptz: Optional[Callable[[int, int], Any]] = None
+        self.on_fall_alert: Optional[Callable[[], Any]] = None
+        self.audio_detector: Any = None
         self._last_ptz_track_time = 0.0
         self.get_active_driver_fn = None
         self.frame_buffer = deque(maxlen=125)  # Lưu 5 giây video ở 25 FPS
@@ -326,10 +335,13 @@ class CameraFallDetector:
         dy = max(-12, min(12, round(-err_y * 25))) if abs(err_y) > 0.16 else 0
         if dx == 0 and dy == 0:
             return
+        ptz_cb = self.on_track_ptz
+        if ptz_cb is None:
+            return
         self._last_ptz_track_time = now
         # Bắt lỗi gửi lệnh xoay motor PTZ khi bám theo đối tượng để tránh làm dừng vòng lặp nhận diện té ngã.
         try:
-            await asyncio.to_thread(self.on_track_ptz, dx, dy)
+            await asyncio.to_thread(ptz_cb, dx, dy)
         except Exception as exc:
             LOG.debug("[AutoTrack] PTZ move failed: %s", exc)
 

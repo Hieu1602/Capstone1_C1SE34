@@ -1,9 +1,9 @@
-// AppointmentModals.tsx
-// Tập hợp tất cả các Modal tương tác cho Lịch khám Bác sĩ:
-// 1. AppointmentFormModal: Đặt lịch mới / Chỉnh sửa lịch khám chi tiết
-// 2. AppointmentCancelModal: Hủy lịch hẹn kèm lý do & gợi ý nhanh
-// 3. AppointmentCompleteModal: Xác nhận hoàn tất ca khám
-// 4. AppointmentDetailModal: Chi tiết lịch hẹn khám khi nhấn vào Banner Trang chủ
+/**
+ * TỔNG QUAN FILE: AppointmentModals.tsx (features/doctor/components)
+ * - Vai trò: Tập hợp các modal thao tác lịch khám cho bác sĩ trên Mobile (Hủy lịch hẹn, Hoàn tất ca khám, Chi tiết ca khám và re-export `AppointmentFormModal`).
+ * - Nơi sử dụng: Màn hình Quản lý Lịch khám và Dashboard Bác sĩ trên Mobile App.
+ * - Luồng dữ liệu: Nhận lịch hẹn mục tiêu `appointment` và callback xử lý -> validate lý do hủy tối thiểu 3 ký tự hoặc dặn dò hoàn tất -> gọi `onConfirm`.
+ */
 
 import React, { useState, useEffect } from 'react';
 import { View, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -31,18 +31,23 @@ const CANCEL_SUGGESTIONS = [
   'Sức khỏe ổn định, hoãn tái khám',
 ];
 
-// =============================================================
-// 2. MODAL HỦY LỊCH HẸN KHÁM
-// =============================================================
+/** Props đầu vào cho modal hủy lịch hẹn khám bệnh trên Mobile Bác sĩ. */
 export interface AppointmentCancelModalProps extends ThemeProps {
+  /** Cờ bật/tắt hiển thị modal hủy lịch. */
   visible: boolean;
+  /** Thông tin lịch hẹn đang được chọn để hủy (`null` khi đóng). */
   appointment: AppointmentItem | null;
+  /** Cờ báo request hủy lịch đang chạy (khóa nút xác nhận). */
   isSubmitting: boolean;
+  /** Callback xác nhận hủy lịch kèm chuỗi `reason` hợp lệ. */
   onConfirm: (reason: string) => void;
+  /** Callback đóng modal và đặt lại form lý do. */
   onClose: () => void;
 }
 
-// Modal hủy lịch hẹn cho phép nhập hoặc chọn nhanh lý do hủy.
+/**
+ * Modal cho phép bác sĩ nhập hoặc chọn gợi ý lý do hủy lịch hẹn khám (bắt buộc tối thiểu 3 ký tự).
+ */
 export const AppointmentCancelModal: React.FC<AppointmentCancelModalProps> = ({
   visible, appointment, isSubmitting, onConfirm, onClose, isDarkMode, colors,
 }) => {
@@ -58,13 +63,13 @@ export const AppointmentCancelModal: React.FC<AppointmentCancelModalProps> = ({
     }
   }, [visible, appointment?.id]);
 
-  // Xóa dữ liệu lý do hủy, reset lỗi nhập liệu rồi đóng modal hủy lịch khám.
+  /** Đặt lại lý do nhập, xóa thông báo lỗi và đóng modal hủy lịch. */
   const handleClose = () => {
     setReason('');
     setErrorMsg('');
     onClose();
   };
-  // Kiểm tra độ dài lý do hủy lịch tối thiểu 3 ký tự trước khi gọi callback xác nhận.
+  /** Kiểm tra lý do hủy đạt tối thiểu 3 ký tự trước khi gọi `onConfirm(trimmed)`. */
   const handleConfirm = () => {
     const trimmed = reason.trim();
     // Chặn xác nhận hủy lịch khi lý do sau cắt khoảng trắng ngắn hơn 3 ký tự và hiện lỗi.

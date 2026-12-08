@@ -1,24 +1,42 @@
-// Component hướng dẫn chọn nguồn đồng hồ sức khỏe, kiểm tra bật Bluetooth và xin quyền quét BLE.
+/**
+ * TỔNG QUAN FILE: StepWatchFlow.tsx (apps/mobile/src/features/devices/components/add-device)
+ * - Vai trò: Điều hướng chọn nguồn dữ liệu đồng hồ/vòng đeo tay sức khỏe (Xiaomi Band 7, BLE GATT 0x180D, Google Health Connect), kiểm tra bật Bluetooth và xin quyền quét BLE.
+ * - Ai gọi / Nơi sử dụng: Màn hình Thêm thiết bị (`AddDeviceScreen`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Render theo nhánh bước `WATCH_LIST` và các bước kiểm tra quyền/Bluetooth BLE.
+ */
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { FlowStep } from './types';
 
+/** Props đầu vào cho luồng kết nối đồng hồ/vòng đeo sức khỏe `StepWatchFlow`. */
 interface StepWatchFlowProps {
+  /** Bước hiện tại của quy trình thêm thiết bị. */
   currentStep: FlowStep;
+  /** StyleSheet dùng chung. */
   styles: any;
+  /** Cờ cho biết ứng dụng đã được cấp quyền Bluetooth BLE chưa. */
   hasBlePermission: boolean;
+  /** Tên dòng đồng hồ người dùng vừa chọn. */
   selectedDeviceModel?: string;
+  /** Callback chọn mẫu đồng hồ / nguồn dữ liệu. */
   onSelectWatchModel: (model: string) => void;
+  /** Callback kích hoạt kết nối đồng bộ Google Health Connect. */
   onConnectHealthConnect: () => void;
+  /** Callback mở cài đặt quyền Health Connect trên Android (tùy chọn). */
   onOpenHealthConnectSettings?: () => void;
+  /** Callback tiếp tục sau khi người dùng xác nhận đã bật Bluetooth. */
   onContinueBlePowerCheck: () => void;
+  /** Callback yêu cầu hệ điều hành cấp quyền quét Bluetooth. */
   onRequestBlePermission: () => void;
+  /** Callback bắt đầu quét thiết bị BLE xung quanh. */
   onStartBleScan: () => void;
 }
 
-// Component bước chọn mẫu đồng hồ, cấp quyền BLE và kết nối Health Connect.
+/**
+ * Hiển thị bước chọn dòng đồng hồ/vòng tay BLE, hướng dẫn cấp quyền Bluetooth và tích hợp Health Connect.
+ */
 export const StepWatchFlow: React.FC<StepWatchFlowProps> = ({
   currentStep,
   styles,

@@ -1,5 +1,8 @@
 """
-crud_doctor.py – Facade tương thích ngược; phần cài đặt đã tách sang app.crud.doctor.
+TỔNG QUAN FILE: crud_doctor.py (crud)
+- Vai trò: Facade re-export lớp `CRUDDoctor` và các helper lâm sàng từ gói `app.crud.doctor` để giữ tương thích đường dẫn import cũ.
+- Ai gọi / Nơi sử dụng: Các REST endpoints bác sĩ (`doctor.py`) và dịch vụ đồng bộ dữ liệu bệnh nhân.
+- Luồng dữ liệu: Không chứa logic riêng; chuyển tiếp import tới `app.crud.doctor` (`patients.py`, `prescriptions.py`, `analytics.py`, `helpers.py`).
 """
 
 from app.crud.doctor import (

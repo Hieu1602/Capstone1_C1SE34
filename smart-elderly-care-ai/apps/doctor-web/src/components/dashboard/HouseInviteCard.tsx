@@ -1,20 +1,33 @@
-// src/components/dashboard/HouseInviteCard.tsx
-// Card Lời mời tham gia hộ gia đình người cao tuổi cho Bác sĩ
-
+/**
+ * TỔNG QUAN FILE: HouseInviteCard.tsx (apps/doctor-web/src/components/dashboard)
+ * - Vai trò: Thẻ hiển thị lời mời tham gia theo dõi sức khỏe một hộ gia đình dành cho Bác sĩ gia đình, kèm nút Đồng ý / Từ chối.
+ * - Ai gọi / Nơi sử dụng: Trang Bảng điều khiển (Dashboard) và Thông báo trên `doctor-web`.
+ * - Luồng dữ liệu: Nhận đối tượng `invite` -> gọi `onRespond(invite.id, action)` và khóa nút trong lúc chờ API phản hồi.
+ */
 import React, { useState } from 'react';
 import { HouseInvite } from '../../types';
 import { Home, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 
+/** Props đầu vào cho thẻ lời mời gia đình `HouseInviteCard`. */
 interface HouseInviteCardProps {
+  /** Thông tin lời mời bác sĩ tham gia hộ gia đình. */
   invite: HouseInvite;
+  /** Callback bất đồng bộ gửi phản hồi chấp nhận hoặc từ chối lời mời. */
   onRespond: (inviteId: string, action: 'accept' | 'reject') => Promise<void>;
 }
 
-// Thẻ lời mời tham gia hộ gia đình kèm nút chấp nhận hoặc từ chối.
+/**
+ * Thẻ hiển thị lời mời phụ trách hộ gia đình kèm nút Chấp nhận hoặc Từ chối có trạng thái tải riêng biệt.
+ *
+ * @param props.invite - Dữ liệu lời mời từ chủ hộ.
+ * @param props.onRespond - Hàm xử lý phản hồi `'accept'` hoặc `'reject'`.
+ */
 export const HouseInviteCard: React.FC<HouseInviteCardProps> = ({ invite, onRespond }) => {
   const [loadingAction, setLoadingAction] = useState<'accept' | 'reject' | null>(null);
 
-  // Gửi phản hồi chấp nhận hoặc từ chối lời mời tham gia hộ gia đình lên máy chủ
+  /**
+   * Gửi phản hồi chấp nhận hoặc từ chối lời mời lên máy chủ và đảm bảo tắt spinner khi hoàn tất.
+   */
   const handleAction = async (action: 'accept' | 'reject') => {
     setLoadingAction(action);
     // Bọc lệnh phản hồi lời mời để đảm bảo tắt trạng thái loading trong finally khi xong hoặc lỗi

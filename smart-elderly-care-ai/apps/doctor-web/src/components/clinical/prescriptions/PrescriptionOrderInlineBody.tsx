@@ -1,7 +1,9 @@
-// src/components/clinical/PrescriptionOrderInlineBody.tsx
-// Nội dung xổ xuống trong PatientDetailDrawer cho 1 Đơn thuốc:
-// Xem chi tiết, bật/tắt loa, sửa thông tin đơn (tên đơn, dặn dò, ngày bắt đầu/kết thúc),
-// sửa/xóa từng thuốc, và thêm thuốc mới vào đơn.
+/**
+ * TỔNG QUAN FILE: PrescriptionOrderInlineBody.tsx (apps/doctor-web/src/components/clinical/prescriptions)
+ * - Vai trò: Phần nội dung xổ xuống trong ngăn kéo bệnh nhân để xem chi tiết từng toa thuốc, bật/tắt nhắc loa, sửa metadata đơn, sửa/xóa từng thuốc và thêm thuốc mới.
+ * - Ai gọi / Nơi sử dụng: Ngăn kéo chi tiết bệnh nhân (`PatientDetailDrawer`) trong `doctor-web`.
+ * - Luồng dữ liệu: Nhận một `PrescriptionGroup<PrescriptionItem>` -> gọi các API cập nhật/xóa của `doctorApi` và thông báo `onRefresh` / `onGroupDeleted` để đồng bộ lại danh sách đơn.
+ */
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,14 +24,19 @@ import {
   parseCustomTime,
 } from './prescriptionHelpers';
 
+/** Props đầu vào cho phần chi tiết đơn thuốc xổ xuống `PrescriptionOrderInlineBody`. */
 interface PrescriptionOrderInlineBodyProps {
+  /** ID bệnh nhân sở hữu đơn thuốc. */
   patientId?: string;
+  /** Nhóm các mục thuốc thuộc cùng một đơn thuốc. */
   group: PrescriptionGroup<PrescriptionItem>;
+  /** Callback tải lại danh sách đơn thuốc sau khi chỉnh sửa hoặc thêm thuốc. */
   onRefresh?: () => void;
+  /** Callback khi xóa toàn bộ đơn thuốc. */
   onGroupDeleted?: () => void;
 }
 
-// Hàm chuyển chuỗi ngày ISO thành chuỗi định dạng YYYY-MM-DD hoặc chuỗi rỗng nếu lỗi.
+/** Chuyển chuỗi ngày ISO sang `YYYY-MM-DD` để đổ vào `<input type="date">`. */
 const toYmd = (iso?: string | null): string => {
   if (!iso) return '';
   const m = String(iso).match(/^(\d{4}-\d{2}-\d{2})/);
@@ -39,13 +46,13 @@ const toYmd = (iso?: string | null): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Hàm loại bỏ phần ghi chú dặn dò chung khỏi chuỗi hướng dẫn dùng thuốc.
+/** Tách bỏ phần `(Dặn dò: ...)` khỏi chuỗi hướng dẫn dùng thuốc riêng của từng thuốc. */
 const stripGeneralNote = (instr?: string | null): string =>
   String(instr || '')
     .replace(/\s*\(Dặn dò:\s*[^)]*\)/gi, '')
     .trim();
 
-// Hàm ghép hướng dẫn dùng thuốc cơ bản với phần ghi chú dặn dò chung của đơn.
+/** Ghép hướng dẫn dùng thuốc riêng với phần ghi chú dặn dò chung của cả đơn. */
 const mergeInstructionWithNote = (baseInstr: string, note: string): string => {
   const cleanBase = stripGeneralNote(baseInstr);
   const cleanNote = note.trim();
@@ -53,7 +60,11 @@ const mergeInstructionWithNote = (baseInstr: string, note: string): string => {
   return cleanBase ? `${cleanBase} (Dặn dò: ${cleanNote})` : `(Dặn dò: ${cleanNote})`;
 };
 
-// Phần nội dung xổ xuống cho phép sửa thông tin đơn thuốc và xóa đơn hoặc thuốc.
+/**
+ * Giao diện xổ xuống cho phép bác sĩ xem, sửa thông tin toa thuốc, bật/tắt nhắc loa và quản lý từng loại thuốc trong toa.
+ *
+ * @param props - ID bệnh nhân, dữ liệu nhóm đơn thuốc và các callback làm mới.
+ */
 export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyProps> = ({
   patientId,
   group,

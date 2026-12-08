@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-chatbot.py – Endpoint API Trợ lý AI SmartCare (UC.0 – Chatbot AI).
-Vị trí: backend/app/api/rest/endpoints/care/chatbot.py
+TỔNG QUAN FILE: chatbot.py (backend/app/api/rest/endpoints/care/chatbot.py)
+- Vai trò: Cung cấp bộ API Trợ lý AI SmartCare (UC.0 - Chatbot AI) hỗ trợ hỏi đáp sức khỏe,
+  quản lý phiên trò chuyện và chuyển giọng nói thành văn bản.
+- Ai gọi: Ứng dụng di động (apps/mobile) và cổng web cho gia đình/người dùng.
+- Luồng xử lý chính: Xác thực người dùng -> tự tạo hoặc tìm ChatSession (tiêu đề lấy 30 ký tự đầu theo BR-3)
+  -> gọi dịch vụ RAG lấy câu trả lời kèm nguồn & chỉ số sinh hiệu -> lưu tin nhắn vào DB.
 
 Use Case UC.0 Compliance:
   Pre-conditions : Người dùng đã đăng nhập (get_current_user bắt buộc trên mọi endpoint nhạy cảm).
@@ -126,6 +130,7 @@ class MessageOut(BaseModel):
     is_error: bool
     created_at: datetime
 
+    # Cho phép ánh xạ trực tiếp từ bản ghi SQLAlchemy ORM
     class Config:
         from_attributes = True
 
@@ -142,6 +147,7 @@ class SessionOut(BaseModel):
     message_count: int = 0                     # Số tin nhắn để hiển thị trên sidebar
     messages: List[MessageOut] = []
 
+    # Cho phép ánh xạ trực tiếp từ bản ghi SQLAlchemy ORM
     class Config:
         from_attributes = True
 
@@ -163,6 +169,7 @@ class SessionListItem(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    # Cho phép ánh xạ trực tiếp từ bản ghi SQLAlchemy ORM
     class Config:
         from_attributes = True
 
@@ -180,8 +187,15 @@ async def _get_or_create_session(
     first_message: str,
 ) -> ChatSession:
     """
-    Tìm session có sẵn hoặc tạo mới.
-    BR-3: Tiêu đề phiên = 30 ký tự đầu câu hỏi đầu tiên (+ "..." nếu bị cắt).
+    Tìm phiên trò chuyện có sẵn theo `session_id` hoặc tạo phiên mới nếu chưa có.
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - user_id: ID chủ sở hữu phiên chat (dùng để đảm bảo không đọc nhầm phiên người khác).
+    - session_id: ID phiên chat client gửi lên (`None` nếu là cuộc trò chuyện mới).
+    - house_id: ID hộ gia đình liên quan đến ngữ cảnh sức khỏe.
+    - model_name: Tên mô hình AI được chọn cho phiên chat.
+    - first_message: Tin nhắn đầu tiên để tạo tiêu đề theo quy tắc BR-3 (tối đa 30 ký tự + "...").
+    Trả về: Đối tượng `ChatSession` sẵn sàng để lưu tin nhắn.
     """
     if session_id:
         result = await db.execute(
@@ -215,7 +229,12 @@ async def _get_or_create_session(
 
 
 def _build_session_title(first_message: str) -> str:
-    """BR-3: Tiêu đề phiên = 30 ký tự đầu câu hỏi đầu tiên."""
+    """
+    Tạo tiêu đề ngắn cho phiên chat từ câu hỏi đầu tiên (BR-3: tối đa 30 ký tự).
+
+    - first_message: Nội dung câu hỏi đầu tiên người dùng gửi.
+    Trả về: Chuỗi đã cắt gọn kèm `"..."` nếu dài quá 30 ký tự.
+    """
     stripped = first_message.strip()
     if len(stripped) > 30:
         return stripped[:30] + "..."
@@ -399,8 +418,11 @@ async def get_sessions(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    UC.0 Sub-stream 3 – Step 1: Danh sách phiên chat của user (dành cho Sidebar).
-    Trả về dạng tóm gọn (không kèm messages) để giảm tải.
+    Lấy danh sách các phiên chat đã có tin nhắn của người dùng hiện tại (phục vụ thanh Sidebar).
+
+    - current_user: Người dùng đã đăng nhập.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Danh sách tóm tắt `SessionListItem` (không tải chi tiết tin nhắn để tối ưu tốc độ).
     """
     result = await db.execute(
         select(ChatSession)
@@ -429,7 +451,14 @@ async def create_session(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """UC.0 Sub-stream 2 – Tạo phiên chat mới rỗng khi bấm 'Cuộc trò chuyện mới'."""
+    """
+    Tạo một phiên chat mới rỗng khi người dùng bấm 'Cuộc trò chuyện mới' (UC.0 Sub-stream 2).
+
+    - body: Cấu hình phiên mới (house_id, title tùy chọn, model_name).
+    - current_user: Người dùng đang đăng nhập.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Thông tin phiên chat vừa khởi tạo với danh sách tin nhắn rỗng.
+    """
     session = ChatSession(
         user_id=current_user.id,
         house_id=body.house_id,
@@ -458,7 +487,14 @@ async def get_session_detail(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """UC.0 Sub-stream 3 – Step 2: Chi tiết phiên chat + toàn bộ tin nhắn."""
+    """
+    Lấy thông tin chi tiết một phiên chat kèm toàn bộ lịch sử tin nhắn bên trong (UC.0 Sub-stream 3).
+
+    - session_id: UUID phiên chat cần xem.
+    - current_user: Người dùng hiện tại (chỉ xem được phiên thuộc về mình).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: `SessionOut` gồm thông tin phiên và danh sách `messages`.
+    """
     result = await db.execute(
         select(ChatSession).where(
             ChatSession.id == session_id,
@@ -499,8 +535,11 @@ async def delete_session(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    BR-4: Xoá phiên chat và toàn bộ tin nhắn bên trong.
-    Cascading Delete được thực hiện tự động (ưu tiên ON DELETE CASCADE ở DB).
+    Xóa một phiên chat và toàn bộ tin nhắn thuộc phiên đó (quy tắc BR-4).
+
+    - session_id: UUID phiên chat cần xóa.
+    - current_user: Người dùng hiện tại (chỉ được xóa phiên do mình sở hữu).
+    - db: Phiên làm việc cơ sở dữ liệu.
     """
     result = await db.execute(
         select(ChatSession).where(

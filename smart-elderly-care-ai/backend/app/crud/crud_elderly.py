@@ -1,9 +1,8 @@
 """
-
-crud_elderly.py – CRUD / Repository cho Hồ sơ Người cao tuổi (Elderly Profile & Medical Record).
-
-Vị trí: backend/app/crud/crud_elderly.py
-
+TỔNG QUAN FILE: crud_elderly.py (crud)
+- Vai trò: Tầng truy xuất dữ liệu (CRUD Repository) cho Hồ sơ Người cao tuổi (`ElderlyProfile`) và Bệnh án điện tử / Nhận diện khuôn mặt.
+- Ai gọi / Nơi sử dụng: Các endpoint hồ sơ sức khỏe bệnh nhân (`patients.py`), đăng ký khuôn mặt camera và `DoctorPatientsMixin`.
+- Luồng dữ liệu: Tạo/lấy hồ sơ mặc định trong ngôi nhà -> phân tích chuỗi lịch hẹn hợp lệ (`parse_valid_upcoming_appointment`) -> đọc/cập nhật bệnh án và đồng bộ vector khuôn mặt.
 """
 
 
@@ -32,7 +31,7 @@ from app.schemas.patient import (
 
 
 def parse_valid_upcoming_appointment(val) -> Optional[str]:
-    """Kiểm tra và chuẩn hóa lịch hẹn. Nếu không có hoặc đã hết hạn thì trả về None."""
+    """Kiểm tra và chuẩn hóa thời gian lịch hẹn sắp tới về định dạng `HH:MM ngày DD/MM/YYYY` (giờ VN); trả về `None` nếu đã quá hạn hoặc rỗng."""
     if not val:
         return None
     from datetime import timezone, timedelta
@@ -112,15 +111,13 @@ def parse_valid_upcoming_appointment(val) -> Optional[str]:
 
 
 
-# Lớp CRUD quản lý hồ sơ người cao tuổi và thiết bị gắn kèm
 class CRUDElderly:
+    """Lớp CRUD quản lý hồ sơ người cao tuổi (`ElderlyProfile`), bệnh án điện tử và liên kết thiết bị."""
 
-
-
-    # Lấy hồ sơ người cao tuổi mặc định của nhà hoặc tạo mới nếu chưa có
     async def get_or_create_default(
         self, db: AsyncSession, house_id: UUID
     ) -> ElderlyProfile:
+        """Lấy hồ sơ người cao tuổi đầu tiên của ngôi nhà `house_id`, hoặc tự động khởi tạo một bản ghi mặc định nếu chưa có."""
         result = await db.execute(
             select(ElderlyProfile)
             .options(selectinload(ElderlyProfile.devices))
@@ -145,7 +142,7 @@ class CRUDElderly:
     async def list_by_house(
         self, db: AsyncSession, house_id: UUID
     ) -> List[ElderlyProfile]:
-        """Lấy danh sách tất cả người cao tuổi trong một căn nhà."""
+        """Lấy danh sách toàn bộ hồ sơ người cao tuổi trong ngôi nhà `house_id` kèm thiết bị gắn kết."""
         result = await db.execute(
             select(ElderlyProfile)
             .options(selectinload(ElderlyProfile.devices))
@@ -157,7 +154,7 @@ class CRUDElderly:
     async def create_profile(
         self, db: AsyncSession, house_id: UUID, data: dict
     ) -> ElderlyProfile:
-        """Tạo thêm hồ sơ người cao tuổi mới cho căn nhà (> 1 người cao tuổi/nhà)."""
+        """Tạo mới một hồ sơ người cao tuổi trong hộ gia đình `house_id` (hỗ trợ nhiều cụ trong cùng một nhà)."""
         clean_data = {
             "house_id": house_id,
             "full_name": data.get("full_name") or data.get("name") or "Người cao tuổi mới",

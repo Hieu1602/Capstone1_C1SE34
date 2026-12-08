@@ -1,3 +1,4 @@
+// apps/doctor-web/vite.config.ts – Cấu hình Vite bundler và dev server cho Doctor Portal.
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';

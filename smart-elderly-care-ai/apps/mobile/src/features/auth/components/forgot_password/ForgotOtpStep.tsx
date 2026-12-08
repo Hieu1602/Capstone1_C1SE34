@@ -1,6 +1,9 @@
-// ==============================================================================
-// ForgotOtpStep.tsx – Bước 2 Quên mật khẩu: Nhập mã xác minh OTP 6 chữ số
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ForgotOtpStep.tsx (apps/mobile/src/features/auth/components/forgot_password)
+ * - Vai trò: Bước 2 của luồng Quên mật khẩu: giao diện 6 ô nhập mã xác minh OTP (dùng `TextInput` ẩn để hỗ trợ paste/xóa mượt) kèm nút gửi lại mã.
+ * - Ai gọi / Nơi sử dụng: Màn hình Quên mật khẩu (`ForgotPasswordScreen`) trong feature `auth` của `mobile`.
+ * - Luồng dữ liệu: Nhận `otp`, `onChangeOtp`, `onResend` và `isLoading` từ cha -> lọc chỉ giữ ký tự số 0–9 (tối đa 6 số) trước khi báo lên cha.
+ */
 
 import React, { useRef, useState, useEffect } from 'react';
 import {

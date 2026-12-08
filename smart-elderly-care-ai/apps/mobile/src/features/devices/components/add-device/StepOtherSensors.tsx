@@ -1,24 +1,36 @@
-// Component chọn các cảm biến IoT kết nối qua Edge Hub và nhập vị trí lắp đặt trong nhà.
+/**
+ * TỔNG QUAN FILE: StepOtherSensors.tsx (apps/mobile/src/features/devices/components/add-device)
+ * - Vai trò: Bước chọn loại cảm biến IoT phụ trợ kết nối qua Edge Hub (AMG8833 nhiệt hồng ngoại, micro YAMNet, loa nhắc, nút SOS, cảm biến cửa) và gán vị trí phòng lắp đặt.
+ * - Ai gọi / Nơi sử dụng: Màn hình Thêm thiết bị (`AddDeviceScreen`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Controlled component nhận `selectedOtherSensor` và `otherSensorLocation`; bấm xác nhận gọi `onAddOtherSensor`.
+ */
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText, LocalizedTextInput } from '../../../../i18n/LocalizedComponents';
 import { FlowStep } from './types';
 
-/**
- * Bước chọn và gắn vị trí cho các cảm biến IoT/Edge Hub bổ sung trong luồng thêm thiết bị.
- */
+/** Props cho bước chọn và gắn vị trí các cảm biến IoT/Edge Hub bổ sung. */
 interface StepOtherSensorsProps {
+  /** Bước hiện tại của luồng thêm thiết bị. */
   currentStep: FlowStep;
+  /** StyleSheet dùng chung. */
   styles: any;
+  /** Mã loại cảm biến phụ đang được chọn. */
   selectedOtherSensor: string;
+  /** Callback cập nhật mã loại cảm biến được chọn. */
   setSelectedOtherSensor: (id: string) => void;
+  /** Tên vị trí lắp đặt cảm biến trong nhà. */
   otherSensorLocation: string;
+  /** Callback cập nhật vị trí lắp đặt. */
   setOtherSensorLocation: (loc: string) => void;
+  /** Callback lưu/thêm cảm biến vào hệ thống. */
   onAddOtherSensor: () => void;
 }
 
-// Component bước chọn loại cảm biến phụ và nhập vị trí lắp đặt.
+/**
+ * Hiển thị danh sách cảm biến phụ trợ Edge Hub và ô nhập vị trí lắp đặt khi ở bước `'OTHER_LIST'`.
+ */
 export const StepOtherSensors: React.FC<StepOtherSensorsProps> = ({
   currentStep,
   styles,

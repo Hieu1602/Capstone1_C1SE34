@@ -1,4 +1,10 @@
-"""Phân biệt cúi gập người (chân thẳng đứng) với nằm ngã trên sàn."""
+"""
+TỔNG QUAN FILE:
+Bộ kiểm thử đơn vị cho động cơ luật động học phát hiện té ngã (`KinematicFallEngine`).
+Phân biệt cúi gập người (chân thẳng đứng), nằm ngủ bình thường (không có pha rơi nhanh), nằm thấp thoáng qua với ngã thật hoặc ngã bị khuất một bên vai/hông.
+
+Phân biệt cúi gập người (chân thẳng đứng) với nằm ngã trên sàn.
+"""
 from collections import deque
 import unittest
 

@@ -1,4 +1,9 @@
-"""Private S3 object metadata; URLs are signed only after camera authorization."""
+"""
+TỔNG QUAN FILE: camera_recording.py (models)
+- Vai trò: Định nghĩa ORM Model `CameraRecording` (bảng `camera_recordings`) lưu metadata các đoạn video ghi hình riêng tư trên S3.
+- Ai gọi / Nơi sử dụng: `camera_archive.py`, `camera_hls.py` và dịch vụ kiểm tra/ký presigned URL `video_storage.py`.
+- Luồng dữ liệu: Lưu `object_key`, `kind`, `started_at`, `duration`, `size_bytes` gắn với `device_id` (và `incident_id` tùy chọn) để chỉ ký URL sau khi phân quyền hợp lệ.
+"""
 from datetime import datetime
 from uuid import UUID
 
@@ -8,8 +13,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
-# Model SQLAlchemy ánh xạ bảng camera_recordings lưu thông tin các đoạn video camera ghi lại
 class CameraRecording(Base):
+    """ORM Model ánh xạ bảng `camera_recordings` lưu thông tin các đoạn video ghi hình camera theo dòng thời gian."""
     __tablename__ = "camera_recordings"
     __table_args__ = (Index("ix_camera_recordings_timeline", "device_id", "started_at", "id"),)
 

@@ -1,14 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-retriever.py – Module trích xuất tri thức y khoa lão khoa đa định dạng (PDF, DOCX, TXT, MD).
-Vị trí: backend/app/services/chatbot/retriever.py
-
-Đặc điểm:
-- Tích hợp DocumentLoader hỗ trợ đa định dạng tài liệu (PDF, DOCX, TXT, Markdown).
-- Thuật toán BM25 / TF-IDF Vector Space tối ưu cho tiếng Việt và thuật ngữ y khoa.
-- Tự động quét cả thư mục 'data/medical_docs' và 'data/'.
-- Cung cấp cơ chế đánh giá độ tương quan (Relevance Scoring) phục vụ Hybrid Intent Routing.
-- Hỗ trợ reload_index() tức thì khi có tài liệu mới được bổ sung.
+TỔNG QUAN FILE: retriever.py (services/chatbot)
+- Vai trò: Bộ lập chỉ mục và tìm kiếm tài liệu cẩm nang y khoa lão khoa theo thuật toán BM25/TF-IDF thuần Python.
+- Ai gọi / Nơi sử dụng: ChatbotRAGService (`rag_service.py`) gọi `search(...)` thông qua singleton `get_medical_retriever()`.
+- Luồng dữ liệu: Nạp chunk từ `DocumentLoader` -> tách unigram + bigram tiếng Việt (`_tokenize`) -> tính TF-IDF/BM25 -> trả về top-K đoạn văn bản vượt ngưỡng tương quan `threshold`.
 """
 
 from __future__ import annotations
@@ -31,7 +26,13 @@ DATA_DIR = CHATBOT_DIR / "data"
 
 
 def _tokenize(text: str) -> List[str]:
-    """Tách từ tiếng Việt và tạo unigram + bigram để tăng độ chính xác tìm kiếm RAG."""
+    """Tách văn bản thành các từ đơn (unigram) và cặp từ liền kề (bigram) để tăng độ chính xác tìm kiếm tiếng Việt.
+
+    Tham số:
+        text: Chuỗi văn bản cần tách từ.
+    Trả về:
+        Danh sách token chữ thường gồm cả unigram và `tu1_tu2`.
+    """
     words = re.findall(r"\w+", text.lower())
     tokens = list(words)
     for i in range(len(words) - 1):
@@ -45,8 +46,13 @@ class MedicalRetriever:
     Hỗ trợ nạp đa định dạng tài liệu và tìm kiếm ngữ nghĩa theo thuật toán BM25/TF-IDF.
     """
 
-    # Khởi tạo bộ tìm kiếm BM25 cho tài liệu y tế và xây dựng chỉ mục.
     def __init__(self, docs_dir: Path = DOCS_DIR, loader: Optional[DocumentLoader] = None):
+        """Khởi tạo bộ tìm kiếm tài liệu y tế BM25 và lập chỉ mục ngay khi tạo instance.
+
+        Tham số:
+            docs_dir: Thư mục chứa tài liệu cẩm nang y khoa.
+            loader: Bộ nạp `DocumentLoader` tùy chọn (mặc định dùng `default_document_loader`).
+        """
         self.docs_dir = docs_dir
         self.loader = loader or default_document_loader
         self.chunks: List[Dict[str, Any]] = []
@@ -113,9 +119,14 @@ class MedicalRetriever:
         )
 
     def search(self, query: str, top_k: int = 3, threshold: float = 3.0) -> List[Dict[str, Any]]:
-        """
-        Tìm kiếm các đoạn tri thức y khoa liên quan nhất đến câu hỏi bằng BM25 / TF-IDF.
-        Trả về danh sách dict gồm: text, source, score.
+        """Tìm kiếm các đoạn cẩm nang y khoa phù hợp nhất với câu hỏi theo điểm BM25.
+
+        Tham số:
+            query: Chuỗi câu hỏi hoặc từ khóa tìm kiếm.
+            top_k: Số đoạn kết quả tối đa cần trả về.
+            threshold: Ngưỡng điểm tối thiểu để coi đoạn là liên quan.
+        Trả về:
+            Danh sách dict mỗi mục gồm `chunk_id`, `source`, `text` và `score`.
         """
         # Trả về danh sách rỗng nếu kho tài liệu y tế chưa được lập chỉ mục hoặc không có chunk.
         if not self._is_indexed or not self.chunks:
@@ -176,8 +187,8 @@ class MedicalRetriever:
 _retriever_instance: Optional[MedicalRetriever] = None
 
 
-# Lấy hoặc khởi tạo thể hiện singleton của bộ tìm kiếm tài liệu y tế.
 def get_medical_retriever() -> MedicalRetriever:
+    """Lấy hoặc khởi tạo thể hiện singleton của `MedicalRetriever` dùng chung cho toàn bộ service."""
     global _retriever_instance
     if _retriever_instance is None:
         _retriever_instance = MedicalRetriever()

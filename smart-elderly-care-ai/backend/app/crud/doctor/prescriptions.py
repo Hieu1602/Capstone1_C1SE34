@@ -1,4 +1,9 @@
-"""prescriptions.py – Mixin quản lý đơn thuốc và đồng bộ nhắc thuốc."""
+"""
+TỔNG QUAN FILE: prescriptions.py (crud/doctor)
+- Vai trò: Mixin quản lý đơn thuốc của bệnh nhân (lấy danh sách, kê đơn lẻ, kê đơn gộp batch, sửa/xóa, bật tắt nhắc uống thuốc và phát thông báo gia đình).
+- Ai gọi / Nơi sử dụng: Kế thừa bởi lớp CRUD bác sĩ (`crud_doctor.py`); gọi bởi REST endpoints đơn thuốc phía bác sĩ & gia đình.
+- Luồng dữ liệu: Nhận payload kê/sửa đơn thuốc -> lưu vào bảng `Prescription` PostgreSQL -> kiểm tra quyền `prescription_policy` và đồng bộ nhắc nhở loa Hub/ứng dụng gia đình.
+"""
 
 from datetime import datetime, timedelta, timezone
 import json
@@ -50,7 +55,7 @@ class DoctorPrescriptionsMixin:
     """Mixin nghiệp vụ đơn thuốc."""
 
     async def get_prescriptions_db(self, db: AsyncSession, elderly_id: str) -> List[PrescriptionItem]:
-        """Lấy danh sách đơn thuốc từ PostgreSQL theo ID người cao tuổi."""
+        """Lấy toàn bộ danh sách đơn thuốc của người cao tuổi `elderly_id` từ PostgreSQL kèm cờ đơn gia đình tự thêm."""
         patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=False)
         if not patient_uuid:
             return []
@@ -76,7 +81,17 @@ class DoctorPrescriptionsMixin:
         doctor_name: Optional[str] = None,
         doctor_id: Optional[uuid.UUID] = None,
     ) -> PrescriptionItem:
-        """Bác sĩ kê một đơn thuốc mới và lưu vào PostgreSQL."""
+        """Bác sĩ (hoặc người nhà) tạo một đơn thuốc mới cho `elderly_id`, lưu DB và đồng bộ lịch nhắc uống thuốc.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            elderly_id: ID hồ sơ người cao tuổi.
+            obj_in: Dữ liệu thuốc, chẩn đoán, liều dùng, khung giờ nhắc và cờ loa Hub.
+            doctor_name: Tên bác sĩ kê đơn hiển thị trên đơn.
+            doctor_id: UUID bác sĩ kê đơn (nếu có).
+        Trả về:
+            `PrescriptionItem` vừa được lưu thành công.
+        """
         patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=True)
         start_dt = obj_in.start_date or datetime.now(timezone.utc)
         new_rx = Prescription(

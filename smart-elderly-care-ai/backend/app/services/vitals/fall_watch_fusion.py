@@ -1,4 +1,14 @@
-"""Kết hợp cảnh báo té ngã từ camera với nhịp tim/SpO2 của đồng hồ đang đeo."""
+"""
+================================================================================
+TỔNG QUAN FILE: fall_watch_fusion.py (backend/app/services/vitals/)
+================================================================================
+- Vai trò: "Bộ não tổng hợp đa cảm biến" (Sensor Fusion) khi Camera phát hiện té ngã.
+- Cách hoạt động: Khi camera báo té ngã, hàm `fuse_fall_with_watch` sẽ tìm đồng hồ thông minh
+  trong cùng căn nhà, đọc nhịp tim/SpO2 hiện tại + trung bình 5 phút trước khi ngã, kết hợp với
+  âm thanh (tiếng kêu cứu / tiếng va đập) để quyết định mức cảnh báo `CRITICAL` hay hạ xuống `HIGH`.
+- Ai gọi: Bộ xử lý MQTT (`mqtt_handlers.py`) và dịch vụ leo thang cảnh báo (`escalation_service.py`).
+================================================================================
+"""
 import json
 import time
 from typing import Optional
@@ -19,15 +29,24 @@ def assess_watch(
     baseline_hr: Optional[float] = None,
     baseline_spo2: Optional[float] = None,
 ) -> Optional[dict]:
-    """Trả None nếu đồng hồ không hoạt động (không có dữ liệu mới, không đeo); ngược lại trả kết luận."""
+    """
+    Đánh giá dữ liệu sinh hiệu từ vòng đeo tay xem có dấu hiệu bất thường lúc xảy ra ngã không.
+    - `vitals`: Dict sinh hiệu lấy từ Redis (`heart_rate`, `spo2`, `cached_at`, `is_worn`).
+    - `now`: Timestamp hiện tại (giây) để kiểm tra dữ liệu còn mới trong 120s không.
+    - `baseline_hr`, `baseline_spo2`: Chỉ số trung bình 5 phút trước khi ngã để phát hiện tăng/tụt đột ngột.
+    - Trả về: `None` nếu không đeo/mất kết nối/dữ liệu cũ; ngược lại trả dict `{heart_rate, spo2, abnormal, reasons}`.
+    """
+    # Bỏ qua dữ liệu đồng hồ nếu chưa đeo trên tay hoặc mất kết nối BLE
     if not vitals or vitals.get("is_worn") is False or vitals.get("bracelet_connected") is False:
         return None
+    # Chỉ dùng dữ liệu đồng hồ còn mới trong cửa sổ WATCH_FRESH_SEC giây
     if (now or time.time()) - float(vitals.get("cached_at") or 0) > WATCH_FRESH_SEC:
         return None
     hr, spo2 = vitals.get("heart_rate"), vitals.get("spo2")
     if hr is None and spo2 is None:
         return None
 
+    # Đánh giá bất thường dựa trên cả ngưỡng tuyệt đối lẫn biến động đột ngột so với nền cá nhân 5 phút trước
     reasons = []
     if hr is not None:
         if not HR_LOW <= hr <= HR_HIGH:
@@ -58,10 +77,11 @@ def apply_to_alert(
     watch: Optional[dict],
     watch_device_id: Optional[str] = None,
 ) -> None:
-    """Gộp nguồn xác nhận độc lập (âm thanh kêu cứu/va đập từ Edge, sinh hiệu HR/SpO2 từ đồng hồ).
-
-    - CRITICAL (45s): HR/SpO2 bất thường, hoặc không có dữ liệu đồng hồ, hoặc đồng hồ bình thường + tiếng kêu cứu (DISTRESS).
-    - HIGH (60s nếu có IMPACT / 90s nếu không): đồng hồ bình thường + không có tiếng kêu cứu.
+    """
+    Cập nhật mức cảnh báo (`CRITICAL`/`HIGH`), nội dung thông báo và metadata `fusion` vào `payload` sự cố.
+    - `payload`: Dict dữ liệu sự cố sắp lưu DB / đẩy cảnh báo (bị chỉnh sửa trực tiếp tại chỗ).
+    - `watch`: Kết quả trả về từ `assess_watch(...)` (hoặc `None` nếu không có đồng hồ đối chiếu).
+    - `watch_device_id`: ID đồng hồ đã dùng để đối chiếu.
     """
     # Phân tích chuỗi JSON trường notes của cảnh báo ngã, fallback về dict raw_notes nếu dữ liệu sai định dạng JSON.
     try:
@@ -69,6 +89,7 @@ def apply_to_alert(
     except (ValueError, TypeError):
         notes = {"raw_notes": payload.get("notes")}
 
+    # Phân loại nguồn âm thanh từ Edge: tiếng kêu cứu/rên rỉ (DISTRESS) khác tiếng va đập (IMPACT)
     sources = list(payload.get("sources") or [])
     has_audio = "audio_ai" in sources
     audio_cat = str((notes.get("audio") or {}).get("category") or "").upper()
@@ -82,6 +103,7 @@ def apply_to_alert(
         suffix += f" | Đồng hồ xác nhận sinh hiệu bất thường ({', '.join(watch['reasons'])})"
         sources.append("smartband")
 
+    # Quyết định mức cảnh báo cuối cùng (CRITICAL vs HIGH) và thời gian chờ kiểm tra lại bất động
     recheck_delay_sec = None
     if confirmations:
         payload["alert_level"] = "CRITICAL"
@@ -95,11 +117,13 @@ def apply_to_alert(
         elif watch is None:
             suffix += " | Chưa có dữ liệu đồng hồ đối chiếu"
     elif watch is None:
+        # Không có đồng hồ đối chiếu: giữ nguyên CRITICAL để tránh bỏ sót tai nạn
         payload["alert_level"] = "CRITICAL"
         suffix += " | Chưa có dữ liệu đồng hồ đối chiếu"
         if has_impact_audio:
             suffix += " | Có tiếng động va đập kèm theo"
     else:
+        # Đồng hồ xác nhận sinh hiệu bình thường và không có tiếng kêu cứu -> hạ mức HIGH kèm hẹn recheck
         vitals = ", ".join(x for x in (
             f"HR {watch['heart_rate']} bpm" if watch["heart_rate"] is not None else "",
             f"SpO2 {watch['spo2']}%" if watch["spo2"] is not None else "",
@@ -112,6 +136,7 @@ def apply_to_alert(
         else:
             recheck_delay_sec = HIGH_FALL_DELAY_SEC
 
+    # Loại bỏ nguồn trùng thứ tự, gắn hậu tố diễn giải và lưu metadata fusion vào notes JSON
     payload["sources"] = list(dict.fromkeys(sources))
     payload["message"] = (payload.get("message") or "Phát hiện té ngã") + suffix
     notes["fusion"] = {
@@ -125,7 +150,12 @@ def apply_to_alert(
 
 
 async def _fetch_baseline(session, watch_id) -> tuple[Optional[float], Optional[float]]:
-    """Lấy HR và SpO2 trung bình 5 phút trước khi ngã (bỏ qua 15s gần nhất để tránh lẫn mẫu sau ngã)."""
+    """
+    Truy vấn TimescaleDB lấy nhịp tim và SpO2 trung bình 5 phút trước sự cố (bỏ 15s sát sự cố) làm đường nền.
+    - `session`: Phiên CSDL PostgreSQL/TimescaleDB.
+    - `watch_id`: UUID thiết bị đồng hồ.
+    - Trả về: `(avg_hr, avg_spo2)`.
+    """
     from datetime import datetime, timedelta, timezone
     from sqlalchemy import select
     from app.models.vital_sign import VitalSign
@@ -143,6 +173,7 @@ async def _fetch_baseline(session, watch_id) -> tuple[Optional[float], Optional[
         .order_by(VitalSign.time.desc())
         .limit(30)
     )).all()
+    # Loại bỏ mẫu lỗi/giá trị 0 trước khi tính trung bình nền sinh hiệu
     hrs = [r[0] for r in rows if r[0] is not None and r[0] > 0]
     spo2s = [r[1] for r in rows if r[1] is not None and r[1] > 0]
     avg_hr = (sum(hrs) / len(hrs)) if hrs else None
@@ -151,11 +182,16 @@ async def _fetch_baseline(session, watch_id) -> tuple[Optional[float], Optional[
 
 
 async def fuse_fall_with_watch(session, payload: dict) -> None:
-    """Tìm đồng hồ cùng nhà với camera, gộp sinh hiệu HR/SpO2 (+ biến động nền) + âm thanh vào cảnh báo té ngã."""
+    """
+    Hàm chính chạy Sensor Fusion khi nhận cảnh báo té ngã từ camera Edge.
+    - `session`: Phiên CSDL đang xử lý.
+    - `payload`: Dict cảnh báo té ngã từ camera/Edge (được cập nhật `alert_level`, `message`, `notes` tại chỗ).
+    """
     from sqlalchemy import select
     from app.models.device import Device
     from app.services.redis import redis_service
 
+    # Tìm đồng hồ đang hoạt động trong cùng căn nhà; ưu tiên đồng hồ gắn đúng bệnh nhân bị ngã
     camera = await session.get(Device, payload.get("device_id")) if payload.get("device_id") else None
     chosen = None
     if camera and camera.house_id:
@@ -172,6 +208,7 @@ async def fuse_fall_with_watch(session, payload: dict) -> None:
         # Không biết ai ngã mà nhà có nhiều đồng hồ thì không đoán.
         chosen = match[0] if match else (active[0] if len(active) == 1 else None)
 
+    # Nếu chọn được đồng hồ thì truy vấn đường nền 5 phút và đánh giá kết hợp với cảnh báo
     watch_result = None
     watch_device_id = None
     if chosen:

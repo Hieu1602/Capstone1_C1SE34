@@ -1,9 +1,8 @@
 """
-appointment_notify.py – Xử lý thông báo đồng bộ 2 chiều cho Lịch khám Bác sĩ & Người nhà.
-Đảm bảo khi Người nhà/Chủ hộ xác nhận lịch khám, Bác sĩ phụ trách sẽ nhận được:
-1. Bản ghi thông báo trong CSDL (bảng incidents, định tuyến USER:{doctor_id}).
-2. Thông báo đẩy FCM trực tiếp tới điện thoại Bác sĩ.
-3. Sự kiện WebSocket tức thì (ALERT_NEW) cập nhật màn hình Bác sĩ.
+TỔNG QUAN FILE: appointment_notify.py (services/notification)
+- Vai trò: Điều phối thông báo đồng bộ 2 chiều cho Lịch khám giữa Bác sĩ và Gia đình (lưu incident DB, phát WebSocket `ALERT_NEW` và gửi FCM push notification).
+- Ai gọi / Nơi sử dụng: `appointment_scheduler.py`, `voice_reminder_scheduler.py`, `ChatbotContextBuilder` (`format_vn_dt`) và endpoints lịch khám.
+- Luồng dữ liệu: Chuẩn hóa thời gian VN UTC+7 (`format_vn_dt`) / tách UUID lịch (`extract_appointment_id`) -> ghi nhận thông báo DB + xóa cache Redis -> broadcast WebSocket và gửi FCM tới người nhà/bác sĩ.
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ VN_TZ = timezone(timedelta(hours=7))
 
 
 def format_vn_dt(dt: Optional[datetime], default: str = "") -> str:
-    """Format a naive/aware datetime in UTC+7 (%H:%M ngày %d/%m/%Y)."""
+    """Định dạng đối tượng `datetime` sang chuỗi giờ Việt Nam (UTC+7) dạng `'HH:MM ngày DD/MM/YYYY'`."""
     if dt is None:
         return default
     aware = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
@@ -41,7 +40,7 @@ def format_vn_dt(dt: Optional[datetime], default: str = "") -> str:
 
 
 def extract_appointment_id(notes: Optional[str]) -> Optional[str]:
-    """Extract UUID string from 'APT:<uuid>|...' or a bare UUID string."""
+    """Trích xuất chuỗi UUID hợp lệ từ thẻ `'APT:<uuid>|...'` hoặc chuỗi UUID thuần trong cột `notes`."""
     if not notes:
         return None
     match = re.search(r"APT:([0-9a-fA-F-]+)", notes)
@@ -54,7 +53,7 @@ def extract_appointment_id(notes: Optional[str]) -> Optional[str]:
 
 
 async def broadcast_alert_ws(payload: dict) -> None:
-    """Broadcast JSON payload to alert_clients with per-client error handling & pruning."""
+    """Phát bản tin JSON `payload` tới toàn bộ kết nối WebSocket trong `alert_clients` và tự dọn kết nối hỏng."""
     # Phát thông báo lịch khám qua WebSocket tới alert_clients và bắt lỗi kết nối để không gián đoạn luồng chính.
     try:
         from app.api.websockets.vitals_ws import alert_clients
@@ -79,7 +78,7 @@ async def send_appointment_fcm(
     body: str,
     data: dict,
 ) -> None:
-    """Collect distinct FCM tokens for household and/or doctor and dispatch safely."""
+    """Thu thập FCM token không trùng lặp của thành viên nhà và bác sĩ phụ trách rồi gửi thông báo đẩy an toàn."""
     # Gom FCM token của người nhà và bác sĩ để đẩy thông báo lịch khám, ghi log nếu Firebase lỗi.
     try:
         tokens: list[str] = []

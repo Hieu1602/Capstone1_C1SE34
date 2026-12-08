@@ -1,6 +1,9 @@
-// ==============================================================================
-// GeneralSettingsModal – Modal "Cài đặt chung" (Vùng, Ngôn ngữ, Chế độ tối)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: GeneralSettingsModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Modal "Cài đặt chung" gom mục khu vực hiển thị, chọn ngôn ngữ (`vi`/`en`) và chế độ giao diện Sáng/Tối.
+ * - Ai gọi / Nơi sử dụng: Màn hình Menu / Cá nhân (`ProfileScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Nhận trạng thái hiện tại -> mở modal con tương ứng thông qua `onOpenLanguage` hoặc `onOpenAppearance`.
+ */
 
 import React from "react";
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';

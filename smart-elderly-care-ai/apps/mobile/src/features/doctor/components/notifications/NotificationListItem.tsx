@@ -1,23 +1,44 @@
-// Thẻ hiển thị một mục thông báo của bác sĩ kèm trạng thái chưa đọc và nút chấp nhận hoặc từ chối.
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: NotificationListItem.tsx (apps/mobile/src/features/doctor/components/notifications/)
+ * ============================================================================
+ * - Vai trò: Vẽ 1 thẻ thông báo trong danh sách thông báo của Bác sĩ.
+ * - Điểm đặc biệt: Nếu là lời mời vào nhà (`HOUSE_INVITE`) chưa đọc, tự hiện thêm 2 nút
+ *   "Từ chối" và "Đồng ý vào nhà" ngay bên dưới thẻ.
+ * - Ai dùng: NotificationsBottomSheet / màn hình thông báo Bác sĩ.
+ * ============================================================================
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import type { UnifiedNotification } from './notificationHelpers';
 
-// Thẻ hiển thị từng thông báo trong danh sách thông báo của bác sĩ
+/** Đầu vào (Props) của mỗi dòng thông báo NotificationListItem */
 interface NotificationListItemProps {
+  /** Dữ liệu thông báo đã chuẩn hóa (tiêu đề, phụ đề, loại, icon, trạng thái đọc) */
   item: UnifiedNotification;
+  /** ID của lời mời đang gọi API xử lý -> hiện spinner chờ và khóa nút */
   respondingId: string | null;
+  /** Bật/tắt giao diện nền tối */
   isDarkMode: boolean;
+  /** Bộ màu từ ThemeContext */
   colors: any;
+  /** Màu đường viền thẻ */
   border: string;
+  /** Màu chữ phụ */
   textSub: string;
+  /** Hàm gọi khi bấm vào nội dung thông báo */
   onPress: (item: UnifiedNotification) => void;
+  /** Hàm gọi khi bấm "Đồng ý vào nhà" hoặc "Từ chối" lời mời */
   onRespondInvite: (item: UnifiedNotification, action: 'accept' | 'reject') => void;
 }
 
-/** Hiển thị một mục thông báo kèm nút chấp nhận/từ chối nếu là lời mời tham gia nhà. */
+/**
+ * Component NotificationListItem: Vẽ 1 mục thông báo của Bác sĩ.
+ * - Đầu vào: thông báo `item`, `respondingId` đang xử lý và 2 hàm xử lý `onPress`, `onRespondInvite`.
+ * - Đầu ra: Thẻ thông báo phân biệt rõ Đã đọc / Chưa đọc và nút phản hồi lời mời nếu cần.
+ */
 export const NotificationListItem: React.FC<NotificationListItemProps> = ({
   item,
   respondingId,

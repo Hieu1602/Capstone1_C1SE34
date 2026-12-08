@@ -1,4 +1,9 @@
-// Giao diện danh sách vai trò hệ thống kèm ô tìm kiếm, thống kê số thành viên thực tế và menu thao tác quản lý.
+/**
+ * TỔNG QUAN FILE: RoleListView.tsx (apps/web/src/components/role-manager)
+ * - Vai trò: Màn hình chính liệt kê các vai trò hệ thống kèm ô tìm kiếm, thống kê thành viên và menu thao tác.
+ * - Ai gọi / Nơi sử dụng: Component quản lý phân quyền vai trò (RoleManager) trong Web Admin.
+ * - Luồng dữ liệu: Nhận danh sách `roles`, `users` và các callback thao tác từ cha -> lọc vai trò theo từ khóa, đếm số thành viên thuộc từng vai trò và render lưới/bảng thẻ vai trò.
+ */
 import React from 'react';
 import {
   Shield,
@@ -15,21 +20,37 @@ import {
 import { SystemRole } from './types';
 import { User } from '../../types';
 
+/** Props đầu vào cho danh sách vai trò `RoleListView`. */
 interface RoleListViewProps {
+  /** Danh sách vai trò hiện có trong hệ thống. */
   roles: SystemRole[];
+  /** Danh sách người dùng dùng để đếm số thành viên đang gán mỗi vai trò. */
   users: User[];
+  /** Từ khóa tìm kiếm vai trò hiện tại. */
   searchQuery: string;
+  /** Callback cập nhật từ khóa tìm kiếm. */
   onSearchChange: (query: string) => void;
+  /** Callback mở giao diện tạo vai trò mới. */
   onCreateNewRole: () => void;
+  /** Callback xem chi tiết cấu hình quyền của một vai trò. */
   onInspectRole: (role: SystemRole) => void;
+  /** Callback mở chế độ chỉnh sửa một vai trò. */
   onEditRole: (role: SystemRole) => void;
+  /** Callback nhân bản cấu hình quyền sang vai trò mới. */
   onCloneRole: (role: SystemRole) => void;
+  /** Callback xóa vai trò tùy chỉnh theo `roleId`. */
   onDeleteRole: (roleId: string) => void;
+  /** ID vai trò đang mở menu thao tác ngữ cảnh (hoặc `null` nếu đóng). */
   openMenuRoleId: string | null;
+  /** Callback bật/tắt menu thao tác của một thẻ vai trò. */
   onToggleMenu: (e: React.MouseEvent, roleId: string) => void;
 }
 
-// Giao diện danh sách vai trò kèm tìm kiếm và thao tác quản lý
+/**
+ * Hiển thị danh sách vai trò kèm thanh tìm kiếm, thống kê số người dùng và các nút quản lý vai trò.
+ *
+ * @param props - Danh sách vai trò, người dùng, trạng thái tìm kiếm/menu và các handler thao tác.
+ */
 export const RoleListView: React.FC<RoleListViewProps> = ({
   roles,
   users,

@@ -1,4 +1,9 @@
-"""ingestion.py – Mixin phân giải thiết bị, ghi nhận sinh hiệu và cảnh báo bất động."""
+"""
+TỔNG QUAN FILE: ingestion.py (crud/vital)
+- Vai trò: Mixin phụ trách tiếp nhận dữ liệu sinh hiệu mới (từng mẫu hoặc batch backfill), phân giải `device_id` sang UUID, phát hiện vượt ngưỡng/bất động và phát cảnh báo real-time.
+- Ai gọi / Nơi sử dụng: Kế thừa bởi `CRUDVital` (`crud_vital.py`); gọi từ REST `/vitals`, MQTT telemetry subscriber và tác vụ nền kiểm tra mất kết nối.
+- Luồng dữ liệu: Payload sinh hiệu -> `resolve_device_uuid` -> lưu `VitalSign` + đánh giá bất thường/cache Redis/WebSocket -> quét định kỳ bằng `check_inactivity_and_alert`.
+"""
 
 import json
 import logging
@@ -22,11 +27,13 @@ class VitalIngestionMixin:
     async def resolve_device_uuid(
         self, db: AsyncSession, device_identifier: Optional[Union[str, UUID]]
     ) -> Optional[UUID]:
-        """
-        Phân giải linh hoạt mã định danh thiết bị:
-        - Nếu đã là UUID -> Trả về trực tiếp.
-        - Nếu là chuỗi UUID chuẩn (VD: 'd0000002-...') -> Parse thành UUID.
-        - Nếu là mã phần cứng Serial (VD: 'BLE_BAND_001', 'SECA_001') -> Tìm trong bảng devices để lấy UUID.
+        """Phân giải mã định danh thiết bị (UUID, chuỗi UUID hoặc mã phần cứng Serial) sang UUID khóa ngoại trong bảng `devices`.
+
+        Tham số:
+            db: Phiên kết nối CSDL `AsyncSession`.
+            device_identifier: UUID hoặc mã serial/tên thiết bị (ví dụ `'BLE_BAND_001'`, `'SECA_001'`).
+        Trả về:
+            UUID của thiết bị trong DB (tự khởi tạo thiết bị mặc định nếu hợp lệ) hoặc `None`.
         """
         if not device_identifier:
             return None
@@ -879,9 +886,13 @@ class VitalIngestionMixin:
 
 
     async def create_batch(self, db: AsyncSession, items: List[dict]) -> List[VitalSign]:
-        """
-        Ghi nhận danh sách sinh hiệu hàng loạt (phục vụ Data Backfill khi vòng tay kết nối lại hoặc đồng bộ lịch sử).
-        Tự động khử trùng lặp (Deduplication) với các bản ghi đã tồn tại trong phạm vi ±2 giây.
+        """Ghi nhận hàng loạt mẫu sinh hiệu (dùng khi đồng bộ lại dữ liệu bù sau mất kết nối) và tự khử trùng lặp trong ±2 giây.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            items: Danh sách dict mẫu sinh hiệu cần lưu.
+        Trả về:
+            Danh sách bản ghi `VitalSign` mới được chèn vào DB.
         """
         if not items:
             return []
@@ -922,10 +933,7 @@ class VitalIngestionMixin:
         return created_objs
 
     async def check_inactivity_and_alert(self, db: AsyncSession, timeout_minutes: int = 30) -> List[dict]:
-        """
-        Kiểm tra các thiết bị Smartband ngoài vùng phủ sóng BLE quá timeout_minutes mà không có điện thoại.
-        Tự động kích hoạt cảnh báo an toàn OUT_OF_RANGE_NO_PHONE và thông báo cho người thân.
-        """
+        """Kiểm tra các vòng đeo tay BLE mất tín hiệu quá `timeout_minutes` khi không có điện thoại bên cạnh và tự kích hoạt cảnh báo an toàn."""
         from app.models.device import Device, DeviceType
         from app.models.incident import Incident
         from app.crud.crud_incident import crud_incident

@@ -1,8 +1,8 @@
 """
-device_config.py – SQLAlchemy ORM Model cho Cấu hình Chi tiết Thiết bị (DeviceConfig).
-Người làm: DuongVanHieu
-Nghiệp vụ: Lưu trữ các tham số hiệu chuẩn y tế chuyên sâu (ngưỡng nhịp tim, SpO2, gia tốc ngã),
-và thông số vận hành Camera (luồng RTSP, chế độ ngủ riêng tư, bảo vệ AI).
+TỔNG QUAN FILE: device_config.py (models)
+- Vai trò: Định nghĩa ORM Model `DeviceConfig` (bảng `device_configs`, quan hệ 1-1 với `Device`) lưu ngưỡng cảnh báo sinh hiệu, gia tốc ngã và cấu hình camera AI.
+- Ai gọi / Nơi sử dụng: `crud_device.py`, `vital_thresholds.py`, `device_command.py` và các endpoint cài đặt thiết bị.
+- Luồng dữ liệu: Lưu tham số chuẩn/tùy chỉnh (`hr_threshold_*`, `spo2_threshold_low`, `bp_*`, `stream_url`, `is_sleep`, `is_ai_protect`, `extra_settings`) kèm người cấu hình gần nhất.
 """
 
 from __future__ import annotations

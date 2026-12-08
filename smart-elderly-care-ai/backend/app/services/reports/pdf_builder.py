@@ -1,4 +1,9 @@
-"""pdf_builder.py – Tạo báo cáo PDF (HTML/SVG qua Jinja2 + headless/WeasyPrint hoặc fallback ReportLab)."""
+"""
+TỔNG QUAN FILE: pdf_builder.py (services/reports)
+- Vai trò: Mixin dựng tệp báo cáo sức khỏe định dạng PDF tiếng Việt có dấu (ưu tiên HTML/SVG + Jinja2/WeasyPrint/Headless Browser, tự fallback sang ReportLab).
+- Ai gọi / Nơi sử dụng: Kế thừa bởi `ReportService` (`report_service.py`) để xuất file tải xuống từ endpoint `/reports/export/pdf`.
+- Luồng dữ liệu: Nạp font Unicode (`_setup_pdf_fonts`) -> dựng ngữ cảnh HTML (`_build_html_report_context`) -> render byte PDF (`generate_pdf` hoặc `_generate_pdf_reportlab`).
+"""
 
 import io
 import os
@@ -9,7 +14,7 @@ import tempfile
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union, cast
 from uuid import UUID
 
 from openpyxl import Workbook
@@ -92,6 +97,21 @@ def _setup_pdf_fonts() -> Tuple[str, str]:
 
 class ReportPdfMixin:
     """Mixin dựng báo cáo PDF tiếng Việt."""
+
+    if TYPE_CHECKING:
+        NON_ALERT_INCIDENT_TYPES: set[str]
+
+        @classmethod
+        def is_critical_incident(cls, inc: Incident) -> bool: ...
+
+        @staticmethod
+        def format_critical_event_label(inc: Incident) -> str: ...
+
+        @staticmethod
+        def _to_vn_dt(dt: Optional[datetime]) -> Optional[datetime]: ...
+
+        @staticmethod
+        def _labels(language: str) -> Dict[str, str]: ...
 
     @staticmethod
     def _render_html_to_pdf_bytes(html: str, base_dir: Path) -> Optional[bytes]:
@@ -184,15 +204,15 @@ class ReportPdfMixin:
         )
         total_anomalies = max(vital_anomalies, len(valid_incidents)) if vitals else len(valid_incidents)
 
-        valid_hrs = [int(round(v.heart_rate)) for v in vitals if v.heart_rate is not None and v.heart_rate > 0]
+        valid_hrs = [round(v.heart_rate) for v in vitals if v.heart_rate is not None and v.heart_rate > 0]
         valid_spo2s = [float(v.spo2) for v in vitals if v.spo2 is not None and v.spo2 > 0]
-        valid_temps = [float(v.skin_temp_max) for v in vitals if v.skin_temp_max is not None and v.skin_temp_max > 0]
+        valid_temps = [v.skin_temp_max for v in vitals if v.skin_temp_max is not None and v.skin_temp_max > 0]
 
-        hr_avg: Any = int(round(sum(valid_hrs) / len(valid_hrs))) if valid_hrs else "—"
+        hr_avg: Any = round(sum(valid_hrs) / len(valid_hrs)) if valid_hrs else "—"
         hr_min: Any = min(valid_hrs) if valid_hrs else "—"
         hr_max: Any = max(valid_hrs) if valid_hrs else "—"
         spo2_avg: Any = round(sum(valid_spo2s) / len(valid_spo2s), 1) if valid_spo2s else "—"
-        spo2_min: Any = int(round(min(valid_spo2s))) if valid_spo2s else "—"
+        spo2_min: Any = round(min(valid_spo2s)) if valid_spo2s else "—"
         temp_avg: Optional[float] = round(sum(valid_temps) / len(valid_temps), 1) if valid_temps else None
 
         # Trạng thái tổng quát
@@ -260,10 +280,10 @@ class ReportPdfMixin:
             spo2s = bucket["spo2"] if bucket else []
             daily.append({
                 "label": d_cur.strftime("%d/%m"),
-                "hr_min": int(round(min(hrs))) if hrs else None,
-                "hr_avg": int(round(sum(hrs) / len(hrs))) if hrs else None,
-                "hr_max": int(round(max(hrs))) if hrs else None,
-                "spo2_min": int(round(min(spo2s))) if spo2s else None,
+                "hr_min": round(min(hrs)) if hrs else None,
+                "hr_avg": round(sum(hrs) / len(hrs)) if hrs else None,
+                "hr_max": round(max(hrs)) if hrs else None,
+                "spo2_min": round(min(spo2s)) if spo2s else None,
                 "spo2_avg": round(sum(spo2s) / len(spo2s), 1) if spo2s else None,
             })
 
@@ -286,14 +306,14 @@ class ReportPdfMixin:
         alerts_list: List[Dict[str, Any]] = []
 
         for idx, inc in enumerate(valid_incidents):
-            raw_type = str(getattr(inc, "alert_type", None) or "ALERT").upper()
+            raw_type = (getattr(inc, "alert_type", None) or "ALERT").upper()
             label_vi = type_name_map.get(raw_type, raw_type.replace("_", " ").title())
-            level = str(getattr(inc, "alert_level", None) or "HIGH").upper()
+            level = (getattr(inc, "alert_level", None) or "HIGH").upper()
             if level not in sev_rank:
                 level = "HIGH"
             dt = cls._to_vn_dt(getattr(inc, "created_at", None))
             time_str = dt.strftime("%d/%m %H:%M") if dt else "—"
-            handled = bool(getattr(inc, "is_acknowledged", False))
+            handled = getattr(inc, "is_acknowledged", False)
             raw_msg = getattr(inc, "message", None) or ""
             clean_msg = re.sub(
                 r"[\U00010000-\U0010ffff\u2600-\u27bf\u2300-\u23ff\u2b50-\u2b55\u200d\ufe0f]",
@@ -370,8 +390,8 @@ class ReportPdfMixin:
                 st_txt, st_lv = "Bình thường", "ok"
             vitals_recent.append({
                 "time": dt.strftime("%d/%m %H:%M") if dt else "—",
-                "hr": int(round(v.heart_rate)) if v.heart_rate else "—",
-                "spo2": int(round(v.spo2)) if v.spo2 else "—",
+                "hr": round(v.heart_rate) if v.heart_rate else "—",
+                "spo2": round(v.spo2) if v.spo2 else "—",
                 "temp": round(v.skin_temp_max, 1) if v.skin_temp_max else None,
                 "fall": bool(getattr(v, "fall_detected", False)),
                 "status": st_txt,
@@ -461,8 +481,9 @@ class ReportPdfMixin:
         ]
 
         # Thông tin bệnh nhân & thiết bị
-        age_val: Any = (now_vn.year - elderly.birth_year) if (elderly and getattr(elderly, "birth_year", None)) else "—"
-        gender_raw = str(getattr(elderly, "gender", "") or "").upper() if elderly else ""
+        birth_year = getattr(elderly, "birth_year", None) if elderly else None
+        age_val: Any = (now_vn.year - birth_year) if birth_year else "—"
+        gender_raw = (getattr(elderly, "gender", "") or "").upper() if elderly else ""
         sex_str = "Nam" if gender_raw in ("MALE", "NAM") else ("Nữ" if gender_raw in ("FEMALE", "NU") else "—")
         resolved_house_name = house_name
         if not resolved_house_name:
@@ -541,7 +562,22 @@ class ReportPdfMixin:
         owner_name: Optional[str] = None,
         doctor_name: Optional[str] = None,
     ) -> bytes:
-        """Tạo PDF report theo mẫu HTML/SVG chuyên sâu, fallback về ReportLab nếu thiếu trình render HTML."""
+        """Tạo nội dung file PDF báo cáo sức khỏe định kỳ theo mẫu HTML/SVG hoặc fallback ReportLab nếu thiếu engine HTML.
+
+        Tham số:
+            device_id: Mã hoặc UUID thiết bị theo dõi.
+            vitals: Danh sách bản ghi sinh hiệu `VitalSign` trong kỳ báo cáo.
+            incidents: Danh sách sự cố/cảnh báo `Incident` trong kỳ.
+            elderly: Hồ sơ người cao tuổi (tùy chọn).
+            language: Ngôn ngữ báo cáo (`"vi"` hoặc `"en"`).
+            period_days: Số ngày của kỳ báo cáo (`7` hoặc `30`).
+            device: Đối tượng `Device` bổ sung thông tin phần cứng.
+            house_name: Tên hộ gia đình hiển thị trên tiêu đề PDF.
+            owner_name: Tên chủ hộ.
+            doctor_name: Tên bác sĩ phụ trách.
+        Trả về:
+            Dữ liệu nhị phân `bytes` của tệp PDF hoàn chỉnh.
+        """
         template_dir = Path(__file__).resolve().parent
         template_path = template_dir / "health_report_template.html"
         if template_path.exists():
@@ -602,7 +638,7 @@ class ReportPdfMixin:
         for s in styles.byName.values():
             s.fontName = font_name
 
-        elements = []
+        elements: List[Any] = []
 
         # Tính toán thống kê cảnh báo nguy kịch, té ngã và bất thường sinh hiệu
         critical_inc_list = [inc for inc in incidents if cls.is_critical_incident(inc)]
@@ -632,7 +668,7 @@ class ReportPdfMixin:
         avg_spo2 = round(sum(valid_spo2s) / len(valid_spo2s), 1) if valid_spo2s else None
         avg_temp = round(sum(valid_temps) / len(valid_temps), 1) if valid_temps else None
 
-        avg_hr_str = f"{int(round(avg_hr))} bpm" if avg_hr else "--"
+        avg_hr_str = f"{round(avg_hr)} bpm" if avg_hr else "--"
         avg_spo2_str = f"{avg_spo2:.1f}%" if avg_spo2 else "--"
         avg_temp_str = f"{avg_temp:.1f} °C" if avg_temp else "--"
 
@@ -672,12 +708,13 @@ class ReportPdfMixin:
         elements.append(title)
 
         if elderly:
-            age_val = (datetime.now().year - elderly.birth_year) if getattr(elderly, "birth_year", None) else None
+            birth_year = getattr(elderly, "birth_year", None)
+            age_val = (datetime.now().year - birth_year) if birth_year else None
             age_unit = "tuổi" if language != "en" else "years old"
             age_str = f"{age_val} {age_unit}" if age_val else ""
-            gender_raw = str(getattr(elderly, "gender", "") or "").upper()
+            gender_raw = (getattr(elderly, "gender", "") or "").upper()
             gender_str = "Nam" if gender_raw in ("MALE", "NAM") else ("Nữ" if gender_raw in ("FEMALE", "NU") else gender_raw)
-            blood_str = str(getattr(elderly, "blood_type", "") or "")
+            blood_str = getattr(elderly, "blood_type", "") or ""
 
             elderly_parts = [f"<b>{labels['patient_name']}:</b> <font color='#0F766E'><b>{elderly.full_name}</b></font>"]
             if age_str:
@@ -719,7 +756,7 @@ class ReportPdfMixin:
             fontName=bold_font_name,
             fontSize=8.5,
             leading=11,
-            textColor=colors.whitesmoke,
+            textColor=cast(Any, colors.whitesmoke),
             alignment=1,
         )
         th_red_style = ParagraphStyle(
@@ -728,7 +765,7 @@ class ReportPdfMixin:
             fontName=bold_font_name,
             fontSize=8.5,
             leading=11,
-            textColor=colors.whitesmoke,
+            textColor=cast(Any, colors.whitesmoke),
             alignment=1,
         )
         cell_center_style = ParagraphStyle(
@@ -737,7 +774,7 @@ class ReportPdfMixin:
             fontName=font_name,
             fontSize=8,
             leading=10.5,
-            textColor=colors.HexColor("#1E293B"),
+            textColor=cast(Any, colors.HexColor("#1E293B")),
             alignment=1,
         )
         cell_center_bold_style = ParagraphStyle(
@@ -746,7 +783,7 @@ class ReportPdfMixin:
             fontName=bold_font_name,
             fontSize=8,
             leading=10.5,
-            textColor=colors.HexColor("#0F172A"),
+            textColor=cast(Any, colors.HexColor("#0F172A")),
             alignment=1,
         )
         cell_left_style = ParagraphStyle(
@@ -755,7 +792,7 @@ class ReportPdfMixin:
             fontName=font_name,
             fontSize=8,
             leading=10.5,
-            textColor=colors.HexColor("#1E293B"),
+            textColor=cast(Any, colors.HexColor("#1E293B")),
             alignment=0,
         )
 
@@ -843,7 +880,7 @@ class ReportPdfMixin:
                 if cls.is_critical_incident(inc):
                     type_str = cls.format_critical_event_label(inc)
                 else:
-                    type_str = str(inc.alert_type or "-").replace("_", " ").strip()
+                    type_str = (inc.alert_type or "-").replace("_", " ").strip()
 
                 # Làm sạch emoji Unicode để tránh lỗi hiển thị ô vuông □
                 raw_msg = inc.message or ""
@@ -856,7 +893,7 @@ class ReportPdfMixin:
                     clean_msg = clean_msg[:90] + "..."
 
                 time_str = inc.created_at.strftime("%d/%m %H:%M") if inc.created_at else "-"
-                level_str = str(inc.alert_level or "-").strip()
+                level_str = (inc.alert_level or "-").strip()
                 status_str = labels["acknowledged"] if inc.is_acknowledged else labels["pending"]
 
                 inc_data.append([

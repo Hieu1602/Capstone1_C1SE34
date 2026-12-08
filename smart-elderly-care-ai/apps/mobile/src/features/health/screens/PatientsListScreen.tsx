@@ -1,6 +1,9 @@
-// PatientsListScreen.tsx
-// Màn hình Danh sách thẻ bệnh nhân người cao tuổi trong nhà
-// Bấm vào thẻ bệnh nhân sẽ mở hồ sơ bệnh án điện tử tương ứng
+/**
+ * TỔNG QUAN FILE: PatientsListScreen.tsx (features/health/screens)
+ * - Vai trò: Màn hình danh sách hồ sơ người cao tuổi thuộc hộ gia đình hoặc danh sách quản lý để chọn xem bệnh án / tạo hồ sơ mới.
+ * - Nơi sử dụng: Luồng điều hướng Tab Sức khỏe của người chăm sóc / thành viên gia đình trên Mobile App.
+ * - Luồng dữ liệu: Đọc danh sách `patientsList` từ `useVitalStore` và quyền từ `useAuthStore` -> tải lại mỗi khi focus màn hình -> lọc tìm kiếm hoặc mở modal tạo hồ sơ bệnh nhân mới.
+ */
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -29,13 +32,22 @@ import { useVitalStore } from '../../../store/useVitalStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { BASE_URL } from '../../../services/api';
 
-// Tính tuổi hiện tại từ chuỗi năm sinh hợp lệ từ năm 1900 trở đi.
+/**
+ * Tính tuổi hiện tại từ chuỗi năm sinh hợp lệ (từ năm 1900 đến năm hiện tại).
+ * @param yearStr Chuỗi năm sinh người cao tuổi.
+ * @returns Số tuổi tính theo năm hiện tại, hoặc `0` nếu không hợp lệ.
+ */
 const calculateAgeFromYear = (yearStr: string) => {
   const y = parseInt(yearStr, 10), cur = new Date().getFullYear();
   return !isNaN(y) && y >= 1900 && y <= cur ? cur - y : 0;
 };
 
-// Tính chỉ số BMI và trả về phân loại thể trạng kèm mã màu tương ứng.
+/**
+ * Tính chỉ số BMI từ chiều cao (cm) và cân nặng (kg), kèm phân loại thể trạng và màu badge hiển thị.
+ * @param heightCmStr Chiều cao dạng chuỗi (đơn vị cm).
+ * @param weightKgStr Cân nặng dạng chuỗi (đơn vị kg).
+ * @returns Object gồm giá trị `bmi`, nhãn `category`, màu chữ `color` và màu nền `bg`.
+ */
 const calculateBMIInfo = (heightCmStr: string, weightKgStr: string) => {
   const h = parseFloat(heightCmStr), w = parseFloat(weightKgStr);
   if (isNaN(h) || isNaN(w) || h <= 50 || w <= 10) {
@@ -49,7 +61,10 @@ const calculateBMIInfo = (heightCmStr: string, weightKgStr: string) => {
   return { bmi: rounded.toString(), category: 'Béo phì', color: '#DC2626', bg: '#FEE2E2' };
 };
 
-// Màn hình hiển thị danh sách người cao tuổi, chọn hồ sơ và tạo hồ sơ mới.
+/**
+ * Màn hình danh sách thẻ bệnh nhân người cao tuổi: hỗ trợ tìm kiếm, chuyển bệnh nhân đang theo dõi và tạo hồ sơ mới.
+ * @param props Props chứa đối tượng `navigation` để mở màn hình chi tiết bệnh án.
+ */
 export default function PatientsListScreen({ navigation }: any) {
   const { isDarkMode } = useTheme();
   const {
@@ -89,6 +104,7 @@ export default function PatientsListScreen({ navigation }: any) {
     viewRole === 'DOCTOR'
   );
 
+  /** Tải lại danh sách bệnh nhân từ store theo hộ gia đình hoặc phân công bác sĩ. */
   const loadData = useCallback(async () => {
     await fetchPatientsList();
   }, [fetchPatientsList]);

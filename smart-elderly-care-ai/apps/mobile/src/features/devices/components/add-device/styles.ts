@@ -1,3 +1,5 @@
+// src/features/devices/components/add-device/styles.ts
+// Bộ StyleSheet dùng chung cho các bước thêm thiết bị (Camera, Smartband BLE) trên Mobile App
 import { StyleSheet, Platform } from 'react-native';
 
 export const baseStyles = StyleSheet.create({

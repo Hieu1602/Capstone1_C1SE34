@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Modal xác nhận xóa một nhóm/phòng chứa thiết bị, làm rõ với người dùng rằng các thiết bị con
+ * không bị xóa mà chỉ được chuyển về trạng thái "Chưa nhóm".
+ */
 // Modal xác nhận xóa nhóm thiết bị mà vẫn giữ nguyên các thiết bị con ở trạng thái chưa nhóm.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, TouchableWithoutFeedback } from 'react-native';

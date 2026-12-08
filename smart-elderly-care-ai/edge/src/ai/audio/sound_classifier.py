@@ -1,9 +1,8 @@
 """
-sound_classifier.py
-YAMNet-based audio emergency sound classifier for Edge Hub & Tapo Camera.
-
-Supports ONNX Runtime (yamnet.onnx) and TFLite fallback for classifying
-impact sounds (va đập) and distress/help sounds (kêu cứu).
+TỔNG QUAN FILE: sound_classifier.py (edge/src/ai/audio)
+- Vai trò: Bộ phân loại âm thanh khẩn cấp dựa trên YAMNet (`SoundClassifier`), ưu tiên chạy `yamnet.onnx` qua ONNX Runtime và fallback TFLite.
+- Ai gọi / Nơi sử dụng: `EdgeApp` và dịch vụ xử lý âm thanh `tapo-service` trên Edge.
+- Luồng dữ liệu: Nhận chunk PCM 16kHz -> chuẩn hóa âm lượng (`normalize_audio_gain`) -> suy luận điểm các lớp âm thanh va đập/kêu cứu -> lọc báo giả (TV/nhạc/giọng nói) -> phát `AudioAlertEvent`.
 """
 
 import asyncio
@@ -14,7 +13,7 @@ import logging
 import os
 from pathlib import Path
 import time
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
 import numpy as np
 
@@ -75,8 +74,8 @@ class SoundClassifier:
 
     YAMNET_SAMPLE_RATE = 16000
 
-    # Khởi tạo bộ phân loại âm thanh YAMNet với đường dẫn model và tần số mẫu.
     def __init__(self, config: Optional[dict] = None):
+        """Khởi tạo cấu hình tần số 16kHz, ngưỡng phát hiện, đường dẫn model YAMNet và keyword spotter tiếng Việt."""
         config = config or {}
         self.config = config
         default_onnx = Path(__file__).resolve().parent / "models" / "yamnet.onnx"
@@ -102,9 +101,9 @@ class SoundClassifier:
         )
         self._distress_hits: List[float] = []
 
-        self._ort_session = None
+        self._ort_session: Any = None
         self._ort_input_name: Optional[str] = None
-        self._interpreter = None
+        self._interpreter: Any = None
         self._class_names: List[str] = []
         self._running = False
         self._on_alert: Optional[Callable] = None

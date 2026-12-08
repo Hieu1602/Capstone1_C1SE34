@@ -1,29 +1,46 @@
-// src/components/settings/DoctorProfileColumn.tsx
-// Cột trái trang Cài đặt: Hồ sơ Bác sĩ, Thống kê & Thông tin hành nghề / pháp lý
+/**
+ * TỔNG QUAN FILE: DoctorProfileColumn.tsx (apps/doctor-web/src/components/settings)
+ * - Vai trò: Cột trái trang Cài đặt hiển thị thẻ hồ sơ bác sĩ, ảnh đại diện tương tác, thống kê bệnh nhân/lịch khám và thông tin hành nghề (CCHN, đơn vị công tác, chuyên khoa).
+ * - Ai gọi / Nơi sử dụng: Trang Cài đặt (`SettingsPage`) trong `apps/doctor-web`.
+ * - Luồng dữ liệu: Nhận `docInfo`, số liệu đếm và các callback ảnh đại diện/chỉnh sửa; che bớt SĐT cấp cứu qua helper `maskPhone`.
+ */
 
 import React from 'react';
 import { ShieldCheck, Camera, Edit3, Users, Calendar, Award, Monitor } from 'lucide-react';
 import type { DoctorProfileInfo } from '../../types';
 import { formatGender } from '../../utils/formatters';
 
-// Che một phần số điện thoại thành dạng bảo mật giữ lại ba số đầu cuối.
+/** Che bớt phần giữa của số điện thoại (giữ 3 số đầu và 3 số cuối) để bảo mật khi hiển thị. */
 const maskPhone = (phone?: string) => {
   const c = phone?.trim() || '';
   return !c ? 'Chưa cập nhật' : c.length <= 4 ? '***' : `${c.slice(0, 3)}****${c.slice(-3)}`;
 };
 
+/** Props đầu vào cho cột hồ sơ `DoctorProfileColumn`. */
 interface DoctorProfileColumnProps {
+  /** Dữ liệu hồ sơ cá nhân và thông tin hành nghề của bác sĩ. */
   docInfo: DoctorProfileInfo;
+  /** Ký tự đại diện fallback khi không có ảnh đại diện. */
   doctorInitial: string;
+  /** Số lượng bệnh nhân đang phụ trách. */
   patientCount: number;
+  /** Tổng số lịch khám đã ghi nhận. */
   appointmentCount: number;
+  /** Callback mở lightbox xem trước ảnh đại diện. */
   onPreviewAvatar: () => void;
+  /** Callback mở hộp chọn ảnh tải lên thay avatar. */
   onTriggerFileInput: () => void;
+  /** Callback đặt lại ảnh đại diện mặc định. */
   onResetAvatar: (e?: React.MouseEvent) => void;
+  /** Callback mở hộp thoại chỉnh sửa thông tin hồ sơ. */
   onOpenEdit: () => void;
 }
 
-// Cột hiển thị hồ sơ bác sĩ, ảnh đại diện và số liệu bệnh nhân, lịch khám.
+/**
+ * Cột trái trang Cài đặt hiển thị hồ sơ bác sĩ, ảnh đại diện, số liệu phụ trách và thông tin pháp lý hành nghề.
+ *
+ * @param props - Hồ sơ bác sĩ, số lượng bệnh nhân/lịch khám và các handler thao tác ảnh/sửa hồ sơ.
+ */
 export const DoctorProfileColumn: React.FC<DoctorProfileColumnProps> = ({
   docInfo,
   doctorInitial,

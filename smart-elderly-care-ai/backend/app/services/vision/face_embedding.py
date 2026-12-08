@@ -1,6 +1,8 @@
 """
-face_embedding.py – Thuật toán trích xuất vector đặc trưng khuôn mặt (128-D).
-Đồng bộ thuật toán giữa Backend và Edge Hub. Hỗ trợ cả Pillow (PIL) và OpenCV/NumPy.
+TỔNG QUAN FILE: face_embedding.py (services/vision)
+- Vai trò: Thuật toán trích xuất vector đặc trưng khuôn mặt 128 chiều chuẩn hóa L2 (đồng bộ giữa Backend và Edge Hub).
+- Ai gọi / Nơi sử dụng: Endpoint/CRUD đăng ký khuôn mặt người cao tuổi (`crud_elderly.py`, `patients.py`).
+- Luồng dữ liệu: Ảnh đầu vào (bytes, PIL Image hoặc numpy array BGR) -> cắt vùng mặt (OpenCV Haar Cascade) -> resize 112x112 + cân bằng histogram -> tính 4x4 lưới gradient Sobel 8 hướng ra vector 128-D.
 """
 
 import io
@@ -9,10 +11,13 @@ from typing import Any, List
 
 
 def compute_face_embedding(face_input: Any, target_dim: int = 128) -> List[float]:
-    """
-    Trích xuất vector đặc trưng khuôn mặt 128 chiều (Face Embedding) chuẩn hóa L2.
-    Sử dụng biểu diễn đa thang không gian và gradient (Spatial Color-Gradient Descriptor).
-    Chấp nhận: PIL Image, bytes, hoặc np.ndarray.
+    """Trích xuất vector đặc trưng khuôn mặt chuẩn hóa L2 dùng thuật toán Spatial Color-Gradient 4x4x8 (128 chiều).
+
+    Tham số:
+        face_input: Ảnh chân dung dạng `bytes`, `PIL.Image`, đường dẫn file hoặc `np.ndarray` (OpenCV).
+        target_dim: Số chiều vector đích (mặc định `128`).
+    Trả về:
+        Danh sách `float` độ dài `target_dim` biểu diễn đặc trưng khuôn mặt.
     """
     from PIL import Image
 

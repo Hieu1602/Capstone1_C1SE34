@@ -1,7 +1,9 @@
-// ==============================================================================
-// SecurityCenterModal – Trung tâm bảo mật tài khoản (2FA, Thiết bị, Nhật ký,
-// Đổi mật khẩu, Xóa tài khoản vĩnh viễn và Câu hỏi bảo mật thường gặp)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: SecurityCenterModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Trung tâm bảo mật tài khoản gồm xác minh 2 bước (SMS 2FA), quản lý thiết bị đăng nhập, nhật ký truy cập, đổi mật khẩu, xóa tài khoản 2 bước và giải đáp FAQ bảo mật.
+ * - Ai gọi / Nơi sử dụng: Màn hình Cài đặt / Hồ sơ cá nhân (`mobile`), mở dạng modal trượt ngang.
+ * - Luồng dữ liệu: Đọc trạng thái 2FA từ `useAuthStore`, đồng bộ thiết bị & nhật ký đăng nhập qua `usersApi` -> hiển thị tổng quan và điều hướng qua lại các sub-screen bảo mật.
+ */
 
 import { LocalizedText as Text, LocalizedAlert as Alert } from '../../../../i18n/LocalizedComponents';
 import React, { useState, useRef, useEffect } from "react";

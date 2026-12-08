@@ -1,3 +1,4 @@
+# test_incident_ack_guard.py – Kiểm thử chặn xác nhận sự cố hàng loạt khi thiếu người dùng.
 import asyncio
 
 from app.crud.crud_incident import crud_incident

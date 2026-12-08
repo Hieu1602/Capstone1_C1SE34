@@ -1,4 +1,9 @@
-// Các hàm tiện ích định dạng dữ liệu hiển thị cho giao diện bác sĩ
+/**
+ * TỔNG QUAN FILE: formatters.ts (apps/doctor-web/src/utils)
+ * - Vai trò: Tập hợp các hàm tiện ích định dạng dữ liệu hiển thị cho giao diện Bác sĩ (`doctor-web`).
+ * - Ai gọi / Nơi sử dụng: `DoctorProfileColumn.tsx` và các màn hình hồ sơ/bệnh nhân.
+ * - Luồng dữ liệu: Chuẩn hóa chuỗi giới tính (Anh/Việt/viết tắt) thành `'Nam'`, `'Nữ'` hoặc `'Chưa rõ'`.
+ */
 
 /** Chuẩn hóa giá trị giới tính (tiếng Anh/Việt/viết tắt) sang nhãn tiếng Việt */
 export const formatGender = (gender?: string | null): string => {

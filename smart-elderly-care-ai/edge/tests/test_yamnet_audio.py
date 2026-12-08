@@ -1,4 +1,10 @@
-"""Unit tests cho YAMNet ONNX SoundClassifier (Va đập & Kêu cứu)."""
+"""
+TỔNG QUAN FILE:
+Bộ unit test cho bộ phân loại âm thanh khẩn cấp `SoundClassifier` (YAMNet ONNX) và nhận diện từ khóa tiếng Việt `VietnameseKeywordSpotter` (Zipformer).
+Kiểm tra lọc tiếng TV/nói chuyện thường, lặp lại tiếng rên, cửa sổ âm thanh trước ngã và cooldown từ khóa.
+
+Unit tests cho YAMNet ONNX SoundClassifier (Va đập & Kêu cứu).
+"""
 
 from pathlib import Path
 import sys
@@ -113,7 +119,9 @@ class FallAudioWindowTests(unittest.TestCase):
                   AudioAlertEvent(97.0, "Screaming", 0.7, "DISTRESS"),
                   AudioAlertEvent(101.0, "Bang", 0.99, "IMPACT")]       # sau thời điểm ngã
         det = SimpleNamespace(recent_events=events)
-        self.assertEqual(recent_audio_event(det, 100.0).class_name, "Screaming")
+        ev_recent = recent_audio_event(det, 100.0)
+        assert ev_recent is not None
+        self.assertEqual(ev_recent.class_name, "Screaming")
         self.assertIsNone(recent_audio_event(SimpleNamespace(recent_events=[]), 100.0))
         self.assertIsNone(recent_audio_event(None, 100.0))
 
@@ -137,7 +145,7 @@ class VietnameseKeywordSpotterTests(unittest.TestCase):
         spotter = VietnameseKeywordSpotter({"vi_keywords": ["cứu tôi"], "keyword_cooldown_sec": 4.0})
         spotter._recognizer = object()
         transcripts = iter(["cứu", "cứu tôi với", "cứu tôi với"])
-        spotter._transcribe = lambda buf: next(transcripts)
+        setattr(spotter, "_transcribe", lambda buf: next(transcripts))
 
         self.assertIsNone(spotter.detect(LOUD, now=10.0))
         self.assertEqual(spotter.detect(LOUD, now=11.0), "cứu tôi")
@@ -153,7 +161,7 @@ class VietnameseKeywordSpotterTests(unittest.TestCase):
 
         spotter = VietnameseKeywordSpotter({"vi_keywords": ["cứu tôi"]})
         spotter._recognizer = object()
-        spotter._transcribe = lambda buf: "CỨU TÔI VỚI"
+        setattr(spotter, "_transcribe", lambda buf: "CỨU TÔI VỚI")
         clf._keyword_spotter = spotter
 
         # Khi top class là Television -> bỏ qua cả keyword spotting

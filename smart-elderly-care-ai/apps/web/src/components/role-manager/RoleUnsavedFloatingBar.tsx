@@ -1,15 +1,29 @@
-// Thanh nổi cảnh báo khi có thay đổi phân quyền vai trò chưa được lưu
+/**
+ * TỔNG QUAN FILE: RoleUnsavedFloatingBar.tsx (apps/web/src/components/role-manager)
+ * - Vai trò: Thanh công cụ nổi ở cạnh dưới màn hình nhắc quản trị viên lưu hoặc đặt lại các thay đổi phân quyền chưa lưu.
+ * - Ai gọi / Nơi sử dụng: Component quản lý phân quyền `RoleManager` trong Web Admin.
+ * - Luồng dữ liệu: Chỉ render khi `isVisible === true`; nhấn nút Đặt lại gọi `onReset`, nhấn Lưu thay đổi gọi `onSave`.
+ */
 import React from 'react';
 import { AlertTriangle, Save } from 'lucide-react';
 
-/** Props cho thanh nổi thông báo thay đổi chưa lưu */
+/** Props đầu vào cho thanh nổi cảnh báo thay đổi chưa lưu. */
 interface RoleUnsavedFloatingBarProps {
+  /** Điều kiện hiển thị thanh nổi (`true` khi bản nháp có thay đổi so với bản gốc). */
   isVisible: boolean;
+  /** Callback hoàn tác toàn bộ thay đổi chưa lưu. */
   onReset: () => void;
+  /** Callback lưu cấu hình vai trò mới. */
   onSave: () => void;
 }
 
-/** Hiển thị thanh công cụ nổi ở cuối màn hình để đặt lại hoặc lưu các chỉnh sửa vai trò */
+/**
+ * Hiển thị thanh công cụ nổi ở cuối màn hình để đặt lại hoặc lưu các chỉnh sửa vai trò.
+ *
+ * @param props.isVisible - Bật/tắt hiển thị thanh nổi.
+ * @param props.onReset - Hàm khôi phục dữ liệu trước khi sửa.
+ * @param props.onSave - Hàm xác nhận lưu thay đổi.
+ */
 export const RoleUnsavedFloatingBar: React.FC<RoleUnsavedFloatingBarProps> = ({
   isVisible,
   onReset,

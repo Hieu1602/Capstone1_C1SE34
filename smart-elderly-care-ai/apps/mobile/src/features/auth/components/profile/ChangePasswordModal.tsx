@@ -1,6 +1,9 @@
-// ==============================================================================
-// ChangePasswordModal – Modal trượt từ phải sang trái để đổi mật khẩu tài khoản
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ChangePasswordModal.tsx (features/auth/components/profile)
+ * - Vai trò: Modal trượt ngang từ phải sang cho phép đổi mật khẩu tài khoản (kiểm tra độ mạnh mật khẩu, ẩn/hiện ký tự và liên kết Quên mật khẩu).
+ * - Nơi sử dụng: Màn hình Hồ sơ / Cài đặt tài khoản người dùng (`ProfileScreen` / settings).
+ * - Luồng dữ liệu: Validate mật khẩu hiện tại, mật khẩu mới và xác nhận trong form -> gọi `onSubmit(...)` trả về Promise<boolean> -> hiển thị `PasswordFeedback` thành công hoặc lỗi.
+ */
 
 import { LocalizedText as Text, LocalizedTextInput as TextInput } from '../../../../i18n/LocalizedComponents';
 import React, { useState } from 'react';

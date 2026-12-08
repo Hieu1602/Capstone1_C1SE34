@@ -1,8 +1,11 @@
-// ==============================================================================
-// TỆP: HomeScreen.tsx
-// PHÂN HỆ: Màn hình Trang chủ (Dashboard / Nhà của tôi) - Smart Elderly Care AI
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: HomeScreen.tsx (apps/mobile/src/features/home/screens/HomeScreen.tsx)
+ * - Vai trò: Màn hình Trang chủ (Dashboard / Nhà của tôi) dành cho người dùng/gia đình, hiển thị chế độ an ninh nhà,
+ *   camera trực tiếp, thẻ chỉ số sinh hiệu, nhắc uống thuốc, nút SOS và thông báo lịch khám.
+ * - Nơi sử dụng: Tab Trang chủ chính của `apps/mobile` (Tác giả gốc: Phan Nguyễn Giáng My).
+ * - Luồng dữ liệu: Đọc quyền & state từ `useAuthStore`, `useVitalStore`, `usePatientStore` -> gọi song song các API trong
+ *   `loadDashboardData` (chống gọi trùng 8 giây) -> render các phân khu con và modal thao tác.
+ */
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ScrollView, RefreshControl, useWindowDimensions } from 'react-native';
@@ -39,7 +42,12 @@ import {
   findNextDueMedication,
 } from './HomeScreenHelpers';
 
-// Màn hình trang chủ hiển thị trạng thái nhà, camera, sinh hiệu và nhắc uống thuốc.
+/**
+ * Màn hình Trang chủ tổng hợp của hộ gia đình (camera, sinh hiệu, an ninh, nhắc thuốc và SOS).
+ *
+ * @param props Props điều hướng React Navigation (`navigation`).
+ * @returns Giao diện Dashboard chính cho tài khoản gia đình / chủ hộ.
+ */
 export default function HomeScreen({ navigation }: any) {
   const { isDarkMode, colors, toggleTheme } = useTheme();
   const {
@@ -68,6 +76,12 @@ export default function HomeScreen({ navigation }: any) {
   const lastFetchRef = useRef<number>(0);
   const isLoadingRef = useRef<boolean>(false);
 
+  /**
+   * Đồng bộ song song toàn bộ dữ liệu trang chủ (sinh hiệu, chế độ nhà, nhắc thuốc, thông báo, quyền).
+   * Có cơ chế chống gọi trùng trong vòng 8 giây trừ khi người dùng chủ động kéo làm mới.
+   *
+   * @param force Nếu `true` sẽ bỏ qua bộ đệm 8 giây và ép tải lại toàn bộ API.
+   */
   const loadDashboardData = useCallback(async (force = false) => {
     const now = Date.now();
     if (!force && now - lastFetchRef.current < 8000) return;
@@ -88,7 +102,9 @@ export default function HomeScreen({ navigation }: any) {
     }
   }, [fetchVitals, fetchSystemMode, fetchReminders, fetchNotifications, fetchPatientRecord, fetchPatientsList, syncAllWithBackend, fetchMyPermissions]);
 
-  // Xử lý kéo làm mới dữ liệu trang chủ và đảm bảo tắt trạng thái loading khi hoàn tất.
+  /**
+   * Xử lý thao tác kéo xuống để làm mới dữ liệu trang chủ và luôn tắt spinner khi hoàn tất.
+   */
   const handleRefreshData = async () => {
     setIsRefreshing(true);
     // Đảm bảo luôn tắt cờ đang làm mới kể cả khi quá trình tải lại dữ liệu trang chủ thất bại.
@@ -173,6 +189,7 @@ export default function HomeScreen({ navigation }: any) {
     (i) => !i.is_acknowledged && (i.alert_type === 'APPOINTMENT_SCHEDULED' || i.alert_type === 'APPOINTMENT_REQUESTED')
   );
 
+  // Xác định thông tin bệnh nhân gắn với thông báo lịch hẹn chưa xác nhận
   const appointmentPatientInfo = useMemo(
     () => resolveAppointmentPatientInfo(
       pendingAppointmentNotice, patientsList, usePatientStore.getState().patientsList, patientRecord, activePatientId
@@ -180,11 +197,17 @@ export default function HomeScreen({ navigation }: any) {
     [pendingAppointmentNotice, patientsList, patientRecord, activePatientId]
   );
 
-  // Hiển thị hộp thoại thông báo giới hạn quyền khi tài khoản thành viên thực hiện thao tác quản trị.
+  /**
+   * Hiển thị cảnh báo giới hạn quyền khi tài khoản thành viên thử thao tác quản trị của chủ hộ.
+   *
+   * @param detail Mô tả hành động cụ thể đang bị hạn chế quyền.
+   */
   const alertMemberRestricted = (detail: string) =>
     Alert.alert('Quyền truy cập bị giới hạn', `Tài khoản Thành viên chỉ có quyền xem dữ liệu, ${detail}`);
 
-  // Kiểm tra quyền chủ hộ rồi kích hoạt tạm dừng chuông báo động cục bộ và đồng bộ lên máy chủ.
+  /**
+   * Kích hoạt tạm dừng chuông báo động cục bộ trong store và gửi cấu hình đồng bộ lên máy chủ.
+   */
   const handleConfirmSnooze = async () => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không thể thay đổi cài đặt chuông báo động.');
     const until = selectedDuration > 0 ? Date.now() + selectedDuration * 60 * 1000 : null;
@@ -201,7 +224,9 @@ export default function HomeScreen({ navigation }: any) {
     );
   };
 
-  // Kiểm tra quyền rồi hủy chế độ tạm hoãn báo động và khôi phục còi hú qua API hệ thống.
+  /**
+   * Hủy trạng thái tạm hoãn chuông báo động và khôi phục còi hú qua API hệ thống.
+   */
   const handleCancelSnooze = async () => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không thể thay đổi cài đặt chuông báo động.');
     cancelAlarmSnooze();
@@ -212,7 +237,9 @@ export default function HomeScreen({ navigation }: any) {
     Alert.alert('🔔 Đã bật lại chuông báo động', 'Chuông báo động và còi hú Loa Hub đã được kích hoạt lại ở mức bình thường.');
   };
 
-  // Nạp lại cấu hình tạm hoãn báo động hiện tại và mở modal cho người dùng điều chỉnh.
+  /**
+   * Nạp cấu hình tạm hoãn báo động hiện tại vào state tạm và mở hộp thoại tùy chỉnh thời lượng.
+   */
   const handlePressSnoozeButton = () => {
     setSelectedDuration(alarmSnooze?.durationMinutes || 15);
     setSelectedMode(alarmSnooze?.mode || 'VIBRATE');
@@ -378,6 +405,7 @@ export default function HomeScreen({ navigation }: any) {
     return () => clearInterval(timer);
   }, []);
 
+  // Tìm cữ thuốc đến giờ hoặc sắp tới gần nhất theo phút hiện tại
   const nextMedication = useMemo(
     () => findNextDueMedication(todayReminders?.medications, nowMinutes),
     [todayReminders?.medications, nowMinutes]

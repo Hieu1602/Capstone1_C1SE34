@@ -1,30 +1,55 @@
-// Modal tạo mới hoặc chỉnh sửa quy tắc phân quyền kèm theo dõi thay đổi chưa lưu và xác nhận trước khi lưu.
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: CreateEditRuleModal.tsx (apps/web/src/components/user-management/)
+ * ============================================================================
+ * - Vai trò: Hộp thoại (Modal) cho phép Admin tạo mới hoặc sửa một quy tắc phân quyền (PermissionRule).
+ * - Tính năng nổi bật cho người mới dễ theo dõi:
+ *   1) Theo dõi xem người dùng đã sửa dữ liệu hay chưa (`isDirty`) để hỏi xác nhận trước khi thoát.
+ *   2) Chọn/bỏ từng quyền lẻ hoặc chọn nhanh toàn bộ 1 nhóm quyền (Camera, Sinh hiệu, SOS...).
+ *   3) Hỏi xác nhận lại một lần nữa trước khi lưu (`ConfirmActionModal`).
+ * ============================================================================
+ */
 import React, { useState, useMemo } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { PermissionRule, UserRole } from '../../types';
 import { PERMISSION_GROUPS } from './constants';
 import { ConfirmActionModal } from './ConfirmActionModal';
 
+/** Đầu vào (Props) truyền vào modal CreateEditRuleModal */
 interface CreateEditRuleModalProps {
+  /** True khi modal đang mở; false -> trả null không render */
   isOpen: boolean;
+  /** Hàm đóng modal */
   onClose: () => void;
+  /** Rule đang được sửa (nếu là `null` nghĩa là đang ở chế độ Tạo mới) */
   editingRule: PermissionRule | null;
+  /** Tên quy tắc phân quyền và hàm cập nhật */
   ruleName: string;
   setRuleName: (v: string) => void;
+  /** Mô tả quy tắc và hàm cập nhật */
   ruleDescription: string;
   setRuleDescription: (v: string) => void;
+  /** Vai trò áp dụng ('all' hoặc role cụ thể) và hàm cập nhật */
   ruleTargetRole: UserRole | 'all';
   setRuleTargetRole: (v: UserRole | 'all') => void;
+  /** Phân hệ áp dụng ('all', 'camera', 'vitals'...) và hàm cập nhật */
   ruleModule: string;
   setRuleModule: (v: string) => void;
+  /** Mảng mã quyền được tích chọn và hàm cập nhật */
   rulePermissions: string[];
   setRulePermissions: (v: string[]) => void;
+  /** Trạng thái bật/tắt rule và hàm cập nhật */
   ruleIsActive: boolean;
   setRuleIsActive: (v: boolean) => void;
+  /** Hàm gọi lên component cha khi người dùng xác nhận lưu rule */
   onSubmit: (e: React.FormEvent) => void;
 }
 
-// Modal tạo mới hoặc chỉnh sửa quy tắc phân quyền người dùng
+/**
+ * Component CreateEditRuleModal: Vẽ biểu mẫu tạo/sửa quy tắc phân quyền kèm cảnh báo thoát khi chưa lưu.
+ * - Đầu vào: các state form từ trang quản lý quyền + `editingRule` + `onSubmit`.
+ * - Đầu ra: Giao diện modal hoàn chỉnh (hoặc `null` nếu `isOpen=false`).
+ */
 export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
   isOpen,
   onClose,
@@ -46,6 +71,7 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
 
+  // Kiểm tra người dùng đã chỉnh sửa biểu mẫu so với quy tắc gốc hay chưa để cảnh báo khi hủy
   const isDirty = useMemo(() => {
     if (editingRule) {
       const samePerms =
@@ -69,7 +95,11 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
     }
   }, [editingRule, ruleName, ruleDescription, ruleTargetRole, ruleModule, rulePermissions, ruleIsActive]);
 
-  // Kiểm tra trạng thái chỉnh sửa chưa lưu để hiện hộp thoại cảnh báo trước khi đóng modal quy tắc.
+  /**
+   * Hàm handleRequestClose: Xử lý khi bấm nút Đóng (X).
+   * - Nếu đã sửa dữ liệu (`isDirty=true`): hiện hộp thoại hỏi "Có chắc bỏ thay đổi?".
+   * - Nếu chưa sửa gì: đóng modal ngay lập tức.
+   */
   const handleRequestClose = () => {
     if (isDirty) {
       setShowUnsavedModal(true);
@@ -78,7 +108,9 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
     }
   };
 
-  // Khôi phục các trường biểu mẫu quy tắc về giá trị ban đầu hoặc rỗng rồi đóng các modal đang mở.
+  /**
+   * Hàm handleDiscardChanges: Khôi phục form về dữ liệu gốc (hoặc xóa trắng nếu tạo mới) rồi đóng modal.
+   */
   const handleDiscardChanges = () => {
     if (editingRule) {
       setRuleName(editingRule.name);
@@ -117,7 +149,10 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
   // Trả về null để không dựng giao diện modal quy tắc phân quyền khi cờ isOpen đang ở trạng thái đóng.
   if (!isOpen) return null;
 
-  // Thêm hoặc loại bỏ một mã quyền khỏi danh sách quyền của quy tắc khi người dùng nhấn chọn.
+  /**
+   * Hàm handleTogglePermission: Bật/tắt 1 mã quyền đơn lẻ trong danh sách `rulePermissions`.
+   * - Tham số `permId`: mã quyền cần thêm hoặc gỡ (vd: `'camera.view'`).
+   */
   const handleTogglePermission = (permId: string) => {
     if (rulePermissions.includes(permId)) {
       setRulePermissions(rulePermissions.filter((p) => p !== permId));
@@ -126,7 +161,10 @@ export const CreateEditRuleModal: React.FC<CreateEditRuleModalProps> = ({
     }
   };
 
-  // Chọn hoặc bỏ chọn toàn bộ mã quyền trong một nhóm mà không tạo phần tử trùng lặp trong mảng quyền.
+  /**
+   * Hàm handleSelectGroupAll: Nút "Chọn tất cả / Bỏ chọn tất cả" cho 1 nhóm quyền.
+   * - Tham số `groupItems`: danh sách các quyền con trong nhóm đó.
+   */
   const handleSelectGroupAll = (groupItems: { id: string }[]) => {
     const groupItemIds = groupItems.map((i) => i.id);
     const allSelected = groupItemIds.every((id) => rulePermissions.includes(id));

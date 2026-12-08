@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HeartRateMiniCard.tsx (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Thẻ mini bên trái trong mục "Xu hướng sinh hiệu hôm nay", vẽ biểu đồ đường cong SVG
+ *   nhịp tim 12 giờ qua kèm đường đứt khúc tham chiếu trung bình và điểm đo hiện tại nhấp nháy.
+ * - Ai gọi / Nơi sử dụng: `HealthTrendsCard` (`features/health/components/HealthTrendsCard.tsx`).
+ * - Cách hoạt động: Đo kích thước vùng vẽ qua `onLayout` rồi báo về `onChartWidthChange`,
+ *   dùng `linePath`, `areaPath`, `refY`, `lastPt` tính sẵn từ `buildMiniLineChartGeometry` để render SVG.
+ */
 // Thẻ mini vẽ biểu đồ đường cong SVG nhịp tim 12 giờ qua kèm điểm đo hiện tại và giá trị trung bình.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
@@ -7,6 +17,7 @@ import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import { HrPoint, MiniLineChartGeometry } from './healthTrendsHelpers';
 import { healthTrendsStyles as styles } from './healthTrendsStyles';
 
+/** Props đầu vào cho thẻ biểu đồ đường cong nhịp tim mini 12 giờ. */
 interface HeartRateMiniCardProps {
   isDarkMode: boolean;
   colors: any;
@@ -19,7 +30,9 @@ interface HeartRateMiniCardProps {
   chartWidth: number;
 }
 
-// Thẻ nhỏ hiển thị biểu đồ cột nhịp tim và giá trị nhịp tim trung bình.
+/**
+ * Thẻ mini hiển thị nhịp tim trung bình, đường cong SVG 12 giờ gần nhất và nút chuyển sang chi tiết nhịp tim.
+ */
 export function HeartRateMiniCard({
   isDarkMode,
   colors,
@@ -31,6 +44,7 @@ export function HeartRateMiniCard({
   onChartWidthChange,
   chartWidth,
 }: HeartRateMiniCardProps) {
+  // Giải nén thông số hình học đã chuẩn hóa tọa độ SVG theo độ rộng thực của thẻ
   const {
     chartHeight,
     padLeft,
@@ -48,6 +62,7 @@ export function HeartRateMiniCard({
       activeOpacity={0.8}
       onPress={onPress}
     >
+      {/* Hàng tiêu đề thẻ + Badge giá trị nhịp tim trung bình (TB) */}
       <View style={styles.miniCardTop}>
         <Text style={[styles.miniCardTitle, isDarkMode && { color: colors.textPrimary }]}>
           Nhịp tim 12h qua
@@ -130,6 +145,7 @@ export function HeartRateMiniCard({
         </View>
       )}
 
+      {/* Chú thích đáy thẻ: chấm trạng thái và ngưỡng nhịp tim chuẩn */}
       <View style={[styles.miniCardFooter, isDarkMode && { borderTopColor: colors.border }]}>
         <View style={hasHR ? styles.miniStatusDotGreen : [styles.miniStatusDotGreen, { backgroundColor: '#94A3B8' }]} />
         <Text style={[styles.miniStatusNote, isDarkMode && { color: colors.textSecondary }]}>

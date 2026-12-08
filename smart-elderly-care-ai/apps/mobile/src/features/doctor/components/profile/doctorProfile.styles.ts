@@ -1,3 +1,5 @@
+// src/features/doctor/components/profile/doctorProfile.styles.ts
+// Bộ StyleSheet và kiểu theme dùng cho màn hình hồ sơ bác sĩ trên mobile
 import { StyleSheet, Platform } from 'react-native';
 
 // Style và hàm tiện ích cho các thành phần hồ sơ bác sĩ

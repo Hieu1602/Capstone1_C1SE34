@@ -1,4 +1,10 @@
-// Modal biểu mẫu cho bác sĩ tạo mới hoặc chỉnh sửa lịch hẹn khám, chọn bệnh nhân, ngày giờ và lặp lại.
+/**
+ * TỔNG QUAN FILE: AppointmentFormModal.tsx (apps/mobile/src/features/doctor/components/appointments/AppointmentFormModal.tsx)
+ * - Vai trò: Modal biểu mẫu cho Bác sĩ tạo mới hoặc chỉnh sửa lịch hẹn khám, cho phép chọn bệnh nhân,
+ *   ngày/khung giờ (tự kiểm tra trùng lịch), hình thức khám (`HOME_VISIT`/`CLINIC`/`TELEHEALTH`), tần suất lặp và bật nhắc loa Edge.
+ * - Nơi sử dụng: Màn hình Lịch khám Bác sĩ (`DoctorAppointmentsScreen`) và Danh sách Bệnh nhân (`DoctorPatientsScreen`).
+ * - Luồng dữ liệu: Nhận state & setters từ màn hình cha -> đồng bộ ISO `scheduledAt` qua `syncScheduledAt` -> gọi `onSave`.
+ */
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View, ScrollView, TouchableOpacity, Modal,
@@ -22,34 +28,63 @@ import {
 } from './AppointmentModalPrimitives';
 import { ActiveFormPopover, AppointmentFormPopovers } from './AppointmentFormPopovers';
 
+/** Props đầu vào cho modal biểu mẫu đặt/sửa lịch hẹn AppointmentFormModal. */
 export interface AppointmentFormModalProps extends ThemeProps {
+  /** Bật/tắt hiển thị modal biểu mẫu. */
   visible: boolean;
+  /** `true` nếu đang chỉnh sửa lịch hẹn có sẵn, `false` nếu đang tạo lịch mới. */
   isEditing: boolean;
+  /** Danh sách bệnh nhân phụ trách để chọn trong dropdown. */
   patients?: any[];
+  /** Danh sách lịch hẹn hiện có dùng để kiểm tra trùng khung giờ (`isSlotBooked`). */
   appointments?: AppointmentItem[];
+  /** ID lịch hẹn đang sửa (bỏ qua khỏi kiểm tra trùng slot với chính nó). */
   editingAppointmentId?: string | null;
+  /** ID bệnh nhân được chọn. */
   patientId: string;
+  /** Họ tên bệnh nhân được chọn. */
   patientName: string;
+  /** Thời điểm khám dạng chuỗi ISO 8601. */
   scheduledAt: string;
+  /** Lý do / loại khám (ví dụ `'Khám định kỳ'`). */
   examType: string;
+  /** Hình thức khám: tại nhà (`HOME_VISIT`), phòng khám (`CLINIC`) hoặc từ xa (`TELEHEALTH`). */
   visitType?: 'HOME_VISIT' | 'CLINIC' | 'TELEHEALTH';
+  /** Địa điểm khám (tự điền địa chỉ nhà bệnh nhân nếu là khám tại nhà). */
   location: string;
+  /** Dặn dò bác sĩ gửi kèm lịch hẹn. */
   instructions: string;
+  /** Cờ bật/tắt phát giọng nói nhắc lịch trên loa thiết bị Edge. */
   enableSpeaker: boolean;
+  /** Chu kỳ lặp lại lịch hẹn (`NONE`, `WEEKLY`, `MONTHLY`, `QUARTERLY`). */
   recurrencePattern?: 'NONE' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY';
+  /** Số lần lặp lại tối đa cho lịch định kỳ. */
   recurrenceOccurrences?: number;
+  /** Cờ báo đang gửi API lưu lịch hẹn. */
   isSubmitting: boolean;
+  /** Callback khi bác sĩ chọn một bệnh nhân từ danh sách. */
   onSelectPatient?: (patient: any) => void;
+  /** Callback cập nhật tên bệnh nhân. */
   onChangePatientName: (val: string) => void;
+  /** Callback cập nhật chuỗi ISO thời gian khám `scheduledAt`. */
   onChangeScheduledAt: (val: string) => void;
+  /** Callback cập nhật lý do/loại khám. */
   onChangeExamType: (val: string) => void;
+  /** Callback đổi hình thức khám (`HOME_VISIT`/`CLINIC`/`TELEHEALTH`). */
   onChangeVisitType?: (val: 'HOME_VISIT' | 'CLINIC' | 'TELEHEALTH') => void;
+  /** Callback cập nhật địa điểm khám. */
   onChangeLocation: (val: string) => void;
+  /** Callback cập nhật hướng dẫn/dặn dò. */
   onChangeInstructions: (val: string) => void;
+  /** Callback bật/tắt nhắc lịch qua loa thông minh. */
   onToggleEnableSpeaker: (val: boolean) => void;
+  /** Callback thay đổi tần suất lặp lại lịch khám. */
   onChangeRecurrencePattern?: (val: 'NONE' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY') => void;
+  /** Callback thay đổi số kỳ lặp lại. */
   onChangeRecurrenceOccurrences?: (val: number) => void;
+  /** Callback xác nhận lưu lịch hẹn lên máy chủ. */
   onSave: () => void;
+  /** Callback đóng modal. */
   onClose: () => void;
 }
 
@@ -66,7 +101,12 @@ const RECURRENCE_OPTIONS = [
   { key: 'QUARTERLY' as const, label: 'Hàng quý' },
 ];
 
-// Hiển thị modal tạo mới hoặc chỉnh sửa lịch hẹn khám cho bác sĩ
+/**
+ * Modal biểu mẫu tạo mới hoặc cập nhật lịch khám cho bác sĩ, hỗ trợ kiểm tra trùng slot và lịch tái khám định kỳ.
+ *
+ * @param props Dữ liệu biểu mẫu lịch khám, danh sách bệnh nhân/lịch hiện có và các callback cập nhật/lưu.
+ * @returns Giao diện Modal đặt/sửa lịch hẹn khám bệnh.
+ */
 export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   visible, isEditing, patients = [], appointments = [], editingAppointmentId = null, patientId, patientName, scheduledAt,
   examType, visitType = 'HOME_VISIT', location, instructions, enableSpeaker,
@@ -129,6 +169,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   const isCustomExamType = !isStandardExam;
   const examTypeDisplay = isStandardExam ? examType : (examType ? `Khác: ${examType}` : 'Chọn lý do khám');
 
+  // Dựng danh sách các ô ngày trong tháng đang mở kèm cờ hôm nay, ngày đã chọn và ngày quá khứ
   const calendarDays = useMemo(() => {
     const y = calendarViewDate.getFullYear(), m = calendarViewDate.getMonth();
     const firstDay = new Date(y, m, 1).getDay(), totalDays = new Date(y, m + 1, 0).getDate();

@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-llm_client.py – Client kết nối đa mô hình LLM (Google Gemini & OpenAI ChatGPT) với cơ chế tự động Fallback.
-Vị trí: backend/app/services/chatbot/llm_client.py
+TỔNG QUAN FILE: llm_client.py (services/chatbot)
+- Vai trò: Quản lý kết nối HTTP bất đồng bộ tới các mô hình LLM (Google Gemini và OpenAI ChatGPT) kèm cơ chế fallback tự động khi lỗi/hết quota.
+- Ai gọi / Nơi sử dụng: ChatbotRAGService (`rag_service.py`) gọi để sinh câu trả lời AI 1 và thẩm định lâm sàng AI 2 (Critic).
+- Luồng dữ liệu: Nhận `system_prompt` và `user_prompt` -> dùng chung `httpx.AsyncClient` giữ TLS Keep-Alive -> thử lần lượt danh sách model -> lọc sạch rò rỉ prompt và câu cụt -> trả về `(text, model_name)` hoặc `None`.
 """
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ _shared_http_client: Optional[httpx.AsyncClient] = None
 
 
 def get_shared_http_client() -> httpx.AsyncClient:
-    """Lấy hoặc khởi tạo singleton AsyncClient với connection pooling."""
+    """Lấy hoặc khởi tạo singleton `httpx.AsyncClient` dùng chung connection pool cho mọi request LLM."""
     global _shared_http_client
     if _shared_http_client is None or _shared_http_client.is_closed:
         limits = httpx.Limits(max_keepalive_connections=20, max_connections=50, keepalive_expiry=120.0)
@@ -40,8 +42,8 @@ class MultiModelLLMClient:
 
     FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-2.5-flash"]
 
-    # Khởi tạo cấu hình API key, endpoint và mô hình cho Gemini và OpenAI.
     def __init__(self):
+        """Đọc cấu hình API key, endpoint và tên model cho cả provider chính (Gemini) và dự phòng (OpenAI)."""
         self.enabled = getattr(settings, "ENABLE_EXTERNAL_LLM", True)
         
         # 1. Cấu hình mô hình chính / Google Gemini
@@ -72,7 +74,13 @@ class MultiModelLLMClient:
         return True
 
     def _sanitize_response(self, text: str) -> Optional[str]:
-        """Kiểm tra và làm sạch phản hồi từ LLM, chống rò rỉ prompt và câu cụt lửng."""
+        """Kiểm tra độ dài, lọc rò rỉ system prompt và loại bỏ câu trả lời bị cắt cụt từ LLM.
+
+        Tham số:
+            text: Chuỗi thô trả về từ API LLM.
+        Trả về:
+            Chuỗi đã làm sạch nếu hợp lệ, hoặc `None` nếu ngắn/lỗi/rò rỉ prompt.
+        """
         if not text or not isinstance(text, str) or len(text.strip()) < 20:
             return None
 
@@ -115,9 +123,19 @@ class MultiModelLLMClient:
         model: Optional[str] = None,
         candidate_models: Optional[List[str]] = None,
     ) -> Optional[Tuple[str, str]]:
-        """
-        Gửi yêu cầu tới LLM.
-        Hỗ trợ truyền riêng provider (OpenAI hoặc Gemini) hoặc tự động dùng mô hình mặc định.
+        """Gửi prompt tới LLM và tự động xoay vòng model/provider dự phòng nếu gặp lỗi mạng, 429 hoặc phản hồi lỗi.
+
+        Tham số:
+            system_prompt: Chỉ dẫn hệ thống quy định vai trò và quy tắc y khoa.
+            user_prompt: Prompt chứa câu hỏi, ngữ cảnh sinh hiệu và trích dẫn cẩm nang.
+            temperature: Độ sáng tạo của mô hình (mặc định 0.3).
+            max_tokens: Giới hạn token đầu ra (mặc định 1200).
+            api_key: API key ghi đè tùy chọn.
+            base_url: Endpoint OpenAI-compatible ghi đè tùy chọn.
+            model: Tên model ưu tiên ghi đè tùy chọn.
+            candidate_models: Danh sách model fallback cụ thể (nếu truyền).
+        Trả về:
+            Tuple `(nội_dung_sạch, tên_model_đã_dùng)` hoặc `None` nếu toàn bộ provider thất bại.
         """
         active_key = (api_key or self.api_key).strip()
         active_base = (base_url or self.base_url).rstrip("/")

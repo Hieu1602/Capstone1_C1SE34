@@ -1,6 +1,10 @@
 """
-chat.py – SQLAlchemy ORM Models cho Chat Session & Chat Message.
-Vị trí: backend/app/models/chat.py
+TỔNG QUAN FILE: chat.py (backend/app/models/chat.py)
+- Vai trò: Định nghĩa 2 bảng SQLAlchemy ORM lưu lịch sử trò chuyện với Trợ lý AI SmartCare:
+  `ChatSession` (bảng `chat_sessions`) và `ChatMessage` (bảng `chat_messages`).
+- Nơi sử dụng: Các endpoint trong `chatbot.py` để tạo phiên chat, lưu câu hỏi/câu trả lời và hiển thị lại lịch sử.
+- Quan hệ dữ liệu: Một `User` có nhiều `ChatSession`; một `ChatSession` có nhiều `ChatMessage` được sắp xếp
+  theo `created_at` và tự động xóa theo cascade khi xóa phiên (tuân thủ quy tắc BR-4).
 """
 
 from __future__ import annotations
@@ -22,10 +26,16 @@ if TYPE_CHECKING:
 
 
 class ChatSession(Base):
-    """Phiên hội thoại AI Assistant — một user có nhiều phiên chat."""
+    """
+    ORM Model cho bảng `chat_sessions` — đại diện cho một cuộc hội thoại với Trợ lý AI SmartCare.
+
+    Chứa thông tin chủ phiên (`user_id`), căn nhà ngữ cảnh (`house_id`), tiêu đề tự động cắt 30 ký tự (`title`),
+    tên mô hình AI (`model_name`) và danh sách tin nhắn con (`messages`).
+    """
 
     __tablename__ = "chat_sessions"
 
+    # Khóa chính UUID, khóa ngoại chủ phiên và căn nhà gắn kèm (nếu có)
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
@@ -40,6 +50,7 @@ class ChatSession(Base):
         ForeignKey("houses.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # Tiêu đề tóm tắt (mặc định 30 ký tự đầu câu hỏi), model AI và trạng thái hoạt động
     title: Mapped[str] = mapped_column(
         String(200), nullable=False, default="Cuộc trò chuyện"
     )
@@ -54,6 +65,7 @@ class ChatSession(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
+    # Quan hệ 1-N tự động xóa tin nhắn khi xóa phiên và sắp xếp theo thời gian tăng dần
     # Relationships
     messages: Mapped[list["ChatMessage"]] = relationship(
         "ChatMessage",
@@ -67,13 +79,19 @@ class ChatSession(Base):
 
 
 class ChatMessage(Base):
-    """Từng tin nhắn trong phiên hội thoại — sender: 'user' | 'ai'."""
+    """
+    ORM Model cho bảng `chat_messages` — lưu từng lượt hỏi/đáp trong một `ChatSession`.
+
+    Mỗi dòng ghi rõ vai trò người gửi (`sender`: `'user'` hoặc `'ai'`), nội dung `text` và cờ báo lỗi `is_error`.
+    """
 
     __tablename__ = "chat_messages"
 
+    # Khóa chính UUID, khóa ngoại chủ phiên và căn nhà gắn kèm (nếu có)
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
+    # Khóa ngoại phiên chat cha, vai trò người gửi ('user' | 'ai'), nội dung và cờ lỗi AI
     session_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("chat_sessions.id", ondelete="CASCADE"),

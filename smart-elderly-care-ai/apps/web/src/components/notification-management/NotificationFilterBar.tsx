@@ -1,19 +1,35 @@
-// Thanh công cụ tìm kiếm theo tiêu đề, nội dung và lọc danh sách thông báo hệ thống theo trạng thái, loại và đối tượng.
+/**
+ * TỔNG QUAN FILE: NotificationFilterBar.tsx (web/components/notification-management)
+ * - Vai trò: Thanh tìm kiếm và bộ lọc đa tiêu chí cho danh sách thông báo hệ thống (trạng thái, phân loại, đối tượng nhận).
+ * - Nơi sử dụng: Trang Quản lý thông báo (`NotificationManagementPage.tsx`).
+ * - Luồng dữ liệu: Nhận giá trị search/filter hiện tại từ trang cha -> phát sự kiện `on*Change` khi quản trị viên nhập từ khóa hoặc đổi dropdown.
+ */
 import React from 'react';
 import { Search, Filter } from 'lucide-react';
 
+/** Props đầu vào cho thanh tìm kiếm và lọc danh sách thông báo hệ thống. */
 interface NotificationFilterBarProps {
+  /** Chuỗi từ khóa tìm theo tiêu đề hoặc nội dung. */
   searchTerm: string;
+  /** Callback cập nhật từ khóa tìm kiếm. */
   onSearchChange: (value: string) => void;
+  /** Bộ lọc trạng thái (`all`, `published`, `scheduled`, `draft`, `revoked`). */
   statusFilter: string;
+  /** Callback đổi bộ lọc trạng thái. */
   onStatusFilterChange: (value: string) => void;
+  /** Bộ lọc phân loại thông báo (`all`, `info`, `emergency`...). */
   typeFilter: string;
+  /** Callback đổi bộ lọc phân loại. */
   onTypeFilterChange: (value: string) => void;
+  /** Bộ lọc nhóm đối tượng nhận (`all`, `caregivers`, `doctors`, `elderly`). */
   audienceFilter: string;
+  /** Callback đổi bộ lọc đối tượng nhận. */
   onAudienceFilterChange: (value: string) => void;
 }
 
-// Thanh tìm kiếm và lọc danh sách thông báo theo trạng thái, loại và đối tượng.
+/**
+ * Thanh tìm kiếm theo từ khóa và 3 dropdown lọc thông báo theo trạng thái, phân loại và đối tượng.
+ */
 export const NotificationFilterBar: React.FC<NotificationFilterBarProps> = ({
   searchTerm,
   onSearchChange,

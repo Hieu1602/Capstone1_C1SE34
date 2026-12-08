@@ -1,3 +1,5 @@
+// src/i18n/english.ts
+// Từ điển ánh xạ chuỗi giao diện tiếng Việt sang tiếng Anh cho ứng dụng Mobile
 const english: Record<string, string> = {
   'Cài đặt chung': 'General settings',
   'Ngôn ngữ': 'Language',

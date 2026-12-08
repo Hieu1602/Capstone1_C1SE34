@@ -1,12 +1,9 @@
 """
-notifications.py – API Quản lý thông báo toàn hệ thống (Web Admin System Notifications).
-Chức năng:
-- Xem danh sách thông báo & bộ lọc theo trạng thái, đối tượng, phân loại.
-- Tạo, chỉnh sửa thông báo.
-- Lên lịch phát hành (Schedule).
-- Phát hành thông báo ngay (Publish & Push FCM).
-- Thu hồi thông báo đã phát hành hoặc hủy lịch (Revoke).
-- Xóa thông báo (Delete).
+TỔNG QUAN FILE: notifications.py (backend/app/api/rest/endpoints/admin/notifications.py)
+- Vai trò: API quản lý Thông báo Toàn hệ thống (`SystemNotification`) dành cho Admin và phát tới người dùng/bác sĩ.
+- Ai gọi: Trang Quản lý Thông báo trên Web Admin (`apps/web`) và banner thông báo chạy ngang trên Doctor Web / Mobile App (`/broadcasts/active`).
+- Luồng xử lý: Admin tạo nháp/lên lịch/phát hành -> lưu bảng `system_notifications` -> ghi Audit Log
+  -> khi phát hành ngay sẽ bắn thông báo thời gian thực qua WebSocket (`_broadcast_system_notification_ws`).
 """
 
 from datetime import datetime, timezone
@@ -35,7 +32,11 @@ fcm_service = FCMService()
 
 
 async def _broadcast_system_notification_ws(notif: SystemNotification):
-    """Phát thông báo Admin tới toàn bộ Web Bác sĩ & Client qua WebSocket."""
+    """
+    Đẩy thông báo hệ thống vừa phát hành tới toàn bộ WebSocket client đang mở (`alert_clients`).
+
+    - notif: Bản ghi `SystemNotification` vừa chuyển sang trạng thái `published`.
+    """
     # Phát thông báo hệ thống qua WebSocket tới các client đang kết nối và tự dọn dẹp socket hỏng nếu gửi lỗi
     try:
         from app.api.websockets.vitals_ws import alert_clients
@@ -76,7 +77,13 @@ async def list_notifications(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Lấy danh sách thông báo toàn hệ thống dành cho Admin."""
+    """
+    Lấy danh sách thông báo toàn hệ thống cho Admin có hỗ trợ lọc theo trạng thái, phân loại, đối tượng và từ khóa.
+
+    - status_filter, type_filter, target_audience, search: Các bộ lọc tùy chọn.
+    - skip, limit: Tham số phân trang (mặc định 50 bản ghi).
+    Trả về: Danh sách `SystemNotificationOut` sắp xếp mới nhất trước.
+    """
     query = select(SystemNotification)
 
     if status_filter:
@@ -105,7 +112,14 @@ async def create_notification(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Tạo mới thông báo toàn hệ thống (Bản nháp, Lên lịch, hoặc Phát hành ngay)."""
+    """
+    Tạo thông báo hệ thống mới ở một trong ba trạng thái: nháp (`draft`), hẹn giờ (`scheduled`) hoặc phát hành ngay (`published`).
+
+    - payload: Nội dung thông báo, đối tượng nhận và lịch phát hành/hết hạn.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - current_user: Tài khoản Admin tạo thông báo.
+    Trả về: Thông tin `SystemNotification` vừa lưu (tự phát WebSocket nếu trạng thái là `published`).
+    """
     now = datetime.now(timezone.utc)
     target_status = payload.status or "draft"
 
@@ -173,7 +187,13 @@ async def get_active_broadcasts(
     target_audience: Optional[str] = Query(default=None, description="Lọc theo vai trò người dùng ứng dụng"),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lấy danh sách các thông báo toàn hệ thống đang phát hành (cho App di động & người dùng)."""
+    """
+    Lấy tối đa 20 thông báo đang còn hiệu lực phát hành để hiển thị banner cho Mobile App và Doctor Web.
+
+    - target_audience: Nhóm người dùng nhận (`all`, `doctors`, `caregivers`, `elderly`).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Danh sách thông báo đã đến giờ phát hành và chưa quá `expires_at`.
+    """
     now = datetime.now(timezone.utc)
     query = select(SystemNotification).where(
         (

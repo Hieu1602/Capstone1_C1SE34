@@ -1,4 +1,10 @@
-"""profile.py – Endpoint hồ sơ cá nhân (/me), avatar, bảo mật & thiết bị đăng nhập."""
+"""
+TỔNG QUAN FILE: profile.py (backend/app/api/rest/endpoints/admin/users/profile.py)
+- Vai trò: Endpoints tự phục vụ (`/me`) cho người dùng đang đăng nhập: xem hồ sơ kèm quyền trong căn nhà,
+  cập nhật thông tin cá nhân/ảnh đại diện Base64, đổi mật khẩu, cài đặt ngôn ngữ/cỡ chữ, xem thiết bị & lịch sử đăng nhập.
+- Ai gọi: Ứng dụng di động (`apps/mobile`), Web Bác sĩ (`apps/doctor-web`) và Web Admin (`apps/web`).
+- Luồng chính: Đọc `current_user` từ JWT -> đồng bộ ảnh avatar cục bộ sang Base64 nếu cần -> tra cứu quyền từ `crud_house` -> trả về `UserOut`.
+"""
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile, status
 from starlette.concurrency import run_in_threadpool
@@ -93,7 +99,13 @@ async def get_current_user_profile(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lấy thông tin profile của người dùng hiện tại kèm theo phân quyền nhà (Owner / Member / Tài khoản mới)."""
+    """
+    Lấy hồ sơ chi tiết của người dùng hiện tại kèm thông tin căn nhà mặc định và các cờ quyền hạn (`can_view_health`, `can_view_camera`,...).
+
+    - current_user: Người dùng đã xác thực qua JWT.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: `UserOut` (tự động chuyển đổi avatar file cũ `/static/avatars/` sang Base64 lưu DB nếu tồn tại).
+    """
     # Nếu avatar_url trỏ tới đường dẫn file cục bộ /static/avatars/... và file tồn tại,
     # tự động đồng bộ chuyển đổi sang Base64 data URI vào database
     if current_user.avatar_url and current_user.avatar_url.startswith("/static/avatars/"):
@@ -165,7 +177,14 @@ async def update_profile(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Cập nhật thông tin profile (tên, số điện thoại, FCM token, ngôn ngữ, avatar)."""
+    """
+    Cập nhật thông tin cá nhân của người dùng hiện tại (họ tên, số điện thoại mới cần xác thực OTP, FCM token, ngôn ngữ, avatar).
+
+    - update_in: Dữ liệu các trường cần thay đổi (chỉ cập nhật trường có truyền lên).
+    - current_user: Người dùng hiện tại.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Hồ sơ `UserOut` sau khi lưu thay đổi.
+    """
     update_data = update_in.model_dump(exclude_unset=True)
 
     # Cập nhật số điện thoại

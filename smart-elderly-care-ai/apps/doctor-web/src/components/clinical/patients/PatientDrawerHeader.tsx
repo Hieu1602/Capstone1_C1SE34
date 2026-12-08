@@ -1,19 +1,34 @@
-// Phần đầu ngăn kéo bệnh nhân hiển thị thông tin định danh, trạng thái lâm sàng, nút gọi người nhà và in.
+/**
+ * TỔNG QUAN FILE: PatientDrawerHeader.tsx (doctor-web/components/clinical/patients)
+ * - Vai trò: Phần đầu ngăn kéo chi tiết bệnh nhân trên Web Bác sĩ: hiển thị avatar, mã hồ sơ, trạng thái Smartband, phân tầng lâm sàng, nút gọi người nhà và in bệnh án.
+ * - Nơi sử dụng: Render ở phần trên cùng của `PatientDetailDrawer.tsx`.
+ * - Luồng dữ liệu: Nhận `patientDetail`, cờ nguy hiểm/cảnh báo và `activeEmergencyPhone` -> suy ra badge trạng thái lâm sàng -> xử lý gọi `tel:` hoặc `window.print()`.
+ */
 import React from 'react';
 import { Home, PhoneCall, Printer, X, Watch } from 'lucide-react';
 import { DoctorPatientDetail, DoctorPatientCard } from '../../../types';
 import { getPatientAvatar } from '../../../utils/patientAvatar';
 import { formatGender } from '../../../utils/formatters';
 
+/** Props đầu vào cho phần đầu ngăn kéo chi tiết hồ sơ bệnh nhân. */
 interface PatientDrawerHeaderProps {
+  /** Chi tiết hồ sơ bệnh án của bệnh nhân. */
   patientDetail: DoctorPatientDetail;
+  /** Dữ liệu thẻ bệnh nhân dùng đồng bộ trạng thái online mới nhất. */
   selectedPatientCard?: DoctorPatientCard;
+  /** Mã hồ sơ bệnh án hiển thị cạnh tên bệnh nhân. */
   selectedMrCode: string;
+  /** URL ảnh đại diện (hoặc `null` để fallback sang chữ cái đầu tên). */
   activeAvatar: string | null;
+  /** Nhóm máu hiển thị trên thẻ thông tin. */
   activeBloodType: string;
+  /** Số điện thoại liên hệ khẩn cấp của gia đình bệnh nhân. */
   activeEmergencyPhone: string;
+  /** Cờ bệnh nhân đang ở trạng thái khẩn cấp (đỏ). */
   isSelectedDanger: boolean;
+  /** Cờ bệnh nhân đang ở trạng thái cần chú ý (vàng). */
   isSelectedWarning: boolean;
+  /** Callback đóng ngăn kéo chi tiết. */
   onClose: () => void;
 }
 
@@ -43,7 +58,9 @@ const CLINICAL_STATUS_CONFIG = {
 const HEADER_ACTION_BTN_CLASS =
   'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700';
 
-// Phần đầu ngăn kéo bệnh nhân hiển thị ảnh đại diện, mã hồ sơ và trạng thái lâm sàng.
+/**
+ * Phần đầu ngăn kéo chi tiết bệnh nhân với avatar, huy hiệu trạng thái lâm sàng, nút gọi gia đình và in bệnh án.
+ */
 export const PatientDrawerHeader: React.FC<PatientDrawerHeaderProps> = ({
   patientDetail,
   selectedPatientCard,
@@ -59,7 +76,7 @@ export const PatientDrawerHeader: React.FC<PatientDrawerHeaderProps> = ({
   const statusKey = isSelectedDanger ? 'danger' : isSelectedWarning ? 'warning' : isOnline ? 'stable' : 'offline';
   const clinicalStatus = CLINICAL_STATUS_CONFIG[statusKey];
 
-  // Mở ứng dụng gọi điện tới số khẩn cấp của người nhà hoặc cảnh báo nếu bệnh nhân chưa có số.
+  /** Mở trình gọi điện tới `activeEmergencyPhone` hoặc báo cho bác sĩ nếu bệnh nhân chưa cập nhật SĐT khẩn cấp. */
   const handleCallFamily = () => {
     if (activeEmergencyPhone) {
       window.open(`tel:${activeEmergencyPhone}`);

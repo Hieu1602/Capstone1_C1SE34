@@ -1,4 +1,11 @@
-"""Bounded, permission-checked HLS sessions for both TS and legacy MP4 archives."""
+"""
+TỔNG QUAN FILE: camera_hls.py (backend/app/api/rest/endpoints/camera/camera_hls.py)
+- Vai trò: Tạo và phục vụ phiên phát lại video HLS (M3U8 + các đoạn `.ts`) có giới hạn cửa sổ tối đa 30 phút
+  và kiểm tra quyền truy cập camera theo từng hộ gia đình.
+- Ai gọi: Trình phát lại lịch sử camera trên Mobile App (`ArchivePlayer`) thông qua `/api/v1/camera/archive/hls`.
+- Luồng xử lý chính: Thử mở phiên trực tiếp từ thẻ nhớ MicroSD trên camera upstream -> nếu camera offline thì lấy phân đoạn
+  từ DB + S3 (`recordings`), cấp JWT ticket (`type="camera_hls"`), dựng playlist `.m3u8` và cache phân đoạn trên RAM.
+"""
 import asyncio
 import hashlib
 import math
@@ -41,8 +48,15 @@ _SESSION_CACHE_MAX = 32
 _edge_unreachable_until: dict[str, float] = {}
 
 
-# Truy vấn danh sách bản ghi phân đoạn của camera trong khoảng thời gian.
 async def recordings(db, device_id, start, end):
+    """
+    Truy vấn tối đa 1800 phân đoạn ghi hình (`kind == 'segment'`) của một camera trong khoảng `[start, end)`.
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - device_id: UUID camera cần lấy danh sách phân đoạn.
+    - start, end: Mốc thời gian bắt đầu và kết thúc (có múi giờ).
+    Trả về: Danh sách `CameraRecording` đã sắp xếp theo thời gian; ném HTTP 400 nếu vượt quá 1800 phân đoạn.
+    """
     result = await db.execute(select(CameraRecording).where(
         CameraRecording.device_id == device_id, CameraRecording.kind == "segment",
         CameraRecording.started_at >= start, CameraRecording.started_at < end,
@@ -54,13 +68,24 @@ async def recordings(db, device_id, start, end):
     return rows
 
 
-# Tạo mã băm SHA-256 đại diện cho danh sách bản ghi hiện tại.
 def fingerprint(rows):
+    """
+    Tính mã băm SHA-256 đại diện cho tập hợp các phân đoạn ghi hình để phát hiện thay đổi archive giữa lúc phát.
+
+    - rows: Danh sách đối tượng `CameraRecording`.
+    Trả về: Chuỗi hex SHA-256.
+    """
     return hashlib.sha256("\n".join(str(row.id) for row in rows).encode()).hexdigest()
 
 
-# Giải mã và xác thực ticket JWT của phiên phát lại HLS camera.
 async def session_context(ticket: str = Query(...), db: AsyncSession = Depends(get_db)):
+    """
+    Giải mã JWT `ticket` của phiên phát lại HLS, kiểm tra hạn dùng, mục đích `camera_hls` và quyền xem camera.
+
+    - ticket: Chuỗi JWT token truyền qua query string của `.m3u8` và `.ts`.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Bộ `(claims, device_id, start, end)`; ném HTTP 401/403 nếu ticket hết hạn hoặc quyền đã đổi.
+    """
     # Giải mã, kiểm tra tính hợp lệ ticket HLS và trả lỗi 401 nếu token hết hạn hoặc sai.
     try:
         claims = jwt.decode(ticket, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -85,9 +110,17 @@ async def session_context(ticket: str = Query(...), db: AsyncSession = Depends(g
     return claims, device_id, start, end
 
 
-# Endpoint tạo phiên phát lại HLS từ thẻ nhớ camera hoặc dữ liệu S3.
 @router.get("")
 async def create_session(start: AwareDatetime, end: AwareDatetime, response: Response, context=Depends(viewer), db: AsyncSession = Depends(get_db)):
+    """
+    Khởi tạo phiên phát lại video cho khoảng thời gian `[start, end)` (tối đa 30 phút).
+    Ưu tiên lấy bản ghi từ thẻ nhớ camera; nếu camera ngoại tuyến thì dựng phiên HLS từ S3 + ticket JWT.
+
+    - start, end: Khoảng thời gian phát lại (tối đa 30 phút).
+    - response: Đối tượng Response dùng gắn header chống cache riêng tư (`PRIVATE_HEADERS`).
+    - context, db: Ngữ cảnh camera đã kiểm tra quyền xem và phiên DB.
+    Trả về: Dict gồm `path` (URL phát), `expires_at` và danh sách `items` phân đoạn.
+    """
     response.headers.update(PRIVATE_HEADERS)
     # Kiểm tra khoảng thời gian phát lại hợp lệ tối đa 30 phút, trả lỗi 400 nếu vượt quá.
     if not timedelta(0) < end - start <= timedelta(minutes=30):
@@ -139,9 +172,15 @@ async def create_session(start: AwareDatetime, end: AwareDatetime, response: Res
             "items": [{"id": str(row.id), "started_at": row.started_at, "duration": row.duration} for row in rows]}
 
 
-# Endpoint xuất tệp danh sách phát HLS M3U8 và lưu cache offset các phân đoạn.
 @router.get("/manifest.m3u8")
 async def manifest(ticket: str, context=Depends(session_context), db: AsyncSession = Depends(get_db)):
+    """
+    Sinh nội dung tệp danh sách phát chuẩn HLS (`manifest.m3u8`) kèm thẻ `#EXT-X-DISCONTINUITY` và lưu cache offset.
+
+    - ticket: JWT ticket của phiên phát lại HLS.
+    - context, db: Kết quả xác thực ticket từ `session_context` và phiên DB.
+    Trả về: `Response` định dạng `application/vnd.apple.mpegurl`; ném HTTP 409 nếu dữ liệu archive đã thay đổi.
+    """
     claims, device_id, start, end = context
     rows = await recordings(db, device_id, start, end)
     fp = fingerprint(rows)
@@ -170,8 +209,15 @@ async def manifest(ticket: str, context=Depends(session_context), db: AsyncSessi
     return Response("\n".join(lines) + "\n", media_type="application/vnd.apple.mpegurl", headers=PRIVATE_HEADERS)
 
 
-# Tải đoạn video từ S3, chuẩn hóa timestamp bằng FFmpeg và lưu cache bộ nhớ.
 def transport_stream(key, expected_size, offset=0):
+    """
+    Tải phân đoạn video từ S3, chuẩn hóa timestamp bằng FFmpeg (nếu cần) và lưu cache LRU trong bộ nhớ RAM.
+    Có cơ chế gộp yêu cầu trùng lặp (`_inflight_segments`) để nhiều request cùng lúc chỉ tải 1 lần từ S3.
+
+    - key: Đường dẫn object key trên S3.
+    - expected_size: Kích thước dự kiến theo bytes của phân đoạn.
+    - offset: Độ lệch thời gian bắt đầu (giây) để đồng bộ mốc phát lại.
+    """
     cache_key = (key, offset, expected_size)
     leader = False
     event = None

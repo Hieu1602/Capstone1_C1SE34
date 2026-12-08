@@ -1,8 +1,9 @@
-// AppointmentComponents.tsx
-// Tập hợp các Component hiển thị thông tin Lịch khám:
-// 1. AppointmentStatsSummary: Thống kê 4 ô & bộ lọc trạng thái (Tổng, Sắp tới, Đã khám, Đã hủy)
-// 2. WeekCalendarStrip: Dải chọn 7 ngày trong tuần nằm ngang kèm chấm trạng thái ca khám
-// 3. AppointmentCard: Thẻ hiển thị lịch hẹn theo dòng thời gian (Vertical Timeline)
+/**
+ * TỔNG QUAN FILE: AppointmentComponents.tsx (features/doctor/components)
+ * - Vai trò: Cung cấp bộ thống kê tóm tắt lịch khám (`AppointmentStatsSummary`) với 4 bộ đếm trạng thái & chip lọc nhanh, đồng thời re-export `WeekCalendarStrip` và `AppointmentCard`.
+ * - Nơi sử dụng: Màn hình Quản lý Lịch khám của bác sĩ (`DoctorAppointmentsScreen`).
+ * - Luồng dữ liệu: Nhận bộ đếm (`totalCount`, `upcomingCount`, `completedCount`, `cancelledCount`) và `filterTab` -> render lưới thẻ + chip lọc -> đẩy callback `onFilterChange`.
+ */
 
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
@@ -17,21 +18,29 @@ export type { AppointmentCardProps } from './appointments/AppointmentCard';
 
 type FilterTab = 'ALL' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED';
 
-// =============================================================
-// 1. THỐNG KÊ LỊCH HẸN & BỘ LỌC (AppointmentStatsSummary)
-// =============================================================
+/** Props đầu vào cho cụm thẻ thống kê và dải lọc trạng thái lịch khám của bác sĩ. */
 export interface AppointmentStatsSummaryProps {
+  /** Tổng số lịch hẹn khám. */
   totalCount: number;
+  /** Số lịch hẹn sắp diễn ra (`UPCOMING`). */
   upcomingCount: number;
+  /** Số lịch hẹn đã hoàn thành (`COMPLETED`). */
   completedCount: number;
+  /** Số lịch hẹn đã hủy (`CANCELLED`). */
   cancelledCount?: number;
+  /** Tab trạng thái hiện đang được chọn để lọc danh sách. */
   filterTab: FilterTab;
+  /** Callback đổi tab lọc trạng thái lịch hẹn. */
   onFilterChange: (tab: FilterTab) => void;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
 }
 
-// Hiển thị 4 thẻ thống kê số lượng lịch hẹn và dải nút lọc trạng thái.
+/**
+ * Hiển thị 4 thẻ thống kê số lượng lịch hẹn theo trạng thái và hàng chip lọc nhanh (`Tất cả`, `Sắp tới`, `Đã khám`, `Đã hủy`).
+ */
 export const AppointmentStatsSummary: React.FC<AppointmentStatsSummaryProps> = ({
   totalCount,
   upcomingCount,

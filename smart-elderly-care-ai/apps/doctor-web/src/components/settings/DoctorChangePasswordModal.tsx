@@ -1,18 +1,31 @@
-// Modal đổi mật khẩu tài khoản bác sĩ kèm kiểm tra độ mạnh mật khẩu trực tiếp
+/**
+ * TỔNG QUAN FILE: DoctorChangePasswordModal.tsx (apps/doctor-web/src/components/settings)
+ * - Vai trò: Hộp thoại đổi mật khẩu tài khoản Bác sĩ gia đình kèm thanh kiểm tra độ mạnh mật khẩu theo thời gian thực.
+ * - Ai gọi / Nơi sử dụng: Trang Cài đặt / Bảo mật tài khoản trên `doctor-web` (render qua `createPortal`).
+ * - Luồng dữ liệu: Thu thập mật khẩu cũ, mới và xác nhận -> gọi `onSavePassword` và khóa cuộn nền qua `useBodyScrollLock`.
+ */
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KeyRound, X, CheckCircle2, Circle, Eye, EyeOff } from 'lucide-react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
-/** Props cho modal đổi mật khẩu bác sĩ */
+/** Props đầu vào cho hộp thoại đổi mật khẩu `DoctorChangePasswordModal`. */
 export interface DoctorChangePasswordModalProps {
+  /** Callback đóng hộp thoại. */
   onClose: () => void;
+  /** Callback bất đồng bộ gửi yêu cầu đổi mật khẩu lên API. */
   onSavePassword: (oldPwd: string, newPwd: string, confirmPwd: string) => Promise<void>;
+  /** Thông báo lỗi trả về nếu đổi mật khẩu thất bại. */
   pwdError: string;
+  /** Trạng thái đang lưu để vô hiệu hóa nút gửi. */
   savingPwd: boolean;
 }
 
-/** Modal cho phép bác sĩ nhập mật khẩu cũ, mật khẩu mới và xác nhận thay đổi */
+/**
+ * Modal cho phép bác sĩ nhập mật khẩu hiện tại, mật khẩu mới và kiểm tra tiêu chuẩn bảo mật trước khi lưu.
+ *
+ * @param props - Thông báo lỗi, trạng thái lưu và các callback đóng/gửi form.
+ */
 export const DoctorChangePasswordModal: React.FC<DoctorChangePasswordModalProps> = ({
   onClose,
   onSavePassword,

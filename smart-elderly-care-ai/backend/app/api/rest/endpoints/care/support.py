@@ -1,5 +1,11 @@
 """
-support.py – API Tổng đài hỗ trợ kỹ thuật CSKH 24/7 và Hướng dẫn sử dụng & Giới thiệu đồ án.
+================================================================================
+TỔNG QUAN FILE: support.py (backend/app/api/rest/endpoints/care/)
+================================================================================
+- Vai trò: Cung cấp các API CSKH 24/7, tạo phiếu hỗ trợ kỹ thuật, tài liệu hướng dẫn
+  sử dụng (Cẩm nang thiết lập BLE/Camera/Hub) và danh mục câu hỏi thường gặp (FAQ).
+- Ai gọi: Màn hình Trợ giúp & Giới thiệu dự án trên Mobile App và Web.
+================================================================================
 """
 
 from typing import List, Optional
@@ -21,6 +27,7 @@ from app.schemas.support import (
 
 router = APIRouter()
 
+# Số tổng đài và tên kênh hỗ trợ kỹ thuật CSKH 24/7 dùng chung cho các endpoint support
 SUPPORT_HOTLINE_NUMBER = "0898230852"
 SUPPORT_HOTLINE_NAME = "Tổng đài hỗ trợ kỹ thuật CSKH 24/7"
 
@@ -30,7 +37,11 @@ SUPPORT_HOTLINE_NAME = "Tổng đài hỗ trợ kỹ thuật CSKH 24/7"
 # ------------------------------------------------------------------------------
 @router.get("/hotline", response_model=SupportHotlineOut, summary="Thông tin hotline CSKH 24/7")
 async def get_support_hotline() -> SupportHotlineOut:
-    """Trả về thông tin đường dây nóng kỹ thuật CSKH 24/7 (0898230852)."""
+    """
+    Trả về thông tin đường dây nóng CSKH 24/7 (0898230852), kênh Zalo/Email và các chủ đề hỗ trợ.
+    - Không cần tham số đầu vào; trả về `SupportHotlineOut`.
+    """
+    # Trả về đầy đủ các kênh liên lạc (Hotline, Zalo, Email) và chủ đề hỗ trợ chuẩn cho màn hình Trợ giúp
     return SupportHotlineOut(
         hotline_name=SUPPORT_HOTLINE_NAME,
         hotline_number=SUPPORT_HOTLINE_NUMBER,
@@ -58,7 +69,14 @@ async def request_support_call(
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: AsyncSession = Depends(get_db),
 ):
-    """Ghi nhận yêu cầu gọi hỗ trợ kỹ thuật CSKH 24/7 và trả về URI quay số điện thoại."""
+    """
+    Lưu yêu cầu gọi CSKH và trả về `tel:` URI để Mobile App mở trình quay số ngay.
+    - `payload`: Chủ đề, loại thiết bị và ghi chú sự cố người dùng gửi lên.
+    - `current_user`: Tài khoản đang đăng nhập (tùy chọn).
+    - `db`: Phiên PostgreSQL.
+    - Trả về: Dict chứa `ticket_id`, `dial_uri` và thông báo xác nhận.
+    """
+    # Lưu phiếu yêu cầu gọi vào CSDL rồi trả về tel: URI để ứng dụng di động mở trình quay số ngay
     ticket = await crud_support_ticket.create_ticket(db, current_user, payload)
     return {
         "status": "accepted",
@@ -76,7 +94,13 @@ async def create_support_ticket(
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: AsyncSession = Depends(get_db),
 ) -> SupportTicketOut:
-    """Tạo phiếu yêu cầu hỗ trợ kỹ thuật kết nối thiết bị IoT / Camera / Hub AI."""
+    """
+    Tạo phiếu yêu cầu hỗ trợ kỹ thuật kết nối thiết bị IoT / Camera / Edge Hub.
+    - `payload`: Nội dung phiếu hỗ trợ (`topic`, `device_type`, `note`, `phone`).
+    - `current_user`: Tài khoản gửi (nếu đã đăng nhập).
+    - Trả về: Đối tượng `SupportTicketOut` vừa lưu CSDL.
+    """
+    # Tạo phiếu hỗ trợ mới gắn với tài khoản hiện tại (nếu có) và ánh xạ sang schema đầu ra
     ticket = await crud_support_ticket.create_ticket(db, current_user, payload)
     return SupportTicketOut(
         id=ticket.id,
@@ -97,7 +121,12 @@ async def get_my_support_tickets(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> List[SupportTicketOut]:
-    """Lấy danh sách các phiếu yêu cầu hỗ trợ đã gửi của tài khoản hiện tại."""
+    """
+    Lấy danh sách toàn bộ phiếu hỗ trợ kỹ thuật mà người dùng hiện tại đã gửi.
+    - `current_user`: Người dùng bắt buộc đã đăng nhập.
+    - Trả về: Danh sách `SupportTicketOut`.
+    """
+    # Truy vấn tất cả phiếu hỗ trợ thuộc user đang đăng nhập để hiển thị lịch sử xử lý
     tickets = await crud_support_ticket.get_by_user(db, current_user.id)
     return [
         SupportTicketOut(
@@ -121,7 +150,11 @@ async def get_my_support_tickets(
 # ------------------------------------------------------------------------------
 @router.get("/documentation", response_model=ProjectDocOut, summary="Tài liệu kỹ thuật và hướng dẫn sử dụng")
 async def get_project_documentation() -> ProjectDocOut:
-    """Cung cấp toàn bộ tài liệu kỹ thuật, kiến trúc hệ thống C1SE.34 và cẩm nang hướng dẫn sử dụng."""
+    """
+    Trả về tài liệu giới thiệu kiến trúc hệ thống SECA C1SE.34 và 5 bài hướng dẫn từng bước.
+    - Trả về: `ProjectDocOut` gồm mục tiêu, kiến trúc 3 tầng, danh sách AI models, thiết bị IoT và hotline.
+    """
+    # Xây dựng 5 phần hướng dẫn từng bước cho các thành phần chính của hệ sinh thái SECA
     user_guides = [
         UserGuideSection(
             id="smartband",
@@ -207,6 +240,7 @@ async def get_project_documentation() -> ProjectDocOut:
         ),
     ]
 
+    # Đóng gói tài liệu tổng quan đồ án gồm mục tiêu, kiến trúc 3 tầng, AI models và thông tin thiết bị
     return ProjectDocOut(
         project_name="Smart Elderly Care AI",
         project_code="C1SE.34",
@@ -270,7 +304,8 @@ async def get_project_documentation() -> ProjectDocOut:
 
 @router.get("/faq", response_model=List[FAQItem], summary="Các câu hỏi thường gặp")
 async def get_frequently_asked_questions() -> List[FAQItem]:
-    """Cung cấp danh mục câu hỏi và giải đáp sự cố kỹ thuật thường gặp."""
+    """Trả về danh sách câu hỏi và hướng dẫn xử lý nhanh theo 4 nhóm: Vòng tay, Camera AI, Edge Hub và SOS."""
+    # Trả về danh sách FAQ theo 4 nhóm thiết bị và tình huống sử dụng phổ biến
     return [
         FAQItem(
             category="Vòng tay thông minh",

@@ -1,11 +1,10 @@
 """
-security.py – API Quản lý Bảo mật Hệ thống (Phân hệ 2).
-Bao gồm:
-- Kiểm soát quyền truy cập & Ma trận RBAC.
-- Quản lý chính sách bảo mật (MFA, Độ phức tạp mật khẩu, JWT Session, Brute-force).
-- Theo dõi nhật ký kiểm toán bảo mật (Audit Logs).
-- Giám sát phiên làm việc thời gian thực & Thu hồi token (Session Revocation).
-- Phát hiện truy cập bất thường & bảo vệ tài khoản.
+TỔNG QUAN FILE: security.py (backend/app/api/rest/endpoints/admin/security.py)
+- Vai trò: Phân hệ 2 của Web Admin — API Quản lý Bảo mật Hệ thống: xem/sửa các chính sách an ninh mạng (2FA, mật khẩu, brute-force),
+  theo dõi phiên đăng nhập JWT đang hoạt động, thu hồi phiên từ xa và tra cứu nhật ký kiểm toán (`audit_logs`).
+- Ai gọi: Trang Quản trị Bảo mật trên cổng Web Admin (`apps/web`).
+- Luồng chính: Đọc cấu hình từ DB (`security_policies`, `user_terminals`, `audit_logs`) kết hợp Redis (`redis_service`)
+  và fallback sang `DEFAULT_POLICIES` nếu bảng cấu hình chưa được khởi tạo.
 """
 
 from datetime import datetime, timezone
@@ -87,7 +86,11 @@ async def get_policies(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_admin),
 ) -> List[Dict[str, Any]]:
-    """Trả về danh sách 6 chính sách an ninh mạng và bảo vệ dữ liệu y tế."""
+    """
+    Lấy danh sách 6 chính sách bảo mật hệ thống (2FA/OTP, độ mạnh mật khẩu, hết hạn JWT, khóa brute-force, mã hóa, IP whitelist).
+
+    Trả về: Danh sách chính sách từ bảng `security_policies` (tự fallback về `DEFAULT_POLICIES` nếu bảng chưa có dữ liệu).
+    """
     # Bắt lỗi truy vấn bảng chính sách bảo mật để fallback về danh sách cấu hình mặc định khi DB lỗi.
     try:
         res = await db.execute(text("SELECT id, name, description, category, enabled, value FROM security_policies ORDER BY id;"))
@@ -116,7 +119,15 @@ async def update_policy(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    """Admin bật/tắt hoặc điều chỉnh thông số chính sách an ninh."""
+    """
+    Cập nhật trạng thái bật/tắt (`enabled`) hoặc giá trị cấu hình (`value`) của một chính sách bảo mật và ghi Audit Log.
+
+    - policy_id: Mã chính sách cần sửa (ví dụ `'pol-1'`).
+    - payload: Dict chứa `enabled` và/hoặc `value`.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - current_user: Tài khoản thực hiện thay đổi.
+    Trả về: Xác nhận trạng thái vừa lưu.
+    """
     enabled = payload.get("enabled")
     value = payload.get("value")
     # Bắt lỗi cập nhật bảng chính sách bảo mật để tránh sập API khi bảng chưa tồn tại hoặc lỗi SQL.
@@ -163,7 +174,11 @@ async def get_active_sessions(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
-    """Trả về danh sách phiên làm việc thực tế từ Redis và bản ghi thiết bị thật (user_terminals)."""
+    """
+    Lấy danh sách các phiên đăng nhập JWT đang hoạt động bằng cách tổng hợp dữ liệu từ Redis và bảng `user_terminals`.
+
+    Trả về: Danh sách phiên gồm thông tin người dùng, vai trò, thiết bị, IP và thời gian hoạt động gần nhất.
+    """
     sessions = await redis_service.get_active_sessions()
 
     # Truy vấn phiên thực tế từ bảng user_terminals và users

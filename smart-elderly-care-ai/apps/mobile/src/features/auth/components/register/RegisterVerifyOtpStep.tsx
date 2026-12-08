@@ -1,12 +1,9 @@
-// ==============================================================================
-// RegisterVerifyOtpStep.tsx – Bước Xác minh mã OTP Đăng ký tài khoản
-// ------------------------------------------------------------------------------
-// Đồng bộ giao diện và kiến trúc với màn hình Quên mật khẩu (ForgotOtpStep):
-// 1. Alert box thông báo số điện thoại đã nhận mã
-// 2. Cụm 6 ô hiển thị số với 1 TextInput ngầm phủ lên trên chống race-condition
-// 3. Nút Gửi lại mã xác minh bên trái
-// 4. Nút bấm chính "Xác minh tiếp tục" màu cam
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: RegisterVerifyOtpStep.tsx (apps/mobile/src/features/auth/components/register)
+ * - Vai trò: Bước 3 của luồng Đăng ký: giao diện 6 ô nhập mã OTP SMS (dùng 1 `TextInput` ẩn chống race-condition) kèm bộ đếm gửi lại mã.
+ * - Ai gọi / Nơi sử dụng: Màn hình Đăng ký (`RegisterScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Nhận `phone`, `otp`, `resendSeconds`, `errorMessage` và gọi `setOtp` / `onResendOtp` / `onSubmit`.
+ */
 
 import React, { useRef, useState, useEffect } from "react";
 import {

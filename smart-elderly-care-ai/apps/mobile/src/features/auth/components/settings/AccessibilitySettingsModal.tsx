@@ -1,6 +1,9 @@
-// ==============================================================================
-// AccessibilitySettingsModal – Modal cài đặt Khả năng tiếp cận (Cỡ chữ & Tương phản)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: AccessibilitySettingsModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Modal cấu hình Khả năng tiếp cận cho người cao tuổi (lối tắt chỉnh kích thước phông chữ và công tắc tăng độ tương phản).
+ * - Ai gọi / Nơi sử dụng: `GeneralSettingsModal` / Màn hình Cài đặt trong `mobile`.
+ * - Luồng dữ liệu: Nhận `fontSizeMode`, `highContrastEnabled` -> gọi `onToggleHighContrast` hoặc `onOpenFontSize`.
+ */
 
 import React from "react";
 import {

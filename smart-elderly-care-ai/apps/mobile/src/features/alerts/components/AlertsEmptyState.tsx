@@ -1,23 +1,34 @@
-// Component hiển thị giao diện trạng thái đang tải hoặc thông báo danh sách trống trên màn hình cảnh báo
+/**
+ * TỔNG QUAN FILE: AlertsEmptyState.tsx (features/alerts/components)
+ * - Vai trò: Hiển thị màn hình chờ đang tải (loading) hoặc trạng thái rỗng phù hợp ngữ cảnh trên danh sách Thông báo & Sự kiện (chưa gắn nhà vs không có cảnh báo theo tab lọc).
+ * - Nơi sử dụng: Màn hình Danh sách cảnh báo (`AlertsListScreen.tsx`).
+ * - Luồng dữ liệu: Nhận `loading`, `isUnassignedAccount`, `filterType` -> chọn biểu tượng/thông điệp từ `EMPTY_STATE_CONFIG` hoặc hiển thị nút "Kiểm tra lại" gọi `onRefresh`.
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors } from '../../../theme/colors';
 
-/**
- * Trạng thái hiển thị khi danh sách cảnh báo/thông báo trống hoặc đang tải.
- */
+/** Props đầu vào cho component trạng thái tải hoặc danh sách cảnh báo trống. */
 interface AlertsEmptyStateProps {
+  /** Cờ hiển thị spinner khi đang tải dữ liệu cảnh báo. */
   loading: boolean;
+  /** Cờ báo tài khoản hiện chưa thuộc hộ gia đình nào. */
   isUnassignedAccount: boolean;
+  /** Tab lọc danh mục hiện tại để hiển thị thông điệp trống tương ứng. */
   filterType: 'ALL' | 'CRITICAL' | 'VITAL' | 'MEDICATION' | 'APPOINTMENT';
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
+  /** Callback kiểm tra/tải lại danh sách thông báo. */
   onRefresh: () => void;
 }
 
-// Component hiển thị trạng thái tải hoặc danh sách cảnh báo đang trống
+/**
+ * Component hiển thị vòng xoay loading hoặc thông báo hướng dẫn khi danh sách cảnh báo đang trống.
+ */
 export const AlertsEmptyState: React.FC<AlertsEmptyStateProps> = ({
   loading,
   isUnassignedAccount,

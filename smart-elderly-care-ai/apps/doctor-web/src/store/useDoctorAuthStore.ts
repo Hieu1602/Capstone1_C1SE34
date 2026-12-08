@@ -1,5 +1,9 @@
-// src/store/useDoctorAuthStore.ts
-// Quản lý trạng thái xác thực và phân quyền riêng cho Bác Sĩ
+/**
+ * TỔNG QUAN FILE: useDoctorAuthStore.ts (apps/doctor-web/src/store)
+ * - Vai trò: Store Zustand quản lý phiên đăng nhập riêng cho tài khoản Bác sĩ (`seca_doctor_token`, `seca_doctor_user`) và tiện ích lấy URL ảnh đại diện (`getDoctorAvatarUri`).
+ * - Ai gọi / Nơi sử dụng: Các trang đăng nhập, đổi mật khẩu, `PatientPrintSheet`, `SettingsPage` và protected routes trên `doctor-web`.
+ * - Luồng dữ liệu: Khôi phục phiên hợp lệ (`role === 'doctor'`) từ `localStorage`; khi `logout` sẽ ngắt WebSocket, xóa cache dữ liệu bác sĩ và gọi `authApi.logout`.
+ */
 
 import { create } from 'zustand';
 import { DoctorUser } from '../types';
@@ -16,7 +20,7 @@ interface DoctorAuthState {
   logout: () => void;
 }
 
-// Chuẩn hóa đường dẫn ảnh đại diện thành URL đầy đủ theo máy chủ API.
+/** Chuẩn hóa đường dẫn avatar tương đối hoặc tuyệt đối thành URL hoàn chỉnh trỏ về origin API. */
 const resolveWebAvatarUrl = (raw?: string | null): string | null => {
   // Chặn giá trị đường dẫn ảnh đại diện rỗng hoặc không phải chuỗi ngay từ đầu để trả về null an toàn.
   if (!raw || typeof raw !== 'string') return null;
@@ -31,7 +35,7 @@ const resolveWebAvatarUrl = (raw?: string | null): string | null => {
   return `${origin}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
 };
 
-// Lấy URI ảnh đại diện bác sĩ ưu tiên từ tài khoản hoặc bộ nhớ cục bộ.
+/** Trả về URI ảnh đại diện bác sĩ, ưu tiên `avatar_url` từ Backend và fallback `localStorage`. */
 export const getDoctorAvatarUri = (userAvatar?: string | null): string | null => {
   // Ưu tiên avatar_url từ Backend DB khi đã có dữ liệu tài khoản để đồng bộ với Mobile App
   if (userAvatar !== undefined) {

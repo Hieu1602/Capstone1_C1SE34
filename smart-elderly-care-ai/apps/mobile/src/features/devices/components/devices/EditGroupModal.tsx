@@ -1,4 +1,9 @@
-// Modal chỉnh sửa tên nhóm thiết bị, kiểm tra trùng tên và chọn lọc các thiết bị thuộc nhóm.
+/**
+ * TỔNG QUAN FILE: EditGroupModal.tsx (apps/mobile/src/features/devices/components/devices/EditGroupModal.tsx)
+ * - Vai trò: Modal cho phép chỉnh sửa tên nhóm/phòng thiết bị, kiểm tra trùng tên và tích chọn/bỏ chọn các thiết bị thuộc nhóm.
+ * - Nơi sử dụng: Màn hình Quản lý Thiết bị (`DevicesScreen`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Nhận trạng thái validation (`isEditNameEmpty`, `isEditNameDuplicate`, `isEditFormValid`) và danh sách đã lọc từ component cha -> gọi `onSave` khi lưu.
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,37 +12,70 @@ import { Colors, Shadows } from '../../../../theme/colors';
 import { IoTDeviceItem } from '../../../../store/useVitalStore';
 import { LocalizedText, LocalizedTextInput } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho modal chỉnh sửa nhóm thiết bị EditGroupModal. */
 export interface EditGroupModalProps {
+  /** Bật/tắt hiển thị modal chỉnh sửa nhóm. */
   visible: boolean;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback lưu thay đổi tên nhóm và danh sách thiết bị đã chọn. */
   onSave: () => void;
+  /** Tên nhóm cũ trước khi sửa (tùy chọn). */
   editOldGroupName?: string;
+  /** Giá trị tên nhóm mới đang nhập trong ô text. */
   editNewGroupName: string;
+  /** Hàm cập nhật tên nhóm mới khi người dùng gõ. */
   setEditNewGroupName: (val: string) => void;
+  /** Danh sách ID các thiết bị đang được tích chọn thuộc nhóm này. */
   editSelectedDeviceIds: string[];
+  /** Hàm chuyển tab lọc thiết bị (`Tất cả`, `Camera`, `Đồng hồ`). */
   setEditDeviceFilter: (tab: 'Tất cả' | 'Camera' | 'Đồng hồ') => void;
+  /** Tab lọc thiết bị hiện tại trong modal. */
   editDeviceFilter: 'Tất cả' | 'Camera' | 'Đồng hồ';
+  /** Cờ báo người dùng đã từng bấm Lưu để hiển thị lỗi validation nếu có. */
   editAttempted: boolean;
+  /** Hàm đặt lại cờ `editAttempted` khi sửa lại tên. */
   setEditAttempted?: (val: boolean) => void;
+  /** Tổng số thiết bị hiện có (dùng khi hiển thị thống kê). */
   allDevicesCount?: number;
+  /** Toàn bộ danh sách thiết bị IoT (dự phòng tính tổng số thiết bị). */
   iotDevices?: IoTDeviceItem[];
+  /** Danh sách thiết bị đã lọc theo tab hiện tại. */
   filteredEditDevices: IoTDeviceItem[];
+  /** Cờ cho biết tất cả thiết bị trong tab hiện tại đã được chọn hay chưa. */
   isAllEditTabSelected: boolean;
+  /** Handler cũ chọn/bỏ chọn tất cả thiết bị (giữ tương thích ngược). */
   handleToggleEditSelectAll?: () => void;
+  /** Handler chuẩn chọn/bỏ chọn tất cả thiết bị trong tab đang lọc. */
   onToggleSelectAll?: () => void;
+  /** Handler cũ bật/tắt chọn một thiết bị (giữ tương thích ngược). */
   toggleEditDeviceSelection?: (id: string) => void;
+  /** Handler chuẩn bật/tắt chọn một thiết bị theo ID. */
   onToggleDevice?: (id: string) => void;
+  /** Cờ báo tên nhóm đang để trống. */
   isEditNameEmpty: boolean;
+  /** Cờ báo tên nhóm bị trùng với nhóm khác. */
   isEditNameDuplicate: boolean;
+  /** Cờ báo tên nhóm hợp lệ (không rỗng và không trùng). */
   isEditNameValid: boolean;
+  /** Cờ báo nhóm có ít nhất 1 thiết bị được chọn. */
   hasEditDevices?: boolean;
+  /** Cờ tổng hợp cho phép lưu biểu mẫu chỉnh sửa nhóm. */
   isEditFormValid: boolean;
+  /** Tên nhóm đã cắt khoảng trắng hai đầu. */
   trimmedEditName?: string;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode?: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors?: any;
 }
 
-// Modal chỉnh sửa tên nhóm, lọc và chọn các thiết bị trong nhóm.
+/**
+ * Modal chỉnh sửa tên nhóm thiết bị, lọc theo loại thiết bị và chọn danh sách thiết bị gán vào nhóm.
+ *
+ * @param props Trạng thái tên nhóm, danh sách thiết bị lọc, cờ validation và các callback lưu/đóng.
+ * @returns Giao diện Modal chỉnh sửa nhóm thiết bị.
+ */
 export const EditGroupModal: React.FC<EditGroupModalProps> = ({
   visible,
   onClose,
@@ -66,6 +104,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
   isDarkMode = false,
   colors = {},
 }) => {
+  // Hỗ trợ cả prop tên cũ (handleToggleEditSelectAll/toggleEditDeviceSelection) lẫn prop chuẩn hóa mới
   const actualTrimmedName = trimmedEditName ?? editNewGroupName.trim();
   const actualHasDevices = hasEditDevices ?? editSelectedDeviceIds.length >= 1;
   const totalCount = allDevicesCount ?? iotDevices?.length ?? filteredEditDevices.length;
@@ -121,6 +160,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
               )}
             </View>
 
+            {/* Ô nhập tên nhóm kèm đổi màu viền đỏ/xanh theo kết quả kiểm tra hợp lệ và trùng tên */}
             <LocalizedTextInput
               style={[
                 styles.editTextInput,
@@ -201,6 +241,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
               </View>
             )}
 
+            {/* Bộ lọc 3 tab (Tất cả / Camera / Đồng hồ) và danh sách thẻ chọn thiết bị thuộc nhóm */}
             {/* 3 Tab lọc thiết bị */}
             <View style={styles.editFilterTabsRow}>
               {(['Tất cả', 'Camera', 'Đồng hồ'] as const).map((tab) => {
@@ -284,6 +325,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
           </View>
         </ScrollView>
 
+        {/* Thanh nút dưới cùng: Hủy thay đổi hoặc Lưu (làm mờ khi form chưa hợp lệ) */}
         {/* Footer Action */}
         <View style={[styles.editModalFooter, isDarkMode && { backgroundColor: colors.card, borderTopColor: colors.border }]}>
           <TouchableOpacity

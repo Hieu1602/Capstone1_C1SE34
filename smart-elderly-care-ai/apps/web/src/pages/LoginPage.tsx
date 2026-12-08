@@ -1,6 +1,10 @@
-// src/pages/LoginPage.tsx
-// Metallic Cyber-Tech Admin Login · Anodized Orange & Titanium Surface
-// Admin-only access
+/**
+ * TỔNG QUAN FILE: LoginPage.tsx (apps/web/src/pages/LoginPage.tsx)
+ * - Vai trò: Trang Đăng nhập dành riêng cho Quản trị viên Hệ thống (Admin) trên cổng Web Admin (`apps/web`).
+ * - Nơi sử dụng: Route `/login` của `apps/web`.
+ * - Luồng xử lý: Gửi tên đăng nhập/mật khẩu qua `authApi.login()` -> lưu JWT tạm -> gọi `authApi.getMe()` xác minh
+ *   tài khoản bắt buộc mang vai trò `'admin'` (nếu không phải Admin lập tức xóa token và báo từ chối) -> chuyển về `/`.
+ */
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -15,7 +19,11 @@ import {
 import { authApi } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
 
-// Trang đăng nhập quản trị viên với biểu mẫu xác thực tài khoản
+/**
+ * Trang đăng nhập Cổng Quản trị SECA chỉ cho phép tài khoản có vai trò `admin`.
+ *
+ * @returns Giao diện đăng nhập kèm xử lý thông báo lỗi kết nối và phân quyền.
+ */
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useAuthStore();
@@ -25,7 +33,11 @@ export const LoginPage: React.FC = () => {
   const [loading,  setLoading]  = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Xử lý submit form đăng nhập quản trị viên, xác thực tài khoản và điều hướng về trang chủ khi hợp lệ.
+  /**
+   * Xử lý submit form đăng nhập, gọi API lấy JWT & hồ sơ user, từ chối nếu không phải Admin và chuyển về `/`.
+   *
+   * @param e Sự kiện submit của biểu mẫu đăng nhập.
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Chặn gửi biểu mẫu đăng nhập khi thiếu tên tài khoản hoặc mật khẩu để tránh gọi API vô ích.

@@ -1,26 +1,50 @@
-// Hiển thị các thẻ chỉ số nhịp tim PPG, SpO2, phát hiện ngã, pin, bước chân và giấc ngủ.
+/**
+ * TỔNG QUAN FILE: SmartbandVitalsCards.tsx (apps/mobile/src/features/devices/components/smartband/SmartbandVitalsCards.tsx)
+ * - Vai trò: Hiển thị bộ thẻ chỉ số sinh hiệu và vận động thu thập từ Vòng đeo tay BLE:
+ *   Nhịp tim quang học PPG (kèm thanh khoảng an toàn & biểu đồ cột theo giờ), SpO2, Thân nhiệt, Pin, Số bước chân và Trạng thái té ngã.
+ * - Nơi sử dụng: Màn hình chi tiết thiết bị Smartband trong `apps/mobile`.
+ * - Luồng dữ liệu: Nhận giá trị đo hiện tại và cờ hỗ trợ phần cứng (`hasHR`, `hasSpO2`, `hasTemp`) -> chỉ hiển thị thẻ tương ứng khi có cảm biến.
+ */
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Shadows } from '../../../../theme/colors';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho bộ thẻ chỉ số vòng đeo tay SmartbandVitalsCards. */
 export interface SmartbandVitalsCardsProps {
+  /** Giá trị nhịp tim hiện tại (bpm). */
   hrValue?: string | number | null;
+  /** Giá trị nồng độ oxy máu SpO2 hiện tại (%). */
   spo2Value?: string | number | null;
+  /** Giá trị thân nhiệt đo được (°C). */
   tempValue?: string | number | null;
+  /** Phần trăm pin của vòng đeo tay (0..100). */
   batteryValue?: number | null;
+  /** Tổng số bước chân ghi nhận trong ngày. */
   stepsValue?: number | null;
+  /** Cờ cho biết vòng tay có đang phát hiện sự kiện té ngã hay không. */
   fallDetected?: boolean;
+  /** Cờ xác định vòng đeo tay có dữ liệu nhịp tim hợp lệ. */
   hasHR: boolean;
+  /** Cờ xác định vòng đeo tay có dữ liệu SpO2 hợp lệ. */
   hasSpO2: boolean;
+  /** Cờ xác định vòng đeo tay có dữ liệu thân nhiệt hợp lệ. */
   hasTemp: boolean;
+  /** Chuỗi mốc nhịp tim theo giờ trong ngày để vẽ biểu đồ cột nhỏ. */
   hrTimeline?: { time: string; hr: number; note: string }[];
+  /** Bảng token màu từ `useTheme()`. */
   colors?: any;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode?: boolean;
 }
 
-// Hiển thị lưới thẻ chỉ số nhịp tim, SpO2, nhiệt độ, bước chân và té ngã.
+/**
+ * Hiển thị danh sách thẻ chi tiết chỉ số sức khỏe và vận động đo được từ Vòng đeo tay BLE.
+ *
+ * @param props Các giá trị sinh hiệu hiện tại, chuỗi timeline nhịp tim và cấu hình giao diện.
+ * @returns Nhóm thẻ chỉ số PPG, SpO2, nhiệt độ, bước chân và cảm biến té ngã.
+ */
 export const SmartbandVitalsCards: React.FC<SmartbandVitalsCardsProps> = ({
   hrValue,
   spo2Value,
@@ -100,6 +124,7 @@ export const SmartbandVitalsCards: React.FC<SmartbandVitalsCardsProps> = ({
           </View>
         </View>
 
+        {/* Thanh trực quan hoá nhịp tim: kẹp vị trí kim trong khoảng 5%-95% (từ 40 đến 140 bpm) */}
         {/* Thanh trực quan hoá nhịp tim */}
         <View style={styles.rangeBarContainer}>
           <View style={styles.rangeBarBackground}>
@@ -125,6 +150,7 @@ export const SmartbandVitalsCards: React.FC<SmartbandVitalsCardsProps> = ({
           </View>
         </View>
 
+        {/* Timeline nhịp tim theo giờ trong ngày: chiều cao cột tỉ lệ với mức chênh trên 50 bpm */}
         {/* Timeline nhịp tim trong ngày */}
         {hrTimeline.length > 0 ? (
           <View style={styles.timelineRow}>
@@ -202,6 +228,7 @@ export const SmartbandVitalsCards: React.FC<SmartbandVitalsCardsProps> = ({
             </View>
           </View>
 
+          {/* Thanh phân dải SpO2 3 vùng (Nguy hiểm <90%, Theo dõi 90-94%, Lý tưởng >=95%) và vị trí kim */}
           {/* Thanh SpO2 phân cấp y tế */}
           <View style={styles.spo2BarWrapper}>
             <View style={styles.spo2BarSegmentDanger} />
@@ -348,6 +375,7 @@ export const SmartbandVitalsCards: React.FC<SmartbandVitalsCardsProps> = ({
           </View>
         </View>
 
+          {/* Thanh tiến độ phần trăm bước chân đạt được so với mục tiêu 5,000 bước/ngày */}
         {/* Thanh tiến độ bước chân */}
         <View style={styles.stepProgressBarBg}>
           <View style={[styles.stepProgressBarFill, { width: `${stepPct}%` }]} />

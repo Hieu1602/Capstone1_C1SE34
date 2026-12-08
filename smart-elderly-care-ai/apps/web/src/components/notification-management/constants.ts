@@ -1,4 +1,9 @@
-// Cấu hình hằng số nhãn, biểu tượng và kiểu giao diện cho phân hệ quản lý thông báo
+/**
+ * TỔNG QUAN FILE: constants.ts (apps/web/src/components/notification-management)
+ * - Vai trò: Khai báo bảng ánh xạ cấu hình hiển thị (`TYPE_CONFIG`, `AUDIENCE_CONFIG`, `STATUS_CONFIG`) cho phân hệ Quản lý Thông báo hệ thống.
+ * - Ai gọi / Nơi sử dụng: Các component trong `notification-management` của `apps/web`.
+ * - Luồng dữ liệu: Ánh xạ enum loại, đối tượng nhận và trạng thái sang nhãn tiếng Việt, icon Lucide và lớp CSS badge tương ứng.
+ */
 import React from 'react';
 import {
   Info,

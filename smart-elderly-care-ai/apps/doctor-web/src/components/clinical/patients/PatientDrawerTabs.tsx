@@ -1,4 +1,10 @@
-// Cung cấp thanh chuyển tab và nội dung đồ thị sinh hiệu, đơn thuốc, lịch khám trong ngăn kéo hồ sơ bệnh nhân.
+/**
+ * TỔNG QUAN FILE: PatientDrawerTabs.tsx (apps/doctor-web/src/components/clinical/patients/PatientDrawerTabs.tsx)
+ * - Vai trò: Chứa thanh chuyển tab và toàn bộ nội dung các tab chi tiết trong ngăn kéo hồ sơ bệnh nhân:
+ *   tab Sinh hiệu (lọc ngày/chỉ số + cài ngưỡng cảnh báo), tab Đơn thuốc (gom nhóm theo toa), tab Lịch khám.
+ * - Nơi sử dụng: Ngăn kéo chi tiết bệnh nhân (Patient Detail Drawer) trên cổng Bác sĩ (apps/doctor-web).
+ * - Luồng dữ liệu: Nhận `analytics`, `prescriptions`, `appointments` từ component cha -> render biểu đồ, bộ lọc và danh sách tương ứng.
+ */
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import {
   Activity,
@@ -40,14 +46,24 @@ import {
 
 export type DrawerTabKey = 'RECORD' | 'VITALS' | 'PRESCRIPTIONS' | 'APPOINTMENTS';
 
+/** Props đầu vào cho thanh chuyển tab PatientDrawerTabBar. */
 interface PatientDrawerTabBarProps {
+  /** Tab hiện đang được kích hoạt (`RECORD`, `VITALS`, `PRESCRIPTIONS`, `APPOINTMENTS`). */
   activeTab: DrawerTabKey;
+  /** Tổng số đơn thuốc để hiển thị huy hiệu đếm trên tab Đơn thuốc. */
   prescriptionsCount: number;
+  /** Tổng số lịch khám để hiển thị huy hiệu đếm trên tab Lịch khám. */
   appointmentsCount: number;
+  /** Callback cập nhật tab đang chọn khi người dùng bấm chuyển tab. */
   onSelectTab: (tab: DrawerTabKey) => void;
 }
 
-// Thanh chuyển tab trong ngăn kéo bệnh nhân kèm số lượng đơn thuốc và lịch khám.
+/**
+ * Thanh chuyển đổi qua lại giữa các tab trong ngăn kéo hồ sơ bệnh nhân.
+ *
+ * @param props Tab đang mở, số lượng đơn thuốc/lịch khám và hàm chọn tab.
+ * @returns Thanh điều hướng tab có gắn số đếm.
+ */
 export const PatientDrawerTabBar: React.FC<PatientDrawerTabBarProps> = ({
   activeTab,
   prescriptionsCount,
@@ -99,18 +115,29 @@ export const PatientDrawerTabBar: React.FC<PatientDrawerTabBarProps> = ({
   );
 };
 
+/** Props đầu vào cho tab Sinh hiệu và cài đặt ngưỡng cảnh báo. */
 interface PatientDrawerVitalsTabProps {
+  /** ID bệnh nhân dùng khi lưu cấu hình ngưỡng nhịp tim/SpO2 mới lên máy chủ. */
   patientId?: string;
+  /** Ngưỡng nhịp tim cao ban đầu từ hồ sơ bệnh nhân (mặc định 120 bpm). */
   initialHrHigh?: number;
+  /** Ngưỡng nhịp tim thấp ban đầu từ hồ sơ bệnh nhân (mặc định 50 bpm). */
   initialHrLow?: number;
+  /** Ngưỡng SpO2 thấp ban đầu từ hồ sơ bệnh nhân (mặc định 90%). */
   initialSpo2Low?: number;
+  /** Callback báo cho component cha tải lại dữ liệu sau khi lưu ngưỡng thành công. */
   onThresholdsSaved?: () => void;
+  /** Dữ liệu phân tích biểu đồ sinh hiệu và cảnh báo trả về từ API. */
   analytics: AnalyticsData | null;
+  /** Cờ báo đang tải dữ liệu phân tích sinh hiệu. */
   isLoading: boolean;
+  /** Trạng thái bộ lọc thời gian (Ngày/Tuần/Tháng) truyền từ ngoài (tùy chọn). */
   vitalFilter?: VitalFilterState;
+  /** Callback cập nhật bộ lọc thời gian khi bác sĩ đổi mốc xem biểu đồ. */
   onVitalFilterChange?: (next: VitalFilterState) => void;
 }
 
+// 3 cấu hình ngưỡng gợi ý nhanh cho người cao tuổi tiêu chuẩn, tim mạch và COPD
 const THRESHOLD_PRESETS = [
   { label: 'Người cao tuổi tiêu chuẩn', hrHigh: 120, hrLow: 50, spo2Low: 90 },
   { label: 'Bệnh nhân Tim mạch', hrHigh: 95, hrLow: 55, spo2Low: 95 },
@@ -123,7 +150,12 @@ const METRIC_OPTIONS: { key: VitalMetricKey; label: string }[] = [
   { key: 'SPO2', label: 'SpO₂ (%)' },
 ];
 
-// Tab đồ thị sinh hiệu hỗ trợ lọc thời gian, chỉ số và cấu hình ngưỡng cảnh báo.
+/**
+ * Tab hiển thị đồ thị xu hướng sinh hiệu, bộ lọc thời gian và form cài đặt ngưỡng cảnh báo cho bác sĩ.
+ *
+ * @param props Dữ liệu phân tích sinh hiệu, giá trị ngưỡng khởi tạo và các callback bộ lọc/lưu ngưỡng.
+ * @returns Giao diện phân tích sinh hiệu chi tiết trong ngăn kéo bệnh nhân.
+ */
 export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   patientId,
   initialHrHigh = 120,
@@ -165,6 +197,7 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   // Kiểm tra khoảng an toàn của ngưỡng nhịp tim, SpO₂ và gọi API lưu cấu hình cảnh báo cho bệnh nhân.
   const handleSaveThresholds = async () => {
     if (!patientId) return;
+    // Kiểm tra biên an toàn khớp với ràng buộc backend (HR thấp 40-80, HR cao 90-160 và thấp < cao, SpO₂ 85-98)
     if (hrLow < 40 || hrLow > 80) {
       setThresholdMsg({ ok: false, text: 'Nhịp tim tối thiểu phải nằm trong khoảng 40 - 80 bpm.' });
       return;
@@ -219,6 +252,7 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
 
   const todayYMD = getTodayYMD();
 
+  // Kiểm tra khả năng tiến tới kỳ tiếp theo dựa trên ngày/tuần giới hạn hiện tại
   const canStepForward = useMemo(() => {
     const stepped = stepVitalFilter(activeFilter, 1);
     return (
@@ -227,6 +261,7 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
     );
   }, [activeFilter]);
 
+  // Định dạng nhãn khoảng thời gian hiển thị (Ngày / Tuần / Tháng) trên nút lịch
   const displayRangeLabel = useMemo(() => {
     if (activeFilter.mode === 'DAY') {
       return formatVietnameseWeekdayDMY(activeFilter.selectedDate);
@@ -244,6 +279,7 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
     return `Tháng ${d.getMonth() + 1}/${d.getFullYear()}`;
   }, [activeFilter]);
 
+  // Tính toán danh sách ô ngày trong tháng đang mở trên popover chọn ngày sinh hiệu
   const calendarCells = useMemo(() => {
     const y = viewMonthDate.getFullYear();
     const m = viewMonthDate.getMonth();
@@ -521,6 +557,7 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
         </div>
       </div>
 
+      {/* Khung cấu hình ngưỡng cảnh báo mở rộng: chọn preset hoặc điều chỉnh từng thông số */}
       {thresholdOpen && patientId && (
         <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3.5 dark:border-blue-900/60 dark:bg-slate-900/70">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -618,6 +655,7 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
         </div>
       )}
 
+      {/* Biểu đồ xu hướng sinh hiệu kèm khung skeleton khi đang tải và biểu đồ cảnh báo bên dưới */}
       {isLoading && !analytics ? (
         <div className="space-y-4 animate-pulse">
           <div className="h-6 w-48 rounded-lg bg-slate-200 dark:bg-slate-800" />
@@ -646,19 +684,34 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   );
 };
 
+/** Props dùng chung cho khung danh sách TabListSection. */
 interface TabListSectionProps {
+  /** Tiêu đề chính của mục danh sách. */
   title: string;
+  /** Mô tả ngắn hiển thị ngay dưới tiêu đề. */
   subtitle: string;
+  /** Nhãn chữ trên nút hành động (ví dụ: Kê đơn mới, Đặt lịch mới). */
   actionLabel: string;
+  /** Hàm gọi khi người dùng bấm vào nút hành động ở góc phải. */
   onAction: () => void;
+  /** Cờ báo đang tải dữ liệu lần đầu để hiển thị skeleton loading. */
   isLoading: boolean;
+  /** Cờ báo danh sách hiện tại đang rỗng. */
   isEmpty: boolean;
+  /** Class CSS chiều cao cho mỗi khối skeleton khi đang tải. */
   skeletonHeightClass: string;
+  /** Nội dung thông báo hiển thị khi chưa có dữ liệu. */
   emptyText: string;
+  /** Nội dung danh sách các phần tử thực tế khi đã có dữ liệu. */
   children: React.ReactNode;
 }
 
-// Khung danh sách dùng chung xử lý trạng thái đang tải, dữ liệu trống và nút thao tác.
+/**
+ * Khung danh sách dùng chung xử lý thống nhất trạng thái đang tải, trạng thái rỗng và nút tạo mới.
+ *
+ * @param props Cấu hình tiêu đề, nút thao tác, trạng thái tải/rỗng và nội dung con.
+ * @returns Khối giao diện danh sách chuẩn hóa cho các tab trong drawer.
+ */
 const TabListSection: React.FC<TabListSectionProps> = ({
   title,
   subtitle,
@@ -707,15 +760,26 @@ const TabListSection: React.FC<TabListSectionProps> = ({
   </div>
 );
 
+/** Props đầu vào cho tab Đơn thuốc của bệnh nhân. */
 interface PatientDrawerPrescriptionsTabProps {
+  /** ID bệnh nhân dùng khi thao tác sửa/xóa bên trong từng đơn thuốc. */
   patientId?: string;
+  /** Danh sách các mục thuốc rời rạc trước khi được gom nhóm theo toa. */
   prescriptions: PrescriptionItem[];
+  /** Cờ báo đang tải danh sách đơn thuốc. */
   isLoading: boolean;
+  /** Callback mở modal kê thêm đơn thuốc mới. */
   onOpenPrescriptionModal: () => void;
+  /** Callback tải lại danh sách đơn thuốc sau khi chỉnh sửa. */
   onRefresh?: () => void;
 }
 
-// Tab hiển thị danh sách đơn thuốc đã gom nhóm theo toa và hỗ trợ mở rộng xem chi tiết.
+/**
+ * Tab hiển thị danh sách đơn thuốc đã gom nhóm theo toa và cho phép bấm mở rộng xem từng thuốc.
+ *
+ * @param props Danh sách thuốc, trạng thái tải và các callback kê đơn/làm mới.
+ * @returns Khối giao diện danh sách toa thuốc dạng accordion.
+ */
 export const PatientDrawerPrescriptionsTab: React.FC<PatientDrawerPrescriptionsTabProps> = ({
   patientId,
   prescriptions,
@@ -723,6 +787,7 @@ export const PatientDrawerPrescriptionsTab: React.FC<PatientDrawerPrescriptionsT
   onOpenPrescriptionModal,
   onRefresh,
 }) => {
+  // Dùng useMemo để gom nhóm đơn lẻ thành từng toa thuốc trước khi render accordion
   const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
   const groupedPrescriptions = useMemo(() => groupPrescriptionsByOrder(prescriptions), [prescriptions]);
 
@@ -811,6 +876,7 @@ export const PatientDrawerPrescriptionsTab: React.FC<PatientDrawerPrescriptionsT
   );
 };
 
+// Bản đồ style huy hiệu theo trạng thái lịch khám (đã khám, đã hủy, đã xác nhận, mặc định sắp tới)
 const APPOINTMENT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
   COMPLETED: {
     label: 'Đã khám xong',
@@ -835,13 +901,22 @@ const DEFAULT_APPOINTMENT_BADGE = {
     'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900/60',
 };
 
+/** Props đầu vào cho tab Lịch khám của bệnh nhân. */
 interface PatientDrawerAppointmentsTabProps {
+  /** Danh sách các lịch khám và tái khám của bệnh nhân. */
   appointments: AppointmentItem[];
+  /** Cờ báo đang tải danh sách lịch khám. */
   isLoading: boolean;
+  /** Callback mở modal tạo lịch khám mới cho bệnh nhân. */
   onOpenAppointmentModal: () => void;
 }
 
-// Tab hiển thị danh sách lịch khám của bệnh nhân kèm nút tạo lịch hẹn mới.
+/**
+ * Tab hiển thị danh sách lịch khám của bệnh nhân kèm huy hiệu trạng thái và nút tạo lịch mới.
+ *
+ * @param props Danh sách lịch khám, trạng thái tải và callback tạo lịch hẹn.
+ * @returns Giao diện danh sách lịch khám trong ngăn kéo hồ sơ bệnh nhân.
+ */
 export const PatientDrawerAppointmentsTab: React.FC<PatientDrawerAppointmentsTabProps> = ({
   appointments,
   isLoading,
@@ -857,6 +932,7 @@ export const PatientDrawerAppointmentsTab: React.FC<PatientDrawerAppointmentsTab
     skeletonHeightClass="h-20"
     emptyText="Chưa có lịch khám nào với bệnh nhân này."
   >
+    {/* Sắp xếp lịch khám tăng dần theo thời gian hẹn và gắn huy hiệu xác nhận từ gia đình */}
     {[...appointments]
       .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
       .map((apt) => {

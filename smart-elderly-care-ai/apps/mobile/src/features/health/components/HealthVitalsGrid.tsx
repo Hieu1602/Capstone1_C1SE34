@@ -1,12 +1,10 @@
-// ==============================================================================
-// TỆP: HealthVitalsGrid.tsx
-// PHÂN HỆ: Lưới 4 Thẻ Chỉ số Sinh tồn Chính (HealthDetailScreen)
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// MÔ TẢ CHỨC NĂNG:
-//   - Hiển thị 4 thẻ chỉ số dạng Grid 2x2: Nhịp tim (BPM), Nồng độ Oxy máu (SpO2),
-//     Vận động & Bước chân (Pedometer) và Mức độ vận động / Tư thế (YOLO-Pose).
-//   - Hỗ trợ chạm vào từng thẻ để làm nổi bật (Highlight) chỉ số đang quan tâm.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: HealthVitalsGrid.tsx (apps/mobile/src/features/health/components/HealthVitalsGrid.tsx)
+ * - Vai trò: Hiển thị lưới 2x2 gồm 4 thẻ chỉ số sinh tồn chính (Nhịp tim, SpO2, Vận động/Bước chân, Tư thế YOLO-Pose)
+ *   và cho phép chạm vào từng thẻ để làm nổi bật (Highlight) chỉ số cần theo dõi.
+ * - Nơi sử dụng: Màn hình Chi tiết Sức khỏe (`HealthDetailScreen`) trong `apps/mobile` (Tác giả gốc: Phan Nguyễn Giáng My).
+ * - Luồng dữ liệu: Nhận cấu hình `card1..card4` từ màn hình cha -> render 4 thẻ -> gọi `setHighlightedMetric` khi người dùng chạm.
+ */
 
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
@@ -16,31 +14,56 @@ import { Colors, Shadows } from '../../../theme/colors';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-// Cấu trúc dữ liệu cấu hình cho mỗi thẻ chỉ số sinh hiệu
+/** Cấu trúc dữ liệu cấu hình hiển thị cho mỗi thẻ chỉ số sinh hiệu. */
 export interface VitalCardConfig {
+  /** Tên nhãn chỉ số (ví dụ: Nhịp tim, Oxy máu SpO2). */
   label: string;
+  /** Giá trị đo hiện tại đã định dạng thành chuỗi. */
   value: string;
+  /** Đơn vị đo đi kèm (ví dụ: bpm, %, bước). */
   unit: string;
+  /** Nhãn trạng thái đánh giá (ví dụ: Bình thường, Cảnh báo). */
   status: string;
+  /** Màu chữ của huy hiệu trạng thái. */
   statusColor: string;
+  /** Màu nền của huy hiệu trạng thái. */
   statusBg: string;
+  /** Chuỗi mô tả khoảng tham chiếu an toàn. */
   range: string;
+  /** Tên icon Ionicons minh họa cho chỉ số. */
   icon: keyof typeof Ionicons.glyphMap;
+  /** Màu biểu tượng icon. */
   iconColor: string;
+  /** Màu nền khung tròn chứa icon. */
   iconBg: string;
 }
 
+/** Props đầu vào cho lưới 4 thẻ chỉ số HealthVitalsGrid. */
 interface HealthVitalsGridProps {
+  /** Dữ liệu cấu hình thẻ chỉ số thứ 1 (Nhịp tim). */
   card1: VitalCardConfig;
+  /** Dữ liệu cấu hình thẻ chỉ số thứ 2 (Nồng độ Oxy máu SpO2). */
   card2: VitalCardConfig;
+  /** Dữ liệu cấu hình thẻ chỉ số thứ 3 (Bước chân / Vận động). */
   card3: VitalCardConfig;
+  /** Dữ liệu cấu hình thẻ chỉ số thứ 4 (Tư thế / Trạng thái camera AI). */
   card4: VitalCardConfig;
+  /** Tên thẻ chỉ số hiện đang được chọn làm nổi bật (`null` nếu không chọn thẻ nào). */
   highlightedMetric: string | null;
+  /** Callback cập nhật thẻ đang làm nổi bật khi người dùng chạm vào thẻ. */
   setHighlightedMetric: (val: string | null) => void;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors: any;
 }
 
+/**
+ * Lưới 2x2 hiển thị 4 thẻ chỉ số sinh hiệu chính và hỗ trợ chạm để làm nổi bật thẻ đang quan tâm.
+ *
+ * @param props Dữ liệu 4 thẻ chỉ số, trạng thái highlight và bảng màu giao diện.
+ * @returns Khối lưới gồm 4 thẻ chỉ số sinh hiệu.
+ */
 export const HealthVitalsGrid: React.FC<HealthVitalsGridProps> = React.memo(({
   card1,
   card2,

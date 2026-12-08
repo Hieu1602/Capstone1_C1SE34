@@ -1,8 +1,9 @@
-// ============================================================================
-// MÀN HÌNH ĐĂNG KÝ TÀI KHOẢN (REGISTER SCREEN)
-// Dự án: Smart Elderly Care AI (SECA)
-// Thiết kế: Chuẩn UX/UI Healthtech hiện đại, bố cục cân đối, thuận mắt người dùng
-// ============================================================================
+/**
+ * TỔNG QUAN FILE: RegisterScreen.tsx (apps/mobile/src/features/auth/screens)
+ * - Vai trò: Màn hình Đăng ký tài khoản 3 bước (`select_role` chọn Người thân/Bác sĩ -> `form` nhập thông tin & tra cứu CCHN -> `verify` xác minh OTP SMS).
+ * - Ai gọi / Nơi sử dụng: Navigator xác thực trong `apps/mobile`.
+ * - Luồng dữ liệu: Điều phối `RegisterRoleSelectStep`, `RegisterFormStep`, `RegisterVerifyOtpStep`; gọi `authApi` để gửi OTP, tra cứu CCHN bác sĩ và tạo tài khoản.
+ */
 
 import React, { useEffect, useState } from "react";
 import {

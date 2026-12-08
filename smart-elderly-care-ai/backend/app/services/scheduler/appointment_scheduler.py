@@ -1,6 +1,8 @@
 """
-appointment_scheduler.py – Background worker service for dispatching appointment reminders.
-Runs continuously inside the FastAPI lifespan loop, polling for due reminders (24h & 2h).
+TỔNG QUAN FILE: appointment_scheduler.py (services/scheduler)
+- Vai trò: Worker chạy nền bất đồng bộ định kỳ quét bảng `appointment_reminders` để gửi thông báo nhắc lịch khám trước 24 giờ và trước 2 giờ.
+- Ai gọi / Nơi sử dụng: Khởi động (`start()`) và tắt (`stop()`) trong `app/main.py` lifespan.
+- Luồng dữ liệu: Vòng lặp định kỳ mỗi `poll_interval` giây -> truy vấn nhắc nhở `PENDING` đã đến hạn -> đẩy FCM, WebSocket và phát TTS ra loa camera nhà bệnh nhân.
 """
 
 from __future__ import annotations
@@ -35,16 +37,16 @@ logger = logging.getLogger("appointment_scheduler")
 
 
 class AppointmentSchedulerService:
-    """Asynchronous background worker polling due appointment reminders."""
+    """Worker bất đồng bộ chạy nền kiểm tra định kỳ các mốc nhắc lịch khám đến hạn."""
 
-    # Khởi tạo chu kỳ lặp, trạng thái chạy và tác vụ nền lịch hẹn.
     def __init__(self, poll_interval_seconds: int = 60):
+        """Khởi tạo chu kỳ quét nhắc lịch (mặc định 60 giây) và trạng thái tác vụ nền."""
         self.poll_interval = poll_interval_seconds
         self._running = False
         self._task: Optional[asyncio.Task] = None
 
     async def start(self):
-        """Khởi động tiến trình chạy nền."""
+        """Khởi chạy vòng lặp nền `appointment_scheduler_worker` nếu chưa chạy."""
         if self._running:
             return
         self._running = True
@@ -52,7 +54,7 @@ class AppointmentSchedulerService:
         logger.info(f"AppointmentSchedulerService started. Polling interval: {self.poll_interval}s.")
 
     async def stop(self):
-        """Dừng an toàn tiến trình chạy nền."""
+        """Hủy tác vụ chạy nền một cách an toàn và chờ thu dọn xong khi server tắt."""
         self._running = False
         if self._task:
             self._task.cancel()
@@ -64,7 +66,7 @@ class AppointmentSchedulerService:
         logger.info("AppointmentSchedulerService stopped gracefully.")
 
     async def _run_loop(self):
-        """Vòng lặp định kỳ kiểm tra các mốc nhắc nhở đã đến hạn."""
+        """Vòng lặp vô hạn định kỳ gọi `process_due_reminders()` rồi ngủ `poll_interval` giây."""
         while self._running:
             # Bắt mọi ngoại lệ khi xử lý các mốc nhắc lịch đến hạn trong chu kỳ hiện tại để vòng lặp nền không bị chết.
             try:
@@ -79,7 +81,7 @@ class AppointmentSchedulerService:
                 break
 
     async def process_due_reminders(self):
-        """Tìm và gửi các thông báo nhắc lịch đã đến giờ."""
+        """Truy vấn tối đa 50 bản ghi `AppointmentReminder` trạng thái `PENDING` đã đến hạn và điều phối gửi thông báo."""
         async with AsyncSessionFactory() as db:
             now = datetime.now(timezone.utc)
             stmt = (
@@ -111,7 +113,7 @@ class AppointmentSchedulerService:
                     logger.error(f"Failed to dispatch reminder {reminder.id}: {ex}")
 
     async def _dispatch_reminder(self, db: AsyncSession, reminder: AppointmentReminder):
-        """Tạo thông báo đẩy FCM tới Bác sĩ và Gia đình người cao tuổi."""
+        """Gửi thông báo nhắc lịch qua FCM, WebSocket và phát âm thanh nhắc nhở tới camera của bệnh nhân nếu lịch vẫn `UPCOMING`."""
         apt = reminder.appointment
         # Hủy bản ghi nhắc lịch và dừng gửi thông báo nếu cuộc hẹn không tồn tại hoặc không còn ở trạng thái UPCOMING.
         if not apt or apt.status != "UPCOMING":

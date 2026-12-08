@@ -1,4 +1,11 @@
-"""admin.py – Endpoint quản trị danh sách, tạo, khóa/mở khóa, xóa và thu hồi phiên người dùng."""
+"""
+TỔNG QUAN FILE: admin.py (backend/app/api/rest/endpoints/admin/users/admin.py)
+- Vai trò: Endpoints quản trị tài khoản người dùng dành cho Admin: liệt kê/lọc người dùng có phân trang + cache,
+  tạo mới tài khoản, khóa/mở khóa, xóa tài khoản an toàn và thu hồi phiên đăng nhập.
+- Ai gọi: Trang Quản lý Người dùng trên cổng Web Admin (`apps/web`).
+- Tối ưu hóa nổi bật: Sử dụng truy vấn phẳng (Flat Querying) + Hash Table trên RAM và bộ nhớ đệm `_USERS_CACHE` (TTL 30s)
+  để tránh N+1 query khi đính kèm thông tin nhà, mức độ ngủ đông và điều kiện cho phép xóa.
+"""
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile, status
 from starlette.concurrency import run_in_threadpool
@@ -103,10 +110,12 @@ async def list_users(
     current_user: User = Depends(get_current_admin),
 ):
     """
-    1. Tra cứu người dùng có phân trang và bộ lọc chuyên sâu (dành cho Admin):
-    - Tìm kiếm theo số điện thoại, họ tên
-    - Lọc vai trò, trạng thái (active, locked_auto, locked_admin), mức ngủ đông
-    - Kiểm tra trước điều kiện xóa (can_delete, cannot_delete_reason)
+    Tra cứu danh sách toàn bộ người dùng cho Admin với bộ lọc tìm kiếm, vai trò, trạng thái, mức ngủ đông và phân trang.
+
+    - page, page_size: Nếu truyền `page` sẽ trả cấu trúc phân trang `UserPaginationOut`; nếu bỏ trống trả danh sách đầy đủ.
+    - search, role, status, dormancy, include_elderly: Các tiêu chí lọc danh sách.
+    - refresh: Đặt `True` để bỏ qua cache 30s và đọc mới từ PostgreSQL.
+    Trả về: `UserPaginationOut` hoặc `list[UserOut]` kèm cờ `can_delete` & thông tin căn nhà gắn kết.
     """
     now = datetime.now(timezone.utc)
     now_ts = time.time()

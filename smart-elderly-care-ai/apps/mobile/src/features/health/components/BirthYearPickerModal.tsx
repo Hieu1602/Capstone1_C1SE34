@@ -1,3 +1,12 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: BirthYearPickerModal.tsx (apps/mobile/src/features/health/components)
+ * ============================================================================
+ * - Vai trò: Modal danh sách cuộn cho phép chọn nhanh năm sinh người cao tuổi (từ 1920 đến 1970).
+ * - Ai gọi / Nơi sử dụng: Màn hình hồ sơ y tế bệnh nhân (`PatientMedicalRecordScreen`) hoặc form nhập thông tin cụ.
+ * - Luồng dữ liệu: Khi mở modal (`visible = true`), `useEffect` tính vị trí hàng của `selectedYear`
+ *   (hoặc mặc định 1950), tự động cuộn `ScrollView` tới đúng vị trí đó; chọn dòng sẽ gọi `onSelectYear` và đóng modal.
+ */
 // Modal cho phép chọn năm sinh từ 1920 đến 1970 kèm tuổi và tự động cuộn tới năm đang chọn.
 import React, { useEffect, useRef } from 'react';
 import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -5,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 
 /**
- * Modal chọn năm sinh (1920–1970) kèm tuổi tương ứng và tự động cuộn tới năm đang chọn.
+ * Props đầu vào cho modal chọn năm sinh người cao tuổi (hỗ trợ Dark/Light mode).
  */
 interface BirthYearPickerModalProps {
   visible: boolean;
@@ -18,10 +27,11 @@ interface BirthYearPickerModalProps {
   textTitle?: string;
 }
 
+// Danh sách cố định các năm sinh từ 1920..1970 và chiều cao cố định mỗi dòng để tính offset cuộn.
 const YEARS = Array.from({ length: 1970 - 1920 + 1 }, (_, i) => 1920 + i);
 const ROW_HEIGHT = 44;
 
-// Modal hiển thị danh sách cho phép chọn năm sinh của người dùng
+/** Modal hiển thị danh sách năm sinh kèm số tuổi tương ứng để người dùng chọn nhanh. */
 export const BirthYearPickerModal: React.FC<BirthYearPickerModalProps> = ({
   visible,
   selectedYear,
@@ -35,7 +45,7 @@ export const BirthYearPickerModal: React.FC<BirthYearPickerModalProps> = ({
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const currentYear = new Date().getFullYear();
 
-  // Tự động cuộn danh sách tới năm đang chọn (hoặc mặc định 1950) khi mở modal
+  // Tự động cuộn danh sách tới năm đang chọn (hoặc mặc định 1950) khi mở modal; trừ 2 dòng để căn giữa mắt nhìn.
   useEffect(() => {
     if (!visible) return;
     const targetYear = parseInt(selectedYear, 10);
@@ -49,11 +59,13 @@ export const BirthYearPickerModal: React.FC<BirthYearPickerModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      {/* Chạm ra vùng nền mờ bên ngoài để đóng modal; chặn sự kiện nổi bọt bên trong card */}
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
         <View
           style={[styles.card, { backgroundColor: bgCard, borderColor: borderCol }]}
           onStartShouldSetResponder={() => true}
         >
+          {/* Thanh tiêu đề modal */}
           <View style={[styles.header, { borderBottomColor: borderCol }]}>
             <Text style={[styles.title, { color: textTitle }]}>Chọn năm sinh (1920 – 1970)</Text>
             <TouchableOpacity onPress={onClose} hitSlop={8}>
@@ -61,6 +73,7 @@ export const BirthYearPickerModal: React.FC<BirthYearPickerModalProps> = ({
             </TouchableOpacity>
           </View>
 
+          {/* Danh sách từng năm sinh kèm tuổi quy đổi theo năm hiện tại */}
           <ScrollView ref={scrollRef} style={styles.list} showsVerticalScrollIndicator>
             {YEARS.map((yr) => {
               const yrStr = String(yr);

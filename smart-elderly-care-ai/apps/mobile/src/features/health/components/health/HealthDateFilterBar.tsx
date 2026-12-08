@@ -1,4 +1,14 @@
-// Thanh chọn nhanh ngày kiểm tra sức khỏe, mở lịch tùy chỉnh và cảnh báo khi ngày chưa có dữ liệu.
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HealthDateFilterBar.tsx (apps/mobile/src/features/health/components/health/)
+ * ============================================================================
+ * - Vai trò: Vẽ thanh chọn ngày kiểm tra sức khỏe trên màn hình Chi tiết Sức khỏe.
+ * - Chức năng chính:
+ *   1) Hiện nút mở hộp thoại lịch đầy đủ ("Ngày: dd/MM/yyyy").
+ *   2) Hiện các nút chọn nhanh cuộn ngang (Hôm nay, Hôm qua, 2 ngày trước...).
+ *   3) Hiện cảnh báo nhẹ nếu ngày vừa chọn chưa có dữ liệu đo trong cơ sở dữ liệu.
+ * ============================================================================
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView, Platform, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,21 +21,37 @@ export interface DateOptionItem {
   value: string;
 }
 
+/** Đầu vào (Props) cho thanh lọc ngày HealthDateFilterBar */
 interface HealthDateFilterBarProps {
+  /** Ngày đang chọn (định dạng YYYY-MM-DD) */
   selectedDate: string;
+  /** Hàm đổi ngày đang chọn */
   setSelectedDate: (date: string) => void;
+  /** Danh sách các mốc chọn nhanh (Hôm nay, Hôm qua...) */
   dateOptions: DateOptionItem[];
+  /** True nếu người dùng chọn 1 ngày bất kỳ trên lịch (không thuộc nút nhanh) */
   isCustomDate: boolean;
+  /** True khi đang tải dữ liệu sinh hiệu từ API -> hiện vòng xoay */
   isLoadingVitals: boolean;
+  /** False nếu ngày đang chọn chưa có bản ghi sinh hiệu nào */
   hasDayVitals: boolean;
+  /** Hàm đổi `YYYY-MM-DD` sang dạng đọc thân thiện `dd/MM/yyyy` */
   formatDisplayDateVN: (ymd: string) => string;
+  /** Hàm đổi Date thành `YYYY-MM-DD` */
   formatDateYMD: (d: Date) => string;
+  /** Mở modal chọn ngày từ lịch tháng */
   onOpenCalendarModal: () => void;
+  /** Bật/tắt chế độ nền tối */
   isDarkMode?: boolean;
+  /** Bảng màu theme */
   colors?: any;
 }
 
-// Thanh lọc ngày nhanh và mở lịch chọn ngày xem dữ liệu sức khỏe.
+/**
+ * Component HealthDateFilterBar: Thanh chọn ngày và hiển thị trạng thái tải/dữ liệu trống.
+ * - Đầu vào: ngày đang chọn, danh sách mốc nhanh và hàm mở modal lịch.
+ * - Đầu ra: Thanh cuộn ngang các nút chọn ngày kèm thông báo nếu ngày không có dữ liệu.
+ */
 export const HealthDateFilterBar: React.FC<HealthDateFilterBarProps> = ({
   selectedDate,
   setSelectedDate,

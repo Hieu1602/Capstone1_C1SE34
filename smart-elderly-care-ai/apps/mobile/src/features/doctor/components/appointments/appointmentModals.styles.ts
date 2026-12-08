@@ -1,3 +1,5 @@
+// src/features/doctor/components/appointments/appointmentModals.styles.ts
+// Định nghĩa style cho modal tạo, sửa và xem chi tiết lịch khám trên Mobile App
 import { StyleSheet } from 'react-native';
 
 /** Bộ style dùng chung cho các modal quản lý lịch hẹn (tạo mới, chỉnh sửa, chi tiết, popover chọn ngày/giờ). */

@@ -1,4 +1,20 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: familyAppointments.ts (apps/mobile/src/features/home/utils)
+ * ============================================================================
+ * - Vai trò: Tập hợp tiện ích xử lý lịch hẹn khám bệnh giữa Gia đình và Bác sĩ gia đình.
+ * - Ai gọi / Nơi sử dụng: `FamilyAppointmentsModal`, `PatientMedicalRecordScreen`, màn hình Trang chủ.
+ * - Nhóm hàm chính:
+ *   1. Hằng số & tùy chọn ngày giờ: `FAMILY_TIME_SLOTS` (8:00..20:00 bước 30p), `getUpcomingDateOptions`.
+ *   2. Phát hiện trùng lịch bác sĩ: `getSlotConflict` / `isDoctorBusyForSlot` (đối chiếu ±60p cho khám tại nhà
+ *      và giao khoảng thời gian cho khám phòng khám, đồng bộ quy tắc backend `crud_appointment.check_conflict`).
+ *   3. Gợi ý slot trống: `findFirstAvailableSlot`.
+ *   4. Phân loại trạng thái & quyền thao tác: `isFamilyRequestedAppointment`, `canFamilyManageAppointment`,
+ *      `getFamilyAppointmentStatusInfo`, `stripAppointmentSystemTags`.
+ */
 // Cung cấp các hàm tiện ích kiểm tra trùng lịch bác sĩ, chọn khung giờ trống và phân loại lịch hẹn gia đình.
+
+/** Thông tin khung giờ bận hoặc chờ duyệt trả về từ API lịch rảnh của bác sĩ. */
 export interface BusySlotLike {
   id: string;
   scheduled_at: string;
@@ -13,12 +29,14 @@ export interface BusySlotLike {
 /** Lý do ô giờ không chọn được: bác sĩ bận / yêu cầu của chính nhà mình đang chờ / nhà khác đã đặt trước */
 export type SlotConflictKind = 'BUSY' | 'OWN_PENDING' | 'OTHER_PENDING';
 
+/** Mảng nhãn giải thích khi khung giờ bị khóa trên bộ chọn lịch đặt khám. */
 export const SLOT_CONFLICT_LABEL: Record<SlotConflictKind, string> = {
   BUSY: 'Bác sĩ bận',
   OWN_PENDING: 'Lịch của bạn · chờ BS duyệt',
   OTHER_PENDING: 'Đã có người đặt · chờ BS duyệt',
 };
 
+/** Tiêu đề & nội dung Alert hiển thị khi người nhà bấm vào khung giờ không khả dụng. */
 export const SLOT_CONFLICT_ALERT: Record<SlotConflictKind, { title: string; message: string }> = {
   BUSY: {
     title: 'Khung giờ bác sĩ bận',
@@ -34,6 +52,7 @@ export const SLOT_CONFLICT_ALERT: Record<SlotConflictKind, { title: string; mess
   },
 };
 
+/** Dữ liệu tối thiểu của một lịch hẹn để xác định quyền sửa/hủy và nhãn trạng thái phía gia đình. */
 export interface FamilyAppointmentLike {
   id: string;
   doctor_id?: string | null;
@@ -43,6 +62,7 @@ export interface FamilyAppointmentLike {
   instructions?: string | null;
 }
 
+/** Cấu trúc một ô chọn ngày trong danh sách ngày sắp tới (`Hôm nay`, `Ngày mai`, `T2`..`CN`). */
 export interface DateOption {
   key: string;
   date: Date;
@@ -52,6 +72,7 @@ export interface DateOption {
 
 const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
+/** Danh sách 25 khung giờ đặt khám chuẩn trong ngày từ 08:00 đến 20:00 (cách nhau 30 phút). */
 export const FAMILY_TIME_SLOTS: string[] = Array.from({ length: 25 }, (_, idx) => {
   const totalMins = 8 * 60 + idx * 30;
   const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
@@ -59,7 +80,7 @@ export const FAMILY_TIME_SLOTS: string[] = Array.from({ length: 25 }, (_, idx) =
   return `${hh}:${mm}`;
 });
 
-// Chuyển đối tượng Date thành chuỗi khóa ngày cục bộ dạng YYYY-MM-DD.
+/** Chuyển đối tượng Date sang khóa ngày cục bộ dạng `YYYY-MM-DD`. */
 export function toLocalDateKey(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -67,7 +88,7 @@ export function toLocalDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-// Tạo danh sách các tùy chọn ngày sắp tới kèm nhãn hiển thị.
+/** Tạo danh sách các ngày sắp tới (mặc định 15 ngày) kèm nhãn thứ và ngày/tháng. */
 export function getUpcomingDateOptions(days = 15, baseDate = new Date()): DateOption[] {
   const start = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
   return Array.from({ length: days }, (_, i) => {
@@ -84,7 +105,7 @@ export function getUpcomingDateOptions(days = 15, baseDate = new Date()): DateOp
   });
 }
 
-// Kết hợp ngày và chuỗi giờ HH:mm thành đối tượng Date cục bộ.
+/** Ghép ngày đang chọn và chuỗi giờ `HH:mm` thành đối tượng Date cục bộ; trả `null` nếu sai định dạng. */
 export function buildLocalDateTime(date: Date, timeSlot: string): Date | null {
   const match = timeSlot.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
   // Trả về null nếu chuỗi giờ truyền vào không khớp định dạng HH:mm hợp lệ để tránh tạo ngày sai.
@@ -94,7 +115,7 @@ export function buildLocalDateTime(date: Date, timeSlot: string): Date | null {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hh, mm, 0, 0);
 }
 
-// Kiểm tra khung giờ của ngày chỉ định đã qua thời điểm hiện tại chưa.
+/** Kiểm tra khung giờ `timeSlot` trên `date` đã trôi qua so với `nowMs` hay chưa. */
 export function isSlotInPast(date: Date, timeSlot: string, nowMs = Date.now()): boolean {
   const dt = buildLocalDateTime(date, timeSlot);
   if (!dt) return true;
@@ -148,7 +169,7 @@ export function getSlotConflict(
   return 'OTHER_PENDING';
 }
 
-// Tìm khung giờ khám khả dụng đầu tiên không quá khứ và không trùng lịch bác sĩ.
+/** Tìm khung giờ trống hợp lệ đầu tiên (không nằm trong quá khứ và không trùng lịch bận bác sĩ). */
 export function findFirstAvailableSlot(
   dateOptions: DateOption[],
   visitType: string,
@@ -170,7 +191,7 @@ export function findFirstAvailableSlot(
   };
 }
 
-// Xác định lịch hẹn có phải do phía gia đình tạo hoặc yêu cầu hay không.
+/** Kiểm tra lịch hẹn do gia đình chủ động yêu cầu (khác `doctor_id` hoặc chứa tag `[Yêu cầu lịch khám]`). */
 export function isFamilyRequestedAppointment(apt: FamilyAppointmentLike): boolean {
   if (apt.created_by) {
     return !apt.doctor_id || String(apt.created_by) !== String(apt.doctor_id);
@@ -179,7 +200,7 @@ export function isFamilyRequestedAppointment(apt: FamilyAppointmentLike): boolea
   return notes.includes('[Yêu cầu lịch khám]') || notes.includes('Gia đình yêu cầu khám sức khỏe');
 }
 
-// Kiểm tra người nhà có quyền quản lý hoặc thao tác với lịch hẹn này không.
+/** Kiểm tra gia đình còn được quyền hủy/dời lịch hẹn này hay không (chỉ áp dụng cho lịch `UPCOMING` / `CONFIRMED`). */
 export function canFamilyManageAppointment(apt: FamilyAppointmentLike): boolean {
   // Chặn thao tác quản lý của gia đình đối với các lịch hẹn đã hoàn thành hoặc đã bị hủy.
   if (apt.status !== 'UPCOMING' && apt.status !== 'CONFIRMED') return false;
@@ -198,7 +219,7 @@ export function canFamilyManageAppointment(apt: FamilyAppointmentLike): boolean 
   return isFamilyRequestedAppointment(apt);
 }
 
-// Trả về nhãn trạng thái và các cờ hiển thị cho lịch hẹn phía gia đình.
+/** Trả về nhãn trạng thái hiển thị (`ĐÃ XÁC NHẬN`, `CHỜ BÁC SĨ XÁC NHẬN`...) và cờ hiện nút xác nhận cho gia đình. */
 export function getFamilyAppointmentStatusInfo(apt: FamilyAppointmentLike): {
   label: string;
   isUpcoming: boolean;
@@ -241,7 +262,7 @@ export function getFamilyAppointmentStatusInfo(apt: FamilyAppointmentLike): {
   };
 }
 
-// Xóa các thẻ hệ thống khỏi chuỗi ghi chú của lịch hẹn.
+/** Gỡ bỏ các thẻ đánh dấu hệ thống nội bộ khỏi ghi chú trước khi hiển thị ra giao diện người dùng. */
 export function stripAppointmentSystemTags(text?: string | null): string {
   return (text || '')
     .replace(/\[ĐÃ XÁC NHẬN ĐÓN TIẾP\]/g, '')

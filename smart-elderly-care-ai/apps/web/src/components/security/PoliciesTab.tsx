@@ -1,14 +1,23 @@
-// Tab hiển thị và bật/tắt danh sách các chính sách bảo mật của hệ thống
+/**
+ * TỔNG QUAN FILE: PoliciesTab.tsx (web/components/security)
+ * - Vai trò: Hiển thị lưới các thẻ chính sách bảo mật của hệ thống kèm công tắc bật/tắt (khóa các chính sách bắt buộc `is_immutable`).
+ * - Nơi sử dụng: Trang An ninh & Bảo mật (`SecurityPage.tsx` hoặc tab Chính sách bảo mật).
+ * - Luồng dữ liệu: Nhận mảng `policies` từ trang cha -> render mô tả, giá trị cấu hình và công tắc -> gọi `onTogglePolicy(id)` khi admin bật/tắt chính sách cho phép sửa.
+ */
 import React from 'react';
 import { SecurityPolicy } from '../../types';
 
-/** Props cho tab danh sách chính sách bảo mật */
+/** Props đầu vào cho tab danh sách chính sách bảo mật hệ thống. */
 interface PoliciesTabProps {
+  /** Danh sách chính sách bảo mật đang áp dụng trong hệ thống. */
   policies: SecurityPolicy[];
+  /** Callback bật/tắt một chính sách bảo mật theo `id` (chỉ áp dụng với chính sách không khóa). */
   onTogglePolicy: (id: string) => void;
 }
 
-/** Hiển thị lưới thẻ chính sách bảo mật với công tắc bật/tắt (khóa những chính sách bắt buộc) */
+/**
+ * Hiển thị lưới thẻ chính sách bảo mật với công tắc bật/tắt và huy hiệu "BẮT BUỘC HỆ THỐNG" cho quy tắc cố định.
+ */
 export const PoliciesTab: React.FC<PoliciesTabProps> = ({ policies, onTogglePolicy }) => {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

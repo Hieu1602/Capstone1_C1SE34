@@ -1,4 +1,21 @@
-/** Bảng chọn chất lượng, chế độ ngày/đêm và nguồn thêm vào lưới camera. */
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: CameraVideoOptions.tsx (apps/mobile/src/features/livestream/components/)
+ * ============================================================================
+ * - Vai trò: Bảng lựa chọn (bottom sheet / popup) dùng chung cho các thiết lập video
+ *   như chất lượng luồng (1080P/720P/Auto), chế độ hình ảnh (Ngày/Đêm/Tự động)
+ *   và thêm nguồn camera vào lưới xem nhiều khung.
+ * - Ai gọi / Nơi sử dụng:
+ *   + Được `CameraViewer.tsx` render cho 3 sheet: `"quality"`, `"mode"` và `"sources"`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Nhận danh sách `options: VideoOption[]`, giá trị `selected`, cờ `busy` (đang tải),
+ *     thông báo `message` (cảnh báo quyền/trạng thái) và cờ `inline`.
+ *   + Tính toán màu nền, màu viền, màu icon và chữ cho từng mục dựa trên 3 trạng thái
+ *     (đang được chọn màu cam, bị vô hiệu hóa màu xám, hoặc mặc định).
+ *   + Khi `inline = true` (đang ở trong Modal toàn màn hình ngang), render bằng `View`
+ *     phủ tuyệt đối thay vì mở `Modal` thứ hai để tránh xung đột hai Modal chồng nhau trên iOS.
+ * ============================================================================
+ */
 import React from "react";
 import {
     ActivityIndicator,
@@ -12,32 +29,58 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../store/useThemeStore";
 
+/** Mô tả một mục lựa chọn hiển thị bên trong bảng tùy chọn video. */
 export interface VideoOption {
+    /** Giá trị định danh trả về qua callback `onSelect` khi người dùng chọn mục này. */
     value: string;
+    /** Tiêu đề chính hiển thị trên dòng lựa chọn. */
     label: string;
+    /** Dòng mô tả phụ nằm dưới tiêu đề chính (tùy chọn). */
     subtitle?: string;
+    /** Nhãn thẻ ngắn bên phải, ví dụ "Đang phát" (tùy chọn). */
     badge?: string;
+    /** Tên icon Ionicons hiển thị trong ô bên trái (tùy chọn). */
     icon?: React.ComponentProps<typeof Ionicons>["name"];
+    /** Khóa tương tác khi mục chưa khả dụng hoặc đã được thêm sẵn. */
     disabled?: boolean;
 }
+
+/** Props đầu vào cho component `CameraVideoOptions`. */
 interface Props {
+    /** Tiêu đề hiển thị trên thanh đầu bảng lựa chọn. */
     title: string;
+    /** Bật/tắt hiển thị bảng lựa chọn. */
     visible: boolean;
+    /** Danh sách các lựa chọn cần hiển thị. */
     options: VideoOption[];
+    /** Giá trị đang được chọn hiện tại (đánh dấu viền cam và dấu tích). */
     selected?: string | null;
+    /** Hiển thị vòng xoay tải và tạm khóa các nút chọn khi đang gửi API. */
     busy?: boolean;
+    /** Render dạng lớp phủ nội bộ (khi đặt bên trong Modal toàn màn hình ngang). */
     inline?: boolean;
+    /** Thông báo hướng dẫn hoặc cảnh báo quyền hiển thị ở đầu danh sách (tùy chọn). */
     message?: string;
+    /** Callback trả về `value` của tùy chọn người dùng vừa chạm. */
     onSelect: (value: string) => void;
+    /** Callback đóng bảng lựa chọn khi bấm nền mờ, nút X hoặc nút Back hệ thống. */
     onClose: () => void;
 }
-/** @param props Dữ liệu lựa chọn và callback. @returns Bottom sheet có lựa chọn hiện tại màu cam. */
+
+/**
+ * Hiển thị bảng chọn tùy chọn video (bottom sheet ở màn hình dọc hoặc hộp nổi bên phải ở màn hình ngang).
+ * @param props - Dữ liệu lựa chọn, trạng thái tải/khóa và các callback tương tác.
+ * @returns Lớp phủ `View` (khi `inline`) hoặc `Modal` trượt từ dưới lên với mục đang chọn nổi bật màu cam.
+ */
 export default function CameraVideoOptions(props: Props) {
+    // Lấy bảng màu theme hiện tại và màu viền mảnh phù hợp với nền sáng/tối.
     const { colors, isDarkMode } = useTheme();
     const borderSubtle = isDarkMode ? colors.border : "#E2E8F0";
 
+    // Bố cục nội dung bảng chọn dùng chung cho cả chế độ Modal dọc và inline ngang.
     const content = (
         <View style={[styles.overlay, props.inline && styles.landscapeOverlay]}>
+            {/* Lớp nền mờ phủ kín vùng chứa; chạm ra ngoài vùng sheet sẽ gọi onClose */}
             <Pressable
                 style={StyleSheet.absoluteFill}
                 accessibilityLabel="Đóng bảng lựa chọn"
@@ -50,12 +93,14 @@ export default function CameraVideoOptions(props: Props) {
                     { backgroundColor: colors.card },
                 ]}
             >
+                {/* Thanh tay nắm ngang nhỏ trang trí ở đỉnh bottom sheet */}
                 <View
                     style={[
                         styles.handle,
                         { backgroundColor: isDarkMode ? colors.border : "#CBD5E1" },
                     ]}
                 />
+                {/* Thanh tiêu đề gồm khoảng đệm trái, tiêu đề giữa và nút đóng bên phải */}
                 <View
                     style={[
                         styles.header,
@@ -86,8 +131,11 @@ export default function CameraVideoOptions(props: Props) {
                         />
                     </Pressable>
                 </View>
+                {/* Danh sách cuộn chứa vòng xoay tải, hộp thông báo (nếu có) và các thẻ tùy chọn */}
                 <ScrollView contentContainerStyle={styles.content}>
+                    {/* Hiện vòng xoay chờ khi đang tải danh sách nguồn hoặc đổi chế độ camera */}
                     {props.busy && <ActivityIndicator color="#FF7A00" />}
+                    {/* Hộp thông báo trạng thái/phân quyền (nếu caller truyền message) */}
                     {props.message ? (
                         <View
                             style={[
@@ -117,6 +165,7 @@ export default function CameraVideoOptions(props: Props) {
                         </View>
                     ) : null}
                     {props.options.map((option) => {
+                        // Tính toán màu nền, viền, icon và chữ theo 3 trạng thái: đang chọn, bị khóa hoặc mặc định.
                         const selected = props.selected === option.value;
                         const disabled = Boolean(props.busy || option.disabled);
                         const cardBg = selected
@@ -179,6 +228,7 @@ export default function CameraVideoOptions(props: Props) {
                                     pressed && !disabled && { opacity: 0.85 },
                                 ]}
                             >
+                                {/* Khối bên trái: ô icon (nếu có) cùng tiêu đề chính và dòng mô tả phụ */}
                                 <View style={styles.optionLeft}>
                                     {option.icon && (
                                         <View
@@ -219,6 +269,7 @@ export default function CameraVideoOptions(props: Props) {
                                         ) : null}
                                     </View>
                                 </View>
+                                {/* Phần chỉ báo bên phải: ưu tiên badge -> dấu tích chọn -> mũi tên chuyển tiếp */}
                                 {option.badge ? (
                                     <View
                                         style={[
@@ -259,11 +310,12 @@ export default function CameraVideoOptions(props: Props) {
             </View>
         </View>
     );
-    // Bảng nằm trong modal toàn màn hình để không tạo modal thứ hai trên iOS.
+    // Khi đang ở chế độ toàn màn hình (Modal cha đã mở), render dạng View phủ tuyệt đối để tránh mở Modal thứ hai trên iOS.
     if (props.inline)
         return props.visible ? (
             <View style={styles.inline}>{content}</View>
         ) : null;
+    // Ở màn hình dọc thông thường, bọc nội dung trong Modal trượt từ cạnh dưới lên.
     return (
         <Modal
             visible={props.visible}
@@ -276,6 +328,7 @@ export default function CameraVideoOptions(props: Props) {
         </Modal>
     );
 }
+// Bảng style cho lớp phủ inline, bố cục ngang landscape, bottom sheet dọc và các thẻ lựa chọn.
 const styles = StyleSheet.create({
     inline: {
         position: "absolute",

@@ -1,13 +1,26 @@
-// ==============================================================================
-// TỆP: MedicationReminderScreen.tsx
-// PHÂN HỆ: Màn hình Quản lý Lịch Uống thuốc & Chế độ Sinh hoạt Hàng ngày
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// MÔ TẢ CHỨC NĂNG:
-//   1. Quản lý danh sách các cữ thuốc theo buổi (Sáng, Trưa, Tối) và Lịch uống nước.
-//   2. Tích hợp tính năng Phát lời nhắc giọng nói tự động qua Loa thông minh Edge Hub (FR12).
-//   3. Cho phép thêm cữ thuốc mới, lọc theo buổi và đánh dấu hoàn thành từng cữ thuốc.
-//   4. Hiển thị trạng thái trống (Empty State) chuẩn xác khi chưa tạo lịch nhắc nhở.
-// ==============================================================================
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: MedicationReminderScreen.tsx (apps/mobile/src/features/medications/screens/MedicationReminderScreen.tsx)
+ * ============================================================================
+ * - TÁC GIẢ: Phan Nguyễn Giáng My
+ * - Vai trò: Màn hình chính quản lý lịch uống thuốc hàng ngày theo buổi (Sáng/Trưa/Chiều/Tối),
+ *   hiển thị đơn thuốc điều trị của bác sĩ, hỗ trợ bác sĩ kê/xóa đơn mới và điều khiển
+ *   Loa thông minh Edge Hub phát lời nhắc giọng nói tiếng Việt (FR12).
+ * - Ai gọi / Nơi sử dụng:
+ *   + Đăng ký route `"MedicationReminder"` trong `AppNavigator.tsx` (và được re-export qua `src/screens/MedicationReminderScreen.tsx`).
+ *   + Được điều hướng tới từ `MedicationReminderWidget.tsx` trên Trang chủ, thông báo nhắc thuốc hoặc hồ sơ bệnh nhân.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. Khi mount: tải danh sách người cao tuổi (`fetchPatientsList`) và kiểm tra quyền (`fetchMyPermissions`);
+ *      mỗi khi chọn bệnh nhân khác (`effectivePatientId`), tự gọi `fetchReminders(effectivePatientId)`.
+ *   2. Phân quyền chặt chẽ: Chỉ Bác sĩ (`canEditPrescriptions`) được kê mới/xóa đơn hoặc cữ thuốc;
+ *      Chủ hộ hoặc thành viên được ủy quyền (`canManageRecords`) được bật/tắt & chỉnh âm lượng loa Hub;
+ *      người nhà được xác nhận "Đã uống / Chưa uống" đồng bộ 2 chiều qua `usePatientStore`.
+ *   3. Âm lượng và trạng thái loa được đồng bộ với `cameraApi` khi focus màn hình (`useFocusEffect`)
+ *      và lưu cache cục bộ trong `useCameraSpeakerVolumeStore`.
+ *   4. Cữ thuốc trong ngày được gom theo giờ/buổi (`groupMedicationsByDoseSlot`), đơn thuốc được gom theo
+ *      đợt kê (`groupPrescriptionsByOrder`) để hiển thị chi tiết qua `DoseSlotDetailModal` và `PrescriptionOrderDetailModal`.
+ * ============================================================================
+ */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -42,8 +55,15 @@ import {
 } from '../../../store/useCameraSpeakerVolumeStore';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 
-// Màn hình quản lý danh sách nhắc uống thuốc và đánh dấu đã dùng thuốc.
+/**
+ * Màn hình `MedicationReminderScreen`: Quản lý lịch uống thuốc theo buổi, đơn điều trị của bác sĩ,
+ * thanh trượt âm lượng Loa thông minh Hub và hộp thoại kê đơn thuốc mới dành cho bác sĩ.
+ *
+ * @param props - `navigation` và `route` (có thể nhận `patientId`, `patientName`, `cameraId`, `openPrescription`, `prescriptionDiagnosis`).
+ * @returns Cây giao diện màn hình quản lý uống thuốc và các Modal phụ trợ.
+ */
 export default function MedicationReminderScreen({ navigation, route }: any) {
+  // Lấy trạng thái chế độ Sáng/Tối hiện tại
   const { isDarkMode } = useTheme();
 
   // Kết nối Store trung tâm usePatientStore để đồng bộ 2 chiều với Trang chủ & Thông báo
@@ -56,10 +76,13 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     activePatientId,
     setActivePatientId,
   } = usePatientStore();
+  // Lấy thông tin vai trò, trạng thái căn nhà và phân quyền của tài khoản hiện tại
   const { userRole, role, permissions, fetchMyPermissions, has_house, household_id } = useAuthStore();
+  // Lấy camera mặc định (ưu tiên route param -> camera chính -> camera đầu tiên trong danh sách IoT) để đồng bộ loa Hub
   const camera = useDeviceStore((state) => state.camera);
   const iotDevices = useDeviceStore((state) => state.iotDevices);
   const defaultCameraId = route?.params?.cameraId || camera?.id || iotDevices.find((device) => device.type === 'camera')?.id;
+  // Đọc/ghi cache âm lượng và trạng thái bật/tắt loa camera theo từng cameraId
   const cachedSpeakerVolume = useCameraSpeakerVolumeStore(
     (state) => state.volumes[cameraSpeakerVolumeKey(defaultCameraId)],
   );
@@ -69,9 +92,12 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   );
   const setCachedSpeakerEnabled = useCameraSpeakerVolumeStore((state) => state.setEnabled);
   const [checkingPerms, setCheckingPerms] = useState(true);
+  // Admin hoặc Bác sĩ không phụ thuộc vào household_id cá nhân để xem hồ sơ
   const isSpecialUser = userRole === 'admin' || userRole === 'doctor' || role === 'admin' || role === 'doctor';
+  // Người dùng thường nhưng chưa gắn vào căn nhà nào -> không tải danh sách thuốc
   const hasNoHouse = !isSpecialUser && (!household_id || has_house === false);
 
+  // Xác định bệnh nhân được chọn ban đầu (ưu tiên route param -> activePatientId toàn cục -> người đầu danh sách)
   const initialPatientId = hasNoHouse
     ? undefined
     : (route?.params?.patientId ||
@@ -93,6 +119,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }
   }, [route?.params?.patientId]);
 
+  // Tìm đối tượng bệnh nhân khớp với selectedPatientId (hỗ trợ cả trường id lẫn elderly_id), fallback người đầu tiên
   const currentPatient = hasNoHouse ? null : (
     (patientsList || []).find(
       (p: any) => p.id == selectedPatientId || p.elderly_id == selectedPatientId
@@ -110,12 +137,14 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }
   }, [effectivePatientId, hasNoHouse]);
 
+  // Tên hiển thị của bệnh nhân đang theo dõi
   const patientDisplayName =
     currentPatient?.full_name ||
     currentPatient?.name ||
     (hasNoHouse ? '' : route?.params?.patientName) ||
     '';
 
+  // Xác định quyền quản lý hồ sơ/loa (Admin, Chủ hộ hoặc thành viên được cấp can_manage_records)
   const isOwnerOrAdmin =
     userRole === 'admin' ||
     role === 'admin' ||
@@ -126,7 +155,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const canManageRecords = isOwnerOrAdmin || Boolean(permissions?.can_manage_records);
   // Đơn thuốc là chỉ định y khoa: chỉ bác sĩ phụ trách được thêm/sửa/xóa. Chủ nhà & người nhà chỉ xem.
   const canEditPrescriptions = userRole === 'doctor' || role === 'doctor';
-  // Hiển thị cảnh báo chỉ bác sĩ mới có quyền sửa đơn thuốc khi người nhà nhấn thao tác chỉnh sửa
+  /** Hiển thị cảnh báo chỉ bác sĩ mới có quyền sửa đơn thuốc khi người nhà nhấn thao tác chỉnh sửa. */
   const showPrescriptionViewOnly = () =>
     LocalizedAlert.alert(
       'Chỉ bác sĩ được thay đổi đơn thuốc',
@@ -137,13 +166,16 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const [hubVoiceReminderEnabled, setHubVoiceReminderEnabled] = useState(cachedSpeakerEnabled ?? true);
   const [isPlayingTestVoice, setIsPlayingTestVoice] = useState(false);
 
-  // Bộ lọc hiển thị theo buổi: Buổi sáng | Buổi trưa | Buổi chiều | Buổi tối
+  // Bộ lọc hiển thị theo buổi: tự động chọn sẵn tab buổi khớp với khung giờ hiện tại trong ngày
   const [selectedFilter, setSelectedFilter] = useState<'MORNING' | 'NOON' | 'AFTERNOON' | 'EVENING'>(() => {
     const h = new Date().getHours();
     return h < 11 ? 'MORNING' : h < 14 ? 'NOON' : h < 18 ? 'AFTERNOON' : 'EVENING';
   });
+  // Khóa nhóm đơn thuốc bác sĩ đang mở Modal chi tiết (null = đóng)
   const [selectedDoctorRxGroupKey, setSelectedDoctorRxGroupKey] = useState<string | null>(null);
+  // Dữ liệu cữ thuốc đang mở Modal chi tiết DoseSlotDetailModal (null = đóng)
   const [selectedDoseSlot, setSelectedDoseSlot] = useState<DoseSlotGroup<ReminderItem> | null>(null);
+  // Cờ đánh dấu đã tự mở đơn thuốc từ route params một lần, tránh tự bật lại khi đóng modal
   const autoOpenedRxRef = useRef(false);
 
   // Tự động mở đúng nhóm đơn thuốc bác sĩ theo chẩn đoán truyền qua route params khi có dữ liệu
@@ -167,27 +199,38 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   // Danh sách cữ thuốc thực tế đồng bộ từ Store
   const medications: ReminderItem[] = todayReminders?.medications || [];
 
-  // State quản lý Kê đơn thuốc mới (Chuẩn nghiệp vụ lâm sàng)
+  /**
+   * Cấu trúc dữ liệu nháp cho từng loại thuốc trong form kê đơn mới của bác sĩ.
+   */
   interface PrescriptionMedDraft {
+    /** ID tạm duy nhất trên client (dùng làm key render danh sách). */
     id: string;
+    /** Tên thuốc kèm hàm lượng (ví dụ: "Amlodipine 5mg"). */
     name: string;
+    /** Liều lượng mỗi lần uống (ví dụ: "1 viên"). */
     dose: string;
+    /** Các buổi uống trong ngày được chọn (`MORNING`, `NOON`, `EVENING`). */
     sessions: ('MORNING' | 'NOON' | 'EVENING')[];
+    /** Giờ uống đại diện (ưu tiên giờ của buổi đầu tiên). */
     time: string;
+    /** Bảng ánh xạ giờ uống cụ thể theo từng buổi đã chọn. */
     sessionTimes?: Partial<Record<'MORNING' | 'NOON' | 'EVENING', string>>;
+    /** Ghi chú/hướng dẫn uống (ví dụ: "Sau khi ăn no"). */
     instructions: string;
   }
 
+  // Các state điều khiển Modal Kê đơn thuốc mới, chọn giờ nhanh và chọn ngày lịch
   const [isAddMedModalVisible, setAddMedModalVisible] = useState(false);
   const [timePickerTarget, setTimePickerTarget] = useState<{ medId: string; session: 'MORNING' | 'NOON' | 'EVENING' } | null>(null);
   const [diagnosis, setDiagnosis] = useState('');
-  // Chuyển đối tượng Date thành chuỗi ngày YYYY-MM-DD theo giờ địa phương để tránh lệch múi giờ UTC.
+  /** Chuyển đối tượng `Date` thành chuỗi `YYYY-MM-DD` theo giờ địa phương để tránh lệch ngày do múi giờ UTC. */
   const toLocalYMD = (d: Date) => {
     // Đệm số 0 vào đầu các số dưới 10 nhằm chuẩn hóa định dạng ngày tháng đủ hai chữ số.
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   };
 
+  // Ngày bắt đầu (mặc định hôm nay) và ngày kết thúc (mặc định +14 ngày) của đơn thuốc mới
   const [startDate, setStartDate] = useState(() => toLocalYMD(new Date()));
   const [endDate, setEndDate] = useState(() => {
     const d = new Date();
@@ -197,14 +240,14 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const [datePickerTarget, setDatePickerTarget] = useState<'START' | 'END' | null>(null);
   const [datePickerMonth, setDatePickerMonth] = useState<Date>(() => new Date());
 
-  // Định dạng chuỗi ngày ISO sang chuẩn DD/MM/YYYY để hiển thị hoặc trả về nhãn nhắc chọn ngày nếu thiếu.
+  /** Định dạng chuỗi ngày ISO (`YYYY-MM-DD`) sang chuẩn `DD/MM/YYYY` để hiển thị cho người dùng Việt Nam. */
   const formatDisplayDateVN = (isoDate: string) => {
     const parts = (isoDate || '').split('-');
     if (parts.length !== 3) return isoDate || 'Chọn ngày';
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   };
 
-  // Mở bộ chọn ngày bắt đầu hoặc kết thúc đơn thuốc, đồng bộ tháng lịch theo ngày hợp lệ hiện tại.
+  /** Mở bộ chọn ngày bắt đầu hoặc kết thúc đơn thuốc, đồng bộ tháng lịch đang xem theo ngày hợp lệ hiện tại. */
   const openPrescriptionDatePicker = (target: 'START' | 'END') => {
     const raw = target === 'START' ? startDate : endDate;
     const parsed = raw ? new Date(raw) : new Date();
@@ -212,6 +255,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     setDatePickerMonth(new Date(valid.getFullYear(), valid.getMonth(), 1));
     setDatePickerTarget(target);
   };
+  // Danh sách các thuốc nháp trong đơn thuốc đang soạn (mặc định khởi tạo sẵn 1 dòng thuốc trống)
   const [medList, setMedList] = useState<PrescriptionMedDraft[]>([
     {
       id: 'm_1',
@@ -224,7 +268,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   ]);
   const [isSavingPrescription, setIsSavingPrescription] = useState(false);
 
-  // Thêm một dòng thuốc mới với liều lượng và buổi sáng mặc định vào danh sách kê đơn tạm thời.
+  /** Thêm một dòng thuốc mới với liều lượng và buổi sáng mặc định vào danh sách kê đơn tạm thời. */
   const handleAddMedItem = () => {
     setMedList((prev) => [
       ...prev,
@@ -239,32 +283,34 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     ]);
   };
 
-  // Xóa một thuốc khỏi đơn nháp nhưng luôn giữ lại tối thiểu một dòng thuốc để tránh đơn rỗng.
+  /** Xóa một thuốc khỏi đơn nháp nhưng luôn giữ lại tối thiểu một dòng thuốc để tránh đơn rỗng. */
   const handleRemoveMedItem = (id: string) => {
     if (medList.length <= 1) return;
     setMedList((prev) => prev.filter((m) => m.id !== id));
   };
 
-  // Cập nhật giá trị trường thông tin bất kỳ cho đúng thuốc đang chỉnh sửa trong danh sách đơn nháp.
+  /** Cập nhật giá trị một trường bất kỳ cho đúng dòng thuốc đang chỉnh sửa trong danh sách đơn nháp. */
   const handleUpdateMedItem = (id: string, field: keyof PrescriptionMedDraft, value: any) => {
     setMedList((prev) =>
       prev.map((m) => (m.id === id ? { ...m, [field]: value } : m))
     );
   };
 
+  // Giờ nhắc mặc định tương ứng cho 3 buổi Sáng / Trưa / Tối khi kê đơn
   const SESSION_DEFAULT_TIMES: Record<'MORNING' | 'NOON' | 'EVENING', string> = {
     MORNING: '08:00',
     NOON: '12:00',
     EVENING: '20:00',
   };
 
-  // Bật tắt buổi uống của thuốc, giữ ít nhất một buổi và gán giờ mặc định cho buổi mới chọn.
+  /** Bật/tắt một buổi uống của thuốc trong đơn nháp, giữ ít nhất một buổi và gán giờ mặc định cho buổi mới chọn. */
   const handleToggleMedSession = (id: string, session: 'MORNING' | 'NOON' | 'EVENING') => {
     setMedList((prev) =>
       prev.map((m) => {
         if (m.id !== id) return m;
         const exists = m.sessions.includes(session);
         const next = exists ? m.sessions.filter((s) => s !== session) : [...m.sessions, session];
+        // Không cho phép bỏ hết toàn bộ buổi uống: nếu bỏ buổi cuối thì giữ nguyên buổi vừa chạm
         const finalSessions = next.length > 0 ? next : [session];
         const nextSessionTimes = { ...(m.sessionTimes || {}) };
         if (!exists && !nextSessionTimes[session]) {
@@ -281,7 +327,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     );
   };
 
-  // Tự động tính và cập nhật ngày kết thúc đơn thuốc bằng cách cộng số ngày điều trị vào ngày bắt đầu.
+  /** Tự động tính và cập nhật ngày kết thúc đơn thuốc bằng cách cộng `days` ngày điều trị vào `startDate`. */
   const handleSetDurationDays = (days: number) => {
     const [y, m, d] = (startDate || '').split('-').map(Number);
     const start = y && m && d ? new Date(y, m - 1, d) : new Date();
@@ -290,7 +336,10 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     setEndDate(toLocalYMD(end));
   };
 
-  // Kiểm tra quyền chỉnh sửa, hợp lệ dữ liệu đơn thuốc rồi gửi API tạo đơn thuốc điều trị mới cho bệnh nhân.
+  /**
+   * Kiểm tra quyền chỉnh sửa của bác sĩ, kiểm tra tính hợp lệ của chẩn đoán/ngày/thuốc
+   * rồi gọi API tạo đơn thuốc điều trị mới và tải lại danh sách nhắc nhở.
+   */
   const handleSavePrescription = async () => {
     if (!canEditPrescriptions) {
       showPrescriptionViewOnly();
@@ -361,9 +410,14 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }
   };
 
+  // ID đơn thuốc đang trong tiến trình xóa (dùng để hiển thị loading và chặn bấm xóa trùng)
   const [deletingRxId, setDeletingRxId] = useState<string | null>(null);
 
-  // Kiểm tra quyền xóa, chặn thao tác trùng khi đang xóa rồi hiển thị hộp thoại xác nhận xóa đơn thuốc.
+  /**
+   * Kiểm tra quyền xóa của bác sĩ, chặn thao tác trùng khi đang xóa rồi mở hộp thoại xác nhận xóa đơn thuốc.
+   *
+   * @param rx - Đối tượng đơn thuốc cần xóa (chứa `id` và `medication_name`).
+   */
   const handleDeletePrescription = (rx: any) => {
     if (!canEditPrescriptions || deletingRxId) {
       if (!canEditPrescriptions) showPrescriptionViewOnly();
@@ -395,7 +449,11 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     );
   };
 
-  // Kiểm tra quyền chỉnh sửa rồi mở hộp thoại xác nhận trước khi xóa một cữ thuốc của bệnh nhân.
+  /**
+   * Kiểm tra quyền chỉnh sửa của bác sĩ rồi mở hộp thoại xác nhận trước khi xóa một cữ thuốc lẻ của bệnh nhân.
+   *
+   * @param med - Cữ thuốc cần xóa trong danh sách nhắc nhở.
+   */
   const handleDeleteMedication = (med: ReminderItem) => {
     if (!canEditPrescriptions) {
       showPrescriptionViewOnly();
@@ -423,7 +481,12 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     );
   };
 
-  // Đánh dấu hoàn thành hoặc hoàn tác một cữ thuốc
+  /**
+   * Đánh dấu hoàn thành hoặc hoàn tác trạng thái đã uống cho một cữ thuốc,
+   * đồng bộ trạng thái lên `usePatientStore` kèm mốc giờ `HH:MM` thực tế.
+   *
+   * @param id - Mã định danh của bản ghi thuốc cần đảo trạng thái.
+   */
   const toggleMedicationTaken = async (id: string) => {
     const med = medications.find((item) => item.id === id);
     if (!med) return;
@@ -439,19 +502,23 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }
   };
 
+  // State & Ref phục vụ thanh trượt điều chỉnh âm lượng Loa Hub (0..100%) và chống race condition khi gọi API
   const [speakerVolume, setSpeakerVolume] = useState<number>(cachedSpeakerVolume ?? 80);
   const volumeTrackWidth = useRef(0);
   const volumeStartVal = useRef(80);
   const speakerVolumeRef = useRef(80);
   speakerVolumeRef.current = speakerVolume;
 
+  // Số thứ tự tăng dần để bỏ qua các response getSpeakerVolume cũ trả về chậm sau khi người dùng vừa chỉnh tay
   const speakerRequestSeq = useRef(0);
 
+  // Mỗi lần quay lại màn hình (focus), lấy âm lượng và trạng thái bật/tắt thực tế mới nhất từ Loa Camera
   useFocusEffect(
     useCallback(() => {
       const seq = ++speakerRequestSeq.current;
       let isFocused = true;
       cameraApi.getSpeakerVolume(defaultCameraId).then((res) => {
+        // Bỏ qua kết quả nếu người dùng đã rời màn hình hoặc đã thao tác thay đổi mới hơn
         if (!isFocused || seq !== speakerRequestSeq.current) return;
         if (typeof res.data?.volume === 'number') {
           setSpeakerVolume(res.data.volume);
@@ -476,18 +543,20 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     if (typeof cachedSpeakerEnabled === 'boolean') setHubVoiceReminderEnabled(cachedSpeakerEnabled);
   }, [cachedSpeakerEnabled]);
 
-  // Tăng số thứ tự chống ghi đè, lưu cache cục bộ và gửi mức âm lượng mới lên loa camera.
+  /** Tăng số thứ tự chống ghi đè, lưu cache cục bộ và gửi mức âm lượng mới lên loa camera. */
   const persistSpeakerVolume = (vol: number) => {
     speakerRequestSeq.current += 1;
     setCachedSpeakerVolume(defaultCameraId, vol);
     cameraApi.setSpeakerVolume(vol, defaultCameraId, hubVoiceReminderEnabled).catch(() => {});
   };
 
+  // Bộ xử lý cử chỉ chạm & kéo ngang thanh trượt âm lượng Loa Hub (chỉ gửi API khi nhả tay ở onPanResponderRelease)
   const volumeResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (evt) => {
+        // Khi mới chạm vào thanh trượt: tính % trực tiếp theo tọa độ X tương đối trên track
         const w = volumeTrackWidth.current;
         if (!w) return;
         const pct = Math.round(Math.max(0, Math.min(1, evt.nativeEvent.locationX / w)) * 100);
@@ -495,18 +564,20 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
         setSpeakerVolume(pct);
       },
       onPanResponderMove: (_, gestureState) => {
+        // Khi kéo ngón tay: cộng dồn phần trăm chênh lệch (dx / width) vào giá trị lúc bắt đầu chạm
         const w = volumeTrackWidth.current;
         if (!w) return;
         const deltaPct = Math.round((gestureState.dx / w) * 100);
         setSpeakerVolume(Math.max(0, Math.min(100, volumeStartVal.current + deltaPct)));
       },
       onPanResponderRelease: () => {
+        // Chỉ lưu và gọi API khi người dùng nhả tay để tránh spam request liên tục lúc kéo
         persistSpeakerVolume(speakerVolumeRef.current);
       },
     })
   ).current;
 
-  // Kiểm tra loa Hub đã bật rồi phát thử câu nhắc uống thuốc bằng giọng nói lên loa camera.
+  /** Kiểm tra loa Hub đã bật rồi phát thử câu nhắc uống thuốc bằng giọng nói lên loa camera. */
   const handleTestVoiceSpeaker = async () => {
     // Chặn phát thử giọng nói khi loa thông minh Hub đang tắt và nhắc người dùng gạt bật tính năng trước.
     if (!hubVoiceReminderEnabled) {
@@ -532,7 +603,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }
   };
 
-  // Phân loại chuỗi giờ uống thuốc thành bốn buổi sáng, trưa, chiều hoặc tối để nhóm hiển thị theo khung giờ.
+  /** Phân loại chuỗi giờ uống thuốc (`HH:MM`) thành 4 buổi trong ngày: Sáng (<11h), Trưa (11-13h), Chiều (14-17h), Tối (>=18h). */
   const getMedSessionKey = (timeStr?: string): 'MORNING' | 'NOON' | 'AFTERNOON' | 'EVENING' => {
     const h = parseInt(String(timeStr || '8').split(':')[0] || '8', 10);
     if (Number.isNaN(h) || h < 11) return 'MORNING';
@@ -541,9 +612,11 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     return 'EVENING';
   };
 
+  // Lọc và gom các thuốc theo từng cữ uống của tab buổi đang chọn
   const filteredMeds = medications.filter((m) => getMedSessionKey(m.time) === selectedFilter);
   const filteredSlots = groupMedicationsByDoseSlot(filteredMeds);
 
+  // Thống kê số cữ đã uống / tổng số cữ của từng buổi để hiển thị trên 4 tab chọn buổi
   const morningSlots = groupMedicationsByDoseSlot(medications.filter((m) => getMedSessionKey(m.time) === 'MORNING'));
   const morningCount = morningSlots.length;
   const morningDone = morningSlots.filter((s) => s.taken).length;
@@ -557,11 +630,13 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const eveningCount = eveningSlots.length;
   const eveningDone = eveningSlots.filter((s) => s.taken).length;
 
+  // Tổng hợp tiến độ uống thuốc cả ngày (%) cho thanh progress trên thẻ thông tin bệnh nhân
   const allDoseSlots = groupMedicationsByDoseSlot(medications);
   const totalDoseSlotsCount = allDoseSlots.length;
   const doneDoseSlotsCount = allDoseSlots.filter((s) => s.taken).length;
   const doseProgressPct = totalDoseSlotsCount > 0 ? Math.round((doneDoseSlotsCount / totalDoseSlotsCount) * 100) : 0;
 
+  // Bảng màu thích ứng theo Dark Mode / Light Mode
   const bgScreen = isDarkMode ? '#0B0F19' : '#F8FAFC';
   const bgCard = isDarkMode ? '#1E293B' : '#FFFFFF';
   const borderCol = isDarkMode ? '#334155' : '#E2E8F0';
@@ -570,7 +645,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: bgScreen }]} edges={['top']}>
-      {/* Header */}
+      {/* 1. Thanh tiêu đề (Header): Nút Back thông minh và tiêu đề màn hình */}
       <View style={[styles.headerRow, { backgroundColor: isDarkMode ? '#0B0F19' : '#FFFFFF', borderBottomColor: borderCol }]}>
         <TouchableOpacity
           style={[styles.backBtn, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9', borderColor: borderCol }]}
@@ -638,9 +713,10 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
       )}
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {/* 1.2. Thẻ tóm tắt thông tin người cao tuổi đang theo dõi */}
+        {/* 1.2. Thẻ tóm tắt thông tin người cao tuổi đang theo dõi: rẽ nhánh khi chưa có hồ sơ bệnh nhân */}
         {!currentPatient ? (
           <View style={[styles.patientHeroCard, { backgroundColor: bgCard, borderColor: borderCol, alignItems: 'center', paddingVertical: 28 }]}>
+            {/* Nhánh A: Chưa có người cao tuổi trong nhà -> gợi ý điều hướng sang PatientsList */}
             <View style={[styles.patientAvatarCircle, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9', marginBottom: 12, marginRight: 0, width: 56, height: 56, borderRadius: 28 }]}>
               <Ionicons name="people-outline" size={28} color="#94A3B8" />
             </View>
@@ -661,8 +737,10 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
           </View>
         ) : (
           <View style={[styles.patientHeroCard, { backgroundColor: bgCard, borderColor: borderCol }]}>
+            {/* Nhánh B: Hiển thị avatar, thông tin cơ bản và thanh tiến độ cữ thuốc trong ngày */}
             <View style={styles.patientHeroRow}>
               {(() => {
+                // Chuẩn hóa đường dẫn ảnh đại diện nếu có, ngược lại hiển thị biểu tượng mặc định
                 const rawAvatar = currentPatient?.avatar_url || null;
                 const resolvedUri = rawAvatar ? resolveAvatarUrl(rawAvatar) : null;
                 return (
@@ -712,9 +790,10 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
           </View>
         )}
 
-        {/* 1.3. Khối Đơn thuốc điều trị từ Bác sĩ (nếu có) */}
+        {/* 1.3. Khối Đơn thuốc điều trị từ Bác sĩ (chỉ hiện khi bệnh nhân có ít nhất 1 đơn thuốc) */}
         {todayReminders?.doctor_prescriptions && todayReminders.doctor_prescriptions.length > 0 && (
           <View style={[styles.sectionCard, { backgroundColor: bgCard, borderColor: borderCol }]}>
+            {/* Tiêu đề khối Đơn thuốc */}
             <View style={styles.sectionHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={[styles.sectionIconBox, { backgroundColor: isDarkMode ? '#064E3B' : '#ECFDF5' }]}>
@@ -732,6 +811,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
             </View>
 
             {(() => {
+              // Gom danh sách thuốc bác sĩ kê theo từng lượt đơn (Order/Chẩn đoán) để hiển thị gọn từng thẻ
               const rxGroups = groupPrescriptionsByOrder(todayReminders.doctor_prescriptions);
               const selectedGroup = rxGroups.find((g) => g.key === selectedDoctorRxGroupKey) || null;
               return (
@@ -741,6 +821,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                     const rxCode = formatPrescriptionCode(group.items[0]?.id);
                     const isActive = isPrescriptionActive(group.items[0]?.status, group.endDate);
                     return (
+                      /* Thẻ tóm tắt một nhóm đơn thuốc: chạm vào sẽ mở PrescriptionOrderDetailModal */
                       <TouchableOpacity
                         key={group.key}
                         activeOpacity={0.8}
@@ -819,7 +900,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
             })()}
           </View>
         )}
-        {/* Loa thông minh Hub */}
+        {/* 1.4. Thẻ điều khiển Loa thông minh Hub: bật/tắt tự động nhắc, chỉnh âm lượng và phát thử giọng nói */}
         <View
           style={[
             styles.speakerCard,
@@ -829,6 +910,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
             },
           ]}
         >
+          {/* Hàng trên: Mô tả tính năng & Switch bật/tắt (chỉ canManageRecords mới được chỉnh) */}
           <View style={styles.speakerTopRow}>
             <View style={[styles.speakerIconCircle, { backgroundColor: isDarkMode ? '#432005' : '#FFF7ED' }]}>
               <Ionicons name="volume-high" size={24} color={Colors.primary} />
@@ -860,6 +942,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
 
           <View style={[styles.speakerDivider, { backgroundColor: borderCol }]} />
 
+          {/* Hàng giữa: Thanh kéo chỉnh âm lượng loa (PanResponder) từ 0% đến 100% */}
           <View style={styles.speakerVolumeRow}>
             <Ionicons
               name={speakerVolume === 0 ? 'volume-mute' : speakerVolume < 50 ? 'volume-low' : 'volume-high'}
@@ -881,6 +964,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
             <LocalizedText style={[styles.volumeValueText, { color: textTitle }]}>{speakerVolume}%</LocalizedText>
           </View>
 
+          {/* Hàng dưới: Trạng thái trực tuyến của Hub và nút "Thử giọng nói" */}
           <View style={styles.speakerBottomRow}>
             <View style={styles.speakerStatusPill}>
               <View style={styles.greenLiveDot} />
@@ -900,8 +984,9 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
           </View>
         </View>
 
-        {/* Danh mục cữ thuốc hôm nay */}
+        {/* 1.5. Khối Danh mục cữ thuốc hôm nay: lọc theo 4 buổi và đánh dấu đã uống */}
         <View style={[styles.sectionCard, { backgroundColor: bgCard, borderColor: borderCol }]}>
+          {/* Tiêu đề mục + nút "+ Thêm cữ" (Bác sĩ) hoặc huy hiệu "Theo đơn bác sĩ" (Gia đình) */}
           <View style={styles.sectionHeader}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
               <View style={[styles.sectionIconBox, { backgroundColor: isDarkMode ? '#1E3A8A' : '#EFF6FF', flexShrink: 0 }]}>
@@ -953,7 +1038,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </View>
 
-          {/* Tab chọn buổi */}
+          {/* Thanh 4 tab chọn buổi trong ngày (kèm bộ đếm đã uống/tổng số cữ của từng buổi) */}
           <View style={styles.sessionTabRow}>
             {[
               { key: 'MORNING', label: `Sáng (${morningDone}/${morningCount})` },
@@ -976,7 +1061,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
             })}
           </View>
 
-          {/* Danh sách cữ thuốc */}
+          {/* Danh sách cữ thuốc của buổi đang chọn: hiển thị Empty State hoặc các thẻ cữ thuốc */}
           <View style={styles.medListContainer}>
             {filteredSlots.length === 0 ? (
               <View style={styles.emptyBox}>
@@ -990,6 +1075,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
               </View>
             ) : (
               filteredSlots.map((slot) => (
+                /* Thẻ một cữ thuốc gom theo giờ: chạm vào thẻ để mở DoseSlotDetailModal; chạm nút phải để đánh dấu toàn cữ */
                 <TouchableOpacity
                   key={slot.key}
                   activeOpacity={0.8}
@@ -1002,11 +1088,13 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                     },
                   ]}
                 >
+                  {/* Huy hiệu hiển thị giờ uống của cữ */}
                   <View style={styles.medTimeBadge}>
                     <Ionicons name="time-outline" size={12} color="#0EA5E9" />
                     <LocalizedText style={styles.medTimeText}>{slot.time}</LocalizedText>
                   </View>
 
+                  {/* Thông tin tên cữ và danh sách tóm tắt các thuốc trong cữ */}
                   <View style={{ flex: 1, marginHorizontal: 10 }}>
                     <LocalizedText
                       style={[
@@ -1025,6 +1113,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                     </LocalizedText>
                   </View>
 
+                  {/* Nút chuyển nhanh trạng thái Đã uống / Chưa uống cho tất cả thuốc cùng trạng thái trong cữ */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <TouchableOpacity
                       style={[styles.medCheckBtn, slot.taken ? styles.medCheckBtnDone : styles.medCheckBtnPending]}
@@ -1048,6 +1137,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
         </View>
       </ScrollView>
 
+      {/* Modal xem chi tiết từng thuốc trong một cữ uống và xác nhận đã uống */}
       <DoseSlotDetailModal
         visible={Boolean(selectedDoseSlot)}
         slot={selectedDoseSlot}
@@ -1061,10 +1151,11 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
         }}
       />
 
-      {/* Modal Kê Đơn Thuốc Điều Trị Mới (Hỗ trợ nhiều loại thuốc cùng lúc) */}
+      {/* Modal Kê Đơn Thuốc Điều Trị Mới (chỉ bác sĩ mở được; hỗ trợ thêm nhiều loại thuốc trong cùng 1 đơn) */}
       <Modal transparent visible={isAddMedModalVisible} animationType="fade" onRequestClose={() => setAddMedModalVisible(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setAddMedModalVisible(false)}>
           <Pressable style={[styles.modalCardLarge, { backgroundColor: bgCard, borderColor: borderCol }]} onPress={() => {}}>
+            {/* Tiêu đề Modal kê đơn thuốc mới */}
             <View style={styles.modalHeaderRow}>
               <View style={styles.modalHeaderIconBox}>
                 <Ionicons name="medical" size={20} color={Colors.primary} />
@@ -1163,7 +1254,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                   </View>
                 </View>
 
-                {/* Modal Calendar Date Picker cho Ngày bắt đầu / Ngày kết thúc */}
+                {/* Modal Calendar Date Picker tự dựng cho phép chọn Ngày bắt đầu / Ngày kết thúc theo lịch tháng */}
                 <Modal visible={Boolean(datePickerTarget)} transparent animationType="fade" onRequestClose={() => setDatePickerTarget(null)}>
                   <TouchableOpacity
                     style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', padding: 20 }}
@@ -1174,6 +1265,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                       style={{ width: '100%', maxWidth: 350, borderRadius: 16, padding: 16, backgroundColor: bgCard }}
                       onStartShouldSetResponder={() => true}
                     >
+                      {/* Tiêu đề lịch và nút đóng */}
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                         <LocalizedText style={{ fontSize: 14, fontWeight: '800', color: textTitle }}>
                           {datePickerTarget === 'START' ? 'Chọn Ngày bắt đầu' : 'Chọn Ngày kết thúc'}
@@ -1183,6 +1275,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                         </TouchableOpacity>
                       </View>
 
+                      {/* Thanh chuyển tháng trước / tháng sau */}
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                         <TouchableOpacity
                           onPress={() => setDatePickerMonth(new Date(datePickerMonth.getFullYear(), datePickerMonth.getMonth() - 1, 1))}
@@ -1201,14 +1294,17 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                         </TouchableOpacity>
                       </View>
 
+                      {/* Hàng tiêu đề các thứ trong tuần từ Thứ 2 đến Chủ Nhật */}
                       <View style={{ flexDirection: 'row', justifyContent: 'space-around', marginBottom: 6 }}>
                         {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => (
                           <LocalizedText key={d} style={{ width: 36, textAlign: 'center', fontSize: 11, fontWeight: '700', color: '#64748B' }}>{d}</LocalizedText>
                         ))}
                       </View>
 
+                      {/* Lưới các ngày trong tháng (thêm các ô trống đầu tuần để ngày 1 rơi đúng thứ trong tuần) */}
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
                         {(() => {
+                          // Quy đổi getDay() (0=CN..6=T7) sang chỉ số cột kiểu Việt Nam (0=T2..6=CN)
                           const y = datePickerMonth.getFullYear();
                           const m = datePickerMonth.getMonth();
                           const firstRaw = new Date(y, m, 1).getDay();
@@ -1225,6 +1321,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                                 key={idx}
                                 disabled={!isCurrent}
                                 onPress={() => {
+                                  // Nếu đổi ngày bắt đầu vượt quá ngày kết thúc hiện tại -> đẩy ngày kết thúc theo để không lỗi khoảng ngày
                                   if (datePickerTarget === 'START') {
                                     setStartDate(iso);
                                     if (endDate && iso > endDate) {
@@ -1274,7 +1371,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                 </View>
               </View>
 
-              {/* PHẦN 2: DANH SÁCH THUỐC TRONG ĐƠN */}
+              {/* PHẦN 2: DANH SÁCH THUỐC TRONG ĐƠN (cho phép thêm nhiều dòng thuốc, chọn liều, buổi/giờ và hướng dẫn uống) */}
               <View style={{ marginTop: 14 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <LocalizedText style={[styles.inputLabel, { color: textTitle, marginBottom: 0 }]}>
@@ -1287,10 +1384,12 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                 </View>
 
                 {medList.map((med, index) => (
+                  /* Thẻ nhập thông tin cho từng thuốc trong đơn nháp */
                   <View
                     key={med.id}
                     style={[styles.medCardBox, { backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF', borderColor: borderCol }]}
                   >
+                    {/* Nhãn số thứ tự thuốc và nút xóa dòng thuốc (chỉ hiện khi có từ 2 thuốc trở lên) */}
                     <View style={styles.medCardTopRow}>
                       <View style={styles.medCardBadge}>
                         <LocalizedText style={styles.medCardBadgeText}>Thuốc #{index + 1}</LocalizedText>
@@ -1302,6 +1401,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                       )}
                     </View>
 
+                    {/* Ô nhập tên thuốc & hàm lượng */}
                     <LocalizedText style={[styles.inputLabelSmall, { color: textSub }]}>Tên thuốc & hàm lượng *</LocalizedText>
                     <LocalizedTextInput
                       style={[styles.textInputSmall, { backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC', color: textTitle, borderColor: borderCol }]}
@@ -1311,6 +1411,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                       onChangeText={(val) => handleUpdateMedItem(med.id, 'name', val)}
                     />
 
+                    {/* Ô nhập liều lượng kèm các chip chọn nhanh liều phổ biến */}
                     <View style={{ marginTop: 8 }}>
                       <LocalizedText style={[styles.inputLabelSmall, { color: textSub }]}>Liều lượng:</LocalizedText>
                       <LocalizedTextInput
@@ -1346,7 +1447,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                       </View>
                     </View>
 
-                    {/* Cữ uống trong ngày (gộp giờ uống trực tiếp) */}
+                    {/* Cữ uống trong ngày (chọn checkbox buổi Sáng/Trưa/Tối và chạm vào giờ để đổi nhanh) */}
                     <LocalizedText style={[styles.inputLabelSmall, { color: textSub, marginTop: 10 }]}>
                       Cữ uống (chạm giờ để đổi nhanh):
                     </LocalizedText>
@@ -1407,7 +1508,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
                       })}
                     </View>
 
-                    {/* Hướng dẫn uống */}
+                    {/* Hướng dẫn uống: chip gợi ý nhanh + ô nhập tự do */}
                     <LocalizedText style={[styles.inputLabelSmall, { color: textSub, marginTop: 8 }]}>Ghi chú / Hướng dẫn uống:</LocalizedText>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
                       {['Sau khi ăn no', 'Trước khi ăn 30p', 'Khi cần thiết'].map((inst) => {
@@ -1435,6 +1536,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
               </View>
             </ScrollView>
 
+            {/* Hàng 2 nút cuối Modal kê đơn: Hủy bỏ hoặc Lưu đơn thuốc lên server */}
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
                 style={[styles.modalCancelBtn, { backgroundColor: isDarkMode ? '#0F172A' : '#F1F5F9', borderColor: borderCol }]}
@@ -1459,7 +1561,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
         </Pressable>
       </Modal>
 
-      {/* Modal chọn giờ nhanh cho từng cữ uống */}
+      {/* Modal chọn giờ uống nhanh theo 6 khung giờ gợi ý cho buổi Sáng / Trưa / Tối của một thuốc */}
       <Modal transparent visible={Boolean(timePickerTarget)} animationType="fade" onRequestClose={() => setTimePickerTarget(null)}>
         <Pressable style={styles.modalOverlay} onPress={() => setTimePickerTarget(null)}>
           <Pressable style={[styles.modalCard, { backgroundColor: bgCard, borderColor: borderCol, maxWidth: 320 }]} onPress={() => {}}>
@@ -1516,8 +1618,10 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   );
 }
 
+// Bảng style cho MedicationReminderScreen: phân nhóm theo Header, Loa Hub, Danh mục thuốc, Modal kê đơn và Thẻ bệnh nhân
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
+  // --- Nhóm style Thanh tiêu đề (Header) ---
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',

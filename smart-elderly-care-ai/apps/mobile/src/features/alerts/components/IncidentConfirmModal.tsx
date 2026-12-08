@@ -1,20 +1,30 @@
-// Modal xác nhận thao tác đánh dấu sự cố đã an toàn hoặc mở lại trạng thái cảnh báo khẩn cấp cho người dùng
+/**
+ * TỔNG QUAN FILE: IncidentConfirmModal.tsx (features/alerts/components)
+ * - Vai trò: Modal xác nhận hai chiều cho sự cố khẩn cấp: đánh dấu người cao tuổi đã an toàn (ACK) hoặc kích hoạt mở lại cảnh báo còi hú (REOPEN).
+ * - Nơi sử dụng: Màn hình Chi tiết sự cố (`IncidentDetailScreen.tsx`).
+ * - Luồng dữ liệu: Nhận trạng thái `confirmModal` (`'ACK' | 'REOPEN' | null`) -> đổi icon/nội dung cảnh báo tương ứng -> gọi `onClose()` rồi kích hoạt `onConfirmAck` hoặc `onConfirmReopen`.
+ */
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-/**
- * Modal xác nhận đánh dấu an toàn (ACK) hoặc mở lại cảnh báo khẩn cấp (REOPEN).
- */
+/** Props đầu vào cho modal xác nhận xử lý hoặc mở lại cảnh báo khẩn cấp. */
 interface IncidentConfirmModalProps {
+  /** Chế độ xác nhận hiện tại (`'ACK'` xác nhận an toàn, `'REOPEN'` mở lại báo động, hoặc `null` khi đóng). */
   confirmModal: 'ACK' | 'REOPEN' | null;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Callback đóng hộp thoại. */
   onClose: () => void;
+  /** Callback thực thi xác nhận người cao tuổi đã an toàn. */
   onConfirmAck: () => void;
+  /** Callback thực thi kích hoạt lại trạng thái báo động khẩn cấp. */
   onConfirmReopen: () => void;
 }
 
-// Modal xác nhận thao tác xử lý hoặc mở lại sự cố cảnh báo
+/**
+ * Modal xác nhận đánh dấu an toàn (tắt còi) hoặc mở lại trạng thái báo động khẩn cấp của sự cố.
+ */
 export const IncidentConfirmModal: React.FC<IncidentConfirmModalProps> = ({
   confirmModal,
   isDarkMode,

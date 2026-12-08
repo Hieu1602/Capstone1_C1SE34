@@ -1,5 +1,9 @@
-// AlertsListScreen.helpers.ts
-// Pure filtering, tag extraction, patient resolution, and house response helpers for AlertsListScreen
+/**
+ * TỔNG QUAN FILE: AlertsListScreen.helpers.ts (apps/mobile/src/features/alerts/screens)
+ * - Vai trò: Tập hợp các hàm lọc cảnh báo/thông báo theo quyền tài khoản, tách mã bệnh nhân/nhà và xử lý phản hồi lời mời/yêu cầu gia nhập nhà.
+ * - Ai gọi / Nơi sử dụng: Màn hình danh sách cảnh báo `AlertsListScreen` (`mobile`).
+ * - Luồng dữ liệu: Lọc sự cố từ store theo `device_id` & `user_id` (`filterValidIncidents`, `filterIncidentsByType`) và gọi `householdApi`/`incidentsApi` khi đồng ý hoặc từ chối vào nhà.
+ */
 
 import { LocalizedAlert as Alert } from '../../../i18n/LocalizedComponents';
 import { incidentsApi, householdApi } from '../../../services/api';
@@ -35,11 +39,11 @@ const UNASSIGNED_HOUSE_ALERT_TYPES = [
   'HOUSE_JOIN_REJECTED',
 ] as const;
 
-// Kiểm tra và chuẩn hóa tham số lọc loại cảnh báo hợp lệ
+/** Chuẩn hóa tham số điều hướng `filter` thành giá trị `FilterType` hợp lệ (hoặc `null`). */
 export const parseFilterParam = (param: any): FilterType | null =>
   param && VALID_FILTERS.includes(param) ? param : null;
 
-// Trích xuất mã định danh thành viên hoặc nhà từ chuỗi ghi chú
+/** Tách giá trị `MEMBER_ID` hoặc `HOUSE_ID` được gắn trong chuỗi `notes` của thông báo. */
 export const extractTagId = (
   notes: string | null | undefined,
   tag: 'MEMBER_ID' | 'HOUSE_ID'
@@ -50,7 +54,7 @@ export const extractTagId = (
   return match ? match[1] : null;
 };
 
-// Thu thập tập hợp ID thiết bị IoT thuộc người dùng và bệnh nhân
+/** Gom toàn bộ tập hợp ID thiết bị IoT (`id` và `device_id` viết thường) thuộc tài khoản và các bệnh nhân. */
 export const collectDeviceIds = (iotDevices: any[] | undefined, patientsList: any[] | undefined): Set<string> => {
   const ids = new Set<string>();
   // Chuẩn hóa mã id và device_id của thiết bị IoT về chữ thường rồi thêm vào tập hợp phục vụ lọc cảnh báo
@@ -63,7 +67,7 @@ export const collectDeviceIds = (iotDevices: any[] | undefined, patientsList: an
   return ids;
 };
 
-// Lọc danh sách sự cố hợp lệ theo quyền tài khoản và thiết bị
+/** Lọc danh sách sự cố hợp lệ theo vai trò tài khoản, trạng thái chưa vào nhà và danh sách thiết bị thuộc quyền. */
 export const filterValidIncidents = (
   incidents: any[],
   opts: {
@@ -100,7 +104,7 @@ export const filterValidIncidents = (
   });
 };
 
-// Lọc danh sách sự cố theo phân loại khẩn cấp, sinh hiệu, thuốc, lịch khám
+/** Lọc tiếp danh sách sự cố theo tab phân loại (`CRITICAL`, `VITAL`, `MEDICATION`, `APPOINTMENT` hoặc `ALL`). */
 export const filterIncidentsByType = (validIncidents: any[], filterType: FilterType) =>
   validIncidents.filter((item) => {
     if (filterType === 'CRITICAL') {
@@ -134,7 +138,7 @@ export const filterIncidentsByType = (validIncidents: any[], filterType: FilterT
     return true;
   });
 
-// Xác định mã và tên bệnh nhân từ ghi chú hoặc thông báo lịch khám
+/** Suy luận ID và tên bệnh nhân liên quan tới thông báo lịch khám từ `notes`, nội dung message hoặc danh sách bệnh nhân. */
 export const resolveAppointmentPatient = (
   item: any,
   pList: any[],
@@ -186,7 +190,7 @@ interface HouseResponseContext {
   navigation?: any;
 }
 
-// Xử lý phản hồi đồng ý hoặc từ chối lời mời tham gia nhà
+/** Thực thi phản hồi `'accept'` / `'reject'` đối với lời mời gia nhập căn nhà, cập nhật store và điều hướng về màn hình chính nếu đồng ý. */
 export const executeRespondInvite = async (
   item: any,
   action: 'accept' | 'reject',
@@ -231,7 +235,7 @@ export const executeRespondInvite = async (
   }
 };
 
-// Xử lý phê duyệt hoặc từ chối yêu cầu xin gia nhập nhà
+/** Thực thi phản hồi của chủ hộ đối với yêu cầu xin gia nhập căn nhà và đồng bộ lại dữ liệu hộ gia đình. */
 export const executeRespondJoinRequest = async (
   item: any,
   action: 'accept' | 'reject',

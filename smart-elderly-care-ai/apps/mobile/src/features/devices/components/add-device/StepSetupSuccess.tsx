@@ -1,23 +1,34 @@
-// Component màn hình hoàn tất cấu hình thiết bị thành công kèm thông tin tóm tắt và điều hướng.
+/**
+ * TỔNG QUAN FILE: StepSetupSuccess.tsx (apps/mobile/src/features/devices/components/add-device)
+ * - Vai trò: Màn hình tổng kết khi ghép nối thiết bị thành công (hiển thị tên, loại, giao thức, vị trí/người đeo) kèm nút xem camera trực tiếp hoặc về danh sách/trang chủ.
+ * - Ai gọi / Nơi sử dụng: Màn hình Thêm thiết bị (`AddDeviceScreen`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Chỉ render khi `currentStep === 'SETUP_SUCCESS'`, đọc thông tin tóm tắt từ `successInfo`.
+ */
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { FlowStep, SetupSuccessInfo } from './types';
 
-/**
- * Bước thông báo cấu hình thiết bị thành công kèm thông tin kết nối và điều hướng nhanh.
- */
+/** Props đầu vào cho màn hình hoàn tất ghép nối `StepSetupSuccess`. */
 interface StepSetupSuccessProps {
+  /** Bước hiện tại của luồng thêm thiết bị. */
   currentStep: FlowStep;
+  /** StyleSheet dùng chung. */
   styles: any;
+  /** Thông tin thiết bị vừa cấu hình thành công (tên, loại, giao thức, vị trí). */
   successInfo: SetupSuccessInfo;
+  /** Callback điều hướng tới màn hình danh sách thiết bị. */
   onNavigateDevices: () => void;
+  /** Callback quay về màn hình Trang chủ. */
   onNavigateHome: () => void;
+  /** Callback tùy chọn mở ngay màn hình xem camera trực tiếp nếu thiết bị là camera. */
   onNavigateCamera?: () => void;
 }
 
-// Màn hình thông báo thêm thiết bị thành công và điều hướng màn hình tiếp theo.
+/**
+ * Màn hình thông báo thêm thiết bị thành công kèm thông tin tóm tắt và các nút điều hướng tiếp theo.
+ */
 export const StepSetupSuccess: React.FC<StepSetupSuccessProps> = ({
   currentStep,
   styles,

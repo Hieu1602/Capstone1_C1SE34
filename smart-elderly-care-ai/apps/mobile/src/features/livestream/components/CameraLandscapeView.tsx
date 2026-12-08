@@ -1,4 +1,15 @@
-/** Khung xem ngang: video ở giữa, công cụ dọc thu gọn và các nút nằm trong ảnh. */
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: CameraLandscapeView.tsx (apps/mobile/src/features/livestream/components/)
+ * ============================================================================
+ * - Vai trò: Khung xem camera toàn màn hình nằm ngang (Landscape).
+ * - Tính năng chính:
+ *   1) Tự tính kích thước màn hình ngang; nếu hệ điều hành chưa xoay ngang được, tự xoay UI 90 độ dự phòng.
+ *   2) Hỗ trợ phóng to 2× (`zoom > 1`) và kéo trượt (`PanResponder`) để soi chi tiết vùng ảnh.
+ *   3) Hiển thị thanh công cụ thu gọn bên phải (nút đóng mở rail) và các nút nổi trên video.
+ * - Ai dùng: Màn hình xem Camera trực tiếp (CameraViewer).
+ * ============================================================================
+ */
 import React, { useRef, useState } from "react";
 import {
     PanResponder,
@@ -13,24 +24,37 @@ import { Ionicons } from "@expo/vector-icons";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { cameraViewport, clampCameraPan } from "../services/cameraViewport";
 
+/** Đầu vào (Props) cho khung xem camera toàn màn hình ngang */
 interface Props {
+    /** Luồng video camera nằm chính giữa */
     children: React.ReactNode;
+    /** Các nút chức năng đặt ở thanh dọc bên phải (chụp ảnh, ghi hình, PTZ...) */
     actions: React.ReactNode;
+    /** Nhóm nút ở góc dưới bên trái video */
     bottomLeft: React.ReactNode;
+    /** Nhóm nút ở góc dưới bên phải video */
     bottomRight: React.ReactNode;
+    /** Bảng điều khiển nổi đè lên video (ví dụ cần điều khiển xoay PTZ) */
     panel?: React.ReactNode;
+    /** Sheet tùy chọn (chọn chất lượng / chế độ ngày đêm / nguồn camera) */
     options?: React.ReactNode;
+    /** Cho phép bật phóng to 2× hay không */
     zoomEnabled: boolean;
+    /** Mức zoom hiện tại (1 hoặc 2) */
     zoom: number;
+    /** Hàm chuyển đổi qua lại giữa 1× và 2× */
     onZoom: () => void;
+    /** Thoát khỏi chế độ xem ngang toàn màn hình */
     onClose: () => void;
+    /** Gọi khi người dùng bấm thu gọn thanh công cụ bên phải */
     onHideActions: () => void;
+    /** Dòng trạng thái nhỏ ở mép trên video (vd: đang ghi hình, đang phát...) */
     status?: string;
 }
 /**
- * @param props Video, callback và công cụ của camera đang chọn.
- * @returns Bố cục ngang theo vùng an toàn, xoay UI dự phòng nếu OS không khóa ngang được.
- * @remarks Zoom 2x cho phép kéo ảnh; viewport thật xoay ngang thì bỏ phép xoay UI dự phòng.
+ * Component CameraLandscapeView: Dựng khung xem video ngang, hỗ trợ xoay dự phòng 90° và kéo khi zoom 2×.
+ * - Đầu vào: video `children`, thanh `actions`, các nút góc dưới và trạng thái zoom.
+ * - Đầu ra: Màn hình xem ngang với `PanResponder` kéo vùng ảnh khi phóng to.
  */
 export default function CameraLandscapeView(props: Props) {
     const window = useWindowDimensions();

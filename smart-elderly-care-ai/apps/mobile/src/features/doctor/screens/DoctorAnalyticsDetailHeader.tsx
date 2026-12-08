@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Thanh tiêu đề màn hình phân tích sinh hiệu chi tiết cho Bác sĩ (`DoctorAnalyticsDetailHeader`),
+ * hiển thị thẻ bệnh nhân đang chọn, nút đổi bệnh nhân, bộ lọc 7/14/30 ngày và bộ lọc chỉ số.
+ */
 // Thanh tiêu đề chi tiết phân tích sinh hiệu gồm thông tin bệnh nhân, nút đổi bệnh nhân và bộ lọc ngày, chỉ số.
 import React from 'react';
 import { View, ScrollView, TouchableOpacity, Image } from 'react-native';

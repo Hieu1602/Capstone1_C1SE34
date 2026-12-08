@@ -1,9 +1,9 @@
-// ==============================================================================
-// InAppAlertModal.tsx – Hộp thoại thông báo chuẩn Mobile App (In-App Modal)
-// ------------------------------------------------------------------------------
-// Hiển thị trực tiếp bên trong màn hình ứng dụng Mobile (cả trên Expo Web & App).
-// Tuyệt đối không bật pop-up trình duyệt ("localhost:8081 says").
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: InAppAlertModal.tsx (mobile/components)
+ * - Vai trò: Hộp thoại thông báo chuẩn nội bộ ứng dụng Mobile (thay thế `window.alert`/`Alert` mặc định của trình duyệt trên cả Expo Web & Native).
+ * - Nơi sử dụng: Render toàn cục tại root App để hiển thị các thông báo từ `useInAppAlertStore`.
+ * - Luồng dữ liệu: Lắng nghe `visible` và `alertData` từ `useInAppAlertStore` -> áp dụng biểu tượng/màu theo `type` (`error`, `success`, `warning`, `info`) -> gọi `hideAlert` rồi chạy `btn.onPress`.
+ */
 
 import React from 'react';
 import {
@@ -17,6 +17,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useInAppAlertStore, AlertButton, AlertType } from '../store/useInAppAlertStore';
 
+/** Cấu hình biểu tượng và màu sắc theo loại thông báo nội bộ (`error`, `success`, `warning`, `info`). */
 interface TypeConfig {
   icon: keyof typeof Ionicons.glyphMap;
   iconColor: string;
@@ -51,7 +52,9 @@ const TYPE_CONFIGS: Record<AlertType, TypeConfig> = {
   },
 };
 
-// Modal hiển thị hộp thoại thông báo tùy chỉnh bên trong ứng dụng
+/**
+ * Modal hiển thị hộp thoại thông báo/xác nhận tùy chỉnh đồng nhất trên cả Expo Web và React Native.
+ */
 export const InAppAlertModal: React.FC = () => {
   const { visible, alertData, hideAlert } = useInAppAlertStore();
 
@@ -63,7 +66,10 @@ export const InAppAlertModal: React.FC = () => {
   const { title, message, buttons = [], type = 'info' } = alertData;
   const config = TYPE_CONFIGS[type] || TYPE_CONFIGS.info;
 
-  // Đóng modal thông báo trước rồi mới chạy callback của nút sau 50ms để tránh xung đột đóng mở.
+  /**
+   * Đóng modal thông báo trước rồi mới thực thi callback `btn.onPress` (sau 50ms) để tránh xung đột đóng/mở modal liên tiếp.
+   * @param btn Cấu hình nút hành động mà người dùng vừa bấm.
+   */
   const handleButtonPress = (btn: AlertButton) => {
     hideAlert();
     if (btn.onPress) {

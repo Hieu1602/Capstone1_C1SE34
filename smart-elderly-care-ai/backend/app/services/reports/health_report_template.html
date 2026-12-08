@@ -133,7 +133,7 @@ tbody tr:nth-child(even){background:var(--bg)}.c{text-align:center}
   <div>{{ line_chart(daily,'hr_min','hr_avg','hr_max',hlo,hhi,60,100,10,none) }}
     <div class="sm mut">Đường đậm: nhịp tim trung bình mỗi ngày; vùng mờ: khoảng thấp nhất – cao nhất; nền xanh: 60–100 bpm (khoảng nghỉ thông thường). Đường đứt quãng = ngày không có dữ liệu.</div></div>
   <div><div class="sm mut">Thời gian theo vùng nhịp tim</div>
-    <div class="zones">{% for z in hr_zones %}<span class="z{{ loop.index }}" style="flex:{{ z.pct }}"></span>{% endfor %}</div>
+    <div class="zones">{% for z in hr_zones %}{{ ('<span class="z' ~ loop.index ~ '" style="flex:' ~ (z.pct|float) ~ '"></span>')|safe }}{% endfor %}</div>
     <ul class="leg">{% for z in hr_zones %}<li><span>{{ z.label }}</span><b>{{ z.pct }}%</b></li>{% endfor %}</ul></div>
 </div>
 <h2 style="margin-top:14px">Xu hướng SpO₂ theo ngày</h2>

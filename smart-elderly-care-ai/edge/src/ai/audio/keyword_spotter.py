@@ -1,9 +1,12 @@
 """
-keyword_spotter.py
-Offline Vietnamese emergency keyword spotting using sherpa-onnx Zipformer ASR.
-
-Runs only when YAMNet detects speech (gated) to keep Edge CPU usage minimal.
-Gracefully disables itself if sherpa-onnx or model files are unavailable.
+================================================================================
+TỔNG QUAN FILE: keyword_spotter.py (edge/src/ai/audio/)
+================================================================================
+- Vai trò: Nhận diện từ khóa kêu cứu tiếng Việt chạy hoàn toàn ngoại tuyến (Offline ASR)
+  trên thiết bị Edge Hub bằng mô hình `sherpa-onnx` Zipformer.
+- Nguyên tắc tiết kiệm CPU: Chỉ chạy khi bộ phân loại âm thanh YAMNet phát hiện có giọng nói;
+  nếu thiếu thư viện hoặc thiếu file model sẽ tự vô hiệu hóa an toàn mà không làm sập Edge Hub.
+================================================================================
 """
 
 from collections import deque
@@ -19,6 +22,7 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+# Bộ từ khóa cầu cứu tiếng Việt mặc định khi không cấu hình biến môi trường VN_EMERGENCY_KEYWORDS
 DEFAULT_VI_KEYWORDS: Tuple[str, ...] = (
     "cứu tôi",
     "cứu với",
@@ -36,8 +40,13 @@ DEFAULT_VI_KEYWORDS: Tuple[str, ...] = (
 
 
 def normalize_audio_gain(audio_chunk: np.ndarray) -> np.ndarray:
-    """Chuẩn hóa float32 mono và khuếch đại nhẹ khi tín hiệu nói nhỏ."""
+    """
+    Chuẩn hóa âm thanh về dạng float32 mono và khuếch đại nhẹ nếu người cao tuổi nói nhỏ ở xa micro.
+    - Tham số `audio_chunk`: Mảng mẫu PCM 1D hoặc 2D.
+    - Trả về: Mảng 1D float32 đã giới hạn biên độ trong `[-1.0, 1.0]`.
+    """
     waveform = np.asarray(audio_chunk, dtype=np.float32)
+    # Trộn đa kênh về mono rồi tính RMS và biên độ đỉnh để bù gain cho giọng nói nhỏ ở xa micro
     if waveform.ndim > 1:
         waveform = waveform.mean(axis=1)
     rms = float(np.sqrt(np.mean(waveform ** 2))) if waveform.size else 0.0
@@ -47,11 +56,16 @@ def normalize_audio_gain(audio_chunk: np.ndarray) -> np.ndarray:
     return np.clip(waveform, -1.0, 1.0)
 
 
+# Tập 5 dấu thanh Unicode tiếng Việt (huyền, sắc, ngã, hỏi, nặng) dùng khi chuẩn hóa NFD
 _TONE_MARKS = frozenset("\u0300\u0301\u0303\u0309\u0323")
 
 
 def normalize_vi_text(text: str) -> str:
-    """Chuẩn hóa tiếng Việt về chữ thường, bỏ thanh điệu nhưng giữ nguyên nguyên âm/đ để tránh khớp nhầm."""
+    """
+    Chuẩn hóa chuỗi tiếng Việt về chữ thường, bỏ dấu thanh (sắc/huyền/hỏi/ngã/nặng) nhưng GIỮ dấu chữ (ă, â, đ, ê, ô, ơ, ư).
+    - Tham số `text`: Văn bản cần chuẩn hóa.
+    - Trả về: Chuỗi từ cách nhau bởi 1 khoảng trắng để so khớp từ khóa ổn định hơn.
+    """
     if not text:
         return ""
     decomposed = unicodedata.normalize("NFD", text.lower())
@@ -65,6 +79,10 @@ class VietnameseKeywordSpotter:
 
     # Khởi tạo đường dẫn model Zipformer tiếng Việt, tần số mẫu, thời gian cửa sổ và danh sách từ khóa.
     def __init__(self, config: Optional[dict] = None):
+        """
+        Khởi tạo bộ bắt từ khóa tiếng Việt.
+        - `config`: Dict cấu hình tùy chọn (`keyword_model_dir`, `sample_rate`, `keyword_window_sec`, `keyword_cooldown_sec`, `vi_keywords`).
+        """
         cfg = config or {}
         default_dir = Path(__file__).resolve().parent / "models" / "zipformer-vi"
         self.model_dir = Path(
@@ -83,9 +101,11 @@ class VietnameseKeywordSpotter:
         else:
             phrases = [str(p).strip() for p in raw_keywords if str(p).strip()] or list(DEFAULT_VI_KEYWORDS)
 
+        # Tiền xử lý sẵn từng từ khóa để khớp nhanh theo ranh giới khoảng trắng lúc chạy thực tế
         self.keywords: List[Tuple[str, str]] = [
             (p, normalize_vi_text(p)) for p in phrases if normalize_vi_text(p)
         ]
+        # Bộ đệm trượt lưu cặp (timestamp, chunk) và mốc kích hoạt gần nhất để chống spam
         self._recognizer = None
         self._chunks: Deque[Tuple[float, np.ndarray]] = deque()
         self._last_trigger_at: float = -1e9
@@ -122,10 +142,14 @@ class VietnameseKeywordSpotter:
             return False
 
     def match_keyword(self, transcript: str) -> Optional[str]:
-        """Trả về từ khóa gốc đầu tiên khớp theo ranh giới từ trong transcript."""
+        """
+        Kiểm tra câu nhận dạng `transcript` có chứa từ khóa khẩn cấp nào khớp nguyên cụm từ hay không.
+        - Trả về: Từ khóa gốc đầu tiên tìm thấy, hoặc `None` nếu không khớp.
+        """
         norm_text = normalize_vi_text(transcript)
         if not norm_text:
             return None
+        # Đệm hai đầu dấu cách để bảo đảm chỉ khớp nguyên cụm từ, tránh trùng từ con bên trong
         padded = f" {norm_text} "
         for display_kw, norm_kw in self.keywords:
             if f" {norm_kw} " in padded:
@@ -142,10 +166,16 @@ class VietnameseKeywordSpotter:
         return str(stream.result.text or "")
 
     def detect(self, audio_chunk: np.ndarray, now: Optional[float] = None) -> Optional[str]:
-        """Đưa chunk 16kHz vào cửa sổ trượt và kiểm tra từ khóa khẩn cấp tiếng Việt."""
+        """
+        Đưa đoạn âm thanh 16kHz mới vào cửa sổ trượt và trả về từ khóa khẩn cấp nếu phát hiện.
+        - `audio_chunk`: Mảng PCM mới thu từ micro.
+        - `now`: Timestamp tùy chọn phục vụ kiểm thử (mặc định dùng `time.time()`).
+        - Trả về: Tên từ khóa phát hiện được hoặc `None` (hoặc đang trong thời gian chờ cooldown).
+        """
         if not self.ready or audio_chunk is None or audio_chunk.size == 0:
             return None
         now = time.time() if now is None else now
+        # Bỏ qua suy luận trong thời gian hồi (cooldown) ngay sau khi vừa phát hiện một từ khóa
         if now - self._last_trigger_at < self.cooldown_sec:
             return None
 
@@ -153,10 +183,12 @@ class VietnameseKeywordSpotter:
         if wav.ndim > 1:
             wav = wav.mean(axis=1)
 
+        # Nạp chunk mới vào hàng đợi và loại bỏ các đoạn cũ vượt quá độ dài cửa sổ trượt (window_sec)
         self._chunks.append((now, wav))
         while self._chunks and (now - self._chunks[0][0]) > self.window_sec:
             self._chunks.popleft()
 
+        # Ghép cửa sổ âm thanh, bù độ lợi và nhận dạng văn bản bằng Zipformer offline
         buf = normalize_audio_gain(np.concatenate([chunk for _, chunk in self._chunks]))
 
         transcript = self._transcribe(buf)
@@ -164,6 +196,7 @@ class VietnameseKeywordSpotter:
             logger.debug("[KeywordSpotter] Transcript: %s", transcript)
         matched = self.match_keyword(transcript)
         if matched:
+            # Xóa bộ đệm ngay sau khi khớp để tránh kích hoạt lặp lại trên cùng một câu kêu cứu
             self._chunks.clear()
             self._last_trigger_at = now
             return matched

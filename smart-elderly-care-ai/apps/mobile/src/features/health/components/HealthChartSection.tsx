@@ -1,13 +1,10 @@
-// ==============================================================================
-// TỆP: HealthChartSection.tsx
-// PHÂN HỆ: Biểu đồ Đường Sóng Dao động Nhịp tim theo Thời gian (HealthDetailScreen)
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// MÔ TẢ CHỨC NĂNG:
-//   - Vẽ biểu đồ đường sóng (Line Chart) trực quan hóa biến thiên nhịp tim theo giờ/ngày.
-//   - Tự động đánh dấu nổi bật (Highlight Pin 📍) điểm dữ liệu gần nhất với mốc thời gian
-//     mà người dùng đang kéo trên Thanh tua dòng thời gian (Timeline Scrubber).
-//   - Hiển thị màn hình Empty State khi ngày/tuần/tháng được chọn chưa có dữ liệu đo.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: HealthChartSection.tsx (apps/mobile/src/features/health/components/HealthChartSection.tsx)
+ * - Vai trò: Vẽ biểu đồ đường sóng (SVG Bezier Line Chart) trực quan hóa biến thiên nhịp tim theo giờ/ngày,
+ *   vẽ 2 đường ngưỡng cảnh báo `hrMin`/`hrMax` và đánh dấu điểm dữ liệu khớp với thanh tua thời gian (Timeline Scrubber).
+ * - Nơi sử dụng: Màn hình Chi tiết Sức khỏe (`HealthDetailScreen`) trong `apps/mobile` (Tác giả gốc: Phan Nguyễn Giáng My).
+ * - Luồng dữ liệu: Nhận mảng `chartData`, `scrubberMinutes`, `hrMin`, `hrMax` -> tính đường cong SVG bằng `useMemo` -> render SVG hoặc Empty State.
+ */
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, Dimensions } from 'react-native';
@@ -18,28 +15,48 @@ import { Shadows } from '../../../theme/colors';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
-// Cấu trúc một điểm dữ liệu trên biểu đồ nhịp tim
+/** Cấu trúc một điểm dữ liệu trên biểu đồ nhịp tim. */
 interface ChartPoint {
+  /** Nhãn trục hoành hiển thị (ví dụ giờ hoặc ngày). */
   label: string;
+  /** Giá trị nhịp tim (bpm) tại thời điểm đo. */
   hr: number;
+  /** ID bản ghi dữ liệu gốc (tùy chọn). */
   id?: any;
+  /** Mốc phút trong ngày (0..1439) dùng để đối chiếu với thanh tua thời gian. */
   minute?: number;
 }
 
+/** Props đầu vào cho component biểu đồ nhịp tim HealthChartSection. */
 interface HealthChartSectionProps {
+  /** Tiêu đề chính của khối biểu đồ (ví dụ: Nhịp tim theo giờ). */
   chartTitle: string;
+  /** Dòng mô tả phụ hiển thị bên dưới tiêu đề. */
   chartSubtitle: string;
+  /** Chuỗi giá trị nhịp tim trung bình đã định dạng để hiển thị nhanh. */
   chartAvg: string;
+  /** Mảng các điểm dữ liệu nhịp tim dùng để vẽ đường sóng SVG. */
   chartData: ChartPoint[];
+  /** Bản ghi sinh hiệu gần nhất với vị trí thanh tua hiện tại (nếu có). */
   closestVital?: any;
+  /** Vị trí phút hiện tại trên thanh tua thời gian để đánh dấu ghim trên đồ thị. */
   scrubberMinutes?: number;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors: any;
-  /** Ngưỡng cảnh báo nhịp tim của bệnh nhân – vạch tham chiếu trên biểu đồ */
+  /** Ngưỡng nhịp tim thấp cảnh báo của bệnh nhân – dùng vẽ đường tham chiếu dưới trên biểu đồ. */
   hrMin: number;
+  /** Ngưỡng nhịp tim cao cảnh báo của bệnh nhân – dùng vẽ đường tham chiếu trên trên biểu đồ. */
   hrMax: number;
 }
 
+/**
+ * Biểu đồ đường sóng SVG hiển thị diễn biến nhịp tim, vạch ngưỡng tham chiếu và điểm ghim theo thanh tua thời gian.
+ *
+ * @param props Dữ liệu điểm nhịp tim, ngưỡng tham chiếu và thông số giao diện.
+ * @returns Khối thẻ chứa biểu đồ SVG hoặc trạng thái trống khi chưa có dữ liệu.
+ */
 export const HealthChartSection: React.FC<HealthChartSectionProps> = React.memo(({
   chartTitle,
   chartSubtitle,
@@ -57,6 +74,7 @@ export const HealthChartSection: React.FC<HealthChartSectionProps> = React.memo(
 
   const chartHeight = 150;
   const pointSpacing = 46;
+  // Chuẩn hóa chuỗi dữ liệu biểu đồ an toàn để tránh lỗi render khi rỗng
   const safeChartData = useMemo(
     () =>
       (chartData || []).filter(
