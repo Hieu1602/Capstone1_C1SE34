@@ -8,6 +8,25 @@ import { Navbar } from './Navbar';
 import { adminWebSocket } from '../../services/websocket';
 import { AlertTriangle, X } from 'lucide-react';
 
+const NON_ADMIN_ALERT_RE = /MEDICATION|PRESCRIPTION|APPOINTMENT|REMINDER|VITAL|HEART_RATE|SPO2|FALL|SOS/i;
+const NON_ADMIN_MSG_RE = /uống thuốc|đơn thuốc|tái khám|lịch hẹn|nhắc lại|nhịp tim|spo2|té ngã/i;
+const ADMIN_SYSTEM_ALERT_RE = /SYSTEM|ERROR|FAIL|OFFLINE|DISCONNECT|SECURITY|LOCK|ANOMALY|SERVICE|DB_|REDIS|MQTT|CRASH|TIMEOUT/i;
+
+function isAdminSystemAlert(event: any): boolean {
+  const payloadData = event?.data || {};
+  const alertType = String(payloadData.alert_type || event?.alert_type || event?.type || '');
+  const message = String(payloadData.message || event?.message || '');
+  const level = String(payloadData.alert_level || event?.alert_level || '').toUpperCase();
+
+  if (NON_ADMIN_ALERT_RE.test(alertType) || NON_ADMIN_MSG_RE.test(message)) {
+    return false;
+  }
+  if (ADMIN_SYSTEM_ALERT_RE.test(alertType) || ADMIN_SYSTEM_ALERT_RE.test(message)) {
+    return true;
+  }
+  return level === 'CRITICAL' || level === 'ERROR';
+}
+
 export const MainLayout: React.FC = () => {
   const [latestAlert, setLatestAlert] = useState<{
     id?: string;
@@ -19,10 +38,10 @@ export const MainLayout: React.FC = () => {
   useEffect(() => {
     adminWebSocket.connect();
     const unsubscribe = adminWebSocket.subscribe((event) => {
-      if (event.type === 'ALERT_NEW' || event.alert_type || event.message) {
+      if ((event.type === 'ALERT_NEW' || event.alert_type || event.message) && isAdminSystemAlert(event)) {
         const payloadData = event.data || {};
-        const msg = payloadData.message || event.message || 'Phát hiện sự cố bất thường từ thiết bị!';
-        const loc = payloadData.location || event.location || 'Trong nhà';
+        const msg = payloadData.message || event.message || 'Phát hiện sự cố bất thường từ hệ thống!';
+        const loc = payloadData.location || event.location || 'Hệ thống';
         setLatestAlert({
           id: payloadData.id || event.id,
           message: msg,
