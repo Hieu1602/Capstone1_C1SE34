@@ -15,6 +15,7 @@ export interface HousePermissions {
   is_owner: boolean;
 }
 
+// Selector kiểm tra người dùng hiện tại có phải chủ nhà hoặc admin
 export const selectIsOwner = (state: { userRole?: string | null; role?: string | null; permissions?: HousePermissions | null }): boolean => {
   return Boolean(
     state.userRole === 'admin' ||
@@ -26,6 +27,7 @@ export const selectIsOwner = (state: { userRole?: string | null; role?: string |
   );
 };
 
+// Selector kiểm tra người dùng hiện tại có quyền xem camera không
 export const selectCanViewCamera = (state: { userRole?: string | null; role?: string | null; permissions?: HousePermissions | null }): boolean => {
   if (selectIsOwner(state)) return true;
   return Boolean(state.permissions?.can_view_camera);
@@ -100,6 +102,7 @@ type AuthSet = (
   replace?: boolean
 ) => void;
 
+// Khởi tạo state và các action xác thực, quyền, hồ sơ cho store
 const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', AuthStoreState]]> = (
   set: AuthSet,
   get

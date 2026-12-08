@@ -43,6 +43,7 @@ type Row = {
   comments: string;
 };
 
+// Lưu hoặc cập nhật dòng kết quả kiểm thử vào tệp JSON và Markdown.
 function recordRow(row: Row) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: Row[] = [];
@@ -74,12 +75,14 @@ function recordRow(row: Row) {
   fs.writeFileSync(RESULTS_MD, lines.join('\n'), 'utf8');
 }
 
+// Chụp ảnh màn hình trang hiện tại và đính kèm vào báo cáo Playwright.
 async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const png = await page.screenshot({ path: path.join(SHOT_DIR, filename), fullPage: false });
   await testInfo.attach(filename, { body: png, contentType: 'image/png' });
 }
 
+// Thực thi đồng bộ đoạn mã Python trong thư mục backend và trả về kết quả.
 function runPy(script: string): string {
   return execFileSync('py', ['-3.14', '-c', script], {
     cwd: BACKEND_DIR,
@@ -91,6 +94,7 @@ function runPy(script: string): string {
 let houseAId = '';
 let houseBId = '';
 
+// Khởi tạo dữ liệu người dùng, căn nhà và hồ sơ người cao tuổi mẫu.
 function seedHouseholdActors() {
   const out = runPy(`
 import asyncio, asyncpg, uuid, json
@@ -138,6 +142,7 @@ asyncio.run(main())
   houseBId = parsed.hb;
 }
 
+// Xóa dữ liệu hộ gia đình, thành viên và người dùng thử nghiệm trong PostgreSQL.
 function cleanupHouseholdActors() {
   try {
     runPy(`
@@ -155,6 +160,7 @@ asyncio.run(main())
   } catch {}
 }
 
+// Mở ứng dụng web di động và đăng nhập qua giao diện bằng số điện thoại.
 async function loginUI(page: Page, localPhone: string, pwd: string) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(MOBILE_WEB_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });

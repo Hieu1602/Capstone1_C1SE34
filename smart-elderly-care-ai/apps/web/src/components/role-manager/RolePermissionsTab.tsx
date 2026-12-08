@@ -12,6 +12,7 @@ interface RolePermissionsTabProps {
   onToggleCategoryPermissions: (cat: PermissionCategory, enableAll: boolean) => void;
 }
 
+// Tab tìm kiếm và bật tắt phân quyền theo từng nhóm cho vai trò
 export const RolePermissionsTab: React.FC<RolePermissionsTabProps> = ({
   draftRole,
   isEditMode,

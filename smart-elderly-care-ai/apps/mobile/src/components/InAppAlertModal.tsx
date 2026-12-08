@@ -51,6 +51,7 @@ const TYPE_CONFIGS: Record<AlertType, TypeConfig> = {
   },
 };
 
+// Modal hiển thị hộp thoại thông báo tùy chỉnh bên trong ứng dụng
 export const InAppAlertModal: React.FC = () => {
   const { visible, alertData, hideAlert } = useInAppAlertStore();
 

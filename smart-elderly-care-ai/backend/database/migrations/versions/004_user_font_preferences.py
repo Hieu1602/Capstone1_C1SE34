@@ -14,6 +14,7 @@ branch_labels = None
 depends_on = None
 
 
+# Thêm hai cột tùy chọn cỡ chữ giao diện vào bảng users.
 def upgrade() -> None:
     op.add_column(
         "users",
@@ -25,6 +26,7 @@ def upgrade() -> None:
     )
 
 
+# Xóa hai cột tùy chọn cỡ chữ giao diện khỏi bảng users.
 def downgrade() -> None:
     op.drop_column("users", "custom_font_scale")
     op.drop_column("users", "font_size_mode")

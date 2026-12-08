@@ -1,3 +1,4 @@
+// Tập hợp các component giao diện chính trên Trang chủ Bác sĩ (lời mời, cảnh báo lâm sàng, chọn bệnh nhân và thẻ Hero sinh hiệu)
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +31,7 @@ interface DoctorInviteCardProps {
   onRespond: (invite: any, action: 'accept' | 'reject') => void;
 }
 
+/** Thẻ hiển thị lời mời tham gia căn nhà với vai trò Bác sĩ gia đình kèm nút Chấp nhận / Từ chối */
 export const DoctorInviteCard: React.FC<DoctorInviteCardProps> = ({
   invite,
   isDarkMode,
@@ -93,6 +95,7 @@ interface ClinicalWarningsSectionProps {
   onBookAppointment: () => void;
 }
 
+/** Khu vực hiển thị tối đa 2 bệnh nhân có cảnh báo sinh hiệu lâm sàng (DANGER/WARNING) */
 export const ClinicalWarningsSection: React.FC<ClinicalWarningsSectionProps> = ({
   warningPatients,
   isDarkMode,
@@ -185,6 +188,7 @@ interface PatientQuickStripProps {
   onSelectPatient: (patientId: string) => void;
 }
 
+/** Dải avatar cuộn ngang cho phép bác sĩ chuyển nhanh bệnh nhân đang theo dõi */
 export const PatientQuickStrip: React.FC<PatientQuickStripProps> = ({
   patients,
   activePatientId,
@@ -211,6 +215,7 @@ export const PatientQuickStrip: React.FC<PatientQuickStripProps> = ({
         {patients.map((p) => {
           const isSelected = p.id === activePatientId;
           const online = isPatientOnline(p, nowMs);
+          // Màu viền avatar phản ánh trạng thái trực tuyến và mức độ sinh hiệu
           const ringColor = !online ? '#CBD5E1' : p.health_status === 'DANGER' ? '#EF4444' : p.health_status === 'WARNING' ? '#F59E0B' : '#10B981';
 
           return (
@@ -260,8 +265,10 @@ interface HeroHealthCardProps {
   onPress: (patientId: string) => void;
 }
 
+/** Thẻ Hero tổng quan sức khỏe bệnh nhân gồm điểm an toàn (/100), nhịp tim, SpO2 và thiết bị Smartband */
 export const HeroHealthCard: React.FC<HeroHealthCardProps> = ({ patient, nowMs, onPress }) => {
   if (!patient) return null;
+  // Tính điểm an toàn và nhãn trạng thái dựa trên tín hiệu trực tuyến
   const activeOnline = isPatientOnline(patient, nowMs);
   const safetyScore = getSafetyScore(patient, activeOnline);
   const statusColor = !activeOnline

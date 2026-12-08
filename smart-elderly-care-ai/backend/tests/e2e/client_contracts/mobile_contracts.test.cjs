@@ -234,15 +234,15 @@ test('T1-F13-03 DoctorAppointmentsScreen subscribes to alertsWS, sorts chronolog
 });
 
 test('T1-F13-04 FamilyAppointmentsModal syncs stores after confirmAppointment', () => {
-  const { code } = parseTsAst(p('features/dashboard/components/FamilyAppointmentsModal.tsx'));
+  const { code } = parseTsAst(p('features/home/components/FamilyAppointmentsModal.tsx'));
   assert.match(code, /handleConfirmAppointment[\s\S]*?(useVitalStore|useAlertStore|acknowledgeIncident|fetchNotifications)/);
 });
 
 test('T1-F13-05 HomeScreen, AlertsListScreen, PatientMedicalRecordScreen, and mobile api.ts pass real patient UUID without "1" fallback', () => {
   for (const rel of [
-    'features/dashboard/screens/HomeScreen.tsx',
+    'features/home/screens/HomeScreen.tsx',
     'features/alerts/screens/AlertsListScreen.tsx',
-    'features/dashboard/screens/PatientMedicalRecordScreen.tsx',
+    'features/health/screens/PatientMedicalRecordScreen.tsx',
     'services/api.ts',
   ]) {
     const { code } = parseTsAst(p(rel));
@@ -311,7 +311,7 @@ test('T2-F13-04 DoctorHomeScreen clears AsyncStorage nextAppointment when nextAp
 });
 
 test('T2-F13-05 Mobile family screens & api.ts have zero hardcoded numeric 1 or "1" patientId fallbacks', () => {
-  const recordCode = parseTsAst(p('features/dashboard/screens/PatientMedicalRecordScreen.tsx')).code;
+  const recordCode = parseTsAst(p('features/health/screens/PatientMedicalRecordScreen.tsx')).code;
   assert.equal(/fetchPatientRecord\(\s*1\s*,|updatePatientRecord\(\s*1\s*,|enrollPatientFace\(\s*1\s*,/.test(recordCode), false, 'PatientMedicalRecordScreen must NOT hardcode fallback ID 1');
   const apiCode = parseTsAst(p('services/api.ts')).code;
   assert.equal(/completeAppointment:\s*\(\s*appointmentId:\s*string\s*\)\s*=>/.test(apiCode), false, 'mobile doctorApi.completeAppointment should accept optional clinicalNotes');

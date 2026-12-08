@@ -16,6 +16,7 @@ export interface Measurement {
   measuredAt: Date;
 }
 
+// Giải mã chuỗi Base64 thành mảng byte Uint8Array
 export function base64ToBytes(base64: string): Uint8Array {
   const binaryString = typeof atob !== 'undefined'
     ? atob(base64)
@@ -27,6 +28,7 @@ export function base64ToBytes(base64: string): Uint8Array {
   return bytes;
 }
 
+// Lớp quản lý kết nối BLE và đọc nhịp tim từ thiết bị đeo
 export class WearableManager {
   private manager: BleManager | null = null;
   private device: Device | null = null;
@@ -39,6 +41,7 @@ export class WearableManager {
   static TEMPERATURE_SERVICE = '1809';
   static TEMPERATURE_CHAR = '2A1C';
 
+  // Khởi tạo và trả về đối tượng BleManager trên thiết bị di động
   private getManager(): BleManager | null {
     if (Platform.OS === 'web' || !BleManagerClass) return null;
     if (!this.manager) {
@@ -51,6 +54,7 @@ export class WearableManager {
     return this.manager;
   }
 
+  // Xin quyền quét Bluetooth và vị trí trên hệ điều hành Android
   private async requestPermissions(): Promise<boolean> {
     if (Platform.OS === 'android') {
       const granted = await PermissionsAndroid.requestMultiple([
@@ -63,6 +67,7 @@ export class WearableManager {
     return true;
   }
 
+  // Quét, kết nối thiết bị nhịp tim BLE và dự phòng bằng HealthKit
   async start(callback: (m: Measurement) => void): Promise<void> {
     const mgr = this.getManager();
     if (!mgr) return;
@@ -88,6 +93,7 @@ export class WearableManager {
     );
   }
 
+  // Đăng ký nhận và giải mã dữ liệu nhịp tim từ characteristic BLE
   private subscribe(device: Device, callback: (m: Measurement) => void) {
     const sub = device.monitorCharacteristicForService(
       WearableManager.HEART_RATE_SERVICE,
@@ -105,6 +111,7 @@ export class WearableManager {
     this.subscriptions.push(sub);
   }
 
+  // Đọc dữ liệu nhịp tim gần nhất từ HealthKit khi BLE thất bại
   private async fallbackHealthKit(callback: (m: Measurement) => void) {
     if (Platform.OS === 'web') return;
     try {
@@ -129,6 +136,7 @@ export class WearableManager {
     }
   }
 
+  // Hủy đăng ký, ngắt kết nối thiết bị và dừng quét BLE
   async stop(): Promise<void> {
     this.subscriptions.forEach(s => s.remove());
     this.subscriptions = [];

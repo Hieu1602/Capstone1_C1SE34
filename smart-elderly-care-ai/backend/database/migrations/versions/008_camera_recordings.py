@@ -8,6 +8,7 @@ branch_labels = None
 depends_on = None
 
 
+# Tạo bảng camera_recordings lưu trữ thông tin các đoạn video ghi hình camera.
 def upgrade():
     op.create_table("camera_recordings",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -22,5 +23,6 @@ def upgrade():
     op.create_index("ix_camera_recordings_incident_id", "camera_recordings", ["incident_id"])
 
 
+# Xóa bảng camera_recordings khi hoàn tác migration.
 def downgrade():
     op.drop_table("camera_recordings")

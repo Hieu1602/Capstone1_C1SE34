@@ -50,6 +50,7 @@ const getBaseUrl = (): string => {
 
 export const BASE_URL: string = getBaseUrl();
 
+// Chuẩn hóa URL máy chủ tùy chỉnh, cập nhật API và lưu vào AsyncStorage.
 export const setCustomServerUrl = async (url: string) => {
   let formatted = url.trim();
   if (!formatted.startsWith('http://') && !formatted.startsWith('https://')) {
@@ -64,6 +65,7 @@ export const setCustomServerUrl = async (url: string) => {
   return formatted;
 };
 
+// Đọc URL máy chủ đã lưu từ AsyncStorage hoặc trả về URL mặc định.
 export const getCustomServerUrl = async (): Promise<string> => {
   try {
     const saved = await AsyncStorage.getItem('custom_server_url');

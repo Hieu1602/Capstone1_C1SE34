@@ -27,6 +27,7 @@ class LocalSpeaker:
 
     ALERT_SOUND_PATH = "src/assets/alert.wav"  # Còi SOS khẩn cấp
 
+    # Khởi tạo loa cục bộ với trạng thái bật, ngôn ngữ, âm lượng và khóa.
     def __init__(self, config: dict):
         self.enabled: bool = config.get("enabled", True)
         self.language: str = config.get("language", "vi")

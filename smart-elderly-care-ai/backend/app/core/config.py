@@ -25,6 +25,7 @@ for _p in _SEARCH_PATHS:
         break
 
 
+# Lớp cấu hình chính của ứng dụng nạp các biến môi trường từ tệp env.
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env", "../../.env"),
@@ -37,6 +38,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Smart Elderly Care AI"
     DEBUG: bool = False
 
+    # Bộ kiểm tra Pydantic chuyển đổi giá trị cấu hình DEBUG sang kiểu boolean.
     @field_validator("DEBUG", mode="before")
     @classmethod
     def parse_debug(cls, v):
@@ -96,26 +98,32 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("AWS_REGION", "MINIO_REGION", "AWS_DEFAULT_REGION", "S3_REGION"),
     )
 
+    # Thuộc tính trả về khóa truy cập MINIO_ACCESS_KEY tương thích với cấu hình AWS.
     @property
     def AWS_ACCESS_KEY_ID(self) -> str:
         return self.MINIO_ACCESS_KEY
 
+    # Thuộc tính trả về khóa bí mật MINIO_SECRET_KEY tương thích với cấu hình AWS.
     @property
     def AWS_SECRET_ACCESS_KEY(self) -> str:
         return self.MINIO_SECRET_KEY
 
+    # Thuộc tính trả về địa chỉ MINIO_ENDPOINT tương thích với cấu hình AWS S3.
     @property
     def AWS_S3_ENDPOINT(self) -> str:
         return self.MINIO_ENDPOINT
 
+    # Thuộc tính trả về tên bucket sự cố MINIO_BUCKET_INCIDENTS cho cấu hình S3.
     @property
     def AWS_S3_BUCKET_INCIDENTS(self) -> str:
         return self.MINIO_BUCKET_INCIDENTS
 
+    # Thuộc tính trả về cờ bảo mật MINIO_SECURE tương thích với cấu hình AWS S3.
     @property
     def AWS_S3_SECURE(self) -> bool:
         return self.MINIO_SECURE
 
+    # Thuộc tính trả về vùng lưu trữ MINIO_REGION tương thích với cấu hình AWS.
     @property
     def AWS_REGION(self) -> str:
         return self.MINIO_REGION
@@ -167,6 +175,7 @@ class Settings(BaseSettings):
     AUTO_LOCK_MAX_FAILED_ATTEMPTS: int = 5  # Số lần nhập sai pass tối đa trước khi khóa tự động
 
 
+# Khởi tạo và lưu cache đối tượng cấu hình Settings duy nhất cho ứng dụng.
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

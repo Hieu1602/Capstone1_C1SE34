@@ -11,6 +11,7 @@ interface Props {
     hint?: string;
 }
 
+// Giới hạn và làm tròn giá trị âm lượng trong khoảng từ 0 đến 100.
 const clampVolume = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
 
 /** Hiển thị nhãn, phần trăm và thanh trượt âm lượng 0-100. */

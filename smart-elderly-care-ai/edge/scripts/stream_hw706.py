@@ -64,11 +64,13 @@ def _send_to_backend(hr: int, battery: int | None):
         pass
 
 
+# Xử lý sự kiện mất kết nối BLE HW706 và bật cờ chờ kết nối lại.
 def on_disconnected(client):
     print("\n⚠️ [BLE] Mất kết nối tới HW706! Đang chờ kết nối lại...", flush=True)
     disconnected_event.set()
 
 
+# Giải mã gói nhịp tim BLE, đẩy lên backend và in trạng thái nhịp tim.
 def handle_hr_data(sender, data: bytearray):
     global readings_count
     readings_count += 1
@@ -123,6 +125,7 @@ def handle_hr_data(sender, data: bytearray):
     )
 
 
+# Kết nối liên tục thiết bị BLE HW706, đọc pin và nhận dữ liệu nhịp tim.
 async def main():
     global current_battery
     try:

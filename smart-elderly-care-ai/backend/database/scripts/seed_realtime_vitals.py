@@ -13,6 +13,7 @@ ctx.verify_mode = ssl.CERT_NONE
 DB_HOST = "13.238.149.53"
 DB_PASS = "Seca2026"
 
+# Nạp dữ liệu thiết bị và sinh hiệu thời gian thực mẫu vào PostgreSQL.
 async def seed():
     conn = await asyncpg.connect(host=DB_HOST, port=5432, user="postgres", password=DB_PASS, database="postgres", ssl=ctx)
     print("🔄 Đang nạp thiết bị và dữ liệu sinh hiệu thời gian thực...")

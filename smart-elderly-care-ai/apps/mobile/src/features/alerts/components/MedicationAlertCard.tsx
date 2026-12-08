@@ -6,6 +6,9 @@ import { Colors, Shadows } from '../../../theme/colors';
 import type { ReminderItem } from '../../../store/usePatientStore';
 import type { DoseSlotGroup } from '../../doctor/utils/prescriptionUtils';
 
+/**
+ * Tính trạng thái cữ uống thuốc (đã uống, quá giờ > 15 phút, hoặc sắp đến giờ).
+ */
 export const getMedicationStatus = (item: Pick<DoseSlotGroup<ReminderItem>, 'time' | 'taken' | 'takenAt'>) => {
   if (item.taken) {
     return {
@@ -52,6 +55,9 @@ export const getMedicationStatus = (item: Pick<DoseSlotGroup<ReminderItem>, 'tim
   };
 };
 
+/**
+ * Thẻ nhắc uống thuốc theo từng cữ với các nút xác nhận, nhắc lại và phát loa Edge Hub.
+ */
 interface MedicationAlertCardProps {
   item: DoseSlotGroup<ReminderItem>;
   isDarkMode: boolean;
@@ -62,6 +68,7 @@ interface MedicationAlertCardProps {
   onReplaySpeaker: (slot: DoseSlotGroup<ReminderItem>) => void;
 }
 
+// Thẻ nhắc uống thuốc với nút xác nhận, báo lại hoặc phát loa
 export const MedicationAlertCard: React.FC<MedicationAlertCardProps> = ({
   item,
   isDarkMode,

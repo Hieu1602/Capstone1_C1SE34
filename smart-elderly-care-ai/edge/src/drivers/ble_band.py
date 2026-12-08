@@ -52,6 +52,7 @@ class BLEBandDriver:
     BATTERY_SERVICE_UUID    = "0000180f-0000-1000-8000-00805f9b34fb"
     BATTERY_LEVEL_UUID      = "00002a19-0000-1000-8000-00805f9b34fb"
 
+    # Khởi tạo driver vòng đeo BLE với MAC, UUID dịch vụ và chu kỳ kết nối lại.
     def __init__(self, config: dict):
         self.device_mac: str = config.get("device_mac", "")
         self.device_name: str = config.get("device_name", "")

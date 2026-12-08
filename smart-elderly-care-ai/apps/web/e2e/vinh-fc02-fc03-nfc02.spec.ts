@@ -36,6 +36,7 @@ type Row = {
   comments: string;
 };
 
+// Lưu hoặc cập nhật dòng kết quả kiểm thử vào tệp JSON và Markdown.
 function recordRow(row: Row) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: Row[] = [];
@@ -67,12 +68,14 @@ function recordRow(row: Row) {
   fs.writeFileSync(RESULTS_MD, lines.join('\n'), 'utf8');
 }
 
+// Chụp ảnh màn hình trang hiện tại và đính kèm vào báo cáo Playwright.
 async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const png = await page.screenshot({ path: path.join(SHOT_DIR, filename), fullPage: false });
   await testInfo.attach(filename, { body: png, contentType: 'image/png' });
 }
 
+// Tự động nhấn đóng các hộp thoại thông báo đang hiển thị trên trang.
 async function dismissAlertIfAny(page: Page) {
   for (const label of ['Đồng ý', 'Đã hiểu', 'Đóng', 'Thử lại', 'OK']) {
     const btn = page.getByText(label, { exact: true }).last();
@@ -83,6 +86,7 @@ async function dismissAlertIfAny(page: Page) {
   }
 }
 
+// Thực thi đồng bộ đoạn mã Python trong thư mục backend và trả về kết quả.
 function runPy(script: string): string {
   return execFileSync('py', ['-3.14', '-c', script], {
     cwd: BACKEND_DIR,
@@ -91,6 +95,7 @@ function runPy(script: string): string {
   }).trim();
 }
 
+// Đặt lại trạng thái mở khóa hoặc tạo mới người dùng thử nghiệm trong PostgreSQL.
 function resetDisposableUser(lockResetOnly = false) {
   runPy(`
 import asyncio, asyncpg, uuid
@@ -130,6 +135,7 @@ print('OK')
 `);
 }
 
+// Xóa dữ liệu nhà và người dùng thử nghiệm tạm thời khỏi cơ sở dữ liệu.
 function cleanupDisposableUsers() {
   try {
     runPy(`
@@ -153,6 +159,7 @@ print('CLEANED')
   } catch {}
 }
 
+// Mở giao diện ứng dụng di động trên web và chờ màn hình chào tải xong.
 async function openWelcomeScreen(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(MOBILE_WEB_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -179,6 +186,7 @@ async function openWelcomeScreen(page: Page) {
   }
 }
 
+// Điều hướng từ màn hình chào sang biểu mẫu đăng nhập nếu chưa hiển thị.
 async function openLoginScreen(page: Page) {
   await openWelcomeScreen(page);
   const phoneInput = page.getByPlaceholder('Nhập số điện thoại');
@@ -199,6 +207,7 @@ async function openLoginScreen(page: Page) {
   }
 }
 
+// Mở màn hình đăng ký từ trang chào và xác nhận điều khoản sử dụng.
 async function openRegisterFormScreen(page: Page) {
   await openWelcomeScreen(page);
   const termsPrompt = page.getByText(/Bằng cách tiếp tục, bạn đồng ý với/i).first();

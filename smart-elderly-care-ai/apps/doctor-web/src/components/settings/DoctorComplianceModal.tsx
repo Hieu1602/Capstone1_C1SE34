@@ -1,8 +1,10 @@
+// Modal hiển thị chính sách bảo mật dữ liệu y tế và cam kết tuân thủ dành cho bác sĩ
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ShieldCheck, X } from 'lucide-react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
+/** Nội dung các điều khoản bảo mật dữ liệu y tế và nhật ký kiểm toán */
 export const COMPLIANCE_SECTIONS = [
   {
     title: '1. Tiêu chuẩn Dữ liệu Y tế Quốc tế & Bảo mật Đa lớp',
@@ -18,10 +20,12 @@ export const COMPLIANCE_SECTIONS = [
   },
 ];
 
+/** Props cho modal chính sách bảo mật dữ liệu */
 export interface DoctorComplianceModalProps {
   onClose: () => void;
 }
 
+/** Modal trình bày các điều khoản bảo mật dữ liệu bệnh nhân và nút xác nhận đã hiểu */
 export const DoctorComplianceModal: React.FC<DoctorComplianceModalProps> = ({ onClose }) => {
   useBodyScrollLock();
 

@@ -17,6 +17,7 @@ from sqlalchemy.sql import func
 from app.core.database import Base
 
 
+# Model SQLAlchemy ánh xạ bảng system_notifications lưu tiêu đề và nội dung thông báo hệ thống
 class SystemNotification(Base):
     __tablename__ = "system_notifications"
 

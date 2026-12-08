@@ -26,6 +26,7 @@ import { useTheme } from '../../../store/useThemeStore';
 import { MapLocationPickerModal } from '../components/MapLocationPickerModal';
 import { resolveAddressFromCoords, uniqueAddressParts } from '../utils/geocode';
 
+// Màn hình gọi cứu hộ SOS và chặn quyền truy cập với bác sĩ
 export default function EmergencySOSScreen({ navigation }: any) {
   const blocked = useAuthStore((s) => s.viewRole === 'DOCTOR' || String(s.role || '').toLowerCase() === 'doctor');
   if (blocked) {
@@ -48,6 +49,7 @@ export default function EmergencySOSScreen({ navigation }: any) {
   return <EmergencySOSForm navigation={navigation} />;
 }
 
+// Biểu mẫu nhập địa chỉ, tọa độ, ảnh và thông tin gửi tín hiệu SOS
 function EmergencySOSForm({ navigation }: any) {
   const { colors } = useTheme();
   const { userName, full_name, userPhone, phone_number } = useAuthStore();

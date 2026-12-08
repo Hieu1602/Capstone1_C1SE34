@@ -30,12 +30,14 @@ DOCTOR_WEB_CONTRACTS = CLIENT_CONTRACTS_DIR / "doctor_web_contracts.test.cjs"
 MOBILE_CONTRACTS = CLIENT_CONTRACTS_DIR / "mobile_contracts.test.cjs"
 
 
+# Tạo mốc thời gian UTC trong tương lai theo số ngày, giờ, phút.
 def _future_utc(days: int = 2, hour: int = 9, minute: int = 0) -> datetime:
     return (datetime.now(timezone.utc) + timedelta(days=days)).replace(
         hour=hour, minute=minute, second=0, microsecond=0
     )
 
 
+# Gửi yêu cầu POST tạo lịch hẹn bác sĩ với dữ liệu mặc định.
 async def _create_apt(
     client,
     headers: dict,
@@ -69,6 +71,7 @@ async def test_t2_f01_01_back_to_back_slots_allowed(
     assert r2.status_code == 201, r2.text
 
 
+# Kiểm thử từ chối lịch hẹn trùng một phần trong khung 60 phút.
 async def test_t2_f01_02_partial_overlap_inside_stored_60m_window_rejected(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -78,6 +81,7 @@ async def test_t2_f01_02_partial_overlap_inside_stored_60m_window_rejected(
     assert r2.status_code == 409
 
 
+# Kiểm thử phát hiện trùng lịch khi dùng múi giờ +07:00 và chuẩn Z.
 async def test_t2_f01_03_cross_timezone_offset_vs_z_overlap_detected(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -88,6 +92,7 @@ async def test_t2_f01_03_cross_timezone_offset_vs_z_overlap_detected(
     assert r2.status_code == 409
 
 
+# Kiểm thử lịch đã hủy hoặc hoàn thành không chặn đặt lại khung giờ.
 async def test_t2_f01_04_cancelled_and_completed_do_not_block_same_slot(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -113,6 +118,7 @@ async def test_t2_f01_04_cancelled_and_completed_do_not_block_same_slot(
     assert r3.status_code == 201
 
 
+# Kiểm thử PUT cho phép dời lịch chính mình nhưng chặn đè lịch kế bên.
 async def test_t2_f01_05_put_exclude_id_allows_self_shift_blocks_neighbor(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -148,6 +154,7 @@ async def test_t2_f02_01_malformed_patient_id_rejected_on_doctor_get(
         assert res.status_code == 400, f"Expected 400 for patient_id={bad}, got {res.status_code}"
 
 
+# Kiểm thử POST lịch hẹn bác sĩ từ chối mã bệnh nhân sai định dạng.
 async def test_t2_f02_02_malformed_patient_id_rejected_on_doctor_post(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -164,6 +171,7 @@ async def test_t2_f02_02_malformed_patient_id_rejected_on_doctor_post(
         assert res.status_code in (400, 422), f"Expected 400/422 for patient_id={bad}, got {res.status_code}"
 
 
+# Kiểm thử POST lịch hẹn bác sĩ trả 404 với UUID bệnh nhân không tồn tại.
 async def test_t2_f02_03_nonexistent_patient_uuid_rejected_on_doctor_post(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -179,6 +187,7 @@ async def test_t2_f02_03_nonexistent_patient_uuid_rejected_on_doctor_post(
     assert res.status_code == 404
 
 
+# Kiểm thử các route bệnh nhân từ chối mã bệnh nhân không phải UUID hợp lệ.
 async def test_t2_f02_04_malformed_patient_id_rejected_on_patient_routes(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -193,6 +202,7 @@ async def test_t2_f02_04_malformed_patient_id_rejected_on_patient_routes(
         assert p.status_code in (400, 422), f"POST /patients/{bad}/appointments returned {p.status_code}"
 
 
+# Kiểm thử POST lịch hẹn theo bệnh nhân trả 404 khi UUID không tồn tại.
 async def test_t2_f02_05_nonexistent_patient_uuid_returns_404_on_patient_post(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -221,6 +231,7 @@ async def test_t2_f03_01_put_missing_appointment_returns_404(
     assert res.status_code == 404
 
 
+# Kiểm thử PUT từ chối lịch đã hoàn thành hoặc đã hủy thay vì trả 404.
 async def test_t2_f03_02_put_completed_or_cancelled_rejected_not_404(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -240,6 +251,7 @@ async def test_t2_f03_02_put_completed_or_cancelled_rejected_not_404(
     assert u2.status_code in (400, 409)
 
 
+# Kiểm thử kiểm soát trạng thái hoàn thành lịch hẹn và lỗi 404 khi thiếu.
 async def test_t2_f03_03_complete_guard_and_404(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -261,6 +273,7 @@ async def test_t2_f03_03_complete_guard_and_404(
     assert can_cmp.status_code in (400, 409)
 
 
+# Kiểm thử hủy lịch từ chối lý do quá ngắn hoặc lịch đã hoàn thành.
 async def test_t2_f03_04_cancel_rejects_short_reason_and_completed_apt(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -289,6 +302,7 @@ async def test_t2_f03_04_cancel_rejects_short_reason_and_completed_apt(
     assert after_cmp.status_code in (400, 409)
 
 
+# Kiểm thử xóa lịch hẹn trả 404 hoặc 400 khi UUID thiếu hoặc sai.
 async def test_t2_f03_05_delete_missing_or_invalid_uuid_returns_404_or_400(
     client, e2e_entities: E2EEntities
 ):
@@ -318,6 +332,7 @@ async def test_t2_f04_01_confirm_blocked_on_cancelled_and_completed_appointments
     assert c2.status_code in (400, 409)
 
 
+# Kiểm thử xác nhận sự cố tách đúng UUID lịch hẹn từ chuỗi metadata phân cách.
 async def test_t2_f04_02_incident_ack_extracts_apt_uuid_with_pipe_metadata(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -344,6 +359,7 @@ async def test_t2_f04_02_incident_ack_extracts_apt_uuid_with_pipe_metadata(
     assert "[ĐÃ XÁC NHẬN ĐÓN TIẾP]" in (target.get("clinical_notes") or "")
 
 
+# Kiểm thử gọi xác nhận lịch hẹn hai lần vẫn đảm bảo tính lũy đẳng.
 async def test_t2_f04_03_double_confirm_is_idempotent(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -361,6 +377,7 @@ async def test_t2_f04_03_double_confirm_is_idempotent(
     assert len(conf_incs) <= 1
 
 
+# Kiểm thử loại bỏ client WebSocket lỗi mà không ảnh hưởng client đang kết nối.
 async def test_t2_f04_04_dead_ws_client_pruned_without_failing_live_clients(
     client, e2e_entities: E2EEntities, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -382,6 +399,7 @@ async def test_t2_f04_04_dead_ws_client_pruned_without_failing_live_clients(
             alert_clients.remove(dead_ws)
 
 
+# Kiểm thử xác nhận tất cả sự cố sẽ xóa bộ nhớ đệm Redis tương ứng.
 async def test_t2_f04_05_acknowledge_all_invalidates_redis_cache(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, clean_schedule
 ):
@@ -420,6 +438,7 @@ async def test_t2_f05_01_early_morning_utc7_crosses_utc_midnight_correctly(
     assert "00:15 ngày 02/12/2026" in inc["message"]
 
 
+# Kiểm thử ngữ cảnh chatbot bỏ qua lịch hẹn quá khứ và lịch đã hủy.
 async def test_t2_f05_02_chatbot_context_ignores_past_upcoming_and_cancelled(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -457,6 +476,7 @@ async def test_t2_f05_02_chatbot_context_ignores_past_upcoming_and_cancelled(
     assert ctx["appointment"] is None
 
 
+# Kiểm thử ngữ cảnh chatbot tách biệt dữ liệu lịch hẹn giữa các ngôi nhà.
 async def test_t2_f05_03_chatbot_context_isolates_across_houses(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -478,6 +498,7 @@ async def test_t2_f05_03_chatbot_context_isolates_across_houses(
     assert ctx["appointment"] is None
 
 
+# Kiểm thử bộ lập lịch hủy nhắc hẹn khi lịch khám tương ứng đã bị hủy.
 async def test_t2_f05_04_scheduler_cancels_reminder_when_appointment_cancelled(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -511,6 +532,7 @@ async def test_t2_f05_04_scheduler_cancels_reminder_when_appointment_cancelled(
         assert refreshed.status == "CANCELLED"
 
 
+# Kiểm thử chi tiết bệnh nhân trả next_appointment rỗng nếu chỉ có lịch cũ/hủy.
 async def test_t2_f05_05_patient_detail_next_appointment_none_when_only_cancelled_or_past(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -568,6 +590,7 @@ async def test_t2_f06_01_duration_minutes_out_of_bounds_rejected(
     assert res.status_code == 422
 
 
+# Kiểm thử từ chối số lần lặp lịch hẹn vượt ngoài giới hạn hợp lệ.
 async def test_t2_f06_02_recurrence_occurrences_out_of_bounds_rejected(
     client, e2e_entities: E2EEntities
 ):
@@ -583,6 +606,7 @@ async def test_t2_f06_02_recurrence_occurrences_out_of_bounds_rejected(
         assert res.status_code == 422
 
 
+# Kiểm thử từ chối chuỗi thời gian scheduled_at không hợp lệ với mã 422.
 async def test_t2_f06_03_invalid_scheduled_at_rejected_with_422(
     client, e2e_entities: E2EEntities
 ):
@@ -596,6 +620,7 @@ async def test_t2_f06_03_invalid_scheduled_at_rejected_with_422(
         assert res.status_code == 422
 
 
+# Kiểm thử tạo chuỗi lịch định kỳ tự động bỏ qua buổi bị trùng giờ.
 async def test_t2_f06_04_recurring_series_skips_conflicting_occurrence_cleanly(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -629,6 +654,7 @@ async def test_t2_f06_04_recurring_series_skips_conflicting_occurrence_cleanly(
         assert len(rows) == 2
 
 
+# Kiểm thử chấp nhận loại khám HOME và TELEHEALTH khi tạo lịch hẹn.
 async def test_t2_f06_05_visit_type_home_alias_and_telehealth_accepted(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -689,6 +715,7 @@ def test_t2_doctor_web_contracts(pattern: str):
     run_node_test(DOCTOR_WEB_CONTRACTS, filter_pattern=pattern, tz="Asia/Ho_Chi_Minh")
 
 
+# Chạy các bài kiểm thử hợp đồng mobile Tier 2 theo từng mẫu tên.
 @pytest.mark.parametrize(
     "pattern",
     [

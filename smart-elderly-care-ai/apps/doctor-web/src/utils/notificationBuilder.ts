@@ -1,7 +1,7 @@
 // src/utils/notificationBuilder.ts
 // Helpers chuẩn hóa, phân nhóm và chuyển đổi thông báo lâm sàng cho Bác sĩ
 
-import { UnifiedNotification } from '../components/clinical/NotificationDetailModal';
+import { UnifiedNotification } from '../components/clinical/notifications/NotificationDetailModal';
 import { cleanNotificationText } from './notificationSync';
 import { appointmentDeepLink, extractAppointmentId, isAppointmentOverdue } from './appointmentHelpers';
 import type { Incident, AppointmentItem, DoctorPatientCard, SystemNotification } from '../types';
@@ -57,6 +57,7 @@ export const DEVICE_OP_KEYWORDS = [
   'mất tín hiệu',
 ];
 
+// Tách và chuẩn hóa tiêu đề cùng nội dung mô tả cho thông báo lâm sàng.
 export function parseTitleAndBody(
   raw: string,
   type: UnifiedNotification['type'],
@@ -134,6 +135,7 @@ export function parseTitleAndBody(
   return { title: text.slice(0, 50), desc: text };
 }
 
+// Định dạng thời gian thông báo sang chuỗi giờ phút 24 giờ tiếng Việt.
 export function formatNotificationTime(str?: string): string {
   if (!str) return '--:--';
   const d = new Date(str);
@@ -142,6 +144,7 @@ export function formatNotificationTime(str?: string): string {
     : d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+// Phân nhóm ngày thông báo thành Hôm nay, Hôm qua hoặc ngày DD/MM/YYYY.
 export function getDateGroup(str?: string) {
   const d = str ? new Date(str) : new Date();
   const time = isNaN(d.getTime()) ? Date.now() : d.getTime();
@@ -160,6 +163,7 @@ export function getDateGroup(str?: string) {
   return { key: dKey, label: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`, timestamp: time };
 }
 
+// Kiểm tra thông báo đã được xác nhận hoặc có trong tập ID đã đọc chưa.
 export function isNotificationReadInSet(
   n: Pick<UnifiedNotification, 'id' | 'rawIncidentId' | 'rawIncident'>,
   readSet: Set<string>
@@ -171,6 +175,7 @@ export function isNotificationReadInSet(
   );
 }
 
+// Cập nhật trạng thái đã đọc và thông tin bác sĩ xử lý cho thông báo.
 export function applyAcknowledgeToItem<T extends UnifiedNotification>(item: T, doctorName: string): T {
   return {
     ...item,

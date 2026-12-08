@@ -11,8 +11,10 @@ import {
 } from '../../utils/dateUtils';
 import { appointmentComponentStyles as styles } from './appointmentComponents.styles';
 
+// Dải lịch theo tuần kèm modal xem lịch tháng và chấm trạng thái lịch hẹn
 const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
+/** Tính ngày Thứ Hai đầu tuần của một ngày bất kỳ. */
 const getWeekMonday = (baseDate: Date) => {
   const d = new Date(baseDate);
   d.setHours(0, 0, 0, 0);
@@ -22,12 +24,14 @@ const getWeekMonday = (baseDate: Date) => {
   return d;
 };
 
+/** Tính độ lệch số tuần của ngày mục tiêu so với tuần hiện tại. */
 const getWeekOffsetFromToday = (targetDate: Date) => {
   const todayMonday = getWeekMonday(getLocalToday());
   const targetMonday = getWeekMonday(targetDate);
   return Math.round((targetMonday.getTime() - todayMonday.getTime()) / (7 * 24 * 60 * 60 * 1000));
 };
 
+/** Props đầu vào cho component dải lịch tuần. */
 export interface WeekCalendarStripProps {
   selectedDate: Date | null;
   onSelectDate: (d: Date | null) => void;
@@ -36,6 +40,7 @@ export interface WeekCalendarStripProps {
   colors: any;
 }
 
+/** Thanh chọn ngày theo tuần kèm modal xem nhanh cả tháng và đánh dấu trạng thái lịch hẹn. */
 export const WeekCalendarStrip: React.FC<WeekCalendarStripProps> = ({
   selectedDate,
   onSelectDate,

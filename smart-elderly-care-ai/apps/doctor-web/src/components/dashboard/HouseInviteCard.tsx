@@ -10,6 +10,7 @@ interface HouseInviteCardProps {
   onRespond: (inviteId: string, action: 'accept' | 'reject') => Promise<void>;
 }
 
+// Thẻ lời mời tham gia hộ gia đình kèm nút chấp nhận hoặc từ chối.
 export const HouseInviteCard: React.FC<HouseInviteCardProps> = ({ invite, onRespond }) => {
   const [loadingAction, setLoadingAction] = useState<'accept' | 'reject' | null>(null);
 

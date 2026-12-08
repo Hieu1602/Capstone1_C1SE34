@@ -11,6 +11,7 @@ interface DoctorAvatarProps {
   size?: 'sm' | 'md';
 }
 
+// Hiển thị ảnh đại diện bác sĩ hoặc chữ cái đầu kèm chấm trạng thái trực tuyến.
 const DoctorAvatar: React.FC<DoctorAvatarProps> = ({ avatarUrl, name, initial, size = 'sm' }) => {
   const sizeClass = size === 'sm' ? 'h-9 w-9 text-sm' : 'h-10 w-10 text-base';
   const dotClass = size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5';
@@ -44,6 +45,7 @@ interface DoctorProfileMenuProps {
   onLogout: () => void;
 }
 
+// Menu thả xuống hiển thị thông tin bác sĩ, liên kết cài đặt và nút đăng xuất.
 export const DoctorProfileMenu: React.FC<DoctorProfileMenuProps> = ({
   isOpen,
   onToggleOpen,

@@ -8,6 +8,7 @@ from typing import Any, List, Optional
 from pydantic import BaseModel, Field
 
 
+# Schema Pydantic tạo yêu cầu hỗ trợ kỹ thuật theo chủ đề và thiết bị.
 class SupportTicketCreate(BaseModel):
     topic: str = Field(
         default="Hỗ trợ kết nối camera, vòng tay, hub AI",
@@ -23,6 +24,7 @@ class SupportTicketCreate(BaseModel):
     )
 
 
+# Schema Pydantic trả về thông tin chi tiết một phiếu yêu cầu hỗ trợ.
 class SupportTicketOut(BaseModel):
     id: uuid.UUID
     user_id: Optional[uuid.UUID] = None
@@ -36,6 +38,7 @@ class SupportTicketOut(BaseModel):
     updated_at: Optional[datetime] = None
 
 
+# Schema Pydantic trả về thông tin đường dây nóng và các kênh hỗ trợ.
 class SupportHotlineOut(BaseModel):
     hotline_name: str
     hotline_number: str
@@ -46,12 +49,14 @@ class SupportHotlineOut(BaseModel):
     support_topics: List[str]
 
 
+# Schema Pydantic biểu diễn một câu hỏi thường gặp kèm câu trả lời.
 class FAQItem(BaseModel):
     question: str
     answer: str
     category: str
 
 
+# Schema Pydantic biểu diễn một mục hướng dẫn sử dụng theo từng bước.
 class UserGuideSection(BaseModel):
     id: str
     title: str
@@ -62,6 +67,7 @@ class UserGuideSection(BaseModel):
     tips: List[str]
 
 
+# Schema Pydantic trả về tài liệu giới thiệu kiến trúc và thiết bị dự án.
 class ProjectDocOut(BaseModel):
     project_name: str
     project_code: str

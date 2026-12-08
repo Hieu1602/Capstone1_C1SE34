@@ -5,6 +5,9 @@ import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 
 export type HouseModalMode = 'invite' | 'join_request';
 
+/**
+ * Modal xác nhận lời mời tham gia nhà hoặc phê duyệt yêu cầu gia nhập nhà.
+ */
 interface HouseActionModalProps {
   visible: boolean;
   mode: HouseModalMode;
@@ -16,6 +19,7 @@ interface HouseActionModalProps {
   onRespond: (item: any, action: 'accept' | 'reject') => void;
 }
 
+// Cấu hình nội dung, biểu tượng và màu sắc theo từng loại thao tác với ngôi nhà
 const MODAL_CONFIG: Record<
   HouseModalMode,
   {
@@ -51,6 +55,7 @@ const MODAL_CONFIG: Record<
   },
 };
 
+// Modal xác nhận lời mời vào nhà hoặc duyệt yêu cầu gia nhập
 export const HouseActionModal: React.FC<HouseActionModalProps> = ({
   visible,
   mode,

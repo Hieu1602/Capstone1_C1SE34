@@ -16,6 +16,7 @@ export type PhotonReverseGeocodeResult = {
   }>;
 };
 
+// Loại bỏ các thành phần địa chỉ rỗng hoặc trùng lặp không phân biệt hoa thường
 export const uniqueAddressParts = (parts: Array<string | null | undefined>) => {
   const seen = new Set<string>();
   return parts
@@ -29,6 +30,7 @@ export const uniqueAddressParts = (parts: Array<string | null | undefined>) => {
     });
 };
 
+// Định dạng kết quả địa chỉ trả về từ API dịch ngược Photon Komoot
 export const formatPhotonAddress = (result: PhotonReverseGeocodeResult) => {
   const place = result.features?.[0]?.properties;
   if (!place) return '';
@@ -52,6 +54,7 @@ export const formatPhotonAddress = (result: PhotonReverseGeocodeResult) => {
   return parts.join(', ');
 };
 
+// Chuyển đổi tọa độ kinh độ vĩ độ thành chuỗi địa chỉ thực tế
 export const resolveAddressFromCoords = async (latitude: number, longitude: number): Promise<string> => {
   // 1. Thử Photon Komoot (cực nhanh ~1s, không bị CORS, chính xác số nhà, tên đường, tổ thôn xã)
   try {

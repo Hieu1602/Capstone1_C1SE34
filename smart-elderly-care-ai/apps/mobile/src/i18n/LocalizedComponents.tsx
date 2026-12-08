@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from './config';
 import { useThemeStore } from '../store/useThemeStore';
 
+// Điều chỉnh kích thước chữ, chiều cao dòng theo tỷ lệ và font mặc định web.
 function scaleTextStyle(style: TextProps['style'], fontScale: number) {
   if (!style) {
     if (Platform.OS === 'web') {
@@ -45,6 +46,7 @@ function scaleTextStyle(style: TextProps['style'], fontScale: number) {
   return nextItem;
 }
 
+// Dịch chuỗi văn bản sang ngôn ngữ đang chọn hoặc giữ nguyên nếu là tiếng Việt.
 function localizeString(value: string, translate: (key: string, options?: any) => string): string {
   const trimmed = value.trim();
   if (!trimmed) return value;
@@ -386,6 +388,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
   return value;
 }
 
+// Đệ quy dịch các phần tử con dạng chuỗi hoặc mảng trong component React.
 function localizeChildren(
   children: React.ReactNode,
   translate: (key: string, options?: any) => string,

@@ -1,12 +1,15 @@
+// Thanh nổi cảnh báo khi có thay đổi phân quyền vai trò chưa được lưu
 import React from 'react';
 import { AlertTriangle, Save } from 'lucide-react';
 
+/** Props cho thanh nổi thông báo thay đổi chưa lưu */
 interface RoleUnsavedFloatingBarProps {
   isVisible: boolean;
   onReset: () => void;
   onSave: () => void;
 }
 
+/** Hiển thị thanh công cụ nổi ở cuối màn hình để đặt lại hoặc lưu các chỉnh sửa vai trò */
 export const RoleUnsavedFloatingBar: React.FC<RoleUnsavedFloatingBarProps> = ({
   isVisible,
   onReset,

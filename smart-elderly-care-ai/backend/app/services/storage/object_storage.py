@@ -20,6 +20,7 @@ class ObjectStorageService:
         url = storage.upload_file(file_path, object_name)
     """
 
+    # Khởi tạo cấu hình kết nối MinIO hoặc S3 từ thiết lập hệ thống.
     def __init__(self):
         from app.core.config import settings
         self.endpoint   = settings.MINIO_ENDPOINT
@@ -30,6 +31,7 @@ class ObjectStorageService:
         self.region     = getattr(settings, "MINIO_REGION", "")
         self._client    = None
 
+    # Tạo đường dẫn URL công khai cho tệp lưu trữ trên S3 hoặc MinIO.
     def _get_url(self, object_name: str) -> str:
         scheme = "https" if self.secure else "http"
         if "amazonaws.com" in self.endpoint:

@@ -26,12 +26,14 @@ target_metadata = Base.metadata
 IGNORED_TABLES = {"audit_logs", "system_incidents", "security_policies"}
 
 
+# Lọc bỏ các bảng nằm trong danh sách bỏ qua khi chạy Alembic migration.
 def include_object(object, name, type_, reflected, compare_to):
     if type_ == "table" and name in IGNORED_TABLES:
         return False
     return True
 
 
+# Cấu hình và chạy Alembic migration ở chế độ ngoại tuyến không cần kết nối.
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
@@ -45,6 +47,7 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+# Cấu hình ngữ cảnh Alembic với kết nối DB và thực thi migration.
 def do_run_migrations(connection):
     context.configure(
         connection=connection,
@@ -55,6 +58,7 @@ def do_run_migrations(connection):
         context.run_migrations()
 
 
+# Tạo async engine kết nối cơ sở dữ liệu để chạy migration bất đồng bộ.
 async def run_async_migrations() -> None:
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),
@@ -67,6 +71,7 @@ async def run_async_migrations() -> None:
     await connectable.dispose()
 
 
+# Khởi chạy hàm migration bất đồng bộ trong chế độ trực tuyến.
 def run_migrations_online() -> None:
     asyncio.run(run_async_migrations())
 

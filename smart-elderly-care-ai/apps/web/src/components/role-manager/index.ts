@@ -1,3 +1,4 @@
+// File barrel re-export toàn bộ types, hằng số và component quản lý vai trò (RoleManager)
 export * from './types';
 export * from './constants';
 export * from './RoleListView';

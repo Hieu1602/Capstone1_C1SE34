@@ -7,6 +7,7 @@ import { LocalizedText } from '../../i18n/LocalizedComponents';
 
 type Tab = 'vitals' | 'incidents';
 
+// Màn hình lịch sử hiển thị hai tab theo dõi sức khỏe và sự kiện.
 export default function HistoryScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('vitals');
 

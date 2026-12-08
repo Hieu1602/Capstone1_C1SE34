@@ -25,12 +25,14 @@ import { useTheme } from '../../../store/useThemeStore';
 import { useDoctorPatientsStore } from '../../../store/useDoctorPatientsStore';
 import { doctorApi } from '../../../services/api';
 
+// Bọc một Promise với thời gian chờ tối đa để tránh treo yêu cầu API
 const withTimeout = <T,>(promise: Promise<T>, ms = 8000): Promise<T> =>
   Promise.race([
     promise,
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error('API Timeout')), ms)),
   ]);
 
+// Tạo dữ liệu chi tiết bệnh nhân tạm thời từ thông tin tóm tắt ban đầu
 const buildOptimisticDetail = (p: any, fallbackId: string): PatientDetail | null => {
   if (!p) return null;
   return {
@@ -76,6 +78,7 @@ const DEFAULT_MED_ROW: MedicationFormItem = {
   instructions: 'Uống sau ăn 15 phút',
 };
 
+// Hiển thị hộp thoại cảnh báo tương thích cả trình duyệt web và thiết bị di động
 const showPlatformAlert = (title: string, msg: string, onOk?: () => void) => {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     window.alert(`${title}\n\n${msg}`);
@@ -85,6 +88,7 @@ const showPlatformAlert = (title: string, msg: string, onOk?: () => void) => {
   }
 };
 
+// Màn hình chi tiết bệnh nhân gồm hồ sơ bệnh án, đơn thuốc và sinh hiệu
 export default function DoctorPatientDetailScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();

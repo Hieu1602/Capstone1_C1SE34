@@ -15,6 +15,7 @@ export interface DoctorHeroBannerProps {
   onNavigateAppointments: () => void;
 }
 
+// Banner chào mừng bác sĩ kèm thông tin ca khám kế tiếp và thống kê nhanh.
 export const DoctorHeroBanner: React.FC<DoctorHeroBannerProps> = ({
   doctorName,
   doctorAvatar,

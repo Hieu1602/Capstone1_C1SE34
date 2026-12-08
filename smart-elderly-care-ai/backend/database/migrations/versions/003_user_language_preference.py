@@ -14,6 +14,7 @@ branch_labels = None
 depends_on = None
 
 
+# Thêm cột ngôn ngữ ưu tiên preferred_language vào bảng users.
 def upgrade() -> None:
     op.add_column(
         "users",
@@ -21,5 +22,6 @@ def upgrade() -> None:
     )
 
 
+# Xóa cột ngôn ngữ ưu tiên preferred_language khỏi bảng users.
 def downgrade() -> None:
     op.drop_column("users", "preferred_language")

@@ -31,6 +31,7 @@ export interface AnalyticsOverviewCardsProps {
   colors: any;
 }
 
+// Hiển thị thẻ đánh giá AI và lưới các chỉ số sinh hiệu tổng quan.
 export const AnalyticsOverviewCards: React.FC<AnalyticsOverviewCardsProps> = ({
   selectedPatient,
   analytics,
@@ -146,6 +147,7 @@ export interface AnalyticsTrendChartProps {
   colors: any;
 }
 
+// Tính phần trăm độ dài, màu sắc và giá trị hiển thị cho thanh biểu đồ.
 const getTrendBarMetrics = (
   item: TrendItem,
   chartMode: AnalyticsTrendChartProps['chartMode']
@@ -196,6 +198,7 @@ const getTrendBarMetrics = (
   };
 };
 
+// Hiển thị biểu đồ thanh diễn tiến sinh hiệu lâm sàng theo từng ngày.
 export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
   trends,
   chartMode,
@@ -280,6 +283,7 @@ export interface AnalyticsVitalsTableProps {
   colors: any;
 }
 
+// Hiển thị bảng nhật ký chỉ số sinh hiệu theo ngày kèm bộ lọc cột.
 export const AnalyticsVitalsTable: React.FC<AnalyticsVitalsTableProps> = ({
   trends,
   filterMetric = 'ALL',

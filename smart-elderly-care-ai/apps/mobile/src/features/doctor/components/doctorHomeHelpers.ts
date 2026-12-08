@@ -1,13 +1,16 @@
 import { PatientCardData } from './types';
 
+// Các hàm tiện ích hỗ trợ màn hình chính của bác sĩ
 const STALE_THRESHOLD_MS = 45 * 1000;
 
+/** Bọc promise với thời gian chờ tối đa (mặc định 5 giây) để tránh treo API. */
 export const withTimeout = <T,>(promise: Promise<T>, ms = 5000): Promise<T> =>
   Promise.race([
     promise,
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error('API Timeout')), ms)),
   ]);
 
+/** Kiểm tra bệnh nhân có đang trực tuyến hay không dựa trên cờ is_online và ngưỡng dữ liệu cũ. */
 export const isPatientOnline = (p: PatientCardData | null | undefined, nowMs: number): boolean => {
   if (!p) return false;
   if (p.is_online === false) return false;
@@ -19,6 +22,7 @@ export const isPatientOnline = (p: PatientCardData | null | undefined, nowMs: nu
   return Boolean(p.is_online);
 };
 
+/** Định dạng giờ hẹn khám theo chuẩn HH:mm (24h). */
 export const formatAptTime = (dateStr?: string) => {
   if (!dateStr) return '--:--';
   try {
@@ -29,15 +33,18 @@ export const formatAptTime = (dateStr?: string) => {
   }
 };
 
+/** Lấy chữ cái đầu tên bệnh nhân (bỏ qua danh xưng cụ, bác, ông, bà). */
 export const getPatientInitial = (name: string) => {
   if (!name) return 'B';
   const parts = name.replace(/^(cụ|bác|ông|bà)\s+/i, '').trim().split(/\s+/);
   return parts[parts.length - 1]?.[0]?.toUpperCase() || 'B';
 };
 
+/** Lấy địa chỉ hiển thị của bệnh nhân với giá trị dự phòng hợp lý. */
 export const getPatientAddress = (p: PatientCardData) =>
   p.house_address?.trim() || (p.house_name?.trim() && p.house_name !== 'Nhà của tôi' ? p.house_name.trim() : 'Nhà riêng bệnh nhân');
 
+/** Tính điểm an toàn sức khỏe (0-100) từ nhịp tim, SpO2, nhiệt độ da và trạng thái cảnh báo. */
 export const getSafetyScore = (p: PatientCardData | null, activeOnline = true): string | number => {
   if (!p || !activeOnline || (p.heart_rate == null && p.spo2 == null)) return '--';
   let score = 100;

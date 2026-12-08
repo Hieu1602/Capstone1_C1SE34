@@ -1,13 +1,16 @@
+// Bảng hiển thị trạng thái kết nối, mức pin và thời gian hoạt động của các thiết bị IoT
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Cpu, ArrowUpRight } from 'lucide-react';
 import { Device, RedisDiagnostics } from '../../types';
 
+/** Props đầu vào cho panel trạng thái thiết bị */
 interface DeviceStatusPanelProps {
   devices: Device[];
   redis: RedisDiagnostics | null;
 }
 
+/** Hiển thị danh sách thiết bị IoT kèm trạng thái trực tuyến, pin/NPU và uptime từ Redis */
 export const DeviceStatusPanel: React.FC<DeviceStatusPanelProps> = ({ devices, redis }) => {
   return (
     <div className="glass-card p-5 flex flex-col justify-between">

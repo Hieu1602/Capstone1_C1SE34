@@ -1,7 +1,7 @@
 import React from 'react';
 import { Filter, Search } from 'lucide-react';
 import { SecurityAuditLog } from '../../types';
-import { isDoctorAuditLog, isFailedAuditLog, isRevokeAuditLog, SEVERITY_BADGE_STYLES } from './securityConfig';
+import { isDoctorAuditLog, isFailedAuditLog, isRevokeAuditLog, SEVERITY_BADGE_STYLES } from '../../utils/securityConfig';
 
 interface AuditLogsTabProps {
   auditLogs: SecurityAuditLog[];
@@ -17,6 +17,7 @@ interface AuditLogsTabProps {
   onSeverityFilterChange: (val: string) => void;
 }
 
+// Tab hiển thị và lọc nhật ký kiểm tra bảo mật theo nhiều tiêu chí
 export const AuditLogsTab: React.FC<AuditLogsTabProps> = ({
   auditLogs,
   filteredLogs,

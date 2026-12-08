@@ -48,6 +48,7 @@ interface AppointmentFormPopoversProps extends ThemeProps {
   fieldBg: string;
 }
 
+// Hiển thị các popover chọn bệnh nhân, ngày, giờ và loại khám trong form
 export const AppointmentFormPopovers: React.FC<AppointmentFormPopoversProps> = ({
   activePopover,
   setActivePopover,

@@ -41,6 +41,7 @@ _SESSION_CACHE_MAX = 32
 _edge_unreachable_until: dict[str, float] = {}
 
 
+# Truy vấn danh sách bản ghi phân đoạn của camera trong khoảng thời gian.
 async def recordings(db, device_id, start, end):
     result = await db.execute(select(CameraRecording).where(
         CameraRecording.device_id == device_id, CameraRecording.kind == "segment",
@@ -52,10 +53,12 @@ async def recordings(db, device_id, start, end):
     return rows
 
 
+# Tạo mã băm SHA-256 đại diện cho danh sách bản ghi hiện tại.
 def fingerprint(rows):
     return hashlib.sha256("\n".join(str(row.id) for row in rows).encode()).hexdigest()
 
 
+# Giải mã và xác thực ticket JWT của phiên phát lại HLS camera.
 async def session_context(ticket: str = Query(...), db: AsyncSession = Depends(get_db)):
     try:
         claims = jwt.decode(ticket, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -76,6 +79,7 @@ async def session_context(ticket: str = Query(...), db: AsyncSession = Depends(g
     return claims, device_id, start, end
 
 
+# Endpoint tạo phiên phát lại HLS từ thẻ nhớ camera hoặc dữ liệu S3.
 @router.get("")
 async def create_session(start: AwareDatetime, end: AwareDatetime, response: Response, context=Depends(viewer), db: AsyncSession = Depends(get_db)):
     response.headers.update(PRIVATE_HEADERS)
@@ -125,6 +129,7 @@ async def create_session(start: AwareDatetime, end: AwareDatetime, response: Res
             "items": [{"id": str(row.id), "started_at": row.started_at, "duration": row.duration} for row in rows]}
 
 
+# Endpoint xuất tệp danh sách phát HLS M3U8 và lưu cache offset các phân đoạn.
 @router.get("/manifest.m3u8")
 async def manifest(ticket: str, context=Depends(session_context), db: AsyncSession = Depends(get_db)):
     claims, device_id, start, end = context
@@ -154,6 +159,7 @@ async def manifest(ticket: str, context=Depends(session_context), db: AsyncSessi
     return Response("\n".join(lines) + "\n", media_type="application/vnd.apple.mpegurl", headers=PRIVATE_HEADERS)
 
 
+# Tải đoạn video từ S3, chuẩn hóa timestamp bằng FFmpeg và lưu cache bộ nhớ.
 def transport_stream(key, expected_size, offset=0):
     cache_key = (key, offset, expected_size)
     leader = False
@@ -218,6 +224,7 @@ def transport_stream(key, expected_size, offset=0):
 _transport_stream_impl = transport_stream
 
 
+# Tải trước và chuyển đổi FFmpeg các phân đoạn video kế tiếp vào cache.
 async def _prefetch_segments(targets: list[tuple[str, int, float]]):
     for key, size_bytes, off in targets:
         cache_key = (key, off, size_bytes)
@@ -233,6 +240,7 @@ async def _prefetch_segments(targets: list[tuple[str, int, float]]):
             return
 
 
+# Endpoint trả về phân đoạn video MPEG-TS theo phiên HLS và kích hoạt tải trước.
 @router.get("/{recording_id}.ts")
 async def segment(recording_id: UUID, context=Depends(session_context), db: AsyncSession = Depends(get_db)):
     claims, device_id, start, end = context

@@ -13,6 +13,7 @@ branch_labels = None
 depends_on = None
 
 
+# Tạo bảng prescriptions lưu đơn thuốc và thông tin chẩn đoán bệnh nhân.
 def upgrade():
     op.create_table(
         "prescriptions",
@@ -41,5 +42,6 @@ def upgrade():
     op.create_index("ix_prescriptions_dates", "prescriptions", ["start_date", "end_date"])
 
 
+# Xóa bảng prescriptions khi hoàn tác migration.
 def downgrade():
     op.drop_table("prescriptions")

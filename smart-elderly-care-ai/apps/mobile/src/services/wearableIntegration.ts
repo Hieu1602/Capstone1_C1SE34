@@ -152,6 +152,7 @@ export const startWearablePipeline = async (deviceId?: string) => {
   await wearableManager.start(callback);
 };
 
+// Gọi dừng luồng thu thập dữ liệu từ thiết bị đeo tay
 export const stopWearablePipeline = async () => {
   await wearableManager.stop();
 };

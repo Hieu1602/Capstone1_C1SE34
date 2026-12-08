@@ -34,13 +34,16 @@ def _draw_synthetic_face(size: int = 160, variant: int = 0) -> np.ndarray:
     return img
 
 
+# Lớp kiểm thử đơn vị cho mô-đun nhận dạng khuôn mặt FaceReID và bộ nhớ đệm
 class FaceReIDTests(unittest.TestCase):
+    # Kiểm tra vector đặc trưng khuôn mặt đầu ra có đúng 128 chiều và chuẩn hóa đơn vị
     def test_embedding_is_128d_unit_vector(self):
         face = _draw_synthetic_face(120, variant=0)
         emb = compute_face_embedding(face)
         self.assertEqual(emb.shape, (128,))
         self.assertAlmostEqual(float(np.linalg.norm(emb)), 1.0, places=4)
 
+    # Kiểm tra hàm cắt chân dung loại bỏ được phần nền thừa xung quanh khuôn mặt
     def test_portrait_crop_removes_outer_background(self):
         face = _draw_synthetic_face(160, variant=0)
         portrait = np.full((360, 360, 3), 40, dtype=np.uint8)
@@ -49,6 +52,7 @@ class FaceReIDTests(unittest.TestCase):
         self.assertLess(cropped.shape[0], portrait.shape[0])
         self.assertLess(cropped.shape[1], portrait.shape[1])
 
+    # Kiểm tra trích xuất ROI căn chỉnh khuôn mặt nghiêng 35 độ vẫn giữ độ tương đồng cao
     def test_extract_face_roi_aligns_tilted_face(self):
         face = _draw_synthetic_face(160, variant=0)
         canvas = np.full((320, 320, 3), 120, dtype=np.uint8)
@@ -84,6 +88,7 @@ class FaceReIDTests(unittest.TestCase):
         )
         self.assertGreater(sim, 0.70)
 
+    # Kiểm tra nhận dạng phân biệt đúng hồ sơ đã đăng ký ngay cả khi ảnh tối hơn
     def test_identify_face_distinguishes_enrolled_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:
             mgr = FaceReIDManager(cache_file=str(Path(tmp) / "faces.json"), similarity_threshold=0.65, model="hog")
@@ -99,6 +104,7 @@ class FaceReIDTests(unittest.TestCase):
             self.assertEqual(name, "Cu An")
             self.assertGreaterEqual(score, 0.65)
 
+    # Kiểm tra bộ nhớ đệm tự động loại bỏ embedding nếu được tạo từ mô hình khác
     def test_cache_drops_embeddings_from_other_model(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "faces.json")
@@ -107,6 +113,7 @@ class FaceReIDTests(unittest.TestCase):
             self.assertIn("id-a", FaceReIDManager(cache_file=path, model="hog").enrolled_elderly)
             self.assertEqual(FaceReIDManager(cache_file=path, model="sface").enrolled_elderly, {})
 
+    # Kiểm tra mô hình SFace từ chối đăng ký và nhận dạng trên ảnh xám không có mặt người
     @unittest.skipUnless(face_reid._load_sface(), "Thiếu model YuNet/SFace")
     def test_sface_rejects_images_without_a_real_face(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -20,10 +20,12 @@ export interface DiscoveredDevice {
   device: Device;
 }
 
+// Lớp quản lý kết nối Bluetooth BLE cho nhiều thiết bị đeo tay cùng lúc.
 export class MultiWearableManager {
   private manager: BleManager | null = null;
   private devices: Map<string, WearableInstance> = new Map(); // key = device.id
 
+  // Khởi tạo nếu chưa có và trả về đối tượng BleManager trên thiết bị di động.
   getManager(): BleManager | null {
     if (Platform.OS === 'web' || !BleManagerClass) return null;
     if (!this.manager) {
@@ -36,6 +38,7 @@ export class MultiWearableManager {
     return this.manager;
   }
 
+  // Trả về đối tượng BleManager hiện tại thông qua phương thức getManager.
   getBleManager(): BleManager | null {
     return this.getManager();
   }
@@ -83,6 +86,7 @@ export class MultiWearableManager {
       .catch(onError);
   }
 
+  // Dừng quá trình quét tìm thiết bị đeo BLE đang chạy
   stopBleScan(): void {
     const mgr = this.getManager();
     mgr?.stopDeviceScan();
@@ -189,6 +193,7 @@ class WearableInstance {
     this.device = device;
   }
 
+  // Theo dõi nhịp tim, SpO2 và nhiệt độ qua characteristic BLE
   async start(callback: (m: Measurement) => void): Promise<void> {
     const monitorChar = async (
       serviceUuid: string,
@@ -250,6 +255,7 @@ class WearableInstance {
     } catch {}
   }
 
+  // Hủy các đăng ký theo dõi và ngắt kết nối thiết bị BLE
   async stop(): Promise<void> {
     this.subscriptions.forEach(s => s.remove());
     this.subscriptions = [];

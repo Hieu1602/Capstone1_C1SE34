@@ -75,6 +75,7 @@ class SoundClassifier:
 
     YAMNET_SAMPLE_RATE = 16000
 
+    # Khởi tạo bộ phân loại âm thanh YAMNet với đường dẫn model và tần số mẫu.
     def __init__(self, config: Optional[dict] = None):
         config = config or {}
         self.config = config
@@ -249,6 +250,7 @@ class SoundClassifier:
             while self._running:
                 await asyncio.sleep(0.1)
 
+    # Phân loại đoạn âm thanh bất đồng bộ và gọi callback khi phát hiện sự cố.
     async def _process_chunk(self, audio_chunk: np.ndarray) -> None:
         try:
             event = self.classify_emergency(audio_chunk)
@@ -262,6 +264,7 @@ class SoundClassifier:
         except Exception as exc:  # noqa: BLE001
             logger.error("[SoundClassifier] Error processing chunk: %s", exc)
 
+    # Đặt cờ dừng vòng lặp giám sát âm thanh và ghi log trạng thái.
     def stop(self) -> None:
         self._running = False
         logger.info("[SoundClassifier] Audio monitoring stopped.")

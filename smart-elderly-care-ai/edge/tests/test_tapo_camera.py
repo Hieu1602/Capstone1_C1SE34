@@ -16,12 +16,15 @@ from src.drivers.tapo import rtsp_url
 from src.services.tapo_camera import Recorder, create_app
 
 
+# Lớp kiểm thử cấu hình RTSP, khung hình cũ, giới hạn FPS và dọn dẹp bản ghi camera
 class ConfigurationTests(unittest.TestCase):
+    # Kiểm tra mã hóa thông tin đăng nhập thành phần URL RTSP.
     def test_credential_encoding(self):
         with patch.dict(os.environ, {"TAPO_HOST": "192.168.1.4", "TAPO_USERNAME": "a@b",
                                      "TAPO_PASSWORD": "p:/?#%", "TAPO_STREAM": "stream2"}):
             self.assertEqual(rtsp_url(), "rtsp://a%40b:p%3A%2F%3F%23%25@192.168.1.4:554/stream2")
 
+    # Kiểm tra camera không trả về khung hình quá hạn và báo mất kết nối.
     def test_stale_frame_is_not_returned(self):
         with patch.dict(os.environ, {}, clear=True):
             camera = CameraDriver({})
@@ -34,6 +37,7 @@ class ConfigurationTests(unittest.TestCase):
         frame[:] = 255
         self.assertFalse(camera._frame.any())
 
+    # Kiểm tra tính toán khoảng thời gian suy luận theo FPS của bộ phát hiện ngã.
     def test_fall_detector_throttling(self):
         from src.services.tapo_camera import CameraFallDetector
         with patch.dict(os.environ, {"AI_INFERENCE_FPS": "4"}):
@@ -41,6 +45,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(detector.inference_fps, 4.0)
             self.assertAlmostEqual(detector.inference_interval, 0.25)
 
+    # Kiểm tra xóa các tệp video ghi hình cũ vượt quá thời gian lưu trữ.
     def test_cleanup_old_recordings_by_age(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             dir_path = Path(tmp_dir)
@@ -59,6 +64,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertFalse(old_file.exists())
             self.assertTrue(new_file.exists())
 
+    # Kiểm tra xóa tệp ghi hình cũ nhất khi tổng dung lượng vượt giới hạn.
     def test_cleanup_old_recordings_by_size(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             dir_path = Path(tmp_dir)
@@ -80,7 +86,9 @@ class ConfigurationTests(unittest.TestCase):
             self.assertTrue(f2.exists())
 
 
+# Lớp kiểm thử bất đồng bộ các API HTTP điều khiển và stream camera Tapo.
 class APITests(unittest.IsolatedAsyncioTestCase):
+    # Kiểm tra ánh xạ chế độ ngày đêm và từ chối giá trị không hợp lệ.
     async def test_day_night_mapping_and_validation(self):
         for requested, tapo_value in (("day", "off"), ("night", "on"), ("auto", "auto")):
             self.control.call.reset_mock()
@@ -93,6 +101,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.post('/video-mode', json={'mode': 'invalid'}, auth=self.auth)).status, 400)
         self.control.call.assert_not_called()
 
+    # Kiểm tra thay đổi kích thước luồng MJPEG theo chất lượng mà không phóng to.
     async def test_quality_resizes_real_jpeg_without_upscaling(self):
         self.camera.get_latest_frame.return_value = np.zeros((1080, 1920, 3), dtype=np.uint8)
         for preset, expected_height in (("1080p", 1080), ("720p", 720), ("auto", 720)):
@@ -113,6 +122,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(decoded.shape[:2], (32, 32))
         self.assertEqual((await self.client.get('/live.mjpg', params={'quality': 'invalid'}, auth=self.auth)).status, 400)
 
+    # Khởi tạo client kiểm thử và các mock cho camera, điều khiển, bộ ghi hình.
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.camera = Mock()
@@ -127,16 +137,19 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         await self.client.start_server()
         self.auth = BasicAuth("viewer", "secret")
 
+    # Đóng client HTTP và dọn dẹp thư mục tạm sau khi kiểm thử kết thúc.
     async def asyncTearDown(self):
         await self.client.close()
         self.temp.cleanup()
 
+    # Kiểm tra yêu cầu xác thực trên các endpoint bảo vệ trừ đường dẫn healthz.
     async def test_authentication(self):
         self.assertEqual((await self.client.get("/healthz")).status, 200)
         for path in ("/", "/snapshot.jpg", "/live.mjpg", "/recordings", "/info"):
             self.assertEqual((await self.client.get(path)).status, 401)
         self.assertEqual((await self.client.get("/status", auth=self.auth)).status, 200)
 
+    # Kiểm tra trả về ảnh JPEG snapshot và mã lỗi 503 khi thiếu khung hình.
     async def test_snapshot_and_unavailable(self):
         response = await self.client.get("/snapshot.jpg", auth=self.auth)
         self.assertEqual(response.status, 200)
@@ -144,6 +157,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.camera.get_latest_frame.return_value = None
         self.assertEqual((await self.client.get("/snapshot.jpg", auth=self.auth)).status, 503)
 
+    # Kiểm tra endpoint snapshot chờ khung hình mới sau khi camera kết nối lại.
     async def test_snapshot_waits_for_frame_after_reconnect(self):
         self.camera.get_latest_frame.return_value = None
         self.camera.get_frame_id.return_value = 4
@@ -155,12 +169,14 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         self.assertTrue((await response.read()).startswith(b"\xff\xd8"))
 
+    # Kiểm tra luồng video MJPEG trả về khung multipart hợp lệ qua HTTP.
     async def test_mjpeg(self):
         response = await self.client.get("/live.mjpg", auth=self.auth)
         self.assertEqual(response.status, 200)
         self.assertIn(b"--frame", await response.content.read(128))
         response.close()
 
+    # Kiểm tra kiểm duyệt tham số điều khiển PTZ, chuyển động và chế độ riêng tư.
     async def test_control_validation(self):
         response = await self.client.post("/ptz", json={"x": 10, "y": -10}, auth=self.auth)
         self.assertEqual(response.status, 200)
@@ -175,6 +191,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 502)
         self.assertNotIn("secret-password", await response.text())
 
+    # Kiểm tra kiểm duyệt thời lượng ghi hình và xử lý lỗi khi khởi chạy FFmpeg.
     async def test_recording_failure_and_validation(self):
         self.assertEqual((await self.client.post("/recordings", json={"seconds": 0}, auth=self.auth)).status, 400)
         release = asyncio.Event()
@@ -195,6 +212,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         resp = await self.client.get("/recordings/fall_snap.jpg", auth=self.auth)
         self.assertEqual(resp.status, 200)
 
+    # Kiểm tra truy vấn phiên lưu trữ khớp đúng tệp ghi hình SD cục bộ.
     async def test_sd_coverage_filters_dates_and_archive_session_uses_local_hit(self):
         # Local SD_ file uses time.localtime in filename and half-open [st, st+dur)
         st = 1_700_000_000

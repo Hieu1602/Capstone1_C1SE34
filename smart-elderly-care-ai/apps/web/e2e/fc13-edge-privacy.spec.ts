@@ -36,16 +36,19 @@ type SummarySheetRow = {
 let rawMetrics: RawMetrics = {};
 let pytestStdout = '';
 
+// Thoát các ký tự HTML đặc biệt như dấu nhỏ hơn, lớn hơn và dấu và.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Trả về chuỗi CSS màu nền và chữ cho huy hiệu theo trạng thái kiểm thử.
 function badgeStyle(status: string): string {
   if (status === 'Pass') return 'background:#dcfce7;color:#166534';
   if (status.includes('Fail') && status.includes('Pass')) return 'background:#fef3c7;color:#92400e';
   return 'background:#fee2e2;color:#991b1b';
 }
 
+// Thêm hoặc cập nhật dòng kết quả vào tệp JSON và bảng Markdown tổng hợp FC13.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -77,6 +80,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Tạo trang HTML tổng hợp thông số kiểm thử FC13 rồi chụp ảnh lưu lại.
 async function renderCaseShot(
   page: Page,
   testInfo: TestInfo,

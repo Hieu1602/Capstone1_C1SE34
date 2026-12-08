@@ -20,6 +20,7 @@ from sqlalchemy.sql import func
 from app.core.database import Base
 
 
+# Model SQLAlchemy ánh xạ bảng incidents lưu trữ các sự cố gắn với thiết bị
 class Incident(Base):
     __tablename__ = "incidents"
 
@@ -61,6 +62,7 @@ class Incident(Base):
         "User", foreign_keys=[acknowledged_by], lazy="selectin"
     )
 
+    # Thuộc tính trả về họ tên người dùng đã xác nhận tiếp nhận sự cố
     @property
     def acknowledged_by_name(self) -> str | None:
         if self.acknowledged_user and self.acknowledged_user.full_name:

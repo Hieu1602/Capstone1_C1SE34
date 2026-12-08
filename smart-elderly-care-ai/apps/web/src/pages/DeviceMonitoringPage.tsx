@@ -18,10 +18,11 @@ import {
 } from 'lucide-react';
 import { Device, DeviceConfig } from '../types';
 import { devicesApi } from '../services/api';
-import { DEFAULT_CONFIG, DeviceFormConfig } from '../components/device-monitoring/deviceMeta';
+import { DEFAULT_CONFIG, DeviceFormConfig } from '../utils/deviceMeta';
 import { DeviceCard } from '../components/device-monitoring/DeviceCard';
 import { DeviceConfigModal } from '../components/device-monitoring/DeviceConfigModal';
 
+// Trang giám sát, lọc, cấu hình và khởi động lại các thiết bị
 export const DeviceMonitoringPage: React.FC = () => {
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState<boolean>(true);

@@ -32,11 +32,13 @@ import ArchivePlayer from "./ArchivePlayer";
 const HOUR_WIDTHS = [50, 75, 100, 150, 225, 300, 400];
 const TICK_MINUTES_BY_ZOOM = [60, 60, 60, 30, 15, 10, 5];
 
+// So sánh hai đối tượng Date xem có cùng ngày tháng năm địa phương không.
 const sameLocalDay = (a: Date, b: Date) =>
     a.getFullYear() === b.getFullYear() &&
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate();
 
+// Định dạng đối tượng Date thành chuỗi giờ phút giây theo chuẩn 24 giờ.
 const formatTime = (value: Date) =>
     value.toLocaleTimeString([], {
         hour: "2-digit",
@@ -45,6 +47,7 @@ const formatTime = (value: Date) =>
         hour12: false,
     });
 
+// Component dòng thời gian camera giúp xem lại bản ghi và chọn ngày phát.
 export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
     const { colors } = useTheme();
     const initial = new Date();
@@ -91,6 +94,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
     const tickMinutes = TICK_MINUTES_BY_ZOOM[zoomIndex];
     const dayRange = localDayWindow(day);
 
+    // Cuộn thanh dòng thời gian camera đến vị trí tương ứng với mốc thời gian.
     function scrollTo(value: Date, animated = false) {
         programmaticScrollAtRef.current = Date.now();
         timeline.current?.scrollTo({
@@ -99,6 +103,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         });
     }
 
+    // Tải dữ liệu vùng phủ bản ghi camera trong khoảng thời gian của ngày đang chọn.
     async function loadCoverage() {
         const current = ++coverageRequest.current;
         const playbackVersion = playbackRequest.current;
@@ -134,6 +139,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         }
     }
 
+    // Tua trình phát video lưu trữ đến mốc thời gian chỉ định trên dòng thời gian.
     async function seek(value: Date, refresh = false) {
         const current = ++playbackRequest.current;
         setError("");
@@ -206,6 +212,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         }
     }
 
+    // Tính toán mốc thời gian đích và tua video khi người dùng cuộn dòng thời gian.
     function seekFromScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
         const seconds = Math.max(
             0,
@@ -219,6 +226,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         void seek(timeAtSeconds(day, seconds));
     }
 
+    // Chuyển đổi ngày đang xem trên dòng thời gian camera và đặt lại vị trí phát.
     function changeDay(amount: number) {
         const next = new Date(day);
         next.setDate(next.getDate() + amount);
@@ -236,6 +244,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         setDragging(false);
     }
 
+    // Gửi yêu cầu lưu hoặc tải về đoạn video camera đang được chọn.
     async function downloadSelected() {
         if (!selected || downloading) return;
         setDownloading(true);

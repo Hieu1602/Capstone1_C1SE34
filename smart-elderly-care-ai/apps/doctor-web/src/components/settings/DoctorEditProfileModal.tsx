@@ -54,6 +54,7 @@ export interface DoctorEditProfileModalProps {
   onTriggerFileInput: () => void;
 }
 
+// Modal biểu mẫu chỉnh sửa thông tin hồ sơ chuyên môn và ảnh đại diện bác sĩ.
 export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
   editForm,
   setEditForm,

@@ -1,6 +1,8 @@
+// Bảng style cho các component trên màn hình Trang chủ Bác sĩ
 import { StyleSheet } from 'react-native';
 
 export const doctorHomeStyles = StyleSheet.create({
+  // Tiêu đề các mục và thẻ lời mời bác sĩ gia đình
   sectionArea: { marginBottom: 16 },
   sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   sectionTitle: { fontSize: 14.5, fontWeight: '800' },
@@ -19,6 +21,7 @@ export const doctorHomeStyles = StyleSheet.create({
   inviteAcceptBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8 },
   inviteAcceptBtnText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
 
+  // Banner lịch khám hôm nay (nền xanh dương kèm ảnh minh họa)
   scheduleBannerCard: {
     borderRadius: 20,
     backgroundColor: '#1D4ED8',
@@ -50,6 +53,7 @@ export const doctorHomeStyles = StyleSheet.create({
   btnWhiteAddSchedule: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
   btnWhiteAddScheduleText: { color: '#2563EB', fontSize: 11.5, fontWeight: '700' },
 
+  // Thẻ cảnh báo bệnh nhân cần lưu ý lâm sàng
   warningAlertCard: {
     borderRadius: 18,
     borderWidth: 1.5,
@@ -71,6 +75,7 @@ export const doctorHomeStyles = StyleSheet.create({
   btnPrimaryAppt: { flex: 1, backgroundColor: '#2563EB', paddingVertical: 7, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   btnPrimaryApptText: { fontSize: 11.5, fontWeight: '700', color: '#FFFFFF' },
 
+  // Dải avatar chọn nhanh bệnh nhân đang theo dõi
   patientSelectorSection: { marginBottom: 14 },
   sectionHeaderCompact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   selectorHeading: { fontSize: 14, fontWeight: '800' },
@@ -82,6 +87,7 @@ export const doctorHomeStyles = StyleSheet.create({
   stripAvatarLetter: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   stripPatientName: { fontSize: 11, fontWeight: '600' },
 
+  // Thẻ Hero hiển thị điểm an toàn và sinh hiệu tổng quan của bệnh nhân đang chọn
   heroHealthCard: {
     width: '100%',
     minWidth: 0,

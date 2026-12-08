@@ -20,6 +20,7 @@ interface NotificationTableProps {
   onDelete: (notification: SystemNotification) => void;
 }
 
+// Bảng hiển thị danh sách thông báo kèm phân loại, trạng thái và các nút thao tác.
 export const NotificationTable: React.FC<NotificationTableProps> = ({
   notifications,
   onPreview,

@@ -5,6 +5,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { Home, CalendarDays, Users, Bell, Settings } from 'lucide-react';
 
+// Thanh menu bên trái điều hướng giữa các trang chức năng của cổng bác sĩ.
 export const DoctorSidebar: React.FC = () => {
   const settingsItem = {
     to: '/settings',

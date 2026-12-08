@@ -59,6 +59,7 @@ export const darkTheme: ThemeColors = {
   inputBg: '#1E293B',
 };
 
+// Tự động chuyển đổi bảng màu style sang giao diện tối khi bật dark mode
 export function createThemeStyles<T extends object>(
   baseStyles: T,
   isDarkMode: boolean,
@@ -165,6 +166,7 @@ export const useThemeStore = create<ThemeState>()(
   )
 );
 
+// Custom hook lấy trạng thái giao diện sáng tối, màu sắc và cỡ chữ
 export const useTheme = () => {
   const isDarkMode = useThemeStore((s) => s.isDarkMode);
   const colors = useThemeStore((s) => s.colors);

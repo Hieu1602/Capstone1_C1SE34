@@ -35,6 +35,7 @@ def _gmdcsa_descriptions(csv_path: Path) -> Dict[str, str]:
         return {row[0].strip(): row[4].lower() for row in csv.reader(f) if len(row) > 4}
 
 
+# Xác định nhãn danh mục cho video, tách thêm hard-negative từ mô tả trong ADL.csv.
 def _category(video: Path) -> str:
     category = video.parent.name.lower()
     if category == "adl":

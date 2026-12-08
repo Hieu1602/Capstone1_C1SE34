@@ -8,6 +8,7 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 
+# Schema Pydantic mô tả một bệnh lý nền với mức độ nghiêm trọng.
 class MedicalCondition(BaseModel):
     id: str
     name: str
@@ -15,6 +16,7 @@ class MedicalCondition(BaseModel):
     note: str = ""
 
 
+# Schema Pydantic trả về hồ sơ y tế cơ bản và chỉ số BMI bệnh nhân.
 class PatientMedicalRecordOut(BaseModel):
     id: str
     name: str = ""
@@ -39,6 +41,7 @@ class PatientMedicalRecordOut(BaseModel):
     has_face_enrolled: bool = False
 
 
+# Schema Pydantic tạo mới hồ sơ người cao tuổi và tiền sử bệnh.
 class ElderlyProfileCreate(BaseModel):
     full_name: str
     birth_year: Optional[int] = None
@@ -51,6 +54,7 @@ class ElderlyProfileCreate(BaseModel):
     avatar_url: Optional[str] = None
 
 
+# Schema Pydantic trả về kết quả đăng ký khuôn mặt cho người cao tuổi.
 class FaceEnrollResponse(BaseModel):
     success: bool
     message: str
@@ -60,6 +64,7 @@ class FaceEnrollResponse(BaseModel):
     has_face_enrolled: bool = True
 
 
+# Schema Pydantic cập nhật thông tin thể chất và bệnh lý hồ sơ bệnh nhân.
 class PatientMedicalRecordUpdate(BaseModel):
     name: Optional[str] = None
     birth_year: Optional[str] = None

@@ -97,6 +97,7 @@ async def _resolve_house(db: AsyncSession, house_id: str, current_user: User) ->
     )
 
 
+# Chuyển đổi bản ghi thành viên hộ gia đình sang schema phản hồi HouseMemberOut.
 def _format_member_out(m: HouseMember, house: House) -> HouseMemberOut:
     user = m.user
     is_owner = (m.user_id == house.owner_id and m.role_in_house == "OWNER")

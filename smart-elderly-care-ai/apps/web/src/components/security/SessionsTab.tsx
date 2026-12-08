@@ -1,3 +1,4 @@
+// Tab hiển thị và quản lý các phiên đăng nhập đang hoạt động (hỗ trợ lọc cảnh báo và thu hồi phiên).
 import React from 'react';
 import { AlertTriangle, Ban } from 'lucide-react';
 import { ActiveSession } from '../../types';
@@ -11,6 +12,7 @@ interface SessionsTabProps {
   onRevokeSession: (id: string, userName: string) => void;
 }
 
+// Component bảng danh sách phiên đăng nhập hiện hành kèm bộ lọc cảnh báo quá 10 giờ.
 export const SessionsTab: React.FC<SessionsTabProps> = ({
   sessions,
   displaySessions,
@@ -21,6 +23,7 @@ export const SessionsTab: React.FC<SessionsTabProps> = ({
 }) => {
   return (
     <div className="space-y-3">
+      {/* Thanh bộ lọc trạng thái phiên (Tất cả / Cảnh báo quá 10h) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-[#1A1D24] border border-sky-100 dark:border-[#454A53]">
         <div className="flex items-center gap-2">
           <button
@@ -64,6 +67,7 @@ export const SessionsTab: React.FC<SessionsTabProps> = ({
         </div>
       )}
 
+      {/* Bảng chi tiết phiên đăng nhập và nút thu hồi JWT */}
       <div className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">

@@ -10,6 +10,7 @@ const EDGE_DIR = path.join(REPO_ROOT, 'edge');
 const SHOT_DIR = path.join(E2E_DIR, 'screenshots', 'fc19');
 const RESULTS_JSON = path.join(SHOT_DIR, 'fc19-results.json');
 
+// Chuyển đổi giá trị sang chuỗi và thoát các ký tự đặc biệt trong HTML.
 function escapeHtml(text: string): string {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

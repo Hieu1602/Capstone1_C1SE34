@@ -129,6 +129,7 @@ def apply_profile(s: dict, profile: str, exercise_flag: str) -> dict:
     return s
 
 
+# Tạo dictionary payload JSON chứa các chỉ số sinh hiệu và pin đồng hồ.
 def build_payload(device: str, s: dict, sim_dt, send_ts: bool, nulls: bool) -> dict:
     p = {
         "device_id": device,
@@ -174,6 +175,7 @@ def post_json(url: str, payload: dict, token: str = "", timeout: float = 10):
         return False, 0, str(e)[:200]
 
 
+# Phân tích chuỗi thời gian ISO thành đối tượng datetime múi giờ UTC.
 def parse_dt(v):
     if not v:
         return None
@@ -184,6 +186,7 @@ def parse_dt(v):
         return None
 
 
+# Gọi API lấy danh sách sự cố và trích xuất các mục trả về.
 def fetch_incidents(url: str, token: str, since: datetime):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     with request.urlopen(request.Request(url, headers=headers), timeout=10) as r:
@@ -290,6 +293,7 @@ SCENARIOS = {
 }
 
 
+# Đánh giá danh sách sự cố thu được theo điều kiện kỳ vọng kịch bản.
 def evaluate(spec: dict, incidents: list) -> list:
     types = [str(i.get("alert_type", "")) for i in incidents]
     res = []
@@ -331,6 +335,7 @@ def evaluate(spec: dict, incidents: list) -> list:
 class KeyReader:
     """Đọc 1 phím không chặn, chạy trên Windows và Linux/macOS. Không có TTY -> không có phím."""
 
+    # Khởi tạo chế độ đọc phím không chặn trên Windows hoặc POSIX.
     def __enter__(self):
         self.mode = None
         if os.name == "nt":
@@ -348,6 +353,7 @@ class KeyReader:
             self.mode = "posix"
         return self
 
+    # Đọc một ký tự phím vừa nhấn từ bàn phím nếu có sẵn.
     def get(self):
         if self.mode == "nt":
             if self.ms.kbhit():
@@ -357,12 +363,15 @@ class KeyReader:
                 return sys.stdin.read(1)
         return None
 
+    # Khôi phục cấu hình terminal ban đầu trên POSIX khi thoát ngữ cảnh.
     def __exit__(self, *exc):
         if self.mode == "posix":
             self.termios.tcsetattr(self.fd, self.termios.TCSADRAIN, self.old)
 
 
+# Lớp mô phỏng đồng hồ thông minh theo dõi pin và gửi sinh hiệu.
 class Watch:
+    # Khởi tạo đồng hồ ảo với pin, cờ vận động, thời gian và bộ đếm.
     def __init__(self, args, battery: int, exercise_flag: str, tag: str = ""):
         self.a = args
         self.tag = f"[{tag}] " if tag else ""
@@ -372,6 +381,7 @@ class Watch:
         self.sent = 0
         self.failed = 0
 
+    # Sinh mẫu dữ liệu sinh hiệu theo chế độ và gửi lên API.
     def emit(self, mode: str, step: int):
         s = apply_profile(generate(step, mode, self.battery), self.a.profile, self.exercise_flag)
         self.battery = s["battery"]
@@ -396,11 +406,13 @@ class Watch:
               f"acc {s['motion']:.2f}g | {ex} | {bat} | {s['activity']}"
               f"{' | NGÃ' if s['fall'] else ''}{'' if s['is_worn'] else ' | THÁO'}{err}")
 
+    # Mô phỏng trạng thái mất kết nối BLE bằng cách tua giờ và ngủ.
     def silence(self, seconds: float):
         print(f"[{time.strftime('%H:%M:%S')}] --- MẤT KẾT NỐI BLE {seconds:.0f}s (không gửi mẫu) ---")
         self.sim_now += timedelta(seconds=seconds)
         time.sleep(seconds / self.a.speed)
 
+    # Chạy một phân đoạn mô phỏng theo thời lượng, chế độ và tùy chọn.
     def segment(self, seconds: float, mode: str, opts: dict = None):
         opts = opts or {}
         if mode == "silence":
@@ -425,6 +437,7 @@ def _timeline_total(tl):
     return sum(seg[0] for seg in tl if not (len(seg) > 2 and seg[2].get("burst")))
 
 
+# Phát tuần tự từng phân đoạn trong timeline kịch bản trên đồng hồ ảo.
 def _play(watch, timeline):
     for seg in timeline:
         sec, mode = seg[0], seg[1]
@@ -446,6 +459,7 @@ def fetch_devices(url: str, token: str) -> dict:
     return {str(d["device_id"]): str(d["id"]) for d in items if d.get("device_id") and d.get("id")}
 
 
+# Kiểm tra kết quả sự cố độc lập giữa hai thiết bị A và B.
 def evaluate_multi(spec, incidents, dev_a, dev_b, ua, ub):
     res = [
         (ua is not None, f"thiết bị A '{dev_a}' có bản ghi riêng trong hệ thống"),
@@ -461,6 +475,7 @@ def evaluate_multi(spec, incidents, dev_a, dev_b, ua, ub):
     return res
 
 
+# Thiết lập cờ thời gian mẫu và chạy kịch bản kiểm thử đã chọn.
 def run_scenario(args, name: str) -> bool:
     spec = SCENARIOS[name]
     restore_ts = args.send_ts
@@ -473,6 +488,7 @@ def run_scenario(args, name: str) -> bool:
         args.send_ts = restore_ts
 
 
+# Thực thi kịch bản mô phỏng đơn hoặc đa thiết bị rồi đánh giá.
 def _run_scenario(args, name: str, spec: dict) -> bool:
     multi = bool(spec.get("multi"))
     total = _timeline_total(spec["timeline"])
@@ -541,6 +557,7 @@ KEY_MODE_MAP = {
 }
 
 
+# In menu phím tắt điều khiển các chế độ mô phỏng đồng hồ ảo.
 def print_menu(args):
     print("-" * 78)
     print(f"Hồ sơ: {args.profile} | cờ vận động: {args.exercise_flag} | gửi ts: {args.send_ts}")
@@ -551,6 +568,7 @@ def print_menu(args):
     print("-" * 78)
 
 
+# Chạy vòng lặp tương tác đổi chế độ đồng hồ qua phím tắt.
 def run_interactive(args):
     battery = args.battery if args.battery is not None else (21 if args.mode == "drain" else 85)
     watch = Watch(args, battery, args.exercise_flag)
@@ -599,6 +617,7 @@ def run_interactive(args):
             print("\nĐã dừng đồng hồ ảo.")
 
 
+# Phân tích tham số dòng lệnh và khởi chạy công cụ đồng hồ ảo.
 def main():
     ap = argparse.ArgumentParser(description="SECA Virtual Smartwatch v2")
     ap.add_argument("--host", default="http://127.0.0.1:8000")

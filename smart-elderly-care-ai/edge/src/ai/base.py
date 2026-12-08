@@ -28,6 +28,7 @@ class BaseAIModel(ABC):
             def release(self) -> None: ...
     """
 
+    # Khởi tạo cấu hình cơ sở, trạng thái tải model và logger cho lớp AI.
     def __init__(self, config: dict) -> None:
         self.config = config
         self._model_loaded: bool = False
@@ -57,6 +58,7 @@ class BaseAIModel(ABC):
         """Kiểm tra model đã được nạp vào bộ nhớ chưa."""
         return self._model_loaded
 
+    # Trả về chuỗi biểu diễn tên lớp AI và trạng thái đã tải model.
     def __repr__(self) -> str:
         state = "loaded" if self._model_loaded else "unloaded"
         return f"<{self.__class__.__name__} state={state}>"

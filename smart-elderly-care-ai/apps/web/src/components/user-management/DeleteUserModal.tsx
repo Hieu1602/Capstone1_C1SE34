@@ -1,3 +1,4 @@
+// Modal xác nhận xóa vĩnh viễn tài khoản người dùng kèm lý do ghi nhận kiểm toán.
 import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { User } from '../../types';
@@ -11,6 +12,7 @@ export interface DeleteUserModalProps {
   onConfirm: (e: React.FormEvent) => void;
 }
 
+// Hiển thị hộp thoại nhập lý do bắt buộc trước khi xóa tài khoản.
 export const DeleteUserModal: React.FC<DeleteUserModalProps> = ({
   user,
   reason,

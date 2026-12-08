@@ -6,6 +6,7 @@ import { ShieldCheck, Camera, Edit3, Users, Calendar, Award, Monitor } from 'luc
 import type { DoctorProfileInfo } from '../../types';
 import { formatGender } from '../../utils/formatters';
 
+// Che một phần số điện thoại thành dạng bảo mật giữ lại ba số đầu cuối.
 const maskPhone = (phone?: string) => {
   const c = phone?.trim() || '';
   return !c ? 'Chưa cập nhật' : c.length <= 4 ? '***' : `${c.slice(0, 3)}****${c.slice(-3)}`;
@@ -22,6 +23,7 @@ interface DoctorProfileColumnProps {
   onOpenEdit: () => void;
 }
 
+// Cột hiển thị hồ sơ bác sĩ, ảnh đại diện và số liệu bệnh nhân, lịch khám.
 export const DoctorProfileColumn: React.FC<DoctorProfileColumnProps> = ({
   docInfo,
   doctorInitial,

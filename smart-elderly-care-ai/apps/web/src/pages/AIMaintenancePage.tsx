@@ -23,6 +23,7 @@ import {
 import { AIModelStatus } from '../types';
 import { aiApi } from '../services/api';
 
+// Trang quản lý trạng thái, ngưỡng phát hiện và kiểm thử mô hình AI
 export const AIMaintenancePage: React.FC = () => {
   const [models, setModels] = useState<AIModelStatus[]>([]);
   const [loading, setLoading] = useState<boolean>(true);

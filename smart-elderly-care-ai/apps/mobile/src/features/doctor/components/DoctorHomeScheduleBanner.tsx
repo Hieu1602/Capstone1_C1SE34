@@ -1,3 +1,4 @@
+// Component banner hiển thị lịch khám hôm nay (skeleton tải, lịch kế tiếp hoặc trạng thái trống) cho Bác sĩ
 import React from 'react';
 import { View, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +13,7 @@ import { doctorHomeStyles as styles } from './DoctorHomeComponents.styles';
 
 const doctorBannerImg = require('../../../../assets/images/doctor-banner.png');
 
+/** Ảnh minh họa bác sĩ bên phải thẻ banner lịch khám */
 const BannerRightImage: React.FC = () => (
   <View style={styles.bannerRightImageWrap}>
     <Image source={doctorBannerImg} style={styles.doctorBannerImage} resizeMode="cover" />
@@ -29,6 +31,7 @@ export interface TodayScheduleBannerProps {
   onPressAppointment: () => void;
 }
 
+/** Banner tóm tắt lịch khám hôm nay trên Trang chủ Bác sĩ */
 export const TodayScheduleBanner: React.FC<TodayScheduleBannerProps> = ({
   loading,
   hasPatients,
@@ -38,6 +41,7 @@ export const TodayScheduleBanner: React.FC<TodayScheduleBannerProps> = ({
   onSeeAll,
   onPressAppointment,
 }) => {
+  // Kiểm tra phía gia đình đã xác nhận lịch hẹn hay chưa
   const isFamilyConfirmed = nextAppointment ? isAppointmentFamilyConfirmed(nextAppointment) : false;
 
   return (

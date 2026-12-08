@@ -2,12 +2,14 @@
 
 type AlertCallback = (event: any) => void;
 
+// Lớp quản lý kết nối WebSocket nhận cảnh báo thời gian thực cho quản trị
 class AdminWebSocketClient {
   private ws: WebSocket | null = null;
   private listeners: Set<AlertCallback> = new Set();
   private isConnecting = false;
   private reconnectInterval = 5000;
 
+  // Phương thức thiết lập kết nối WebSocket cảnh báo và tự động kết nối lại
   connect() {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
@@ -63,6 +65,7 @@ class AdminWebSocketClient {
     }
   }
 
+  // Phương thức đăng ký callback nhận sự kiện và trả về hàm hủy đăng ký
   subscribe(callback: AlertCallback) {
     this.listeners.add(callback);
     return () => {

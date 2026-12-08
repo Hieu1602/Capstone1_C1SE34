@@ -30,6 +30,7 @@ import {
   useUserManagement,
 } from '../components/user-management';
 
+// Trang quản lý người dùng gồm tab tài khoản, ngủ đông và phân quyền
 export const UserManagementPage: React.FC = () => {
   const vm = useUserManagement();
 

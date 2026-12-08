@@ -14,9 +14,9 @@ import {
   AppointmentItem,
   AnalyticsData,
 } from '../types';
-import { PrescriptionModal } from '../components/clinical/PrescriptionModal';
-import { MedicalRecordModal } from '../components/clinical/MedicalRecordModal';
-import { NewAppointmentModal } from '../components/clinical/NewAppointmentModal';
+import { PrescriptionModal } from '../components/clinical/prescriptions/PrescriptionModal';
+import { MedicalRecordModal } from '../components/clinical/patients/MedicalRecordModal';
+import { NewAppointmentModal } from '../components/clinical/appointments/NewAppointmentModal';
 import { PatientCard, PatientDetailDrawer, FamilyContactModal, DrawerTabKey } from '../components/clinical';
 import {
   VitalFilterState,
@@ -34,11 +34,13 @@ interface PatientDrawerCacheEntry {
   updatedAt: number;
 }
 
+// Tạo khóa bộ nhớ đệm duy nhất từ chế độ và khoảng ngày lọc sinh hiệu.
 const getAnalyticsCacheKey = (f: VitalFilterState) =>
   `${f.mode}:${f.days || 7}:${f.startDate || ''}:${f.endDate || ''}`;
 
 const patientDrawerCache = new Map<string, PatientDrawerCacheEntry>();
 
+// Trang quản lý danh sách bệnh nhân và ngăn kéo theo dõi sinh hiệu chi tiết.
 export const PatientsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const {

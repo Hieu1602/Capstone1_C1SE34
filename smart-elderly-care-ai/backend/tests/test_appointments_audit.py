@@ -40,6 +40,7 @@ from app.services.notification.appointment_notify import notify_doctor_appointme
 from app.services.scheduler.voice_reminder_scheduler import VoiceReminderSchedulerService
 
 
+# Tạo dữ liệu lịch hẹn giả lập có các trường mở rộng cho bộ kiểm thử
 def _make_apt(
     *,
     apt_id: Optional[uuid.UUID] = None,
@@ -84,6 +85,7 @@ def _make_apt(
     )
 
 
+# Khởi tạo ứng dụng FastAPI kiểm thử với ghi đè DB và người dùng giả lập
 def _build_test_app(mock_db: AsyncMock, state: dict) -> FastAPI:
     app = FastAPI()
     app.include_router(api_router, prefix="/api/v1")
@@ -773,6 +775,7 @@ async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards(
             m_fcm_cancel.assert_awaited_once()
 
 
+# Kiểm thử bác sĩ có thể cập nhật và hoàn tất lịch hẹn đã xác nhận
 @pytest.mark.asyncio
 async def test_doctor_can_update_and_complete_confirmed_appointment():
     doc_id = uuid.uuid4()
@@ -826,6 +829,7 @@ async def test_doctor_can_update_and_complete_confirmed_appointment():
             assert r_comp.json()["status"] == "COMPLETED"
 
 
+# Kiểm thử xác nhận sự cố bỏ qua lời mời nhà và không kích hoạt xác nhận
 @pytest.mark.anyio
 async def test_acknowledge_all_skips_house_invite_and_doctor_ack_skips_family_confirm():
     import uuid
@@ -877,6 +881,7 @@ async def test_acknowledge_all_skips_house_invite_and_doctor_ack_skips_family_co
     mock_confirm.assert_not_awaited()
 
 
+# Kiểm thử danh sách sự cố điền elderly_id và xác nhận giữ nguyên thẻ PATIENT
 @pytest.mark.asyncio
 async def test_incident_list_hydrates_elderly_id_and_ack_preserves_patient_tag():
     doc_id = uuid.uuid4()
@@ -926,6 +931,7 @@ async def test_incident_list_hydrates_elderly_id_and_ack_preserves_patient_tag()
     assert "Đã kiểm tra an toàn" in (updated.notes or "")
 
 
+# Kiểm thử phân tích sự cố bác sĩ giữ cảnh báo cao và lọc nhiễu lịch hẹn
 @pytest.mark.asyncio
 async def test_incident_list_doctor_analytics_keeps_high_alerts_and_excludes_schedule_noise():
     doc_id = uuid.uuid4()
@@ -975,6 +981,7 @@ async def test_incident_list_doctor_analytics_keeps_high_alerts_and_excludes_sch
     assert "PRESCRIPTION_CREATED" in select_sql
 
 
+# Kiểm thử bác sĩ xác nhận lịch và phân quyền thành viên gia đình theo vai trò
 @pytest.mark.asyncio
 async def test_doctor_confirm_and_family_member_rbac():
     doc_id = uuid.uuid4()
@@ -1089,6 +1096,7 @@ async def test_doctor_confirm_and_family_member_rbac():
             assert r_ok.status_code == 201
 
 
+# Kiểm thử bác sĩ hoặc gia đình dời lịch đặt lại trạng thái chờ xác nhận
 @pytest.mark.asyncio
 async def test_doctor_reschedule_resets_confirmation_for_family_reconfirm():
     doc_id = uuid.uuid4()

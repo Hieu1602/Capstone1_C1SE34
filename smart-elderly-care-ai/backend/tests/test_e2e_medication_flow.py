@@ -33,19 +33,24 @@ from app.models.user import User
 class FakeRedis:
     """In-memory Redis fake implementing async get/set/delete."""
 
+    # Khởi tạo bộ lưu trữ từ điển trong bộ nhớ để giả lập Redis cho test.
     def __init__(self):
         self._store: Dict[str, str] = {}
 
+    # Lấy giá trị chuỗi theo khóa từ bộ nhớ giả lập Redis bất đồng bộ.
     async def get(self, key: str) -> Optional[str]:
         return self._store.get(key)
 
+    # Lưu cặp khóa và giá trị vào từ điển giả lập Redis bất đồng bộ.
     async def set(self, key: str, value: str, ex: Optional[int] = None) -> bool:
         self._store[key] = value
         return True
 
+    # Xóa khóa khỏi bộ nhớ giả lập Redis và trả về số lượng đã xóa.
     async def delete(self, key: str) -> int:
         return 1 if self._store.pop(key, None) is not None else 0
 
+    # Xóa toàn bộ dữ liệu đang lưu trong từ điển giả lập Redis.
     def clear(self):
         self._store.clear()
 
@@ -56,18 +61,23 @@ class FakeRedis:
 class MockResult:
     """Mock query execution result matching SQLAlchemy Result interface."""
 
+    # Khởi tạo kết quả truy vấn giả lập chứa danh sách bản ghi cho test SQLAlchemy.
     def __init__(self, items: Any):
         self._items = items if isinstance(items, list) else ([items] if items is not None else [])
 
+    # Trả về chính đối tượng MockResult để mô phỏng phương thức scalars của SQLAlchemy.
     def scalars(self):
         return self
 
+    # Trả về bản sao danh sách tất cả phần tử trong kết quả truy vấn giả lập.
     def all(self) -> List[Any]:
         return list(self._items)
 
+    # Trả về phần tử đầu tiên của kết quả giả lập hoặc None nếu danh sách rỗng.
     def scalar_one_or_none(self) -> Optional[Any]:
         return self._items[0] if self._items else None
 
+    # Trả về giá trị đơn đầu tiên trong kết quả giả lập hoặc None nếu rỗng.
     def scalar(self) -> Optional[Any]:
         return self._items[0] if self._items else None
 
@@ -75,10 +85,12 @@ class MockResult:
 class FakeDB:
     """In-memory AsyncSession fake handling Prescription, ElderlyProfile, and House queries."""
 
+    # Khởi tạo kho đơn thuốc giả và house_id mặc định phục vụ kiểm thử E2E.
     def __init__(self):
         self.prescriptions: Dict[str, Prescription] = {}
         self.default_house_id = uuid.uuid4()
 
+    # Trả về đối tượng ElderlyProfile hoặc House giả theo khóa chính trong kiểm thử.
     async def get(self, model: Any, key: Any) -> Optional[Any]:
         if model is ElderlyProfile and key is not None:
             return ElderlyProfile(id=key, house_id=self.default_house_id, full_name="Cụ Test")
@@ -86,6 +98,7 @@ class FakeDB:
             return House(id=key, owner_id=uuid.uuid4())
         return None
 
+    # Gán UUID, thời gian mặc định và lưu đơn thuốc giả vào bộ nhớ.
     def add(self, obj: Any):
         if isinstance(obj, Prescription):
             if not obj.id:
@@ -96,18 +109,23 @@ class FakeDB:
                 obj.updated_at = datetime.now(timezone.utc)
             self.prescriptions[str(obj.id)] = obj
 
+    # Giả lập thao tác flush bất đồng bộ không làm gì trên FakeDB.
     async def flush(self):
         pass
 
+    # Giả lập thao tác commit bất đồng bộ không làm gì trên FakeDB.
     async def commit(self):
         pass
 
+    # Giả lập thao tác rollback bất đồng bộ không làm gì trên FakeDB.
     async def rollback(self):
         pass
 
+    # Giả lập thao tác đóng phiên kết nối bất đồng bộ trên FakeDB.
     async def close(self):
         pass
 
+    # Điền id và dấu thời gian mặc định khi làm mới đối tượng Prescription giả.
     async def refresh(self, obj: Any):
         if isinstance(obj, Prescription):
             if not obj.id:
@@ -117,10 +135,12 @@ class FakeDB:
             if not obj.updated_at:
                 obj.updated_at = datetime.now(timezone.utc)
 
+    # Xóa đơn thuốc khỏi từ điển lưu trữ giả dựa trên id đối tượng.
     async def delete(self, obj: Any):
         if isinstance(obj, Prescription):
             self.prescriptions.pop(str(obj.id), None)
 
+    # Phân tích chuỗi truy vấn SQL giả lập để trả về kết quả MockResult tương ứng.
     async def execute(self, stmt: Any) -> MockResult:
         stmt_str = str(stmt).lower()
         params = stmt.compile().params if hasattr(stmt, "compile") else {}
@@ -213,6 +233,7 @@ def fake_redis() -> FakeRedis:
     redis.clear()
 
 
+# Fixture pytest khởi tạo FakeDB và dọn sạch đơn thuốc sau khi chạy test.
 @pytest.fixture
 def fake_db() -> FakeDB:
     db = FakeDB()
@@ -220,6 +241,7 @@ def fake_db() -> FakeDB:
     db.prescriptions.clear()
 
 
+# Fixture pytest tạo thực thể bác sĩ mẫu đang hoạt động để kiểm thử.
 @pytest.fixture
 def doctor_user() -> User:
     return User(
@@ -231,6 +253,7 @@ def doctor_user() -> User:
     )
 
 
+# Fixture pytest tạo header HTTP chứa access token JWT hợp lệ cho bác sĩ.
 @pytest.fixture
 def doctor_headers(doctor_user: User) -> Dict[str, str]:
     token = create_access_token(subject=str(doctor_user.id), token_version=1)
@@ -240,6 +263,7 @@ def doctor_headers(doctor_user: User) -> Dict[str, str]:
     }
 
 
+# Fixture pytest cấu hình AsyncClient FastAPI với FakeRedis và FakeDB ghi đè.
 @pytest.fixture
 async def client(
     fake_redis: FakeRedis, fake_db: FakeDB, doctor_user: User

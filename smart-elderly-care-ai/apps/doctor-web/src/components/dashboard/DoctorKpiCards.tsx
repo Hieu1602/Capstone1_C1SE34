@@ -1,6 +1,8 @@
+// Component hiển thị 4 thẻ KPI tổng quan trên bảng điều khiển của bác sĩ
 import React from 'react';
 import { Users, AlertTriangle, CalendarCheck, Activity, ArrowUpRight } from 'lucide-react';
 
+/** Props đầu vào cho cụm thẻ KPI bác sĩ */
 export interface DoctorKpiCardsProps {
   patientCount: number;
   warningCount: number;
@@ -12,6 +14,7 @@ export interface DoctorKpiCardsProps {
   loading?: boolean;
 }
 
+/** Hiển thị các thẻ KPI về bệnh nhân, cảnh báo sức khỏe, ca khám và thiết bị Smartband */
 export const DoctorKpiCards: React.FC<DoctorKpiCardsProps> = ({
   patientCount,
   warningCount,
@@ -22,6 +25,7 @@ export const DoctorKpiCards: React.FC<DoctorKpiCardsProps> = ({
   onNavigateAppointments,
   loading = false,
 }) => {
+  // Danh sách cấu hình 4 thẻ KPI hiển thị trên lưới
   const kpis = [
     {
       label: 'Bệnh nhân phụ trách',

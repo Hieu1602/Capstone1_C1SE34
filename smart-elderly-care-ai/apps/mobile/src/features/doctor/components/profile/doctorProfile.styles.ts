@@ -1,15 +1,19 @@
 import { StyleSheet, Platform } from 'react-native';
 
+// Style và hàm tiện ích cho các thành phần hồ sơ bác sĩ
+/** Props giao diện sáng/tối dùng chung trong hồ sơ bác sĩ. */
 export interface ThemeProps {
   isDarkMode: boolean;
   colors: any;
 }
 
+/** Che bớt phần giữa số điện thoại để bảo mật thông tin hiển thị. */
 export const maskPhone = (phone?: string) => {
   const c = phone?.trim() || '';
   return !c ? 'Chưa cập nhật' : c.length <= 4 ? '***' : `${c.slice(0, 3)}****${c.slice(-3)}`;
 };
 
+/** Bộ style cho thẻ thông tin, thống kê, cài đặt và modal trong hồ sơ bác sĩ. */
 export const doctorProfileStyles = StyleSheet.create({
   rowCenter: { flexDirection: 'row', alignItems: 'center' },
   heroCard: { borderRadius: 20, padding: 16, borderWidth: 1, marginBottom: 14, elevation: 2 },

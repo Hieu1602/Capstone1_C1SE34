@@ -10,6 +10,7 @@ import { analyticsStyles as styles } from './AnalyticsComponents.styles';
 
 const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
+// Ánh xạ chuỗi giờ đo thành nhãn buổi sinh hoạt trong ngày.
 const getSessionLabel = (time: string): string => {
   if (/^(06|07)/.test(time)) return 'Sáng sớm (Thức dậy)';
   if (/^(08|09|10)/.test(time)) return 'Buổi sáng (Sau ăn sáng/Uống thuốc)';
@@ -19,6 +20,7 @@ const getSessionLabel = (time: string): string => {
   return 'Ban đêm (Giấc ngủ)';
 };
 
+// Chuẩn hóa chuỗi ngày về khóa định dạng DD/MM để đối chiếu dữ liệu.
 const normalizeDayMonthKey = (raw: string): string => {
   const parts = raw.trim().split(/[-/]/);
   if (parts.length >= 2) {
@@ -41,6 +43,7 @@ export interface DayVitalsDetailModalProps {
   colors: any;
 }
 
+// Modal hiển thị chi tiết chỉ số sinh hiệu và dòng thời gian 24 giờ của một ngày.
 export const DayVitalsDetailModal: React.FC<DayVitalsDetailModalProps> = ({
   visible,
   onClose,
@@ -223,6 +226,7 @@ export interface DayFilterSelectorModalProps {
   colors: any;
 }
 
+// Modal lịch tháng cho phép chọn một ngày để lọc báo cáo sinh hiệu.
 export const DayFilterSelectorModal: React.FC<DayFilterSelectorModalProps> = ({
   visible,
   onClose,

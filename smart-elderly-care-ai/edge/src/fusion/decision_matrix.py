@@ -29,6 +29,7 @@ class AlertLevel(str, Enum):
     CRITICAL = "CRITICAL"
 
 
+# Định nghĩa enum các loại cảnh báo té ngã, bất động và sinh hiệu bất thường.
 class AlertType(str, Enum):
     FALL_DETECTED         = "FALL_DETECTED"
     PROLONGED_IMMOBILITY  = "PROLONGED_IMMOBILITY"  # Cảnh báo bất động kéo dài / đột quỵ
@@ -95,6 +96,7 @@ class DecisionMatrix:
     - LOW:      Cảnh báo ngưỡng nhẹ (HR cao nhẹ, nhiệt độ hơi cao)
     """
 
+    # Khởi tạo ma trận quyết định với cấu hình ngưỡng sinh hiệu và thời gian chờ.
     def __init__(self, config: dict):
         self.min_sources: int = config.get("fall_detection_min_sources", 2)
         self.debounce_sec: float = config.get("alert_debounce_sec", 30.0)

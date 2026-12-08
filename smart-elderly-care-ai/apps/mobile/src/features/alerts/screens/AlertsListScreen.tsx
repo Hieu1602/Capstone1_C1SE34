@@ -15,7 +15,7 @@ import { useTheme } from '../../../store/useThemeStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useDeviceStore } from '../../../store/useDeviceStore';
 import { useVitalStore } from '../../../store/useVitalStore';
-import { FamilyAppointmentsModal } from '../../dashboard/components/FamilyAppointmentsModal';
+import { FamilyAppointmentsModal } from '../../home/components/FamilyAppointmentsModal';
 import { AlertDetailModal } from '../components/AlertDetailModal';
 import { DoseSlotDetailModal } from '../components/DoseSlotDetailModal';
 import { PrescriptionOrderDetailModal } from '../components/PrescriptionOrderDetailModal';
@@ -48,6 +48,7 @@ type ListItem =
   | { itemType: 'MEDICATION'; id: string; data: DoseSlotGroup<ReminderItem> }
   | { itemType: 'INCIDENT'; id: string; data: any };
 
+// Màn hình hiển thị danh sách cảnh báo sự cố và nhắc nhở uống thuốc
 export default function AlertsListScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
 

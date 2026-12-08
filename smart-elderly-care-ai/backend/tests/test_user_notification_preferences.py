@@ -1,3 +1,5 @@
+"""Kiểm thử schema và endpoint đọc/cập nhật tùy chọn thông báo của người dùng."""
+
 import asyncio
 from types import SimpleNamespace
 from typing import cast
@@ -12,6 +14,7 @@ from app.models.user import User
 from app.schemas.user import NotificationPreferenceUpdate, UserUpdate
 
 
+# Kiểm tra schema UserUpdate nhận đúng các cờ tùy chọn thông báo.
 def test_user_notification_preferences_in_user_update():
     payload = UserUpdate.model_validate({
         "notifications_enabled": False,
@@ -24,6 +27,7 @@ def test_user_notification_preferences_in_user_update():
     assert payload.critical_alert_enabled is False
 
 
+# Kiểm tra NotificationPreferenceUpdate hỗ trợ cập nhật từng phần (trường không gửi là None).
 def test_notification_preference_update_partial():
     payload = NotificationPreferenceUpdate.model_validate({
         "notifications_enabled": False,
@@ -33,6 +37,7 @@ def test_notification_preference_update_partial():
     assert payload.critical_alert_enabled is None
 
 
+# Kiểm tra endpoint cập nhật tùy chọn thông báo lưu giá trị mới qua crud_user.update.
 def test_update_notification_preferences_endpoint(monkeypatch):
     fake_user = SimpleNamespace(
         id="00000000-0000-0000-0000-000000000001",
@@ -71,6 +76,7 @@ def test_update_notification_preferences_endpoint(monkeypatch):
     assert result.critical_alert_enabled is True
 
 
+# Kiểm tra endpoint lấy tùy chọn thông báo hiện tại của người dùng đang đăng nhập.
 def test_get_notification_preferences_endpoint():
     fake_user = SimpleNamespace(
         notifications_enabled=False,

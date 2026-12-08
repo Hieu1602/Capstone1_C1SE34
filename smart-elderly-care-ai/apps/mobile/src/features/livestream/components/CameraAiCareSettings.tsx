@@ -26,6 +26,7 @@ interface Props {
     onViewIncidents?: () => void;
 }
 
+// Giao diện cài đặt tính năng AI phát hiện té ngã và âm thanh cho camera.
 export default function CameraAiCareSettings({
     enabled,
     stats,

@@ -8,6 +8,7 @@ const READ_AT_KEY = '@doctor_read_notification_at';
 
 /** Khóa lưu "đã đọc" theo từng tài khoản – tránh 2 bác sĩ dùng chung máy dùng chung trạng thái */
 export const readIdsStorageKey = (userId?: string | null) => `${READ_IDS_KEY}:${userId || 'anonymous'}`;
+// Tạo khóa lưu trữ thời điểm đã đọc thông báo theo mã người dùng
 const readAtStorageKey = (userId?: string | null) => `${READ_AT_KEY}:${userId || 'anonymous'}`;
 
 const SERVER_KEY_RE = /^(inc|apt|pat|sys)_/;
@@ -28,6 +29,7 @@ export function subscribeReadState(fn: Listener): () => void {
   };
 }
 
+// Tải danh sách ID và thời điểm thông báo đã đọc từ AsyncStorage
 export async function loadReadState(userId?: string | null): Promise<ReadState> {
   const [rawIds, rawAt] = await Promise.all([
     AsyncStorage.getItem(readIdsStorageKey(userId)).catch(() => null),
@@ -45,6 +47,7 @@ export async function loadReadState(userId?: string | null): Promise<ReadState> 
   return { ids, readAt };
 }
 
+// Lưu trạng thái đã đọc vào AsyncStorage và thông báo tới các listener đăng ký
 async function saveAndNotify(userId: string | null | undefined, state: ReadState): Promise<void> {
   try {
     await Promise.all([
@@ -55,11 +58,13 @@ async function saveAndNotify(userId: string | null | undefined, state: ReadState
   listeners.forEach((fn) => fn({ ids: new Set(state.ids), readAt: { ...state.readAt } }));
 }
 
+// Thêm khóa thông báo và mã sự cố rút gọn vào tập đã đọc
 function addKey(ids: Set<string>, key: string) {
   ids.add(key);
   if (key.startsWith('inc_')) ids.add(key.slice(4));
 }
 
+// Xóa khóa thông báo và mã sự cố rút gọn khỏi tập đã đọc
 function removeKey(ids: Set<string>, key: string) {
   ids.delete(key);
   if (key.startsWith('inc_')) ids.delete(key.slice(4));

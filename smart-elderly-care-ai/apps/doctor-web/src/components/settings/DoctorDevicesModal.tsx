@@ -1,9 +1,11 @@
+// Modal quản lý các phiên đăng nhập và thiết bị của bác sĩ đang hoạt động
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Monitor, Smartphone, RefreshCw, X, Trash2 } from 'lucide-react';
 import { DoctorTerminalItem } from '../../types';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
+/** Props cho modal danh sách thiết bị đang đăng nhập */
 export interface DoctorDevicesModalProps {
   terminals: DoctorTerminalItem[];
   loadingTerminals: boolean;
@@ -12,6 +14,7 @@ export interface DoctorDevicesModalProps {
   onClose: () => void;
 }
 
+/** Modal hiển thị danh sách thiết bị bác sĩ đang mở, hỗ trợ làm mới và thu hồi phiên từ xa */
 export const DoctorDevicesModal: React.FC<DoctorDevicesModalProps> = ({
   terminals,
   loadingTerminals,

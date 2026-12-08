@@ -14,12 +14,14 @@ export interface AppointmentSlotLike {
   status?: string | null;
 }
 
+// Kiểm tra trạng thái lịch khám có phải sắp tới hoặc đã xác nhận không.
 export function isUpcomingAppointmentStatus(status?: string | null): boolean {
   return status === 'UPCOMING' || status === 'CONFIRMED';
 }
 
 const OVERDUE_GRACE_MS = 30 * 60_000;
 
+// Kiểm tra lịch khám sắp tới đã quá giờ hẹn quá thời gian ân hạn chưa.
 export function isAppointmentOverdue(
   scheduledAt?: string | null,
   status?: string | null,
@@ -30,6 +32,7 @@ export function isAppointmentOverdue(
   return !isNaN(t) && nowMs - t > OVERDUE_GRACE_MS;
 }
 
+// Đếm số lượng lịch khám theo các nhóm sắp tới, hoàn thành, hủy và tất cả.
 export function getAppointmentTabCounts(appointments: ReadonlyArray<{ status?: string | null }>) {
   return {
     UPCOMING: appointments.filter((a) => isUpcomingAppointmentStatus(a.status)).length,
@@ -39,6 +42,7 @@ export function getAppointmentTabCounts(appointments: ReadonlyArray<{ status?: s
   };
 }
 
+// Tách cờ xác nhận đón tiếp và làm sạch thẻ tiền tố trong ghi chú khám.
 export function parseAppointmentNotes(clinicalNotes?: string | null): {
   isFamilyConfirmedByNote: boolean;
   cleanNotes: string;
@@ -53,6 +57,7 @@ export function parseAppointmentNotes(clinicalNotes?: string | null): {
   return { isFamilyConfirmedByNote, cleanNotes };
 }
 
+// Tạo trạng thái và nhãn hiển thị xác nhận lịch khám cho bác sĩ hoặc gia đình.
 export function getAppointmentConfirmationBadge(apt: {
   status?: string | null;
   clinical_notes?: string | null;
@@ -75,15 +80,18 @@ export function getAppointmentConfirmationBadge(apt: {
   };
 }
 
+// Kiểm tra hình thức khám bệnh có phải là khám tại nhà hay không.
 export function isHomeVisitType(visitType?: string | null): boolean {
   return visitType === 'HOME_VISIT' || visitType === 'HOME';
 }
 
+// Định dạng đối tượng Date thành chuỗi ngày giờ chuẩn cho thẻ input datetime-local.
 export function formatLocalDatetimeInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+// Kiểm tra khung giờ khám dự kiến có bị trùng hoặc thiếu khoảng đệm không.
 export function hasAppointmentSlotConflict(params: {
   candidateStartMs: number;
   durationMinutes?: number;
@@ -121,6 +129,7 @@ export function hasAppointmentSlotConflict(params: {
   });
 }
 
+// Tính thời điểm mặc định không trùng lịch cho biểu mẫu đặt hoặc dời lịch khám.
 export function getInitialAppointmentDatetimeInput(params: {
   iso?: string | null;
   isReschedule: boolean;
@@ -177,6 +186,7 @@ export function getInitialAppointmentDatetimeInput(params: {
   return formatLocalDatetimeInput(candidate);
 }
 
+// Chuyển đổi sự kiện WebSocket về lịch khám thành tiêu đề và nội dung thông báo.
 export function formatAppointmentWsNotification(event: {
   alert_type?: string;
   type?: string;

@@ -29,6 +29,7 @@ export interface ControlAction {
  */
 let isPointerInteraction = false;
 
+// Nút bấm điều khiển camera hiển thị icon, trạng thái chọn và nhãn tùy chọn.
 export default function ControlActionButton({
     label,
     icon,

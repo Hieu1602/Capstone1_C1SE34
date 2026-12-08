@@ -2,10 +2,10 @@
 // Re-export toàn bộ stores từ 1 điểm tập trung.
 //
 // Cách import khuyến nghị:
-//   import { useHealthStore, useAlertStore } from '../store';
+//   import { useHealthStore, useAlertStore } from '.';
 //
 // Backward-compatible:
-//   import { useVitalStore } from '../store/useVitalStore'; // vẫn hoạt động
+//   import { useVitalStore } from './useVitalStore'; // vẫn hoạt động
 
 export { useHealthStore } from './useHealthStore';
 export type { VitalData, AlgoSettings } from './useHealthStore';

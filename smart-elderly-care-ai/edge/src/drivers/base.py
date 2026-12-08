@@ -27,6 +27,7 @@ class BaseDriver(ABC):
             def is_healthy(self) -> bool: ...
     """
 
+    # Khởi tạo cấu hình cơ bản, cờ trạng thái và logger cho lớp driver trừu tượng.
     def __init__(self, config: dict) -> None:
         self.config = config
         self._initialized: bool = False

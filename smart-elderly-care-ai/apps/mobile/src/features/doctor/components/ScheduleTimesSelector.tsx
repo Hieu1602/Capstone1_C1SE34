@@ -21,15 +21,18 @@ const TIME_PRESETS = [
   { label: 'Tối', time: '20:00', icon: 'moon-outline' },
 ];
 
+// Phân tích chuỗi giờ phút thành đối tượng số giờ và phút hợp lệ
 const parseHourMin = (t: string) => {
   const m = /^(\d{1,2}):(\d{1,2})$/.exec(t.trim());
   if (!m) return { h: 9, m: 0 };
   return { h: Math.min(23, Math.max(0, Number(m[1]))), m: Math.min(59, Math.max(0, Number(m[2]))) };
 };
 
+// Định dạng số giờ và phút thành chuỗi thời gian HH:MM chuẩn hóa
 const formatHM = (h: number, m: number) =>
   `${String((h + 24) % 24).padStart(2, '0')}:${String((m + 60) % 60).padStart(2, '0')}`;
 
+// Component cho phép bác sĩ chọn hoặc nhập nhiều khung giờ uống thuốc
 export const ScheduleTimesSelector: React.FC<ScheduleTimesSelectorProps> = ({
   value = '',
   onChange,

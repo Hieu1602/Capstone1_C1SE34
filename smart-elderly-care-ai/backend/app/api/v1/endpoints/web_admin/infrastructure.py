@@ -108,57 +108,46 @@ async def get_database_status(db: AsyncSession = Depends(get_db)) -> Dict[str, A
         }
 
 
-@router.get("/backups", summary="Danh sách các bản sao lưu CSDL hệ thống")
+@router.get("/backups", summary="Danh sách các bản sao lưu CSDL hệ thống trên AWS S3")
 async def list_backups() -> List[Dict[str, Any]]:
-    """Theo dõi danh sách các bản sao lưu thực tế (trả về danh sách rỗng nếu chưa thực hiện sao lưu)."""
-    return SYSTEM_BACKUPS
+    """Liệt kê các bản sao lưu thực tế đang lưu trên AWS S3."""
+    from app.services.aws_backup_service import aws_backup_service
+    return await aws_backup_service.list_backups()
 
 
-@router.post("/backup", summary="Kích hoạt quy trình sao lưu toàn bộ dữ liệu hệ thống")
+@router.post("/backup", summary="Kích hoạt quy trình sao lưu toàn bộ dữ liệu hệ thống lên AWS S3")
 async def trigger_backup(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
-    """Tạo bản sao lưu CSDL PostgreSQL và cấu hình thiết bị thực tế."""
-    now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_id = f"backup_{now_str}"
-
-    # Lấy dung lượng DB thực tế để tính size_mb
-    db_size_mb = 1.0
-    try:
-        s_res = await db.execute(text("SELECT pg_database_size(current_database());"))
-        size_bytes = s_res.scalar() or (1024 * 1024)
-        db_size_mb = round(size_bytes / (1024 * 1024), 2)
-    except Exception:
-        pass
-
-    new_backup = {
-        "id": backup_id,
-        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "size_mb": db_size_mb,
-        "type": "Manual On-Demand Snapshot",
-        "storage": "MinIO S3 / backups-bucket",
-        "status": "COMPLETED",
-        "checksum": f"sha256:{now_str}abc9947f603",
-    }
-    SYSTEM_BACKUPS.insert(0, new_backup)
-
-    try:
-        await db.execute(
-            text("""
-                INSERT INTO audit_logs (event, user_name, ip_address, severity, details)
-                VALUES ('SAO LƯU DỮ LIỆU CSDL', 'Admin (Hạ tầng)', '127.0.0.1', 'low', :d)
-            """),
-            {"d": f"Tạo bản sao lưu [{backup_id}] thành công. Kích thước: {db_size_mb} MB."},
-        )
-        await db.commit()
-    except Exception:
-        pass
-
+    """Tạo snapshot CSDL PostgreSQL (gzip + SHA-256) và tải lên AWS S3 (AES-256)."""
+    from app.services.aws_backup_service import aws_backup_service
+    item = await aws_backup_service.create_and_upload_backup(db, backup_type="Manual On-Demand Snapshot")
     return {
         "status": "success",
-        "backup_id": backup_id,
-        "message": f"Bản sao lưu [{backup_id}] đã được khởi tạo thành công và lưu trữ an toàn trên MinIO.",
-        "storage": "MinIO / backups-bucket",
-        "created_at": new_backup["created_at"],
+        "backup_id": item["id"],
+        "message": f"Đã sao lưu [{item['id']}] ({item['size_mb']} MB) lên {item['storage']}.",
+        "storage": item["storage"],
+        "s3_key": item["s3_key"],
+        "created_at": item["created_at"],
     }
+
+
+@router.get("/backup/schedule", summary="Lấy cấu hình lịch sao lưu tự động lên AWS S3")
+async def get_backup_schedule() -> Dict[str, Any]:
+    """Trả về trạng thái bật/tắt, chu kỳ và thời điểm chạy sao lưu tự động."""
+    from app.services.aws_backup_service import aws_backup_service
+    await aws_backup_service.load_schedule_from_redis()
+    return aws_backup_service.get_schedule()
+
+
+@router.post("/backup/schedule", summary="Cập nhật cấu hình sao lưu tự động lên AWS S3")
+async def update_backup_schedule(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+    """Bật/tắt chế độ sao lưu tự động và thiết lập chu kỳ (giờ)."""
+    from app.services.aws_backup_service import aws_backup_service
+    enabled = payload.get("enabled")
+    interval_hours = payload.get("interval_hours")
+    return await aws_backup_service.update_schedule(
+        enabled=bool(enabled) if enabled is not None else None,
+        interval_hours=int(interval_hours) if interval_hours is not None else None,
+    )
 
 
 @router.post("/restore", summary="Khôi phục dữ liệu từ một bản sao lưu")

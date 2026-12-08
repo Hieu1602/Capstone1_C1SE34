@@ -6,9 +6,14 @@ import { useKeyboardHeight } from '../../../../hooks/useKeyboardHeight';
 import { getPatientAvatarUrl } from '../types';
 import { appointmentModalStyles as styles } from './appointmentModals.styles';
 
+// Các hằng số và component nguyên thủy dùng chung cho modal lịch hẹn bác sĩ
+/** Định dạng số có 2 chữ số (thêm số 0 ở đầu nếu nhỏ hơn 10). */
 export const pad2 = (n: number) => String(n).padStart(2, '0');
+/** Nhãn viết tắt các ngày trong tuần bắt đầu từ Chủ nhật. */
 export const DAYS_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+/** Danh sách các loại hình khám chuẩn trong modal đặt lịch. */
 export const STANDARD_EXAM_TYPES = ['Khám định kỳ', 'Tái khám', 'Khám tổng quát', 'Xét nghiệm', 'Khác'];
+/** Các khung giờ khám chia theo buổi sáng, chiều, tối. */
 export const TIME_GROUPS = [
   {
     title: 'Buổi sáng (Morning)',
@@ -27,6 +32,7 @@ export const TIME_GROUPS = [
   },
 ];
 
+/** Định dạng chuỗi thời gian ISO sang dạng HH:mm - DD/MM/YYYY. */
 export const formatModalDateTime = (dateStr?: string) => {
   if (!dateStr) return '--:--';
   const d = new Date(dateStr);
@@ -35,6 +41,7 @@ export const formatModalDateTime = (dateStr?: string) => {
   return `${time} - ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
 };
 
+/** Chuyển mã loại khám sang tên hiển thị tiếng Việt. */
 export const formatModalExamType = (type?: string) =>
   !type
     ? 'Khám sức khỏe định kỳ'
@@ -46,11 +53,13 @@ export const formatModalExamType = (type?: string) =>
           ? 'Khám bệnh tại nhà'
           : type;
 
+/** Ẩn bớt số điện thoại để bảo vệ quyền riêng tư khi hiển thị. */
 export const maskPhoneNumber = (phone?: string) => {
   const clean = phone?.trim() || '';
   return !clean ? 'Đã bảo mật' : clean.length <= 4 ? '***' : `${clean.slice(0, 3)}****${clean.slice(-3)}`;
 };
 
+/** Lấy ngày hẹn mặc định (dùng ngày đã đặt nếu hợp lệ, hoặc 08:30 sáng ngày mai). */
 export const getDefaultScheduledDate = (scheduledAt?: string) => {
   if (scheduledAt && !isNaN(new Date(scheduledAt).getTime())) return new Date(scheduledAt);
   const t = new Date();
@@ -59,11 +68,13 @@ export const getDefaultScheduledDate = (scheduledAt?: string) => {
   return t;
 };
 
+/** Props giao diện sáng/tối truyền vào các component modal. */
 export interface ThemeProps {
   isDarkMode: boolean;
   colors: any;
 }
 
+/** Tiêu đề mục kèm biểu tượng nhỏ màu xanh. */
 export const SectionTitle: React.FC<{ icon: string; label: string }> = ({ icon, label }) => (
   <View style={styles.sectionHeaderRow}>
     <Ionicons name={icon as any} size={15} color="#0284C7" />
@@ -71,6 +82,7 @@ export const SectionTitle: React.FC<{ icon: string; label: string }> = ({ icon, 
   </View>
 );
 
+/** Ảnh đại diện thu nhỏ của bệnh nhân (hoặc chữ cái đầu nếu chưa có ảnh). */
 export const PatientAvatarMini: React.FC<{ pat?: any; fallbackName?: string; bg?: string }> = ({
   pat,
   fallbackName,
@@ -92,6 +104,7 @@ export const PatientAvatarMini: React.FC<{ pat?: any; fallbackName?: string; bg?
   );
 };
 
+/** Thẻ popover nổi dùng để chọn ngày, giờ, bệnh nhân hoặc loại khám. */
 export const PopoverCard: React.FC<
   ThemeProps & {
     visible: boolean;
@@ -122,6 +135,7 @@ export const PopoverCard: React.FC<
   </Modal>
 );
 
+/** Hộp thoại modal chuẩn có hỗ trợ tránh bàn phím trên iOS/Android. */
 export const DialogModal: React.FC<
   ThemeProps & {
     visible: boolean;

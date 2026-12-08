@@ -12,8 +12,10 @@ from src.drivers.camera import CameraDriver
 from src.services.tapo_camera import Recorder
 
 
+# Lớp kiểm thử tích hợp đọc và ghi luồng video từ máy chủ RTSP thực.
 @unittest.skipUnless(os.getenv("TAPO_TEST_RTSP_URL"), "Cần RTSP test server")
 class RTSPIntegration(unittest.IsolatedAsyncioTestCase):
+    # Kiểm tra kết nối CameraDriver và nhận dữ liệu từ URL máy chủ RTSP thực.
     async def test_read_and_record(self):
         url = os.environ["TAPO_TEST_RTSP_URL"]
         with patch.dict(os.environ, {"TAPO_HOST": ""}):

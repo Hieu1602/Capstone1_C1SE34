@@ -23,6 +23,7 @@ class AppError(Exception):
     status_code: int = HTTPStatus.INTERNAL_SERVER_ERROR.value
     default_message: str = "Lỗi máy chủ nội bộ."
 
+    # Khởi tạo ngoại lệ ứng dụng tùy chỉnh với thông điệp và chi tiết lỗi
     def __init__(
         self,
         message: Optional[str] = None,

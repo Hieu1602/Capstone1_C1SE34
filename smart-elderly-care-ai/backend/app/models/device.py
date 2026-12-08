@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from app.models.incident import Incident
 
 
+# Lớp hằng số chuỗi định nghĩa các loại thiết bị phần cứng camera, vòng tay, hub
 class DeviceType(str):
     CAMERA = "CAMERA"
     SMARTBAND = "SMARTBAND"
@@ -107,6 +108,7 @@ class Device(Base):
     group: Mapped["DeviceGroup | None"] = relationship("DeviceGroup", back_populates="devices")
     elderly: Mapped["ElderlyProfile | None"] = relationship("ElderlyProfile", back_populates="devices")
 
+    # Thuộc tính trả về tên người cao tuổi được gán với thiết bị nếu có
     @property
     def wearer_name(self) -> str | None:
         if self.elderly and self.elderly.full_name:

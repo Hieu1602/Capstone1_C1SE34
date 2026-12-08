@@ -41,6 +41,7 @@ class XiaomiSession:
     3. GET location — follow redirect to obtain serviceToken cookie
     """
 
+    # Khởi tạo phiên đăng nhập Xiaomi với thông tin tài khoản, device_id và token rỗng
     def __init__(self, username: str, password: str) -> None:
         self.username: str = username
         self.password: str = password
@@ -56,30 +57,35 @@ class XiaomiSession:
         self._http: Any = None
         self._time_diff: int = 0
 
+    # Thuộc tính trả về mã ssecurity hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def ssecurity(self) -> str:
         if self._ssecurity is None:
             raise AuthenticationError(message="Not logged in — no ssecurity available")
         return self._ssecurity
 
+    # Thuộc tính trả về service_token hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def service_token(self) -> str:
         if self._service_token is None:
             raise AuthenticationError(message="Not logged in — no service_token available")
         return self._service_token
 
+    # Thuộc tính trả về user_id Xiaomi hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def user_id(self) -> str:
         if self._user_id is None:
             raise AuthenticationError(message="Not logged in — no user_id available")
         return self._user_id
 
+    # Thuộc tính trả về c_user_id hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def c_user_id(self) -> str:
         if self._c_user_id is None:
             raise AuthenticationError(message="Not logged in — no c_user_id available")
         return self._c_user_id
 
+    # Thực hiện quy trình đăng nhập Xiaomi gồm lấy tham số, xác thực và lấy service token
     def login(self) -> None:
         logger.info("Logging in to Xiaomi...")
         sign, qs, callback = self._get_login_page_params()
@@ -308,6 +314,7 @@ class XiaomiSession:
 class XiaomiClient:
     """Client for making authenticated API requests to Xiaomi health servers."""
 
+    # Khởi tạo HTTP client Xiaomi gắn với phiên đăng nhập và mã vùng máy chủ
     def __init__(self, session: XiaomiSession, region: str = "ru") -> None:
         self.session = session
         self.region = region
@@ -403,6 +410,7 @@ class XiaomiClient:
             path_prefix="",
         )
 
+    # Tạo từ điển cookie xác thực gồm cUserId, serviceToken và locale cho request Xiaomi
     def _build_cookies(self) -> dict[str, str]:
         return {
             "cUserId": self.session.c_user_id,
@@ -410,6 +418,7 @@ class XiaomiClient:
             "locale": "en_us",
         }
 
+    # Tạo HTTP header cho client Xiaomi kèm User-Agent, nén gzip và thẻ vùng
     def _build_headers(self) -> dict[str, str]:
         return {
             "User-Agent": (

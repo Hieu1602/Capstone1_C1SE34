@@ -21,6 +21,7 @@ export const QUANTITY_OPTIONS = ['10 viên', '15 viên', '20 viên', '30 viên',
 export const DOSAGE_OPTIONS = ['1/2 viên/lần', '1 viên/lần', '2 viên/lần', '1 gói/lần', '5 ml/lần', '10 ml/lần', '1 ống/lần', '1 giọt/lần'];
 export const FREQUENCY_OPTIONS = ['Hàng ngày', 'Sáng & Tối', 'Sáng - Trưa - Tối', 'Cách ngày', '2 ngày/lần', 'Mỗi tuần 1 lần', 'Khi cần'];
 
+// Component khung modal dùng chung hỗ trợ bàn phím và giao diện sáng tối
 export const BaseModal: React.FC<{
   visible: boolean;
   title: string;
@@ -44,12 +45,14 @@ export const BaseModal: React.FC<{
   </Modal>
 );
 
+// Component nút xác nhận biểu mẫu có trạng thái loading khi đang gửi
 export const SubmitBtn: React.FC<{ title: string; onPress: () => void; loading?: boolean }> = ({ title, onPress, loading }) => (
   <TouchableOpacity style={styles.modalSubmitBtn} onPress={onPress} disabled={loading} activeOpacity={0.85}>
     {loading ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.modalSubmitBtnText}>{title}</Text>}
   </TouchableOpacity>
 );
 
+// Component ô nhập liệu kèm nhãn, hỗ trợ nhập nhiều dòng và cỡ nhỏ
 export const LabeledField: React.FC<{
   label: string;
   value: string;
@@ -76,6 +79,7 @@ export const LabeledField: React.FC<{
   </>
 );
 
+// Component ô nhập văn bản kết hợp danh sách tùy chọn thả xuống
 export const ComboField: React.FC<{
   label: string;
   value: string;

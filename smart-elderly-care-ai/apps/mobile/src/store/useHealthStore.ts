@@ -78,6 +78,7 @@ const SERVER_TO_ALGO: [keyof DeviceConfigBackend, keyof AlgoSettings][] = [
   ['immobility_seconds', 'immobilitySec'],
 ];
 
+// Chuyển đổi cấu hình ngưỡng cảnh báo từ backend sang định dạng thuật toán
 export function mapServerThresholds(t: Partial<DeviceConfigBackend> | null | undefined): Partial<AlgoSettings> {
   const out: Partial<AlgoSettings> = {};
   if (!t) return out;

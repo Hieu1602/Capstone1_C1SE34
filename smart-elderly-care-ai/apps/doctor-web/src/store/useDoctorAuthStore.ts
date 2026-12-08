@@ -16,6 +16,7 @@ interface DoctorAuthState {
   logout: () => void;
 }
 
+// Chuẩn hóa đường dẫn ảnh đại diện thành URL đầy đủ theo máy chủ API.
 const resolveWebAvatarUrl = (raw?: string | null): string | null => {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -28,6 +29,7 @@ const resolveWebAvatarUrl = (raw?: string | null): string | null => {
   return `${origin}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
 };
 
+// Lấy URI ảnh đại diện bác sĩ ưu tiên từ tài khoản hoặc bộ nhớ cục bộ.
 export const getDoctorAvatarUri = (userAvatar?: string | null): string | null => {
   // Ưu tiên avatar_url từ Backend DB khi đã có dữ liệu tài khoản để đồng bộ với Mobile App
   if (userAvatar !== undefined) {

@@ -28,10 +28,12 @@ from app.schemas.appointment import (
 )
 
 
+# Chuyển đổi đối tượng datetime sang múi giờ chuẩn UTC.
 def _to_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
+# Truy vấn và trả về ánh xạ từ mã hồ sơ sang họ tên người cao tuổi.
 async def get_patient_names_map(
     db: AsyncSession, patient_ids: Iterable[uuid.UUID]
 ) -> Dict[uuid.UUID, str]:
@@ -55,6 +57,7 @@ def classify_busy_slot(status: Optional[str], created_by: Any, doctor_id: Any) -
     return "BUSY"
 
 
+# Chuyển đổi thực thể lịch khám Appointment thành đối tượng phản hồi AppointmentResponse.
 def build_appointment_response(
     apt: Appointment,
     patient_name: Optional[str] = None,

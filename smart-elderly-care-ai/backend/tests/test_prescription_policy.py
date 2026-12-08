@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from app.services.prescription_policy import ensure_can_edit_prescriptions
 
 
+# Kiểm tra người dùng không phải bác sĩ bị chặn quyền sửa đơn thuốc với lỗi 403.
 @pytest.mark.parametrize("role", ["owner", "member", "caregiver", "admin"])
 def test_non_doctors_cannot_edit_prescriptions(role):
     # Bị chặn ngay ở bước kiểm tra vai trò, trước khi chạm database
@@ -15,12 +16,14 @@ def test_non_doctors_cannot_edit_prescriptions(role):
     assert exc.value.status_code == 403
 
 
+# Kiểm tra người dùng chưa đăng nhập bị từ chối quyền sửa đơn thuốc với lỗi 401.
 def test_anonymous_cannot_edit_prescriptions():
     with pytest.raises(HTTPException) as exc:
         asyncio.run(ensure_can_edit_prescriptions(None, None, "x"))
     assert exc.value.status_code == 401
 
 
+# Kiểm tra bác sĩ không thuộc gia đình của bệnh nhân bị chặn sửa đơn thuốc với lỗi 403.
 @pytest.mark.asyncio
 async def test_cross_house_doctor_cannot_edit_prescriptions():
     import uuid
@@ -43,6 +46,7 @@ async def test_cross_house_doctor_cannot_edit_prescriptions():
     assert exc.value.status_code == 403
 
 
+# Kiểm tra phân quyền xem hồ sơ, yêu cầu quyền quản lý hồ sơ và chặn người ngoài nhà.
 @pytest.mark.asyncio
 async def test_house_member_access_and_manage_records_gate():
     import uuid
@@ -86,6 +90,7 @@ async def test_house_member_access_and_manage_records_gate():
     assert exc_out.value.status_code == 403
 
 
+# Kiểm tra ngăn chặn truy cập IDOR đơn thuốc chéo bệnh nhân và dọn dẹp cache Redis.
 @pytest.mark.asyncio
 async def test_cross_patient_rx_idor_and_redis_cleanup():
     import json
@@ -135,6 +140,7 @@ async def test_cross_patient_rx_idor_and_redis_cleanup():
     assert cached["hydrations"][0]["id"] == "hyd-keep"
 
 
+# Kiểm tra đơn thuốc nhập theo ngày có hiệu lực đến cuối ngày theo múi giờ Việt Nam.
 @pytest.mark.asyncio
 async def test_date_only_prescription_inclusive_until_end_of_vn_day():
     import uuid

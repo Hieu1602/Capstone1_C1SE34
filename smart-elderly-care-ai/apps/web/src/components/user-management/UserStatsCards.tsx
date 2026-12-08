@@ -22,6 +22,7 @@ interface UserStatsCardsProps {
   stats: UserStats;
 }
 
+// Nhóm thẻ hiển thị số liệu thống kê tổng quan tài khoản người dùng
 export const UserStatsCards: React.FC<UserStatsCardsProps> = ({ stats }) => {
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">

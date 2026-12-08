@@ -34,17 +34,20 @@ from app.services.redis.redis_service import RedisService  # noqa: E402
 class _FakeTTLRedis:
     """Minimal async Redis double tracking per-key expiration against a virtual clock."""
 
+    # Khởi tạo bộ lưu trữ Redis giả lập trong bộ nhớ hỗ trợ hàm thời gian.
     def __init__(self, clock_fn):
         self._now = clock_fn
         self._kv: dict[str, tuple[str, float | None]] = {}
         self._sets: dict[str, set[str]] = {}
         self._hashes: dict[str, dict[str, str]] = {}
 
+    # Lưu cặp khóa giá trị vào Redis giả lập kèm thời gian hết hạn TTL.
     async def set(self, key: str, value: str, ex: int | None = None):
         exp = (self._now() + ex) if ex is not None else None
         self._kv[key] = (value, exp)
         return True
 
+    # Lấy giá trị theo khóa từ Redis giả lập và xóa nếu đã quá hạn TTL.
     async def get(self, key: str):
         item = self._kv.get(key)
         if not item:
@@ -55,15 +58,19 @@ class _FakeTTLRedis:
             return None
         return val
 
+    # Thêm một phần tử vào tập hợp theo khóa trong Redis giả lập.
     async def sadd(self, key: str, member: str):
         self._sets.setdefault(key, set()).add(member)
 
+    # Trả về bản sao tập hợp các phần tử theo khóa từ Redis giả lập.
     async def smembers(self, key: str):
         return set(self._sets.get(key, set()))
 
+    # Xóa một phần tử khỏi tập hợp theo khóa trong Redis giả lập.
     async def srem(self, key: str, member: str):
         self._sets.get(key, set()).discard(member)
 
+    # Gán giá trị cho một trường trong hash theo khóa trên Redis giả lập.
     async def hset(self, key: str, field: str, value: str):
         self._hashes.setdefault(key, {})[field] = value
 

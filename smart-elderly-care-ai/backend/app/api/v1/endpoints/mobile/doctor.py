@@ -151,6 +151,7 @@ async def create_prescription(
     )
 
 
+# Endpoint cho phép bác sĩ kê đơn gồm nhiều thuốc cho bệnh nhân cao tuổi.
 @router.post(
     "/patients/{elderly_id}/prescriptions/batch",
     response_model=List[PrescriptionItem],
@@ -316,6 +317,7 @@ def _check_doctor_access(current_user: Optional[User], apt: Any = None) -> None:
         )
 
 
+# Ánh xạ ngoại lệ ValueError của lịch hẹn sang mã lỗi HTTP tương ứng.
 def _map_appointment_value_error(exc: ValueError) -> HTTPException:
     msg = str(exc)
     low = msg.lower()
@@ -328,6 +330,7 @@ def _map_appointment_value_error(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
 
 
+# Xóa cache danh sách sự cố trên Redis và bỏ qua nếu có lỗi.
 async def _invalidate_incidents_cache_safe() -> None:
     try:
         from app.services.redis import redis_service
@@ -337,6 +340,7 @@ async def _invalidate_incidents_cache_safe() -> None:
         pass
 
 
+# Tìm mã thiết bị đại diện thuộc hộ gia đình hoặc thiết bị đầu tiên.
 async def _resolve_device_id(db: AsyncSession, house_id: Optional[uuid.UUID]) -> Optional[uuid.UUID]:
     dev_stmt = (
         select(Device.id).where(Device.house_id == house_id).limit(1)
@@ -349,6 +353,7 @@ async def _resolve_device_id(db: AsyncSession, house_id: Optional[uuid.UUID]) ->
     return device_id
 
 
+# Lấy tên bệnh nhân cao tuổi và mã hộ gia đình từ hồ sơ.
 async def _resolve_patient_info(
     db: AsyncSession, patient_id: uuid.UUID, house_id: Optional[uuid.UUID] = None
 ) -> tuple[str, Optional[uuid.UUID]]:
@@ -401,6 +406,7 @@ async def get_doctor_appointments(
     )
 
 
+# Endpoint lấy lịch sử thao tác tạo, dời hoặc hủy của một lịch khám.
 @router.get(
     "/appointments/{appointment_id}/history",
     response_model=List[AppointmentEventOut],
@@ -430,6 +436,7 @@ _VISIT_TYPE_LABELS = {
 }
 
 
+# Định dạng nhãn loại hình khám bệnh từ exam_type hoặc visit_type.
 def _format_exam_label(exam_type: Optional[str], visit_type: Optional[str]) -> str:
     if exam_type and exam_type.strip():
         return exam_type.strip()

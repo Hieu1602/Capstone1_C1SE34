@@ -1,7 +1,9 @@
+// Tab hiển thị bảng ma trận phân quyền kiểm soát truy cập theo vai trò (RBAC)
 import React from 'react';
 import { Check } from 'lucide-react';
-import { RBAC_ROWS, ROLE_COLORS } from './securityConfig';
+import { RBAC_ROWS, ROLE_COLORS } from '../../utils/securityConfig';
 
+/** Hiển thị bảng đối chiếu quyền hạn giữa Admin, Bác sĩ, Người chăm sóc và Chủ nhà */
 export const RbacMatrixTab: React.FC = () => {
   return (
     <div className="glass-card overflow-hidden">

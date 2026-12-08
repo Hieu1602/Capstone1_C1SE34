@@ -45,6 +45,7 @@ class RedisService:
     Tất cả các hàm đều là bất đồng bộ (async/await) để đạt hiệu năng tối đa.
     """
 
+    # Khởi tạo hằng số TTL cache sinh hiệu, heartbeat và giới hạn cảnh báo.
     def __init__(self):
         # Thời gian sống mặc định (TTL) tính bằng giây
         self.TTL_VITALS_CACHE = 86400       # 24 giờ cho bản tin sinh hiệu mới nhất

@@ -17,6 +17,7 @@ const RECURRENCE_LABELS: Record<string, string> = {
   QUARTERLY: 'Hàng quý',
 };
 
+// Trả về màu nền, màu chữ và nhãn trạng thái cho thẻ lịch hẹn
 const getStatusPillConfig = (
   status: string | undefined,
   isUpcoming: boolean,
@@ -59,6 +60,7 @@ const getStatusPillConfig = (
   };
 };
 
+// Định dạng chuỗi thời gian lịch hẹn thành giờ phút và ngày tháng tiếng Việt
 const formatTimelineTime = (scheduledAt?: string) => {
   if (!scheduledAt) return { time: '--:--', dateStr: '--' };
   try {
@@ -89,6 +91,7 @@ export interface AppointmentCardProps {
   colors: any;
 }
 
+// Hiển thị thẻ lịch hẹn trên dòng thời gian kèm các nút thao tác nhanh
 export const AppointmentCard: React.FC<AppointmentCardProps> = ({
   appointment: apt,
   isFirst = false,

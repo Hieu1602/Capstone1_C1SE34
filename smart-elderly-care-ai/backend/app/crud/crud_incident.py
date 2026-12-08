@@ -15,8 +15,10 @@ from sqlalchemy.orm import selectinload
 from app.models.incident import Incident
 
 
+# Lớp CRUD quản lý sự cố cảnh báo từ thiết bị biên và người dùng
 class CRUDIncident:
 
+    # Tạo sự cố mới từ dữ liệu thiết bị biên và tránh trùng lặp theo ID
     async def create_from_edge(self, db: AsyncSession, data: dict) -> Incident:
         event_id = UUID(data["id"]) if data.get("id") else None
         if event_id:
@@ -44,6 +46,7 @@ class CRUDIncident:
                     payload[field] = f"/api/v1/camera/archive/{rec_id}/playback"
         return await self.create(db, payload)
 
+    # Truy vấn chi tiết sự cố theo ID kèm thông tin người đã xác nhận
     async def get(self, db: AsyncSession, incident_id: UUID) -> Optional[Incident]:
         result = await db.execute(
             select(Incident).options(selectinload(Incident.acknowledged_user)).where(Incident.id == incident_id)
@@ -71,6 +74,7 @@ class CRUDIncident:
         except Exception:
             pass
 
+    # Lấy danh sách sự cố có lọc theo thiết bị, mức độ, vai trò và phân trang
     async def list(
         self,
         db: AsyncSession,
@@ -507,6 +511,7 @@ class CRUDIncident:
         except Exception:
             pass
 
+    # Lưu bản ghi sự cố mới vào cơ sở dữ liệu và xóa cache liên quan
     async def create(self, db: AsyncSession, data: dict) -> Incident:
         obj = Incident(**data)
         db.add(obj)
@@ -518,6 +523,7 @@ class CRUDIncident:
             pass
         return obj
 
+    # Đánh dấu xác nhận sự cố theo ID kèm ghi chú và người xử lý
     async def acknowledge(
         self,
         db: AsyncSession,
@@ -554,6 +560,7 @@ class CRUDIncident:
         await db.commit()
         return await self.get(db, incident_id)
 
+    # Mở lại trạng thái chưa xác nhận cho sự cố khi cần tiếp tục hỗ trợ
     async def reopen(
         self,
         db: AsyncSession,
@@ -571,6 +578,7 @@ class CRUDIncident:
         await db.commit()
         return await self.get(db, incident_id)
 
+    # Xác nhận hàng loạt sự cố của người dùng hiện tại theo mức độ lọc
     async def acknowledge_all(
         self,
         db: AsyncSession,

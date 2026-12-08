@@ -11,7 +11,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { Device } from '../../types';
-import { DEVICE_TYPE_META } from './deviceMeta';
+import { DEVICE_TYPE_META } from '../../utils/deviceMeta';
 
 interface DeviceCardProps {
   device: Device;
@@ -27,6 +27,7 @@ const EDGE_HUB_STATS = [
   { label: 'Broker:', value: 'EMQX :1883', color: 'text-indigo-600 dark:text-indigo-400' },
 ];
 
+// Component thẻ hiển thị thông tin, trạng thái và thao tác cấu hình thiết bị IoT.
 export const DeviceCard: React.FC<DeviceCardProps> = ({
   device,
   isRebooting,

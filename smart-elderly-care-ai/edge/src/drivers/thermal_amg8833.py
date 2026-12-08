@@ -38,6 +38,7 @@ class ThermalAMG8833Driver:
 
     PIXEL_COUNT = 64  # 8×8
 
+    # Khởi tạo driver cảm biến nhiệt AMG8833 với bus I2C, địa chỉ và chu kỳ đọc.
     def __init__(self, config: dict):
         self.bus_id: int = config.get("i2c_bus", 1)
         self.address: int = config.get("i2c_address", 0x69)

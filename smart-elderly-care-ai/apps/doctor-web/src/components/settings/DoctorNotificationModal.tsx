@@ -18,6 +18,7 @@ export interface DoctorNotificationModalProps {
   onClose: () => void;
 }
 
+// Modal cấu hình bật tắt thông báo khẩn cấp, lịch khám và quyền thông báo trình duyệt.
 export const DoctorNotificationModal: React.FC<DoctorNotificationModalProps> = ({
   notifyEmergency,
   setNotifyEmergency,

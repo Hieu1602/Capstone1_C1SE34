@@ -102,6 +102,7 @@ class Prescription(Base):
         "User", lazy="selectin"
     )
 
+    # Thuộc tính phân tích chuỗi JSON schedule_times_json thành danh sách giờ uống thuốc mặc định 08:00
     @property
     def schedule_times(self) -> List[str]:
         if not self.schedule_times_json:
@@ -112,6 +113,7 @@ class Prescription(Base):
         except Exception:
             return ["08:00"]
 
+    # Setter tuần tự hóa danh sách giờ uống thuốc thành chuỗi JSON lưu vào schedule_times_json
     @schedule_times.setter
     def schedule_times(self, times: List[str]) -> None:
         self.schedule_times_json = json.dumps(times or ["08:00"])

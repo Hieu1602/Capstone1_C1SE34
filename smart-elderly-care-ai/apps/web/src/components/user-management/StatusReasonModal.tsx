@@ -1,3 +1,4 @@
+// Modal nhập lý do khi quản trị viên khóa hoặc mở khóa thủ công tài khoản người dùng.
 import React from 'react';
 import { Lock, Unlock } from 'lucide-react';
 import { User } from '../../types';
@@ -11,6 +12,7 @@ export interface StatusReasonModalProps {
   onConfirm: (e: React.FormEvent) => void;
 }
 
+// Tự động chuyển đổi giao diện khóa/mở khóa dựa trên trạng thái hiện tại của tài khoản.
 export const StatusReasonModal: React.FC<StatusReasonModalProps> = ({
   user,
   reason,

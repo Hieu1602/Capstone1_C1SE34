@@ -1,0 +1,980 @@
+// ==============================================================================
+// TỆP: HouseDetailScreen.tsx
+// PHÂN HỆ: Màn hình Quản lý Không gian Nhà & Phân quyền Thành viên Gia đình
+// ==============================================================================
+
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  ActivityIndicator,
+  Platform,
+  Share,
+  RefreshControl,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { LocalizedAlert as Alert, LocalizedText as Text } from '../../../i18n/LocalizedComponents';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Shadows } from '../../../theme/colors';
+import { useAuthStore, useVitalStore } from '../../../store/useVitalStore';
+import { useTheme } from '../../../store/useThemeStore';
+import * as Clipboard from 'expo-clipboard';
+import { householdApi } from '../../../services/api';
+import { alertsWS } from '../../../services/websocket';
+import { handleHeaderBack } from '../../../navigation/navigationHelpers';
+import { validatePhoneNumber, normalizePhone } from '../../auth/utils/phoneValidation';
+import {
+  HouseMemberRow,
+  HousePermissionModal,
+  HouseInviteFlowModal,
+  HouseAccountInviteModal,
+  HouseShareModal,
+  HouseEditAddressModal,
+  HouseJoinCodeModal,
+  generateHouseInviteCode30m,
+} from '../components/house';
+
+// Màn hình xem và chỉnh sửa thông tin nhà, quản lý thành viên và quyền hạn.
+export default function HouseDetailScreen({ navigation, route }: any) {
+  const { house, updateHouseAddress, updateHouseInfo, fetchHouseFromBackend } = useVitalStore();
+  const { full_name, userName, phone_number, userPhone, household_id, role, userRole, permissions, userId, user_id } = useAuthStore();
+  const { isDarkMode } = useTheme();
+  const currentUserId = userId || user_id;
+
+  // State chỉnh sửa tên nhà & địa chỉ
+  const [isEditAddressModalVisible, setIsEditAddressModalVisible] = useState(false);
+  const [editHouseNameInput, setEditHouseNameInput] = useState('');
+  const [editAddressInput, setEditAddressInput] = useState('');
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
+
+  // State danh sách thành viên & loading
+  const [members, setMembers] = useState<any[]>([]);
+  const [isLoadingMembers, setIsLoadingMembers] = useState(false);
+
+  // State Modal Mời gia đình 2 bước
+  const [inviteModalVisible, setInviteModalVisible] = useState(false);
+  const [inviteStep, setInviteStep] = useState<1 | 2>(1);
+  const [selectedInviteRole, setSelectedInviteRole] = useState<'MEMBER' | 'ADMIN'>('MEMBER');
+  const [inviteRoleType, setInviteRoleType] = useState<'MEMBER' | 'DOCTOR'>('MEMBER');
+  const [isAccountInviteModalVisible, setIsAccountInviteModalVisible] = useState(false);
+  const [isShareModalVisible, setIsShareModalVisible] = useState(false);
+  const [isJoinCodeModalVisible, setIsJoinCodeModalVisible] = useState(false);
+  const [copySuccessToast, setCopySuccessToast] = useState<string | null>(null);
+
+  // State form mời thành viên mới
+  const [newMemberPhone, setNewMemberPhone] = useState('');
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newCanViewHealth, setNewCanViewHealth] = useState(true);
+  const [newCanViewCamera, setNewCanViewCamera] = useState(true);
+  const [newCanHandleEmergency] = useState(true);
+  const [newCanManageDevices, setNewCanManageDevices] = useState(false);
+  const [newCanManageRecords, setNewCanManageRecords] = useState(false);
+
+  // State Modal Cấp quyền cho thành viên (RBAC Permission Sheet)
+  const [permissionModalVisible, setPermissionModalVisible] = useState(false);
+  const [selectedMember, setSelectedMember] = useState<any>(null);
+  const [editRoleInHouse, setEditRoleInHouse] = useState('MEMBER');
+  const [editCanViewHealth, setEditCanViewHealth] = useState(true);
+  const [editCanViewCamera, setEditCanViewCamera] = useState(true);
+  const [editCanHandleEmergency, setEditCanHandleEmergency] = useState(true);
+  const [editCanManageDevices, setEditCanManageDevices] = useState(false);
+  const [editCanManageRecords, setEditCanManageRecords] = useState(false);
+  const [isSavingPermissions, setIsSavingPermissions] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeletingMember, setIsDeletingMember] = useState(false);
+  const [isAddingMember, setIsAddingMember] = useState(false);
+
+  const [toastInfo, setToastInfo] = useState<{ message: string; type?: 'success' | 'error' } | null>(null);
+
+  const hasLinkedHouse = Boolean(
+    household_id ||
+    (house?.id && house?.hasHouse !== false && house?.name && house.name.trim() !== '') ||
+    permissions?.role_in_house === 'OWNER' ||
+    permissions?.is_owner === true
+  );
+
+  const isCurrentUserOwner =
+    hasLinkedHouse &&
+    (userRole === 'admin' ||
+      role === 'admin' ||
+      permissions?.is_owner === true ||
+      permissions?.role_in_house === 'OWNER' ||
+      Boolean(
+        members.find(
+          (m) =>
+            (m.is_owner || m.role_in_house === 'OWNER') &&
+            ((currentUserId && m.user_id === currentUserId) ||
+             (m.phone_number && (m.phone_number === phone_number || m.phone_number === userPhone || m.phone_number?.endsWith((phone_number || '').slice(-9)))))
+        )
+      ));
+
+  const triggerToast = (msg: string, type: 'success' | 'error' = 'success') => {
+    setToastInfo({ message: msg, type });
+    setCopySuccessToast(msg);
+    setTimeout(() => {
+      setToastInfo(null);
+      setCopySuccessToast(null);
+    }, 3200);
+  };
+
+
+
+  const executeSaveAddress = async () => {
+    try {
+      setIsSavingAddress(true);
+      const cleanName = editHouseNameInput.trim() || 'Nhà của tôi';
+      const cleanAddress = editAddressInput.trim();
+      if (updateHouseInfo) {
+        updateHouseInfo({ name: cleanName, address: cleanAddress });
+      } else {
+        updateHouseAddress(cleanAddress);
+      }
+      setIsEditAddressModalVisible(false);
+      triggerToast('Đã cập nhật tên và địa chỉ căn nhà thành công!');
+    } catch {
+      triggerToast('Không thể lưu thông tin nhà. Vui lòng thử lại.', 'error');
+    } finally {
+      setIsSavingAddress(false);
+    }
+  };
+
+  const handleSaveAddress = () => {
+    Alert.alert(
+      'Xác nhận lưu thông tin',
+      'Bạn có chắc chắn muốn cập nhật tên và địa chỉ căn nhà không?',
+      [
+        { text: 'Hủy', style: 'cancel' },
+        { text: 'Lưu lại', onPress: executeSaveAddress },
+      ]
+    );
+  };
+
+  const handleCloseAddressModal = () => {
+    const isDirty =
+      editAddressInput.trim() !== (house?.address || '').trim() ||
+      editHouseNameInput.trim() !== (house?.name || 'Nhà của tôi').trim();
+    if (isDirty) {
+      Alert.alert(
+        'Thay đổi chưa lưu',
+        'Thông tin căn nhà đã được chỉnh sửa. Bạn có muốn lưu thay đổi trước khi thoát không?',
+        [
+          { text: 'Tiếp tục sửa', style: 'cancel' },
+          {
+            text: 'Không lưu',
+            style: 'destructive',
+            onPress: () => setIsEditAddressModalVisible(false),
+          },
+          { text: 'Lưu lại', onPress: executeSaveAddress },
+        ]
+      );
+    } else {
+      setIsEditAddressModalVisible(false);
+    }
+  };
+
+
+
+  const getFallbackMember = useCallback(() => [
+    {
+      id: 'member-default-id',
+      user_id: 'member-user-id',
+      full_name: full_name || userName || 'Thành viên',
+      phone_number: phone_number || userPhone || '--',
+      role: 'Thành viên gia đình',
+      role_in_house: 'MEMBER',
+      permissions: 'VIEWER',
+      can_view_health: true,
+      can_view_camera: true,
+      can_handle_emergency: true,
+      can_manage_devices: false,
+      can_manage_records: false,
+      is_owner: false,
+    },
+  ], [full_name, userName, phone_number, userPhone]);
+
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadMembers = useCallback(async () => {
+    try {
+      setIsLoadingMembers(true);
+      const targetHId = household_id || (house?.id ? String(house.id) : 'current');
+      const res = await householdApi.getMembers(targetHId);
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        setMembers(res.data);
+      } else {
+        setMembers([]);
+      }
+    } catch {
+      setMembers([]);
+    } finally {
+      setIsLoadingMembers(false);
+    }
+  }, [household_id, house?.id]);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await Promise.allSettled([
+        loadMembers(),
+        fetchHouseFromBackend?.(),
+      ]);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      loadMembers();
+    }, [loadMembers])
+  );
+
+  useEffect(() => {
+    alertsWS.connect();
+    const handleWs = (event: any) => {
+      if (
+        event?.type === 'ALERT_NEW' &&
+        (event?.alert_type === 'HOUSE_MEMBER_ADDED' ||
+         event?.alert_type === 'HOUSE_INVITE_PENDING' ||
+         event?.alert_type === 'HOUSE_INVITE_REJECTED' ||
+         event?.alert_type === 'HOUSE_INVITE_ACCEPTED' ||
+         event?.data?.alert_type === 'HOUSE_MEMBER_ADDED' ||
+         event?.data?.alert_type === 'HOUSE_INVITE_ACCEPTED')
+      ) {
+        loadMembers();
+      }
+    };
+    const unsub = alertsWS.subscribe(handleWs);
+    return () => {
+      unsub();
+    };
+  }, [loadMembers]);
+
+  const handleOpenPermissions = (member: any) => {
+    if (!isCurrentUserOwner) return;
+    if (member?.is_owner || member?.role_in_house === 'OWNER') return;
+    handleRemoveMember(member);
+  };
+
+  const executeSavePermissions = async () => {
+    if (!selectedMember) return;
+    try {
+      setIsSavingPermissions(true);
+      const targetHId = household_id || 'current';
+      await householdApi.updateMemberPermissions(targetHId, selectedMember.id, {
+        role_in_house: editRoleInHouse,
+        can_view_health: editCanViewHealth,
+        can_view_camera: editCanViewCamera,
+        can_handle_emergency: editCanHandleEmergency,
+        can_manage_devices: editCanManageDevices,
+        can_manage_records: editCanManageRecords,
+      });
+
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === selectedMember.id
+            ? {
+                ...m,
+                role_in_house: editRoleInHouse,
+                can_view_health: editCanViewHealth,
+                can_view_camera: editCanViewCamera,
+                can_handle_emergency: editCanHandleEmergency,
+                can_manage_devices: editCanManageDevices,
+                can_manage_records: editCanManageRecords,
+              }
+            : m
+        )
+      );
+      setPermissionModalVisible(false);
+      triggerToast(`Đã cập nhật phân quyền cho thành viên ${selectedMember.full_name} thành công.`);
+    } catch (error: any) {
+      triggerToast(error.response?.data?.detail || 'Không thể lưu phân quyền. Vui lòng thử lại.', 'error');
+    } finally {
+      setIsSavingPermissions(false);
+    }
+  };
+
+  const handleSavePermissions = () => {
+    if (!selectedMember) return;
+    Alert.alert(
+      'Xác nhận cập nhật',
+      `Bạn có chắc chắn muốn lưu các thay đổi phân quyền cho thành viên "${selectedMember.full_name}" không?`,
+      [
+        { text: 'Hủy', style: 'cancel' },
+        { text: 'Xác nhận lưu', onPress: executeSavePermissions },
+      ]
+    );
+  };
+
+  const isPermissionsDirty = () => {
+    if (!selectedMember) return false;
+    return (
+      editRoleInHouse !== (selectedMember.role_in_house || 'MEMBER') ||
+      editCanViewHealth !== (selectedMember.can_view_health !== false) ||
+      editCanViewCamera !== (selectedMember.can_view_camera !== false) ||
+      editCanHandleEmergency !== (selectedMember.can_handle_emergency !== false) ||
+      editCanManageDevices !== Boolean(selectedMember.can_manage_devices) ||
+      editCanManageRecords !== Boolean(selectedMember.can_manage_records)
+    );
+  };
+
+  const handleClosePermissionModal = () => {
+    if (isPermissionsDirty()) {
+      Alert.alert(
+        'Thay đổi chưa lưu',
+        'Thông tin phân quyền đã được chỉnh sửa. Bạn có muốn lưu thay đổi trước khi đóng không?',
+        [
+          { text: 'Tiếp tục chỉnh sửa', style: 'cancel' },
+          {
+            text: 'Không lưu',
+            style: 'destructive',
+            onPress: () => {
+              setIsConfirmingDelete(false);
+              setPermissionModalVisible(false);
+            },
+          },
+          {
+            text: 'Lưu thay đổi',
+            onPress: executeSavePermissions,
+          },
+        ]
+      );
+    } else {
+      setIsConfirmingDelete(false);
+      setPermissionModalVisible(false);
+    }
+  };
+
+  const handleRemoveMember = (member: any) => {
+    setSelectedMember(member);
+    setIsConfirmingDelete(true);
+    setPermissionModalVisible(true);
+  };
+
+  const executeDeleteMember = async (member: any) => {
+    if (!member) return;
+    const targetMemberId = member.id || member.user_id;
+    if (!targetMemberId) return;
+
+    try {
+      setIsDeletingMember(true);
+      const targetHId = household_id || 'current';
+      await householdApi.removeMember(targetHId, targetMemberId);
+
+      setMembers((prev) =>
+        prev.filter((m) => m.id !== targetMemberId && m.user_id !== targetMemberId)
+      );
+      setPermissionModalVisible(false);
+      setIsConfirmingDelete(false);
+
+      const msg = `Đã xóa ${member.full_name || 'thành viên'} khỏi ngôi nhà thành công.`;
+      triggerToast(msg);
+      loadMembers();
+    } catch (error: any) {
+      const errorMsg =
+        error.response?.data?.detail ||
+        error.message ||
+        'Không thể xóa thành viên. Vui lòng thử lại sau.';
+      triggerToast(errorMsg, 'error');
+    } finally {
+      setIsDeletingMember(false);
+    }
+  };
+
+  const handleNativeShare = async () => {
+    try {
+      const roleName = selectedInviteRole === 'ADMIN' ? 'Quản trị viên' : 'Thành viên';
+      const { code } = generateHouseInviteCode30m(household_id);
+      await Share.share({
+        title: 'Mời thành viên gia đình',
+        message: `Chào bạn, bạn nhận được lời mời tham gia căn nhà "${
+          house?.name || 'Nhà của tôi'
+        }" với vai trò ${roleName} trên ứng dụng Smart Elderly Care AI để cùng chăm sóc và bảo vệ người thân. Mã mời: ${code} (hiệu lực trong 10 phút). Vui lòng tải ứng dụng và đăng nhập bằng số điện thoại của bạn.`,
+      });
+    } catch {
+      Alert.alert('Thông báo', 'Không thể mở trình chia sẻ.');
+    }
+  };
+
+  const handleCopyLink = async () => {
+    const roleSlug = selectedInviteRole === 'ADMIN' ? 'admin' : 'member';
+    const codeSuffix = household_id ? String(household_id).slice(-4).toUpperCase() : '8869';
+    const inviteCode = `CARE-${codeSuffix}`;
+    const link = `https://smartcare.vn/invite?houseId=${household_id || 'current'}&code=${inviteCode}&role=${roleSlug}`;
+
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        await Clipboard.setStringAsync(link);
+      }
+    } catch {
+      // fallback
+    }
+
+    triggerToast('Đã sao chép liên kết mời thành viên vào bộ nhớ tạm!');
+  };
+
+  const handleJoinHouse = async (inputCode: string) => {
+    await householdApi.joinHouse(inputCode);
+    await fetchHouseFromBackend?.();
+    await loadMembers();
+  };
+
+  const executeAddMember = async () => {
+    const phoneToSubmit = newMemberPhone.trim();
+    if (!phoneToSubmit) {
+      triggerToast('Vui lòng nhập số điện thoại người thân hoặc bác sĩ.', 'error');
+      return;
+    }
+    if (!validatePhoneNumber(phoneToSubmit).isValid) {
+      triggerToast('Số điện thoại không đúng.', 'error');
+      return;
+    }
+    const ownPhone = phone_number || userPhone;
+    if (ownPhone && normalizePhone(phoneToSubmit) === normalizePhone(ownPhone)) {
+      triggerToast('Bạn không thể tự mời số điện thoại của chính mình.', 'error');
+      return;
+    }
+
+    try {
+      setIsAddingMember(true);
+      const targetHId = household_id || 'current';
+      const isDoc = inviteRoleType === 'DOCTOR';
+      await householdApi.addMember(targetHId, {
+        phone_number: phoneToSubmit,
+        full_name: newMemberName.trim() || (isDoc ? 'Bác sĩ gia đình' : 'Thành viên'),
+        role_in_house: isDoc ? 'DOCTOR' : 'MEMBER',
+        role: isDoc ? 'doctor' : 'user',
+        can_view_health: true,
+        can_view_camera: true,
+        can_handle_emergency: true,
+        can_manage_devices: false,
+        can_manage_records: isDoc,
+      });
+
+      setIsAccountInviteModalVisible(false);
+      setInviteModalVisible(false);
+      setNewMemberPhone('');
+      setNewMemberName('');
+      triggerToast(
+        isDoc
+          ? `Đã gửi lời mời tới Bác sĩ (${phoneToSubmit}). Đang chờ Bác sĩ đồng ý để vào nhà.`
+          : `Đã gửi lời mời tham gia tới ${phoneToSubmit}. Đang chờ thành viên xác nhận.`
+      );
+      loadMembers();
+    } catch (error: any) {
+      const errDetail = error.response?.data?.detail || error.message || 'Không thể thêm thành viên. Vui lòng kiểm tra lại.';
+      triggerToast(errDetail, 'error');
+    } finally {
+      setIsAddingMember(false);
+    }
+  };
+
+  const handleAddMember = async () => {
+    await executeAddMember();
+  };
+
+  const handleCloseAccountInviteModal = () => {
+    setNewMemberPhone('');
+    setNewMemberName('');
+    setIsAccountInviteModalVisible(false);
+  };
+
+  const bgScreen = isDarkMode ? '#0B0F19' : Colors.background;
+  const bgCard = isDarkMode ? '#1E293B' : '#FFFFFF';
+  const borderCol = isDarkMode ? '#334155' : '#E2E8F0';
+  const textTitle = isDarkMode ? '#F8FAFC' : Colors.textPrimary;
+  const textSub = isDarkMode ? '#94A3B8' : '#64748B';
+  const colors = { bgCard, borderCol, textTitle, textSub };
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: bgScreen }]} edges={['top']}>
+      {/* 1. Top Header */}
+      <View style={styles.topHeader}>
+        <TouchableOpacity
+          style={[styles.backBtn, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9', borderColor: borderCol }]}
+          onPress={() => handleHeaderBack(navigation, route, 'Home', true)}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="chevron-back" size={24} color={textTitle} />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.headerTitleText, { color: textTitle }]}>{house?.name || 'Nhà của tôi'}</Text>
+          {hasLinkedHouse && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              disabled={!isCurrentUserOwner}
+              onPress={() => {
+                if (!isCurrentUserOwner) return;
+                setEditHouseNameInput(house?.name || 'Nhà của tôi');
+                setEditAddressInput(house?.address || '');
+                setIsEditAddressModalVisible(true);
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 4 }}
+            >
+              <Ionicons name="location-outline" size={13} color={house?.address ? textSub : Colors.primary} />
+              <Text
+                style={[
+                  styles.headerSubText,
+                  { color: house?.address ? textSub : Colors.primary, flexShrink: 1 },
+                ]}
+                numberOfLines={1}
+              >
+                {house?.address || 'Chưa có địa chỉ • Chạm để thêm'}
+              </Text>
+              {isCurrentUserOwner && (
+                <Ionicons name="pencil" size={12} color="#94A3B8" style={{ marginLeft: 2 }} />
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
+        {!hasLinkedHouse && (
+          <TouchableOpacity
+            style={[styles.backBtn, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9', borderColor: borderCol, marginLeft: 8 }]}
+            onPress={() => setIsJoinCodeModalVisible(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="key-outline" size={19} color={textTitle} />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {hasLinkedHouse ? (
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor={Colors.primary}
+            colors={[Colors.primary]}
+          />
+        }
+      >
+        {/* Banner thông tin phân quyền */}
+        <View style={[styles.roleInfoBanner, { backgroundColor: isDarkMode ? '#172554' : '#EFF6FF', borderColor: '#3B82F6' }]}>
+          <Ionicons name="shield-checkmark" size={22} color="#3B82F6" style={{ marginRight: 10, marginTop: 2 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.roleInfoTitle, { color: isDarkMode ? '#93C5FD' : '#1E40AF' }]}>
+              Quyền hạn thành viên
+            </Text>
+            <Text style={[styles.roleInfoDesc, { color: isDarkMode ? '#BFDBFE' : '#3B82F6' }]}>
+              Thành viên được thêm vào nhà có quyền xem camera, theo dõi sức khỏe và nhận cảnh báo khẩn cấp (chỉ xem, không có quyền xóa hoặc sửa cấu hình).
+            </Text>
+          </View>
+        </View>
+
+        {/* 2. Section: Danh sách Thành viên & Phân quyền */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionLabel, { color: textSub }]}>Thành viên gia đình & Bác sĩ</Text>
+          <Text style={[styles.memberCountBadge, { backgroundColor: isDarkMode ? '#334155' : '#E2E8F0', color: textTitle }]}>
+            {members.length} người
+          </Text>
+        </View>
+
+        <View style={[styles.cardContainer, { backgroundColor: bgCard, borderColor: borderCol }]}>
+          {isLoadingMembers ? (
+            <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+              <ActivityIndicator color={Colors.primary} size="small" />
+              <Text style={{ marginTop: 8, fontSize: 13, color: textSub }}>Đang tải danh sách thành viên...</Text>
+            </View>
+          ) : (
+            members.map((member, index) => (
+              <HouseMemberRow
+                key={member.id || index}
+                member={member}
+                index={index}
+                isLast={index === members.length - 1}
+                onPress={handleOpenPermissions}
+                onDelete={handleRemoveMember}
+                isCurrentUserOwner={Boolean(isCurrentUserOwner)}
+                isDarkMode={isDarkMode}
+                colors={colors}
+              />
+            ))
+          )}
+
+          {/* Nút Thêm Thành Viên Mới (Chỉ hiển thị cho Chủ hộ, ẩn khi đi từ màn hình Mời thành viên) */}
+          {isCurrentUserOwner && route?.params?.from !== 'HouseInvite' && (
+            <TouchableOpacity
+              style={styles.addMemberRow}
+              onPress={() => navigation.navigate('HouseInvite')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.orangePlusCircle, isDarkMode && { backgroundColor: '#4A2810', borderColor: '#7C2D12' }]}>
+                <Ionicons name="person-add" size={16} color={Colors.primary} />
+              </View>
+              <Text style={styles.addMemberText}>Mời thành viên mới</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* 3. Section: Quản lý Phòng & Thiết bị */}
+        <Text style={[styles.sectionLabel, { color: textSub, marginTop: 24 }]}>Quản lý Không gian Nhà</Text>
+        <View style={[styles.cardContainer, { backgroundColor: bgCard, borderColor: borderCol }]}>
+          <TouchableOpacity
+            style={styles.actionRow}
+            onPress={() => navigation.navigate('Main', { screen: 'Devices' })}
+            activeOpacity={0.7}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Ionicons name="grid" size={20} color={Colors.primary} style={{ marginRight: 12 }} />
+              <Text style={[styles.rowTitleText, { color: textTitle }]}>Quản lý nhóm thiết bị & Phòng</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={isDarkMode ? '#64748B' : '#CBD5E1'} />
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+      ) : (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
+          <View
+            style={{
+              width: 88,
+              height: 88,
+              borderRadius: 44,
+              backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: 20,
+            }}
+          >
+            <Ionicons name="home-outline" size={44} color="#94A3B8" />
+          </View>
+          <Text
+            style={{
+              fontSize: 20,
+              fontWeight: '800',
+              color: textTitle,
+              textAlign: 'center',
+              marginBottom: 10,
+            }}
+          >
+            Chưa tham gia căn nhà nào
+          </Text>
+          <Text
+            style={{
+              fontSize: 14,
+              color: textSub,
+              textAlign: 'center',
+              lineHeight: 22,
+              marginBottom: 28,
+            }}
+          >
+            Tài khoản của bạn là thành viên mới và chưa được liên kết với bất kỳ căn nhà nào. Hãy nhắc Chủ hộ thêm số điện thoại {userPhone || phone_number || 'của bạn'} vào gia đình để bắt đầu theo dõi.
+          </Text>
+          <TouchableOpacity
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: Colors.primary,
+              paddingVertical: 12,
+              paddingHorizontal: 24,
+              borderRadius: 24,
+              ...Shadows.card,
+            }}
+            onPress={async () => {
+              await fetchHouseFromBackend?.();
+              await loadMembers();
+            }}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="refresh-outline" size={18} color="#FFF" style={{ marginRight: 6 }} />
+            <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '700' }}>Kiểm tra & Làm mới</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: isDarkMode ? '#1E293B' : '#EEF2FF',
+              borderColor: '#6366F1',
+              borderWidth: 1.5,
+              paddingVertical: 12,
+              paddingHorizontal: 22,
+              borderRadius: 24,
+              marginTop: 12,
+            }}
+            onPress={() => setIsJoinCodeModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="link-outline" size={18} color="#6366F1" style={{ marginRight: 6 }} />
+            <Text style={{ color: '#6366F1', fontSize: 14, fontWeight: '700' }}>
+              Nhập mã mời / Liên kết tham gia nhà
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Modal 1: Cấp quyền cho thành viên */}
+      <HousePermissionModal
+        visible={permissionModalVisible}
+        member={selectedMember}
+        isConfirmingDelete={isConfirmingDelete}
+        setIsConfirmingDelete={setIsConfirmingDelete}
+        isDeletingMember={isDeletingMember}
+        isSavingPermissions={isSavingPermissions}
+        editRoleInHouse={editRoleInHouse}
+        setEditRoleInHouse={setEditRoleInHouse}
+        editCanViewHealth={editCanViewHealth}
+        setEditCanViewHealth={setEditCanViewHealth}
+        editCanViewCamera={editCanViewCamera}
+        setEditCanViewCamera={setEditCanViewCamera}
+        editCanHandleEmergency={editCanHandleEmergency}
+        setEditCanHandleEmergency={setEditCanHandleEmergency}
+        editCanManageDevices={editCanManageDevices}
+        setEditCanManageDevices={setEditCanManageDevices}
+        editCanManageRecords={editCanManageRecords}
+        setEditCanManageRecords={setEditCanManageRecords}
+        onExecuteDelete={executeDeleteMember}
+        onRemoveMember={handleRemoveMember}
+        onSavePermissions={handleSavePermissions}
+        onClose={handleClosePermissionModal}
+        isDarkMode={isDarkMode}
+        colors={colors}
+      />
+
+      {/* Modal 2: Quy trình mời gia đình 2 bước */}
+      <HouseInviteFlowModal
+        visible={Boolean(inviteModalVisible && isCurrentUserOwner)}
+        step={inviteStep}
+        setStep={setInviteStep}
+        selectedInviteRole={selectedInviteRole}
+        setSelectedInviteRole={setSelectedInviteRole}
+        houseName={house?.name || 'Nhà của tôi'}
+        onOpenAccountInvite={() => setIsAccountInviteModalVisible(true)}
+        onShareInvite={() => setIsShareModalVisible(true)}
+        onCopyLink={handleCopyLink}
+        onClose={() => setInviteModalVisible(false)}
+        isDarkMode={isDarkMode}
+        copySuccessToast={copySuccessToast}
+      />
+
+      {/* Modal 3: Nhập SĐT mời qua tài khoản */}
+      <HouseAccountInviteModal
+        visible={Boolean(isAccountInviteModalVisible && isCurrentUserOwner)}
+        selectedInviteRole={selectedInviteRole}
+        inviteRoleType={inviteRoleType}
+        setInviteRoleType={setInviteRoleType}
+        newMemberName={newMemberName}
+        setNewMemberName={setNewMemberName}
+        newMemberPhone={newMemberPhone}
+        setNewMemberPhone={setNewMemberPhone}
+        newCanViewCamera={newCanViewCamera}
+        setNewCanViewCamera={setNewCanViewCamera}
+        newCanViewHealth={newCanViewHealth}
+        setNewCanViewHealth={setNewCanViewHealth}
+        newCanManageDevices={newCanManageDevices}
+        setNewCanManageDevices={setNewCanManageDevices}
+        newCanManageRecords={newCanManageRecords}
+        setNewCanManageRecords={setNewCanManageRecords}
+        isAddingMember={isAddingMember}
+        onAddMember={handleAddMember}
+        onClose={handleCloseAccountInviteModal}
+        isDarkMode={isDarkMode}
+        colors={colors}
+        toastInfo={toastInfo}
+      />
+
+      {/* Modal 4: Popup chia sẻ trực tiếp trên app */}
+      <HouseShareModal
+        visible={Boolean(isShareModalVisible && isCurrentUserOwner)}
+        houseName={house?.name || 'Nhà của tôi'}
+        householdId={household_id}
+        selectedInviteRole={selectedInviteRole}
+        copySuccessToast={copySuccessToast}
+        triggerToast={triggerToast}
+        onNativeShare={handleNativeShare}
+        onClose={() => setIsShareModalVisible(false)}
+        isDarkMode={isDarkMode}
+        colors={colors}
+      />
+
+      {/* Modal 5: Cập nhật tên nhà & địa chỉ thực tế */}
+      <HouseEditAddressModal
+        visible={isEditAddressModalVisible}
+        houseName={editHouseNameInput}
+        setHouseName={setEditHouseNameInput}
+        address={editAddressInput}
+        setAddress={setEditAddressInput}
+        isSaving={isSavingAddress}
+        onSave={handleSaveAddress}
+        onClose={handleCloseAddressModal}
+        isDarkMode={isDarkMode}
+        colors={colors}
+      />
+
+      {/* IN-APP MOBILE FLOATING TOAST NOTIFICATION */}
+      {toastInfo && (
+        <View style={styles.appToastContainer} pointerEvents="none">
+          <View
+            style={[
+              styles.appToastCard,
+              toastInfo.type === 'error' && styles.appToastCardError,
+            ]}
+          >
+            <Ionicons
+              name={toastInfo.type === 'error' ? 'alert-circle' : 'checkmark-circle'}
+              size={20}
+              color="#FFFFFF"
+            />
+            <Text style={styles.appToastText}>{toastInfo.message}</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Modal 6: Nhập mã mời / dán liên kết tham gia nhà */}
+      <HouseJoinCodeModal
+        visible={isJoinCodeModalVisible}
+        onClose={() => setIsJoinCodeModalVisible(false)}
+        onJoin={handleJoinHouse}
+        onJoinSuccess={() => {
+          triggerToast('📩 Đã gửi yêu cầu tham gia tới Chủ hộ. Vui lòng chờ Chủ hộ xác nhận nhé!');
+        }}
+        isDarkMode={isDarkMode}
+        colors={colors}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1 },
+  appToastContainer: {
+    position: 'absolute',
+    top: 70,
+    left: 20,
+    right: 20,
+    alignItems: 'center',
+    zIndex: 99999,
+    elevation: 99999,
+  },
+  appToastCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 20,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 10,
+    maxWidth: '92%',
+  },
+  appToastCardError: {
+    backgroundColor: '#DC2626',
+  },
+  appToastText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  topHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+    borderWidth: 1,
+  },
+  headerTitleText: {
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: -0.5,
+  },
+  headerSubText: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 40,
+  },
+  roleInfoBanner: {
+    flexDirection: 'row',
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  roleInfoTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    marginBottom: 2,
+  },
+  roleInfoDesc: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  memberCountBadge: {
+    fontSize: 12,
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  cardContainer: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  addMemberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    backgroundColor: 'transparent',
+  },
+  orangePlusCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: '#FFEDD5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  addMemberText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+  },
+  rowTitleText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+});

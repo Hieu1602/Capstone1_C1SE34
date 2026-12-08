@@ -30,6 +30,7 @@ interface DayAppointmentsModalProps {
   onSelectPatient?: (patientId: string) => void;
 }
 
+// Modal hiển thị danh sách lịch khám chi tiết của một ngày được chọn.
 export const DayAppointmentsModal: React.FC<DayAppointmentsModalProps> = ({
   isOpen,
   dateStr,

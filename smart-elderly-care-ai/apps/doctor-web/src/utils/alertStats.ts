@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import type { AlertDayStat } from '../components/dashboard/DoctorAlertsAreaChart';
 
+// Tính ngày Thứ Hai đầu tuần với giờ 00:00 của ngày truyền vào.
 export function getMonday(d: Date): Date {
   const date = new Date(d);
   const day = date.getDay();
@@ -11,6 +12,7 @@ export function getMonday(d: Date): Date {
   return date;
 }
 
+// Phân loại mã cảnh báo thành nhóm té ngã, tim mạch, SpO2 hoặc SOS.
 export function classifyAlertCategory(
   alertType?: string
 ): 'fall' | 'heart_alert' | 'spo2_alert' | 'sos_alert' | null {
@@ -49,6 +51,7 @@ export function classifyAlertCategory(
   return null;
 }
 
+// Tổng hợp số lượng cảnh báo y tế theo tuần hoặc theo ngày trong tuần.
 export function computeAlertStats(incidents: any[], range: '7D' | '30D', anchorDate: Date): AlertDayStat[] {
   if (range === '30D') {
     const y = anchorDate.getFullYear();

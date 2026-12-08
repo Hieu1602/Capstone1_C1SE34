@@ -28,6 +28,7 @@ export type {
   MedicalConditionItem,
 } from './usePatientStore';
 
+// Tổng hợp trạng thái và action từ các store sức khỏe, cảnh báo, thiết bị, bệnh nhân
 function getVitalState() {
   const health  = useHealthStore.getState();
   const alerts  = useAlertStore.getState();

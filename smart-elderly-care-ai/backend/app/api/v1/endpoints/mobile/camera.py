@@ -213,10 +213,12 @@ async def setup(user: User = Depends(authenticated), db: AsyncSession = Depends(
         return {"paired": False}
 
 
+# Schema Pydantic chứa URL luồng camera cần thăm dò kết nối.
 class ProbeRequest(BaseModel):
     stream_url: str = Field(min_length=3, max_length=512)
 
 
+# Thăm dò camera bằng kết nối TCP và gửi yêu cầu RTSP DESCRIBE.
 async def probe_single_ip(ip: str, port: int = 554, timeout: float = 0.4):
     try:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(ip, port), timeout=timeout)
@@ -452,6 +454,7 @@ async def probe_camera(body: ProbeRequest, _=Depends(authenticated)):
         }
 
 
+# Schema Pydantic chứa mã ghép nối camera dài 16 đến 128 ký tự.
 class Pair(BaseModel):
     code: str = Field(min_length=16, max_length=128)
 
@@ -581,15 +584,18 @@ async def metadata(context=Depends(viewer), db: AsyncSession = Depends(get_db)):
             "fps": status.get("fps"), "can_control": permissions["can_manage_devices"]}
 
 
+# Schema Pydantic giới hạn tọa độ quay camera từ -30 đến 30.
 class Move(BaseModel):
     x: int = Field(default=0, ge=-30, le=30, strict=True)
     y: int = Field(default=0, ge=-30, le=30, strict=True)
 
 
+# Schema Pydantic chứa cờ boolean bật hoặc tắt tính năng camera.
 class Toggle(BaseModel):
     enabled: StrictBool
 
 
+# Schema Pydantic quy định thời lượng ghi hình từ 1 đến 3600 giây.
 class Recording(BaseModel):
     seconds: int = Field(default=30, ge=1, le=3600, strict=True)
 
@@ -711,6 +717,7 @@ async def stop_record(_=Depends(operator)):
     return await forward_camera(_, "/recordings/stop", {})
 
 
+# Schema Pydantic bật hoặc tắt tính năng nhận diện té ngã camera.
 class FallDetectionConfig(BaseModel):
     enabled: StrictBool
 
@@ -739,6 +746,7 @@ async def set_audio_detection(body: FallDetectionConfig, _=Depends(operator)):
     return await forward_camera(_, "/audio-detection", body.model_dump())
 
 
+# Schema Pydantic chọn chế độ video ngày, đêm hoặc tự động.
 class VideoMode(BaseModel):
     mode: Literal["day", "night", "auto"]
 
@@ -755,6 +763,7 @@ async def set_video_mode(body: VideoMode, context=Depends(operator)):
     return await forward_camera(context, "/video-mode", body.model_dump())
 
 
+# Schema Pydantic gửi offer SDP đàm thoại hai chiều theo mã camera.
 class IntercomOffer(BaseModel):
     camera_id: str = Field(min_length=1, max_length=128)
     mode: Literal["listen", "talk"]
@@ -956,6 +965,7 @@ def valid_resource(resource: str) -> bool:
     )
 
 
+# Schema Pydantic yêu cầu tài nguyên media kèm chất lượng và lớp phủ.
 class MediaRequest(BaseModel):
     resource: str
     quality: Literal["1080p", "720p", "auto"] = "auto"
@@ -1074,12 +1084,14 @@ async def media(resource: str, request: Request, ticket: str = Query(...), db: A
     return StreamingResponse(chunks(), status_code=response.status_code, media_type=media_type, headers=headers)
 
 
+# Schema Pydantic chứa nội dung phát loa nhắc nhở, cờ ép buộc và âm lượng.
 class SpeakReminderRequest(BaseModel):
     text: str = Field(min_length=1, max_length=600)
     force: StrictBool = False
     volume: int | None = Field(default=None, ge=0, le=100)
 
 
+# Schema Pydantic cấu hình mức âm lượng loa camera từ 0 đến 100.
 class SpeakerVolumeRequest(BaseModel):
     volume: int = Field(ge=0, le=100)
     enabled: bool | None = None

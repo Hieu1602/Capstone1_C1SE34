@@ -1,3 +1,4 @@
+// Cấu hình hằng số nhãn, biểu tượng và kiểu giao diện cho phân hệ quản lý thông báo
 import React from 'react';
 import {
   Info,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { NotificationType, TargetAudience, NotificationStatus } from '../../types';
 
+/** Ánh xạ loại thông báo sang nhãn hiển thị, icon, style badge và mô tả */
 export const TYPE_CONFIG: Record<
   NotificationType,
   {
@@ -56,6 +58,7 @@ export const TYPE_CONFIG: Record<
   },
 };
 
+/** Ánh xạ nhóm đối tượng nhận thông báo sang nhãn, icon và style badge */
 export const AUDIENCE_CONFIG: Record<
   TargetAudience,
   {
@@ -86,6 +89,7 @@ export const AUDIENCE_CONFIG: Record<
   },
 };
 
+/** Ánh xạ trạng thái phát hành thông báo sang nhãn, icon và style badge */
 export const STATUS_CONFIG: Record<
   NotificationStatus,
   {

@@ -42,10 +42,12 @@ type SummarySheetRow = {
 let adminToken = '';
 let userToken = '';
 
+// Thoát các ký tự HTML đặc biệt để tránh lỗi hiển thị trong báo cáo HTML.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Cập nhật hoặc chèn dòng kết quả kiểm thử vào tệp JSON và báo cáo Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -77,12 +79,14 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Chụp ảnh màn hình lưu vào thư mục báo cáo và đính kèm vào testInfo.
 async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const png = await page.screenshot({ path: path.join(SHOT_DIR, filename), fullPage: false });
   await testInfo.attach(filename, { body: png, contentType: 'image/png' });
 }
 
+// Mở trang quản trị web admin và thực hiện đăng nhập nếu biểu mẫu hiển thị.
 async function loginWebAdmin(page: Page, viewport = { width: 1366, height: 840 }) {
   await page.setViewportSize(viewport);
   await page.goto(`${WEB_ADMIN_URL}/login`, { waitUntil: 'networkidle', timeout: 30_000 });
@@ -97,6 +101,7 @@ async function loginWebAdmin(page: Page, viewport = { width: 1366, height: 840 }
   await page.waitForTimeout(1_200);
 }
 
+// Chờ trang giám sát tải xong biểu đồ Recharts và không còn chứa giá trị NaN%.
 async function waitForMonitoringLoaded(page: Page) {
   await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
   await page
@@ -113,6 +118,7 @@ async function waitForMonitoringLoaded(page: Page) {
   await page.waitForTimeout(1_800);
 }
 
+// Chờ phần chẩn đoán Redis và kiểm tra dịch vụ hạ tầng hoàn tất tải dữ liệu.
 async function waitForInfrastructureLoaded(page: Page) {
   await page.getByText('Chẩn đoán bộ nhớ tạm Redis', { exact: false }).waitFor({ timeout: 15_000 });
   await page
@@ -123,6 +129,7 @@ async function waitForInfrastructureLoaded(page: Page) {
   await page.waitForTimeout(1_800);
 }
 
+// Chờ bảng điều khiển tải xong biểu đồ Recharts và dữ liệu thiết bị đã kết nối.
 async function waitForDashboardLoaded(page: Page) {
   await page.waitForLoadState('networkidle', { timeout: 25_000 }).catch(() => {});
   await page

@@ -61,6 +61,7 @@ const SmartBaseModal: React.FC<{
   </Modal>
 );
 
+// Nút bấm gửi biểu mẫu hiển thị vòng xoay tải khi đang xử lý.
 const SubmitBtn: React.FC<{ title: string; onPress: () => void; loading?: boolean }> = ({
   title,
   onPress,
@@ -75,12 +76,14 @@ const SubmitBtn: React.FC<{ title: string; onPress: () => void; loading?: boolea
   </TouchableOpacity>
 );
 
+// Tách chuỗi phân cách bằng dấu phẩy thành mảng thẻ đã loại bỏ khoảng trắng.
 const parseCommaTags = (raw: string): string[] =>
   raw
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
 
+// Nối thêm mệnh đề ghi chú mới vào chuỗi hiện tại nếu chưa tồn tại.
 const appendUniqueClause = (current: string, clause: string): string => {
   const clean = current.trim();
   if (!clean) return clause;
@@ -120,6 +123,7 @@ const QUICK_REVISIT_PRESETS = [
 
 const TIME_SLOT_PRESETS = ['08:00', '08:30', '09:00', '10:00', '14:00', '15:30'];
 
+// Phân tích chuỗi ngày giờ tái khám thành đối tượng Date hoặc dùng ngày mặc định.
 const parseApptDate = (raw: string): Date => {
   const m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s*[-–]\s*(\d{1,2}):(\d{2}))?/);
   if (m) {
@@ -138,11 +142,13 @@ const parseApptDate = (raw: string): Date => {
   return fallback;
 };
 
+// Định dạng đối tượng Date thành chuỗi ngày giờ DD/MM/YYYY - HH:mm.
 const formatApptDate = (d: Date): string => {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} - ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+// Modal nhập ghi chú y khoa nhanh và chọn ngày giờ hẹn tái khám.
 export const DoctorNotesModal: React.FC<DoctorNotesModalProps> = ({
   visible,
   notes,
@@ -484,6 +490,7 @@ const SEVERITY_OPTIONS = [
   { key: 'info' as const, label: 'Ổn định', color: '#16A34A', bg: '#DCFCE7', icon: 'checkmark-circle' as const },
 ];
 
+// Modal thêm hoặc chỉnh sửa bệnh lý nền kèm chọn nhanh mức độ nghiêm trọng.
 export const ConditionFormModal: React.FC<ConditionFormModalProps> = ({
   visible,
   isEditing,
@@ -625,6 +632,7 @@ const DIET_TEMPLATES = [
   'Tránh thực phẩm từ đậu nành',
 ];
 
+// Khu vực chọn thẻ dị ứng có sẵn hoặc tự thêm dị ứng tùy chỉnh.
 const AllergyChipsSection: React.FC<{
   label: string;
   presetChips: string[];
@@ -723,6 +731,7 @@ const AllergyChipsSection: React.FC<{
   );
 };
 
+// Modal cập nhật dị ứng thuốc, dị ứng thực phẩm và ghi chú chế độ ăn.
 export const AllergiesDietModal: React.FC<AllergiesDietModalProps> = ({
   visible,
   drugAllergies,
@@ -831,6 +840,7 @@ const THRESHOLD_PRESETS = [
   { label: 'Bệnh nhân Hô hấp (COPD)', hrHigh: '105', hrLow: '60', spo2Low: '90' },
 ];
 
+// Hàng điều chỉnh ngưỡng chỉ số y tế bằng nút tăng giảm hoặc nhập số.
 const ThresholdStepperRow: React.FC<{
   title: string;
   reference: string;
@@ -892,6 +902,7 @@ const ThresholdStepperRow: React.FC<{
   );
 };
 
+// Modal cấu hình ngưỡng cảnh báo nhịp tim và SpO2 với các gói mẫu.
 export const ThresholdsConfigModal: React.FC<ThresholdsConfigModalProps> = ({
   visible,
   hrHigh,

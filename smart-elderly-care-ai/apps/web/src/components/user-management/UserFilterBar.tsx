@@ -20,6 +20,7 @@ interface UserFilterBarProps {
   };
 }
 
+// Thanh tìm kiếm và lọc người dùng theo vai trò, trạng thái, ngủ đông
 export const UserFilterBar: React.FC<UserFilterBarProps> = ({
   searchQuery,
   onSearchChange,

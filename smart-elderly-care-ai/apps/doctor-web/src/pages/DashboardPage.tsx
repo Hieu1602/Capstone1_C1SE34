@@ -13,7 +13,7 @@ import { computeAlertStats, useAlertChartPeriod } from '../utils/alertStats';
 import { isAppointmentOverdue, isUpcomingAppointmentStatus } from '../utils/appointmentHelpers';
 import { AppointmentItem } from '../types';
 import { HouseInviteCard } from '../components/dashboard/HouseInviteCard';
-import { NewAppointmentModal } from '../components/clinical/NewAppointmentModal';
+import { NewAppointmentModal } from '../components/clinical/appointments/NewAppointmentModal';
 import { DoctorHeroBanner } from '../components/dashboard/DoctorHeroBanner';
 import { DoctorKpiCards } from '../components/dashboard/DoctorKpiCards';
 import { DoctorMiniCalendar, MiniCalendarCell } from '../components/dashboard/DoctorMiniCalendar';
@@ -34,6 +34,7 @@ const DATA_REFRESH_EVENTS = [
   'INCIDENT_ESCALATED',
 ];
 
+// Trang tổng quan bác sĩ hiển thị thống kê bệnh nhân, cảnh báo, lịch và lời mời.
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useDoctorAuthStore();

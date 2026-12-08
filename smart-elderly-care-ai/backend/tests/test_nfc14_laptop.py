@@ -58,6 +58,7 @@ def _docker_snapshot() -> dict[str, dict]:
     return out
 
 
+# Gửi ping qua WebSocket, chờ phản hồi pong và đo thời gian khứ hồi theo mili giây.
 async def _ws_ping_roundtrip(ws) -> float:
     t0 = time.perf_counter()
     await ws.send("ping")
@@ -141,6 +142,7 @@ async def _open_and_hold_ws(
     }
 
 
+# Fixture tự động xuất dữ liệu METRICS ra tệp JSON nếu biến môi trường được cấu hình.
 @pytest.fixture(scope="module", autouse=True)
 def dump_metrics_if_requested():
     yield
@@ -151,6 +153,7 @@ def dump_metrics_if_requested():
         path.write_text(json.dumps(METRICS, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+# Fixture cấp module chụp lại trạng thái ban đầu của các container Docker để đối chiếu.
 @pytest.fixture(scope="module")
 def docker_baseline() -> dict[str, dict]:
     return _docker_snapshot()

@@ -16,6 +16,7 @@ FAMILY_VIEW_ONLY_DETAIL = "Chỉ bác sĩ phụ trách mới được thêm, s�
 NOT_ASSIGNED_DETAIL = "Bạn không phải bác sĩ phụ trách bệnh nhân này nên không thể thay đổi đơn thuốc."
 
 
+# Kiểm tra vai trò người dùng có phải là bác sĩ kê đơn không.
 def is_prescriber_role(role) -> bool:
     return str(role or "").lower() == "doctor"
 

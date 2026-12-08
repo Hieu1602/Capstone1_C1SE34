@@ -1,3 +1,4 @@
+// Modal quản lý danh sách thiết bị đang đăng nhập và thu hồi phiên / đăng xuất toàn bộ của người dùng.
 import React from 'react';
 import { Smartphone, LogOut, RefreshCw } from 'lucide-react';
 import { User } from '../../types';
@@ -11,6 +12,7 @@ export interface UserTerminalsModalProps {
   onLogoutAll: () => void;
 }
 
+// Hiển thị danh sách thiết bị đầu cuối hoạt động kèm nút thu hồi từng thiết bị hoặc đăng xuất tất cả.
 export const UserTerminalsModal: React.FC<UserTerminalsModalProps> = ({
   user,
   terminalsList,

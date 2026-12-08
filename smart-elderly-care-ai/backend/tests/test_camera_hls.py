@@ -1,3 +1,5 @@
+"""Kiểm thử cho endpoint phát lại video lưu trữ qua giao thức HLS và chuẩn hóa luồng MPEG-TS."""
+
 import io
 import time
 import unittest
@@ -12,7 +14,9 @@ from fastapi import FastAPI
 from app.api.v1.endpoints.mobile import camera_hls as hls
 
 
+# Bộ test bất đồng bộ cho phiên phát HLS, manifest M3U8 và phân đoạn .ts.
 class HlsTests(unittest.IsolatedAsyncioTestCase):
+    # Thiết lập ứng dụng FastAPI giả lập, danh sách segment mẫu và các mock kiểm tra quyền truy cập.
     async def asyncSetUp(self):
         self.device = SimpleNamespace(id=uuid4())
         self.user = SimpleNamespace(id=uuid4())
@@ -32,17 +36,20 @@ class HlsTests(unittest.IsolatedAsyncioTestCase):
         self.user_patch.start()
         self.access_patch.start()
 
+    # Đóng HTTP client và gỡ các mock patch sau mỗi test case.
     async def asyncTearDown(self):
         await self.client.aclose()
         self.user_patch.stop()
         self.access_patch.stop()
 
+    # Helper gọi endpoint khởi tạo phiên HLS và trả về JSON session.
     async def session(self):
         response = await self.client.get("/camera/archive/hls", params={
             "start": self.start.isoformat(), "end": (self.start + timedelta(minutes=30)).isoformat()})
         self.assertEqual(response.status_code, 200)
         return response.json()
 
+    # Kiểm tra manifest M3U8 chứa đủ các phân đoạn, thẻ discontinuity, endlist và thời hạn ticket.
     async def test_manifest_contains_all_segments_and_discontinuities(self):
         session = await self.session()
         response = await self.client.get(session["path"])
@@ -54,6 +61,7 @@ class HlsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(session["items"]), 3)
         self.assertGreater(session["expires_at"], time.time() + 3500)
 
+    # Kiểm tra mốc kết thúc trong JWT ticket khớp với thời điểm kết thúc của segment mới nhất.
     async def test_session_ends_at_latest_segment_to_allow_live_archive_growth(self):
         session = await self.session()
         ticket = session["path"].split("ticket=", 1)[1]
@@ -61,6 +69,7 @@ class HlsTests(unittest.IsolatedAsyncioTestCase):
         expected_end = self.rows[-1].started_at + timedelta(seconds=self.rows[-1].duration)
         self.assertEqual(datetime.fromisoformat(claims["end"]), expected_end)
 
+    # Kiểm tra tải segment .ts luôn xác thực lại quyền và từ chối segment sai thiết bị, ngoài khung giờ hoặc sai loại.
     async def test_media_rechecks_permissions_and_rejects_foreign_or_outside_window(self):
         session = await self.session()
         query = session["path"].split("?", 1)[1]
@@ -78,6 +87,7 @@ class HlsTests(unittest.IsolatedAsyncioTestCase):
                 setattr(self.rows[0], field, original)
             read.assert_not_called()
 
+    # Kiểm tra từ chối 401 với ticket sai, ticket hết hạn hoặc tài khoản người dùng đã bị xóa/thu hồi.
     async def test_invalid_expired_ticket_and_revoked_user_cannot_read(self):
         session = await self.session()
         ticket = session["path"].split("ticket=", 1)[1]
@@ -90,11 +100,13 @@ class HlsTests(unittest.IsolatedAsyncioTestCase):
         hls.crud_user.get.return_value = None
         self.assertEqual((await self.client.get(session["path"])).status_code, 401)
 
+    # Kiểm tra trả về 409 nếu dữ liệu lưu trữ bị thay đổi giữa lúc tạo session và đọc manifest.
     async def test_changed_archive_is_not_silently_mapped_to_wrong_timestamps(self):
         session = await self.session()
         self.rows.pop()
         self.assertEqual((await self.client.get(session["path"])).status_code, 409)
 
+    # Kiểm tra trả về 404 khi file segment không còn tồn tại trên S3.
     async def test_missing_s3_segment_returns_not_found(self):
         session = await self.session()
         ticket = session["path"].split("?", 1)[1]
@@ -108,6 +120,7 @@ class HlsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"], "Recording no longer exists in storage")
 
+    # Kiểm tra giới hạn khoảng thời gian truy vấn tối đa và lọc đúng device_id trong câu SQL.
     async def test_time_window_and_device_query_are_bounded(self):
         response = await self.client.get("/camera/archive/hls", params={
             "start": self.start.isoformat(), "end": (self.start + timedelta(hours=2)).isoformat()})
@@ -118,7 +131,9 @@ class HlsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(self.device.id, query.params.values())
 
 
+# Bộ test xử lý luồng nhị phân MPEG-TS và đóng stream S3 sau khi đọc.
 class MediaTests(unittest.TestCase):
+    # Kiểm tra chuẩn hóa offset timestamp bằng ffmpeg và đảm bảo luồng body được đóng lại.
     def test_ts_timestamps_are_normalized_and_body_is_closed(self):
         body = io.BytesIO(b"x" * 188)
         client = MagicMock()
@@ -129,6 +144,7 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(command[command.index("-output_ts_offset") + 1], "4")
         self.assertTrue(body.closed)
 
+    # Kiểm tra báo lỗi ValueError khi kích thước file S3 không khớp và vẫn đóng stream body.
     def test_bad_size_is_rejected_and_body_is_closed(self):
         body = io.BytesIO(b"x")
         client = MagicMock()

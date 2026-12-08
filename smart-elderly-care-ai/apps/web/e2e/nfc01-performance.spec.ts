@@ -68,12 +68,14 @@ type SummarySheetRow = {
   comments: string;
 };
 
+// Lấy số lần lặp từ biến môi trường hoặc trả về mặc định theo chế độ smoke.
 function countFor(envName: string, fullDefault: number, smokeDefault = 2): number {
   const raw = process.env[envName];
   if (raw) return Number(raw);
   return IS_SMOKE ? smokeDefault : fullDefault;
 }
 
+// Tính thống kê độ trễ gồm số mẫu, nhỏ nhất, trung bình, p95 và lớn nhất.
 function summarize(samples: number[]): LatencySummary {
   const sorted = [...samples].sort((a, b) => a - b);
   const sum = sorted.reduce((acc, v) => acc + v, 0);
@@ -87,10 +89,12 @@ function summarize(samples: number[]): LatencySummary {
   };
 }
 
+// Thoát các ký tự HTML đặc biệt để chèn chuỗi an toàn vào bảng báo cáo.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Lưu hoặc cập nhật dòng kết quả hiệu năng NFC01 vào tệp JSON và bảng Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -122,6 +126,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Dựng bảng HTML kết quả đo hiệu năng từ các metric và chụp ảnh lưu lại.
 async function renderAndSaveReportShot(
   page: Page,
   testInfo: TestInfo,
@@ -197,6 +202,7 @@ async function renderAndSaveReportShot(
   });
 }
 
+// Thực thi yêu cầu bất đồng bộ, đo thời gian phản hồi và ghi nhận mã HTTP.
 async function timedCall(
   times: number[],
   codes: Set<string>,
@@ -215,6 +221,7 @@ async function timedCall(
   }
 }
 
+// Gửi yêu cầu đăng nhập qua API và trả về mã trạng thái, độ trễ, token.
 async function loginApi(request: APIRequestContext, username = OWNER_PHONE, password = OWNER_PASS) {
   const t0 = performance.now();
   const res = await request.post(`${API_BASE}/api/v1/auth/login`, {
@@ -225,6 +232,7 @@ async function loginApi(request: APIRequestContext, username = OWNER_PHONE, pass
   return { status: res.status(), ms, accessToken: body?.access_token as string, user: body?.user };
 }
 
+// Kiểm tra một dòng metric có đạt SLA và không phát sinh lỗi 500 hay ERR.
 function rowPassed(r: MetricRow): boolean {
   const hasErr = r.statuses.includes('500') || r.statuses.includes('ERR') || /err=[1-9]/.test(r.statuses);
   return !hasErr && r.summary.count > 0 && r.summary.maxMs < r.slaMs;
@@ -328,7 +336,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
           data: { full_name: `NFC01 Elderly ${i}`, birth_year: 1948, gender: 'Nam' },
         })
       );
-      const created = createdRes ? await createdRes.json().catch(() => null) : null;
+      const created = createdRes?.json ? await createdRes.json().catch(() => null) : null;
       if (created?.id) {
         await timedCall(updateTimes, updateCodes, () =>
           request.put(`${API_BASE}/api/v1/patients/${created.id}/medical-record`, {

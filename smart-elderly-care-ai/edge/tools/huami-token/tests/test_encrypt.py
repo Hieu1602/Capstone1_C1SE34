@@ -1,6 +1,7 @@
 from huami_token.helpers import zepp_encrypt_payload, zepp_decrypt_payload
 
 
+# Kiểm thử vòng lặp mã hóa và giải mã payload đăng nhập Zepp cho kết quả khớp ban đầu
 def test_zepp_encrypt_decrypt() -> None:
     key = b"xeNtBVqzDc6tuNTh"
     iv = b"MAAAYAAAAAAAAABg"

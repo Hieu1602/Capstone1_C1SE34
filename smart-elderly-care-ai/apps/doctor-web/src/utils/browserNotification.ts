@@ -16,6 +16,7 @@ export interface BrowserNotificationOptions {
 let sharedAudioCtx: AudioContext | null = null;
 let activeAlarmTimeout: any = null;
 
+// Khởi tạo hoặc khôi phục AudioContext dùng chung để phát âm thanh thông báo.
 function getAudioContext(): AudioContext | null {
   try {
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;

@@ -38,6 +38,7 @@ const NON_MEDICAL_ALERT_TYPES = new Set([
   'APPOINTMENT_CANCELLED',
 ]);
 
+// Kiểm tra một sự cố cảnh báo có thuộc nhóm y tế khẩn cấp hay không.
 function isCriticalIncidentItem(item: any): boolean {
   const aType = String(item?.alert_type || '').trim().toUpperCase();
   const lvl = String(item?.alert_level || '').trim().toUpperCase();
@@ -105,6 +106,7 @@ const DEFAULT_REPORT: ReportData = {
   hasData: false,
 };
 
+// Màn hình xem lịch sử y tế theo kỳ và xuất báo cáo PDF hoặc Excel.
 export default function MedicalReportScreen({ navigation, route }: any) {
   const { isDarkMode } = useTheme();
   const storeIncidents = useAlertStore((state) => state.incidents);

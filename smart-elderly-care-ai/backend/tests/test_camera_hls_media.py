@@ -17,7 +17,9 @@ from uuid import uuid4
 from app.api.v1.endpoints.mobile import camera_hls as hls
 
 
+# Lớp kiểm thử tích hợp phát và tua luồng HLS kết hợp nhiều đoạn video
 class MediaIntegrationTests(unittest.TestCase):
+    # Kiểm thử phát 8 giây và tua luồng HLS ghép MP4 với TS không lỗi
     def test_mixed_archive_plays_eight_seconds_and_seeks_without_bad_timestamps(self):
         try:
             import imageio_ffmpeg

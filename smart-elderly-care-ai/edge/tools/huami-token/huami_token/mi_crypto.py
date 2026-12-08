@@ -32,6 +32,7 @@ import time
 class RC4:
     """RC4 stream cipher."""
 
+    # Khởi tạo bảng hoán vị S-box cho bộ mã hóa dòng RC4 từ khóa byte
     def __init__(self, key: bytes) -> None:
         self.S = list(range(256))
         j = 0
@@ -41,6 +42,7 @@ class RC4:
         self.i = 0
         self.j = 0
 
+    # Mã hóa hoặc giải mã chuỗi byte bằng luồng khóa RC4 đang giữ trạng thái
     def crypt(self, data: bytes) -> bytes:
         out = bytearray(len(data))
         for idx, b in enumerate(data):

@@ -22,7 +22,9 @@ from src.ai.audio.sound_classifier import (  # noqa: E402
 LOUD = (0.3 * np.sin(np.linspace(0, 2000, 16000))).astype(np.float32)
 
 
+# Lớp kiểm thử bộ phân loại âm thanh khẩn cấp sử dụng mô hình YAMNet.
 class SoundClassifierTests(unittest.TestCase):
+    # Kiểm tra đọc danh sách 521 nhãn YAMNet xử lý đúng dấu phẩy trong ngoặc kép.
     def test_load_class_names_handles_quoted_commas(self):
         csv_path = EDGE_DIR / "src" / "ai" / "audio" / "models" / "yamnet_class_map.csv"
         if not csv_path.exists():
@@ -35,6 +37,7 @@ class SoundClassifierTests(unittest.TestCase):
         self.assertIn("Smash, crash", names)
         self.assertIn("Screaming", names)
 
+    # Hàm trợ giúp tạo SoundClassifier với phiên suy luận ONNX giả lập theo điểm số.
     def _clf(self, names, scores):
         clf = SoundClassifier({"alert_confidence_threshold": 0.25})
         clf._class_names = names
@@ -43,20 +46,24 @@ class SoundClassifierTests(unittest.TestCase):
         clf._ort_session.run.return_value = [np.array([scores], dtype=np.float32)]
         return clf
 
+    # Kiểm tra âm thanh nhỏ không kích hoạt suy luận ONNX và không phát cảnh báo.
     def test_quiet_audio_never_alerts(self):
         clf = self._clf(["Speech", "Screaming"], [0.0, 0.95])
         self.assertIsNone(clf.classify_emergency(np.full(16000, 0.005, dtype=np.float32)))
         clf._ort_session.run.assert_not_called()
 
+    # Kiểm tra các tiếng gõ cửa thông thường không bị nhận nhầm là va chạm.
     def test_everyday_knock_and_tap_are_not_impacts(self):
         clf = self._clf(["Knock", "Tap", "Slam", "Glass"], [0.9, 0.9, 0.9, 0.9])
         self.assertIsNone(clf.classify_emergency(LOUD))
 
+    # Kiểm tra bỏ qua tiếng hét khi lẫn tiếng tivi hoặc lời nói bình thường.
     def test_shout_during_tv_or_normal_speech_is_ignored(self):
         names = ["Television", "Speech", "Shout"]
         self.assertIsNone(self._clf(names, [0.9, 0.1, 0.7]).classify_emergency(LOUD))
         self.assertIsNone(self._clf(names, [0.0, 0.8, 0.5]).classify_emergency(LOUD))
 
+    # Kiểm tra âm thanh rên yếu cần lặp lại trong cửa sổ thời gian mới báo.
     def test_weak_distress_needs_repeat_within_window(self):
         clf = self._clf(["Speech", "Groan"], [0.05, 0.45])
         self.assertIsNone(clf.classify_emergency(LOUD, now=100.0))
@@ -65,6 +72,7 @@ class SoundClassifierTests(unittest.TestCase):
         self.assertIsNotNone(ev)
         self.assertEqual(ev.category, "DISTRESS")
 
+    # Kiểm tra phân loại âm thanh phát hiện đúng sự kiện va chạm và cầu cứu.
     def test_classify_emergency_detects_impact_and_distress(self):
         clf = SoundClassifier({"alert_confidence_threshold": 0.40})
         clf._class_names = ["Speech", "Screaming", "Thump, thud"]
@@ -93,7 +101,9 @@ class SoundClassifierTests(unittest.TestCase):
         self.assertIsNone(ev3)
 
 
+# Lớp kiểm thử chọn sự kiện âm thanh trong khoảng thời gian trước khi ngã.
 class FallAudioWindowTests(unittest.TestCase):
+    # Kiểm tra chọn đúng sự kiện âm thanh mạnh nhất nằm trong cửa sổ trước ngã.
     def test_picks_strongest_audio_event_in_window_before_fall(self):
         from types import SimpleNamespace
         from src.ai.audio.sound_classifier import AudioAlertEvent

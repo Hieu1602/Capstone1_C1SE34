@@ -17,6 +17,7 @@ const DORMANT_LEVEL_OPTIONS: Array<{ key: '3m' | '6m' | '1y'; label: string; act
   { key: '1y', label: '> 1 năm (Đủ đ/k xóa)', activeColor: 'bg-purple-600' },
 ];
 
+// Tab liệt kê tài khoản ngủ đông theo mức và xử lý hàng loạt
 export const DormantAccountsTab: React.FC<DormantAccountsTabProps> = ({
   dormantLevel,
   dormantData,

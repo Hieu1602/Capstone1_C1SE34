@@ -28,6 +28,7 @@ if (Platform.OS !== 'web' && hasNativeFirebase && !isExpoGo) {
   }
 }
 
+// Lớp khởi tạo và xử lý thông báo đẩy Firebase Cloud Messaging trên thiết bị.
 class FCMService {
   private unsubscribeForeground: (() => void) | null = null;
 
@@ -100,6 +101,7 @@ class FCMService {
     }
   }
 
+  // Lưu FCM token cục bộ vào AsyncStorage và đồng bộ lên máy chủ backend.
   private async _syncTokenToBackend(token: string): Promise<void> {
     if (!token) return;
     try {
@@ -186,6 +188,7 @@ class FCMService {
     }
   }
 
+  // Kích hoạt kiểu rung thiết bị tương ứng theo mức độ nghiêm trọng của cảnh báo.
   private _triggerVibrationPattern(level: AlertLevel): void {
     if (Platform.OS === 'web') return;
     if (level === 'CRITICAL') {
@@ -224,6 +227,7 @@ class FCMService {
     }
   }
 
+  // Kiểm tra và ghi nhận thông báo đẩy đã mở ứng dụng từ trạng thái thoát hẳn.
   private async _handleInitialNotification(): Promise<void> {
     if (!messaging) return;
     try {

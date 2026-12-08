@@ -23,6 +23,7 @@ class FCMService:
         await fcm.send_alert(tokens, title, body, data)
     """
 
+    # Khởi tạo trạng thái ban đầu và đối tượng ứng dụng cho dịch vụ FCM.
     def __init__(self):
         self._initialized = False
         self._app = None

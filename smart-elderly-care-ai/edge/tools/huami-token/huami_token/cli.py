@@ -12,6 +12,7 @@ from .xiaomi import XiaomiClient, XiaomiSession
 from .zepp import ZeppClient, ZeppSession
 
 
+# Hàm CLI phân tích tham số để lấy khóa Bluetooth từ Zepp hoặc Xiaomi.
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Obtain Bluetooth Auth key from Amazfit (Zepp) or Xiaomi Mi Fitness."

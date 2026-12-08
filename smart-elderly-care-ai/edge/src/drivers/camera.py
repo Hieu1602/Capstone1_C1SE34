@@ -10,6 +10,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
+# Driver đọc luồng video OpenCV dùng chung với bộ đệm vòng và tự kết nối lại.
 class CameraDriver:
     def __init__(self, config: dict):
         """Chuẩn bị nguồn ảnh, cấu hình đọc và bộ nhớ dùng chung.
@@ -152,6 +153,7 @@ class CameraDriver:
                 return 0.0
             return self._fps_actual
 
+    # Lưu khung hình mới vào bộ đệm vòng an toàn luồng và đánh thức luồng chờ.
     def _record_frame(self, frame: np.ndarray) -> None:
         now = time.monotonic()
         with self._lock:
