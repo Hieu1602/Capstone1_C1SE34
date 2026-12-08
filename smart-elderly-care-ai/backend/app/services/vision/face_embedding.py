@@ -39,6 +39,7 @@ def compute_face_embedding(face_input: Any, target_dim: int = 128) -> List[float
     # 1. Cắt vùng khuôn mặt khỏi ảnh chân dung để khớp với FaceReID trên Edge Hub
     w_img, h_img = img.size
     cropped_via_cv2 = False
+    # Thử phát hiện và cắt sát vùng khuôn mặt bằng OpenCV Haar Cascade, bỏ qua dùng khung cắt mặc định nếu lỗi.
     try:
         import cv2  # type: ignore
         import numpy as np  # type: ignore

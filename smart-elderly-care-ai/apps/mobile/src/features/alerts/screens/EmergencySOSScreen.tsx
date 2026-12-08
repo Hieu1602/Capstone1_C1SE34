@@ -1,3 +1,4 @@
+// Màn hình gửi tín hiệu SOS khẩn cấp kèm định vị GPS, chọn vị trí bản đồ, ảnh và gọi 115, chặn bác sĩ.
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -64,11 +65,14 @@ function EmergencySOSForm({ navigation }: any) {
   const [isSending, setIsSending] = useState(false);
   const [isMapPickerVisible, setIsMapPickerVisible] = useState(false);
 
+  // Xin quyền vị trí, lấy tọa độ GPS chính xác cao và dịch ngược ra địa chỉ để điền vào form SOS.
   const handleGetCurrentLocation = async () => {
     setIsGettingLocation(true);
+    // Lấy tọa độ GPS hiện tại và fallback về địa chỉ nhà đã lưu nếu dịch vụ định vị thiết bị lỗi.
     try {
       // Chỉ tiếp tục lấy vị trí khi người dùng đã cấp quyền truy cập vị trí.
       const permission = await Location.requestForegroundPermissionsAsync();
+      // Dừng lấy tọa độ GPS và cảnh báo người dùng cấp quyền truy cập vị trí khi bị từ chối.
       if (!permission.granted) {
         Alert.alert('Chưa được cấp quyền vị trí', 'Cho phép truy cập vị trí để xác định địa điểm cấp cứu.');
         return;
@@ -78,11 +82,13 @@ function EmergencySOSForm({ navigation }: any) {
       const { latitude, longitude } = position.coords;
       setCoordinates({ latitude, longitude });
 
+      // Chuyển đổi tọa độ GPS sang địa chỉ chữ theo nền tảng web hoặc native, fallback về địa chỉ nhà nếu lỗi.
       try {
         let resolvedAddress = '';
         if (Platform.OS === 'web') {
           resolvedAddress = await resolveAddressFromCoords(latitude, longitude);
         } else {
+          // Dịch ngược tọa độ bằng API native trước rồi fallback sang Photon khi thiếu số nhà hoặc geocode thiết bị lỗi.
           try {
             const places = await Location.reverseGeocodeAsync({ latitude, longitude });
             const place = places[0];
@@ -113,6 +119,7 @@ function EmergencySOSForm({ navigation }: any) {
           resolvedAddress = house.address;
         }
 
+        // Cập nhật địa chỉ tìm được vào ô nhập liệu, hoặc giữ tọa độ GPS nếu không phân giải được địa chỉ.
         if (resolvedAddress) {
           setAddress(resolvedAddress);
         } else {
@@ -135,13 +142,16 @@ function EmergencySOSForm({ navigation }: any) {
     }
   };
 
+  // Mở modal bản đồ để người dùng chọn thủ công vị trí cần gửi cứu hộ khẩn cấp.
   const handleChooseOnMap = () => {
     setIsMapPickerVisible(true);
   };
 
+  // Xin quyền thư viện ảnh và mở trình chọn ảnh để đính kèm hình xem trước trên màn hình SOS.
   const handlePickImage = async () => {
     // Xin quyền thư viện ảnh trước khi mở trình chọn ảnh của thiết bị.
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    // Dừng mở thư viện ảnh và thông báo yêu cầu cấp quyền khi người dùng từ chối truy cập ảnh.
     if (!permission.granted) {
       Alert.alert('Chưa được cấp quyền', 'Cho phép truy cập thư viện ảnh để chọn ảnh.');
       return;
@@ -158,12 +168,14 @@ function EmergencySOSForm({ navigation }: any) {
     }
   };
 
+  // Kiểm tra đủ địa điểm và thông tin liên hệ, gửi cảnh báo SOS lên server rồi mở trình gọi 115.
   const handleSubmit = async () => {
     // Cần có ít nhất địa chỉ hoặc tọa độ để người nhận biết vị trí cấp cứu.
     if (!address.trim() && !coordinates) {
       Alert.alert('Thiếu địa điểm', 'Hãy lấy vị trí hiện tại hoặc nhập địa chỉ cấp cứu.');
       return;
     }
+    // Chặn gửi yêu cầu SOS khi thiếu họ tên hoặc số điện thoại liên hệ của người gửi.
     if (!senderName.trim() || !senderPhone.trim()) {
       Alert.alert('Thiếu thông tin liên hệ', 'Vui lòng nhập họ tên và số điện thoại liên hệ.');
       return;
@@ -171,6 +183,7 @@ function EmergencySOSForm({ navigation }: any) {
 
     // Thông báo backend/người thân trước, sau đó mới mở trình gọi số cấp cứu 115.
     setIsSending(true);
+    // Gửi yêu cầu cấp cứu SOS lên backend, nếu lỗi mạng thì báo người thân thất bại và vẫn gợi ý gọi 115.
     try {
       await emergencyApi.triggerSOS({
         address: address.trim() || undefined,
@@ -186,6 +199,7 @@ function EmergencySOSForm({ navigation }: any) {
     }
 
     setIsSending(false);
+    // Mở ứng dụng quay số 115 và hiển thị hướng dẫn gọi trực tiếp nếu thiết bị không hỗ trợ liên kết điện thoại.
     try {
       await Linking.openURL(`tel:${EMERGENCY_TEST_PHONE}`);
     } catch (error) {

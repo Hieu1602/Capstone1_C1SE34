@@ -51,6 +51,7 @@ class ZeppSession:
     # Thuộc tính trả về app_token hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def app_token(self) -> str:
+        # Chặn truy cập app_token khi phiên Zepp chưa đăng nhập bằng cách ném ngoại lệ AuthenticationError.
         if self._app_token is None:
             raise AuthenticationError(message="Not logged in — no app_token available")
         return self._app_token
@@ -58,6 +59,7 @@ class ZeppSession:
     # Thuộc tính trả về user_id Zepp hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def user_id(self) -> str:
+        # Chặn truy cập user_id khi phiên Zepp chưa xác thực nhằm ngăn các API tiếp theo gửi thiếu mã người dùng.
         if self._user_id is None:
             raise AuthenticationError(message="Not logged in — no user_id available")
         return self._user_id
@@ -65,6 +67,7 @@ class ZeppSession:
     # Thuộc tính trả về login_token hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def login_token(self) -> str:
+        # Chặn đọc login_token trước khi đăng nhập Zepp hoàn tất bằng ngoại lệ AuthenticationError để tránh gửi token rỗng khi đăng xuất.
         if self._login_token is None:
             raise AuthenticationError(message="Not logged in — no login_token available")
         return self._login_token
@@ -98,6 +101,7 @@ class ZeppSession:
             headers=HEADERS.ZEPP_TOKENS.value,
             allow_redirects=False,
         )
+        # Xác minh API lấy token Zepp trả về HTTP 303 chuyển hướng để chặn sớm các lỗi xác thực sai thông tin tài khoản.
         if response.status_code != 303:
             raise AuthenticationError(
                 code="no-redirect",
@@ -105,6 +109,7 @@ class ZeppSession:
             )
 
         redirect_location = response.headers.get("Location")
+        # Kiểm tra header Location trong phản hồi 303 từ Zepp nhằm tránh lỗi phân tích URL khi máy chủ không trả về đích chuyển hướng.
         if not redirect_location:
             raise AuthenticationError(
                 code="no-location",
@@ -119,6 +124,7 @@ class ZeppSession:
         logger.debug(f"Refresh token: {self._refresh_token}")
         self._access_token = query_params.get("access", [None])[0]
         logger.debug(f"Access token: {self._access_token}")
+        # Xác nhận đã trích xuất đủ refresh_token và access_token từ query chuyển hướng trước khi thực hiện bước đăng nhập Zepp tiếp theo.
         if not self._refresh_token or not self._access_token:
             raise AuthenticationError(
                 code="no-tokens",
@@ -137,6 +143,7 @@ class ZeppSession:
             data=payload,
             headers=HEADERS.ZEPP_LOGIN.value,
         )
+        # Chặn phản hồi HTTP khác 200 từ API đăng nhập Zepp để tránh đọc JSON lỗi và báo AuthenticationError rõ ràng.
         if response.status_code != 200:
             raise AuthenticationError(
                 code="login-failed",
@@ -149,6 +156,7 @@ class ZeppSession:
         logger.debug(f"Login token: {self._login_token}")
         self._app_token = token_info.get("app_token")
         logger.debug(f"App token: {self._app_token}")
+        # Kiểm tra phản hồi đăng nhập Zepp có đủ login_token và app_token hay không trước khi lưu trạng thái phiên.
         if not self._login_token or not self._app_token:
             raise AuthenticationError(
                 code="no-login-tokens",
@@ -156,6 +164,7 @@ class ZeppSession:
             )
 
         self._user_id = token_info.get("user_id")
+        # Đảm bảo user_id tồn tại trong dữ liệu token_info sau đăng nhập Zepp để các lệnh gọi thiết bị sau hoạt động đúng.
         if not self._user_id:
             raise AuthenticationError(
                 code="no-user-id",
@@ -170,6 +179,7 @@ class ZeppSession:
             data=payload,
             headers=HEADERS.ZEPP_LOGOUT.value,
         )
+        # Kiểm tra mã trạng thái HTTP khác 200 khi đăng xuất Zepp nhằm phát hiện lỗi máy chủ và ném ngoại lệ LogoutError.
         if response.status_code != 200:
             raise LogoutError(
                 code="logout-failed",
@@ -177,6 +187,7 @@ class ZeppSession:
             )
 
         response_data = response.json()
+        # Xác minh trường result từ API đăng xuất Zepp phải bằng ok, nếu không sẽ báo lỗi LogoutError với nội dung phản hồi.
         if response_data.get("result") != "ok":
             raise LogoutError(
                 code="logout-error",
@@ -209,6 +220,7 @@ class ZeppClient:
             params=params,
             headers=headers,
         )
+        # Chặn phản hồi HTTP khác 200 khi lấy danh sách thiết bị Zepp nhằm báo lỗi DeviceError thay vì phân tích dữ liệu hỏng.
         if response.status_code != 200:
             raise DeviceError(
                 code="get-devices-failed",
@@ -216,6 +228,7 @@ class ZeppClient:
             )
         response_data = response.json()
         items = response_data.get("items", [])
+        # Kiểm tra danh sách thiết bị trả về từ Zepp có rỗng không để báo lỗi no-devices cho người dùng.
         if not items:
             raise DeviceError(
                 code="no-devices",
@@ -244,6 +257,7 @@ class ZeppClient:
                 params=params,
                 headers=headers,
             )
+            # Chặn mã HTTP khác 200 khi yêu cầu tệp dữ liệu GPS Zepp để tránh tải nhầm liên kết hỏng và báo DeviceError.
             if response.status_code != 200:
                 raise DeviceError(
                     code="get-gps-failed",

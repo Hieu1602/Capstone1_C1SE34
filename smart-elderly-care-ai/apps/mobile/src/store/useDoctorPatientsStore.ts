@@ -1,3 +1,4 @@
+// Store Zustand quản lý danh sách bệnh nhân, cache hồ sơ chi tiết và đơn thuốc cho bác sĩ kèm chống trùng request
 import { create } from 'zustand';
 import { doctorApi } from '../services/api';
 import {
@@ -37,6 +38,7 @@ export const useDoctorPatientsStore = create<DoctorPatientsState>((set, get) => 
 
     set({ loading: true, error: null });
     inFlightFetch = (async () => {
+      // Tải và chuẩn hóa danh sách bệnh nhân cho bác sĩ, giữ nguyên dữ liệu cũ khi payload sai định dạng hoặc lỗi API
       try {
         const res = await doctorApi.getPatients();
         const rawArray = extractPatientsArray(res?.data);

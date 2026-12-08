@@ -75,10 +75,12 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
   const devices = useDeviceStore((s) => s.iotDevices);
   const [showWindowChart, setShowWindowChart] = useState(false);
 
+  // Đặt lại trạng thái ẩn biểu đồ khi đóng mở modal hoặc đổi sang cảnh báo khác để tránh hiển thị dữ liệu cũ
   useEffect(() => {
     setShowWindowChart(false);
   }, [visible, item?.id]);
 
+  // Tự động tải lại chỉ số sinh hiệu mới nhất khi mở cảnh báo té ngã mà dữ liệu hiện tại quá hai phút
   useEffect(() => {
     const isFall = item?.alert_type === 'FALL_DETECTED' || item?.alert_type === 'AI_FALL_DETECTED';
     const ts = currentVitals?.timestamp;
@@ -88,11 +90,13 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
     }
   }, [visible, item?.id, item?.alert_type, currentVitals?.timestamp, fetchVitals]);
 
+  // Thoát sớm trả về null khi chưa có dữ liệu cảnh báo được chọn để tránh lỗi truy cập thuộc tính rỗng
   if (!item) return null;
 
   const assessment = analyzeAlertDetails(item, currentVitals);
   const cfg = getAlertConfig(item.alert_type, item.notes, item.message, item.alert_level);
   const patientName = resolveAlertPatientName(item, patientsList, devices);
+  // Hàm định dạng mốc thời gian thân thiện cho cảnh báo kết hợp chuỗi dịch đa ngôn ngữ i18n theo số đếm
   const formatTime = (ts: any) =>
     formatFriendlyTime(ts, (k, c) => (c === undefined ? t(k) : t(k, { count: c })));
 

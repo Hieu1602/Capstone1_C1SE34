@@ -1,3 +1,4 @@
+// Store Zustand quản lý, đồng bộ và sắp xếp danh sách lịch hẹn khám của bác sĩ kèm chống gọi trùng request
 import { create } from 'zustand';
 import { doctorApi } from '../services/api';
 import type { AppointmentItem } from '../features/doctor/components/types';
@@ -40,6 +41,7 @@ export const useDoctorAppointmentsStore = create<DoctorAppointmentsState>((set, 
     if (isInitialLoad) set({ loading: true });
 
     _inFlightFetch = (async () => {
+      // Gọi API lấy lịch hẹn bác sĩ, sắp xếp tăng dần theo giờ khám hoặc giữ cache cũ khi lỗi mạng
       try {
         const res = await doctorApi.getAppointments();
         if (res?.data && Array.isArray(res.data)) {

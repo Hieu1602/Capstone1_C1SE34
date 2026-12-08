@@ -1,3 +1,4 @@
+// Component xem bằng chứng sự cố hỗ trợ chuyển đổi giữa ảnh nhận diện AI và video clip trên cả web lẫn native
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
@@ -12,6 +13,7 @@ const isExpoGo =
   (Constants as any).appOwnership === 'expo';
 
 if (Platform.OS !== 'web' && !isExpoGo) {
+  // Nạp động thư viện react-native-video trên bản build native và bỏ qua lỗi thiếu module khi chạy trên Expo Go hoặc web
   try { Video = require('react-native-video').default; } catch {}
 }
 

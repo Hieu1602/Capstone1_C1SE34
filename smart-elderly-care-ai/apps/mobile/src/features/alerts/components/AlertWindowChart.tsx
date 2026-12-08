@@ -1,3 +1,4 @@
+// Component vẽ biểu đồ SVG chỉ số nhịp tim, SpO2 hoặc thân nhiệt trong cửa sổ hai phút quanh thời điểm cảnh báo
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import Svg, { Path, Circle, Defs, LinearGradient, Stop, Line, Text as SvgText } from 'react-native-svg';
@@ -60,10 +61,13 @@ export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
     return Number.isFinite(parsed) ? parsed : Date.now();
   }, [alertItem?.created_at]);
 
+  // Tải lịch sử sinh hiệu quanh mốc cảnh báo và hủy cập nhật state nếu component unmount trước khi API phản hồi
   useEffect(() => {
     let active = true;
+    // Truy vấn dữ liệu sinh hiệu từ thiết bị trong hai phút quanh cảnh báo và lấy mẫu giữ lại điểm cực trị
     const loadWindow = async () => {
       setLoading(true);
+      // Gọi API lấy dữ liệu sinh hiệu, xử lý điểm biểu đồ và xóa rỗng dữ liệu nếu truy vấn gặp lỗi
       try {
         const startMs = alertMs - 60_000;
         const endMs = alertMs + 60_000;
@@ -146,6 +150,7 @@ export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
   }, [alertItem?.id, alertItem?.device_id, alertItem?.elderly_id, alertMs, isSpo2, isTemp, isLowHr, iotDevices]);
 
   const chart = useMemo(() => {
+    // Trả về null khi chưa có điểm dữ liệu sinh hiệu hợp lệ để tránh tính toán trục tọa độ SVG bị lỗi
     if (points.length === 0) return null;
     const width = 280;
     const height = 118;

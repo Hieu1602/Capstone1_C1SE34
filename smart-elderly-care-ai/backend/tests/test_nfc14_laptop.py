@@ -80,10 +80,12 @@ async def _open_and_hold_ws(
     opened: list = []
     sem = asyncio.Semaphore(100 if ramp_batches > 1 else count)
 
+    # Mở một kết nối WebSocket dưới giới hạn semaphore để đo độ trễ ping và thu thập socket cho bài tải.
     async def connect_one():
         nonlocal errors
         async with sem:
             t0 = time.perf_counter()
+            # Bắt lỗi kết nối hoặc ping WebSocket thất bại để tăng bộ đếm lỗi và ghi nhận độ trễ thực tế.
             try:
                 ws = await websockets.connect(WS_URL, proxy=None, open_timeout=10, close_timeout=5, ping_interval=None)
                 lat = await _ws_ping_roundtrip(ws)

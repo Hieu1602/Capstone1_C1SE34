@@ -37,10 +37,12 @@ export async function loadReadState(userId?: string | null): Promise<ReadState> 
   ]);
   let ids = new Set<string>();
   let readAt: Record<string, string> = {};
+  // Bắt lỗi JSON hỏng khi đọc danh sách ID thông báo đã xem từ bộ nhớ máy để tránh lỗi khởi tạo.
   try {
     const parsed = rawIds ? JSON.parse(rawIds) : [];
     if (Array.isArray(parsed)) ids = new Set(parsed);
   } catch {}
+  // Bắt lỗi JSON hỏng khi đọc bản đồ thời điểm đọc thông báo từ AsyncStorage, giữ mặc định đối tượng rỗng.
   try {
     readAt = rawAt ? JSON.parse(rawAt) || {} : {};
   } catch {}
@@ -49,6 +51,7 @@ export async function loadReadState(userId?: string | null): Promise<ReadState> 
 
 // Lưu trạng thái đã đọc vào AsyncStorage và thông báo tới các listener đăng ký
 async function saveAndNotify(userId: string | null | undefined, state: ReadState): Promise<void> {
+  // Bỏ qua lỗi ghi AsyncStorage khi lưu trạng thái đã đọc cục bộ nhưng vẫn phát sự kiện cập nhật giao diện ngay.
   try {
     await Promise.all([
       AsyncStorage.setItem(readIdsStorageKey(userId), JSON.stringify(Array.from(state.ids))),
@@ -93,6 +96,7 @@ export async function applyServerReads(
 /** Tải trạng thái đã đọc từ server (khi mở danh sách thông báo) */
 export async function syncReadsFromServer(userId?: string | null): Promise<void> {
   if (!userId) return;
+  // Gọi API lấy trạng thái đã đọc từ server và ghi cảnh báo thay vì làm sập luồng khi mất mạng.
   try {
     const res = await api.get('/notification-reads');
     if (Array.isArray(res.data)) await applyServerReads(userId, res.data, true);
@@ -117,8 +121,10 @@ export async function persistReadIdsWithServer(
   await saveAndNotify(userId, { ids: new Set(nextIds), readAt: state.readAt });
   if (!userId) return;
 
+  // Chia nhỏ danh sách khóa thông báo thành từng lô 500 phần tử để đồng bộ trạng thái đọc lên server.
   const send = async (keys: string[], read: boolean) => {
     for (let i = 0; i < keys.length; i += 500) {
+      // Bắt lỗi mạng hoặc lỗi server khi gửi lô khóa trạng thái đã đọc và ghi log cảnh báo không chặn UI.
       try {
         const res = await api.post('/notification-reads', { keys: keys.slice(i, i + 500), read });
         if (read && Array.isArray(res.data) && res.data.length) await applyServerReads(userId, res.data, true);

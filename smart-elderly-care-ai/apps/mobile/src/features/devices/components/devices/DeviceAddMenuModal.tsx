@@ -1,3 +1,4 @@
+// Modal menu nổi cho phép chọn thêm thiết bị thủ công, quét mã vạch camera hoặc tạo nhóm.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, TouchableWithoutFeedback } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +25,7 @@ export const DeviceAddMenuModal: React.FC<DeviceAddMenuModalProps> = ({
   isDarkMode = false,
   colors = {},
 }) => {
+  // Không render lớp phủ menu tùy chọn thêm thiết bị khi trạng thái hiển thị đang tắt.
   if (!visible) return null;
 
   return (

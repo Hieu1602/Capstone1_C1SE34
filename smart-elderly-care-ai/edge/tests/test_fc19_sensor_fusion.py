@@ -411,6 +411,7 @@ def test_tc_fc19_12_acceptance_replay_recorded_fall() -> None:
     cap = cv2.VideoCapture(str(FALL_CLIP))
     frames = []
     idx = 0
+    # Đọc tối đa 65 khung hình lấy mẫu theo bước 3 từ video ngã và luôn đóng VideoCapture trong khối finally.
     try:
         while len(frames) < 65:
             ok, frame = cap.read()

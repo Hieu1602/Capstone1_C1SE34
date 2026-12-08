@@ -21,6 +21,7 @@ from app.api.v1.endpoints.mobile import camera_hls as hls
 class MediaIntegrationTests(unittest.TestCase):
     # Kiểm thử phát 8 giây và tua luồng HLS ghép MP4 với TS không lỗi
     def test_mixed_archive_plays_eight_seconds_and_seeks_without_bad_timestamps(self):
+        # Kiểm tra nhập thư viện imageio_ffmpeg và bỏ qua bài test tích hợp HLS nếu môi trường chưa cài đặt ffmpeg.
         try:
             import imageio_ffmpeg
         except ImportError:
@@ -55,10 +56,13 @@ class MediaIntegrationTests(unittest.TestCase):
             response = asyncio.run(hls.manifest("test", ({"fingerprint": hls.fingerprint(rows)}, uuid4(), start, start + timedelta(minutes=30)), db))  # type: ignore
             (root / "manifest.m3u8").write_bytes(response.body)
 
+            # Lớp HTTP handler cục bộ phục vụ tệp manifest.m3u8 và các phân đoạn TS có độ trễ nhỏ để test phát HLS.
             class Handler(SimpleHTTPRequestHandler):
+                # Ghi đè phương thức log_message để tắt nhật ký HTTP mặc định giúp đầu ra kiểm thử tích hợp HLS gọn gàng.
                 def log_message(self, format, *args):
                     pass
 
+                # Thêm độ trễ 50ms trước khi phục vụ tệp HLS nhằm mô phỏng tải mạng khi kiểm tra ffmpeg phát và tua.
                 def do_GET(self):
                     time.sleep(0.05)
                     super().do_GET()
@@ -66,6 +70,7 @@ class MediaIntegrationTests(unittest.TestCase):
             server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=directory))
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
+            # Chạy ffmpeg đọc và tua luồng HLS qua HTTP cục bộ rồi luôn tắt ThreadingHTTPServer an toàn trong khối finally.
             try:
                 url = f"http://127.0.0.1:{server.server_port}/manifest.m3u8"
                 result = run([executable, "-v", "error", "-i", url, "-an", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], capture_output=True, timeout=30)

@@ -1,3 +1,4 @@
+// Phần đầu ngăn kéo bệnh nhân hiển thị thông tin định danh, trạng thái lâm sàng, nút gọi người nhà và in.
 import React from 'react';
 import { Home, PhoneCall, Printer, X, Watch } from 'lucide-react';
 import { DoctorPatientDetail, DoctorPatientCard } from '../../../types';
@@ -58,6 +59,7 @@ export const PatientDrawerHeader: React.FC<PatientDrawerHeaderProps> = ({
   const statusKey = isSelectedDanger ? 'danger' : isSelectedWarning ? 'warning' : isOnline ? 'stable' : 'offline';
   const clinicalStatus = CLINICAL_STATUS_CONFIG[statusKey];
 
+  // Mở ứng dụng gọi điện tới số khẩn cấp của người nhà hoặc cảnh báo nếu bệnh nhân chưa có số.
   const handleCallFamily = () => {
     if (activeEmergencyPhone) {
       window.open(`tel:${activeEmergencyPhone}`);

@@ -36,6 +36,7 @@ class DoctorWebSocketClient {
     const finalUrl = `${wsUrl}${token ? (wsUrl.includes('?') ? `&token=${encodeURIComponent(token)}` : `?token=${encodeURIComponent(token)}`) : ''}`;
 
     this.isConnecting = true;
+    // Khởi tạo kết nối WebSocket thời gian thực và bắt ngoại lệ tạo socket hỏng để tránh sập luồng kết nối toàn cục.
     try {
       this.ws = new WebSocket(finalUrl);
 
@@ -47,6 +48,7 @@ class DoctorWebSocketClient {
       };
 
       this.ws.onmessage = (event) => {
+        // Phân tích dữ liệu JSON từ tin nhắn WebSocket đến các listener và bỏ qua gói tin lỗi định dạng để tránh crash.
         try {
           const data = JSON.parse(event.data);
           this.listeners.forEach((callback) => callback(data));
@@ -101,6 +103,7 @@ class DoctorWebSocketClient {
       this.reconnectTimer = null;
     }
     if (this.ws) {
+      // Đóng kết nối WebSocket an toàn trong try/catch để bỏ qua lỗi nếu socket đã đóng sẵn trước khi giải phóng biến.
       try {
         this.ws.close();
       } catch {}

@@ -1,3 +1,4 @@
+// Component giao diện bước quét radar Bluetooth BLE, liệt kê thiết bị tìm thấy và xác nhận ghép nối.
 import React from 'react';
 import { View, TouchableOpacity, Animated, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

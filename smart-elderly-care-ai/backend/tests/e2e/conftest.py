@@ -154,6 +154,7 @@ class RecorderWS:
 
     # Phân tích chuỗi JSON nhận được vào danh sách hoặc ném lỗi giả lập.
     async def send_text(self, data: str) -> None:
+        # Kiểm tra cờ fail_on_send để giả lập lỗi RuntimeError của WebSocket chết khi kiểm thử cơ chế lọc client.
         if self.fail_on_send:
             raise RuntimeError("Simulated dead WS client")
         self.messages.append(json.loads(data))
@@ -272,6 +273,7 @@ def fake_redis() -> FakeRedis:
 def _reset_fake_redis_and_patch_service(fake_redis: FakeRedis, monkeypatch):
     fake_redis.clear()
 
+    # Hàm thay thế kết nối Redis thực bằng thể hiện FakeRedis dùng chung trong suốt mỗi bài kiểm thử E2E.
     async def _client_override():
         return fake_redis
 
@@ -358,6 +360,7 @@ async def e2e_entities() -> AsyncGenerator[E2EEntities, None]:
         device_id=dev1_id,
         device2_id=dev2_id,
     )
+    # Bảo đảm xóa toàn bộ bản ghi E2E tạo ra trong PostgreSQL ở khối finally ngay cả khi test thất bại.
     try:
         yield entities
     finally:
@@ -411,6 +414,7 @@ async def client(e2e_app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
 def ws_recorder():
     rec = RecorderWS()
     alert_clients.append(rec)
+    # Bảo đảm gỡ bỏ RecorderWS khỏi danh sách alert_clients ở khối finally sau khi test kết thúc tránh rò rỉ client giả lập.
     try:
         yield rec
     finally:

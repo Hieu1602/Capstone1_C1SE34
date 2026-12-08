@@ -1,3 +1,4 @@
+// Thành phần thẻ hiển thị lịch hẹn khám trên dòng thời gian cùng trạng thái, thông tin bệnh nhân và nút thao tác.
 import React from 'react';
 import { View, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,6 +34,7 @@ const getStatusPillConfig = (
         label: 'QUÁ GIỜ',
       };
     }
+    // Trả về cấu hình màu xanh lá và nhãn ĐÃ XÁC NHẬN cho thẻ lịch hẹn sắp tới đã được xác nhận.
     if (status === 'CONFIRMED') {
       return {
         bg: isDarkMode ? '#064E3B66' : '#D1FAE5',
@@ -63,6 +65,7 @@ const getStatusPillConfig = (
 // Định dạng chuỗi thời gian lịch hẹn thành giờ phút và ngày tháng tiếng Việt
 const formatTimelineTime = (scheduledAt?: string) => {
   if (!scheduledAt) return { time: '--:--', dateStr: '--' };
+  // Chống văng lỗi khi parse chuỗi thời gian lịch hẹn sai định dạng và trả về chuỗi giờ ngày dự phòng.
   try {
     const d = new Date(scheduledAt);
     if (isNaN(d.getTime())) return { time: scheduledAt, dateStr: '--' };

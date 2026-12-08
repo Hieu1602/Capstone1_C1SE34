@@ -87,8 +87,10 @@ export default function DevicesScreen({ navigation, route }: any) {
     }, [])
   );
 
+  // Kéo để làm mới danh sách thiết bị và nhóm bằng cách đồng bộ lại toàn bộ dữ liệu với máy chủ backend.
   const handleRefresh = async () => {
     setIsRefreshing(true);
+    // Đảm bảo luôn tắt biểu tượng xoay làm mới sau khi đồng bộ dữ liệu thiết bị từ backend xong hoặc gặp lỗi.
     try {
       await syncAllWithBackend?.();
     } finally {
@@ -99,7 +101,9 @@ export default function DevicesScreen({ navigation, route }: any) {
   // State menu thả xuống khi bấm dấu cộng (+)
   const [showAddMenu, setShowAddMenu] = useState(false);
 
+  // Kiểm tra quyền quản lý thiết bị trước khi bật hoặc tắt menu thao tác thêm thiết bị và tạo nhóm.
   const handlePressAddBtn = () => {
+    // Chặn tài khoản thành viên không có quyền quản lý thiết bị mở menu thêm mới và hiển thị cảnh báo giới hạn quyền.
     if (!canManageDevices) {
       LocalizedAlert.alert(
         'Quyền truy cập bị giới hạn',
@@ -144,6 +148,7 @@ export default function DevicesScreen({ navigation, route }: any) {
     dev.name.includes('SECA') ||
     dev.name.includes('Ranger');
 
+  // Phân loại thiết bị có phải đồng hồ hoặc vòng đeo tay thông minh dựa trên type, device_type và tên thiết bị.
   const checkIsWatch = (dev: IoTDeviceItem) => {
     const type = String(dev.type || '').toLowerCase();
     const name = String(dev.name || '').toLowerCase();
@@ -163,8 +168,10 @@ export default function DevicesScreen({ navigation, route }: any) {
     );
   };
 
+  // Xử lý kết quả quét QR thiết bị, điều hướng cấu hình RTSP nếu là camera hoặc đăng ký nhanh vòng đeo tay BLE.
   const handleQrScan = async (type: 'camera' | 'watch', deviceId: string, metadata?: ScannedDevice) => {
     setShowQrModal(false);
+    // Ngăn tài khoản thành viên không có quyền quản lý thực hiện ghép nối thiết bị sau khi quét mã QR.
     if (!canManageDevices) {
       LocalizedAlert.alert(
         'Quyền truy cập bị giới hạn',
@@ -172,6 +179,7 @@ export default function DevicesScreen({ navigation, route }: any) {
       );
       return;
     }
+    // Chuyển hướng sang màn hình AddDevice kèm dữ liệu quét được để cấu hình RTSP nếu thiết bị quét là camera.
     if (type === 'camera') {
       navigation.navigate('AddDevice', {
         initialStep: 'CAMERA_RTSP_CONFIG',
@@ -197,6 +205,7 @@ export default function DevicesScreen({ navigation, route }: any) {
         location: 'Cụ Ông',
       };
       const createdId = await addIoTDevice(newWatch);
+      // Dừng luồng ghép nối và báo lỗi kết nối máy chủ nếu không nhận được ID sau khi lưu vòng đeo tay.
       if (!createdId) {
         LocalizedAlert.alert('Không thể đăng ký thiết bị', 'Không thể lưu thiết bị lên máy chủ. Vui lòng kiểm tra kết nối và thử lại.');
         return;
@@ -221,6 +230,7 @@ export default function DevicesScreen({ navigation, route }: any) {
     setDeviceToDelete(device);
   };
 
+  // Xác nhận xóa thiết bị đang chọn khỏi store và đặt lại trạng thái deviceToDelete về null.
   const handleConfirmDeleteDevice = () => {
     if (!deviceToDelete) return;
     const target = deviceToDelete;
@@ -230,6 +240,7 @@ export default function DevicesScreen({ navigation, route }: any) {
 
   // Xử lý điều hướng khi nhấn vào thiết bị
   const handleDevicePress = (dev: IoTDeviceItem) => {
+    // Mở màn hình CameraDetail kèm thông tin phòng và luồng streamUrl khi người dùng nhấn vào thiết bị camera.
     if (checkIsCamera(dev)) {
       navigation.navigate('CameraDetail', {
         cameraId: dev.id,
@@ -240,6 +251,7 @@ export default function DevicesScreen({ navigation, route }: any) {
       return;
     }
 
+    // Mở màn hình SmartbandDetail khi nhấn vào đồng hồ hoặc vòng đeo tay, còn thiết bị khác chỉ hiện hộp thoại thông tin.
     if (checkIsWatch(dev)) {
       navigation.navigate('SmartbandDetail', { device: dev });
       return;
@@ -260,12 +272,14 @@ export default function DevicesScreen({ navigation, route }: any) {
     currentTabEditDeviceIds.length > 0 &&
     currentTabEditDeviceIds.every((id) => editSelectedDeviceIds.includes(id));
 
+  // Thêm hoặc bỏ ID thiết bị khỏi danh sách thiết bị đang chọn trong modal chỉnh sửa nhóm.
   const toggleEditDeviceSelection = (id: string) => {
     setEditSelectedDeviceIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   };
 
+  // Chọn tất cả hoặc bỏ chọn các thiết bị thuộc tab đang lọc trong modal sửa nhóm mà vẫn giữ thiết bị ở tab khác.
   const handleToggleEditSelectAll = () => {
     if (isAllEditTabSelected) {
       setEditSelectedDeviceIds((prev) =>
@@ -300,6 +314,7 @@ export default function DevicesScreen({ navigation, route }: any) {
 
   // Mở modal Chỉnh sửa nhóm
   const handleStartEditGroup = () => {
+    // Chặn tài khoản thành viên mở modal chỉnh sửa nhóm thiết bị nếu chưa được chủ hộ cấp quyền quản lý.
     if (!canManageDevices) {
       LocalizedAlert.alert(
         'Quyền truy cập bị giới hạn',
@@ -324,6 +339,7 @@ export default function DevicesScreen({ navigation, route }: any) {
 
   // Mở trực tiếp modal để gán thiết bị vào nhóm
   const handleAddDeviceToGroup = (targetGroup: string) => {
+    // Chặn tài khoản thành viên thực hiện thao tác gán thêm thiết bị vào nhóm khi thiếu quyền quản lý.
     if (!canManageDevices) {
       LocalizedAlert.alert(
         'Quyền truy cập bị giới hạn',
@@ -372,6 +388,7 @@ export default function DevicesScreen({ navigation, route }: any) {
     if (selectedGroupFilter === editOldGroupName) {
       setSelectedGroupFilter(trimmedEditName);
     }
+    // Gọi API cập nhật tên và danh sách thiết bị của nhóm, bắt lỗi server để hiển thị thông báo tương ứng.
     try {
       await updateDeviceGroup(editOldGroupName, trimmedEditName, editSelectedDeviceIds);
       LocalizedAlert.alert('Thành công', `Đã cập nhật nhóm "${trimmedEditName}" thành công.`);
@@ -381,16 +398,20 @@ export default function DevicesScreen({ navigation, route }: any) {
     }
   };
 
+  // Đánh dấu đã thử lưu và kiểm tra tính hợp lệ của tên nhóm cùng số thiết bị trước khi cập nhật nhóm.
   const handleSaveEditGroup = () => {
     setEditAttempted(true);
+    // Ngăn lưu chỉnh sửa nhóm và hiện cảnh báo nếu người dùng để trống tên nhóm sau khi cắt khoảng trắng.
     if (isEditNameEmpty) {
       LocalizedAlert.alert('Thông báo', 'Tên nhóm không được để trống.');
       return;
     }
+    // Chặn lưu chỉnh sửa nhóm nếu tên nhóm mới bị trùng với một nhóm khác đang tồn tại trong hệ thống.
     if (isEditNameDuplicate) {
       LocalizedAlert.alert('Thông báo', `Tên nhóm "${trimmedEditName}" đã tồn tại. Tên nhóm mới phải là duy nhất.`);
       return;
     }
+    // Yêu cầu nhóm phải giữ lại ít nhất một thiết bị trước khi cho phép thực thi lưu thay đổi.
     if (!hasEditDevices) {
       LocalizedAlert.alert('Thông báo', 'Cần chọn ít nhất 1 thiết bị để duy trì nhóm.');
       return;
@@ -399,6 +420,7 @@ export default function DevicesScreen({ navigation, route }: any) {
     executeSaveEditGroup();
   };
 
+  // Đóng modal chỉnh sửa nhóm, xóa nhóm đang chọn thao tác và đặt lại cờ báo lỗi nhập liệu.
   const handleCloseEditGroup = () => {
     setShowEditGroupModal(false);
     setSelectedGroupForAction(null);
@@ -553,6 +575,7 @@ export default function DevicesScreen({ navigation, route }: any) {
                   !canManageDevices && isDarkMode && { backgroundColor: '#334155' },
                 ]}
                 onPress={() => {
+                  // Chặn mở màn hình CreateGroup từ nút tạo nhóm khi tài khoản thành viên không có quyền quản lý thiết bị.
                   if (!canManageDevices) {
                     LocalizedAlert.alert(
                       'Quyền truy cập bị giới hạn',
@@ -695,6 +718,7 @@ export default function DevicesScreen({ navigation, route }: any) {
         onClose={() => setShowAddMenu(false)}
         onSelectManual={() => {
           setShowAddMenu(false);
+          // Chặn điều hướng sang màn hình AddDevice từ menu dấu cộng nếu tài khoản thành viên không có quyền thêm thiết bị.
           if (!canManageDevices) {
             LocalizedAlert.alert(
               'Quyền truy cập bị giới hạn',
@@ -706,6 +730,7 @@ export default function DevicesScreen({ navigation, route }: any) {
         }}
         onSelectQr={() => {
           setShowAddMenu(false);
+          // Chặn mở modal quét mã QR thêm thiết bị từ menu khi tài khoản thành viên không đủ quyền quản lý.
           if (!canManageDevices) {
             LocalizedAlert.alert(
               'Quyền truy cập bị giới hạn',
@@ -717,6 +742,7 @@ export default function DevicesScreen({ navigation, route }: any) {
         }}
         onSelectGroup={() => {
           setShowAddMenu(false);
+          // Chặn điều hướng sang màn hình CreateGroup từ menu dấu cộng khi tài khoản thành viên thiếu quyền quản lý.
           if (!canManageDevices) {
             LocalizedAlert.alert(
               'Quyền truy cập bị giới hạn',

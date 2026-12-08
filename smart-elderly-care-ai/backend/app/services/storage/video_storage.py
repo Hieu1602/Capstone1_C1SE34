@@ -27,6 +27,7 @@ def client():
 
     # 1. Thử dùng profile AWS (mặc định elderly-care theo cấu hình camera)
     profile = os.getenv("AWS_PROFILE") or os.getenv("VIDEO_AWS_PROFILE") or "elderly-care"
+    # Thử khởi tạo S3 client bằng AWS profile cấu hình trước, bỏ qua nếu không có profile để rơi về khóa môi trường.
     try:
         session = boto3.Session(profile_name=profile)
         if session.get_credentials():

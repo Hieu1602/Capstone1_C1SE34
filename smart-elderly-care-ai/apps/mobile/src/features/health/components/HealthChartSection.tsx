@@ -153,6 +153,7 @@ export const HealthChartSection: React.FC<HealthChartSectionProps> = React.memo(
     return bestIdx;
   }, [coords, closestVital, scrubberMinutes]);
 
+  // Tự động cuộn biểu đồ sức khỏe về cuối trục thời gian khi có dữ liệu mới nhất hoặc chưa chọn điểm.
   useEffect(() => {
     if (hasData && (closestIdx === coords.length - 1 || closestIdx === -1)) {
       const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 50);

@@ -1,3 +1,4 @@
+// Thẻ mini vẽ biểu đồ đường cong SVG nhịp tim 12 giờ qua kèm điểm đo hiện tại và giá trị trung bình.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

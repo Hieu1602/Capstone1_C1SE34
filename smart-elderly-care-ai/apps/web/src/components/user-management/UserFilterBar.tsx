@@ -1,3 +1,4 @@
+// Thanh công cụ tìm kiếm theo từ khóa và lọc người dùng theo vai trò, trạng thái hoạt động, mức ngủ đông.
 import React from 'react';
 import { Search, Filter } from 'lucide-react';
 

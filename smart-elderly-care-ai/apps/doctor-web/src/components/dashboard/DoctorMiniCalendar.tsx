@@ -1,3 +1,4 @@
+// Hiển thị lịch thu nhỏ theo tháng trên dashboard đánh dấu trạng thái ca khám và cho phép chọn nhanh ngày.
 import React, { useState } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { MonthYearPopover } from './MonthYearPopover';

@@ -40,9 +40,11 @@ export default function CameraSettings(props: Props) {
     const subStyle = { color: colors.textSecondary };
     const dividerColor = colors.border || "#E2E8F0";
 
+    // Chặn bấm đúp khi đang xử lý yêu cầu bật tắt phát hiện chuyển động trên camera.
     const handleToggleMotion = async () => {
         if (motionLoading) return;
         setMotionLoading(true);
+        // Gọi callback bật tắt phát hiện chuyển động và luôn giải phóng cờ motionLoading trong khối finally.
         try {
             await Promise.resolve(props.onMotion());
         } finally {

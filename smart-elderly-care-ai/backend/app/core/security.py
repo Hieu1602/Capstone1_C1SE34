@@ -24,6 +24,7 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 def hash_password(plain_password: str) -> str:
     """Hash mật khẩu với bcrypt."""
+    # Băm mật khẩu bằng passlib và fallback sang thư viện bcrypt trực tiếp nếu pwd_context gặp lỗi tương thích
     try:
         return pwd_context.hash(plain_password)
     except Exception:
@@ -39,9 +40,11 @@ get_password_hash = hash_password
 def verify_password(plain_password: str, hashed_password: str) -> bool:
 
     """Xác minh mật khẩu so với hash đã lưu."""
+    # Kiểm tra mật khẩu qua passlib và fallback sang bcrypt.checkpw khi gặp ngoại lệ tương thích hash
     try:
         return pwd_context.verify(plain_password, hashed_password)
     except Exception:
+        # Đối chiếu mật khẩu với mã băm bằng bcrypt và trả về False nếu định dạng hash lỗi tránh crash
         try:
             import bcrypt
             pwd_bytes = plain_password.encode("utf-8")

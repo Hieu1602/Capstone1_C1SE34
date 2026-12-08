@@ -1,3 +1,4 @@
+// Hook quản lý toàn bộ luồng tài khoản, quy tắc phân quyền, thiết bị đầu cuối và xử lý tài khoản ngủ đông.
 import React, { useState, useEffect, useMemo } from 'react';
 import { User, UserRole, PermissionRule } from '../types';
 import { usersApi } from '../services/api';
@@ -17,6 +18,7 @@ export const useUserManagement = () => {
 
   // Quản lý danh sách Rules phân quyền
   const [rules, setRules] = useState<PermissionRule[]>(() => {
+    // Bắt lỗi JSON hỏng hoặc bị chặn localStorage khi nạp quy tắc phân quyền để fallback về danh sách mặc định.
     try {
       const saved = localStorage.getItem('seca_permission_rules');
       if (saved) return JSON.parse(saved);
@@ -26,7 +28,9 @@ export const useUserManagement = () => {
     return INITIAL_PERMISSION_RULES;
   });
 
+  // Tự động đồng bộ danh sách quy tắc phân quyền xuống localStorage mỗi khi trạng thái rules thay đổi.
   useEffect(() => {
+    // Bỏ qua lỗi đầy bộ nhớ hoặc chế độ ẩn danh chặn localStorage khi lưu cấu hình quy tắc phân quyền.
     try {
       localStorage.setItem('seca_permission_rules', JSON.stringify(rules));
     } catch {
@@ -88,6 +92,7 @@ export const useUserManagement = () => {
   const [dormantConfirmStep, setDormantConfirmStep] = useState<1 | 2>(1);
   const [isSubmittingBatch, setIsSubmittingBatch] = useState<boolean>(false);
 
+  // Hiển thị thông báo thành công hoặc lỗi trên giao diện và tự động ẩn sau 3,5 giây.
   const showNotice = (type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
@@ -96,6 +101,7 @@ export const useUserManagement = () => {
   // Fetch users từ backend
   const fetchUsers = async (forceRefresh: boolean = false) => {
     setLoading(true);
+    // Bắt lỗi kết nối máy chủ khi tải danh sách tài khoản để báo lỗi người dùng và tắt spinner tải.
     try {
       const data = await usersApi.list(forceRefresh);
       const userList = Array.isArray(data) ? data : (data as any)?.items || [];
@@ -107,6 +113,7 @@ export const useUserManagement = () => {
     }
   };
 
+  // Tải danh sách tài khoản từ máy chủ một lần duy nhất ngay khi component quản trị người dùng khởi tạo.
   useEffect(() => {
     fetchUsers();
   }, []);
@@ -164,6 +171,7 @@ export const useUserManagement = () => {
     setIsModalOpen(true);
   };
 
+  // Điền sẵn thông tin user được chọn vào form, xóa trắng ô mật khẩu và mở modal chỉnh sửa tài khoản.
   const handleOpenEditUserModal = (userItem: User) => {
     setEditingUser(userItem);
     setFormName(userItem.full_name);
@@ -174,6 +182,7 @@ export const useUserManagement = () => {
     setIsModalOpen(true);
   };
 
+  // Kiểm tra độ dài mật khẩu tối thiểu 8 ký tự, định dạng số điện thoại rồi gửi API tạo hoặc sửa user.
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser && (!formPassword || formPassword.length < 8)) {
@@ -190,6 +199,7 @@ export const useUserManagement = () => {
       return;
     }
 
+    // Bắt lỗi API khi lưu tài khoản mới hoặc cập nhật thông tin, cảnh báo người dùng kiểm tra lại số điện thoại.
     try {
       if (editingUser) {
         const updatePayload: any = {
@@ -234,9 +244,12 @@ export const useUserManagement = () => {
     setStatusReason('');
   };
 
+  // Cập nhật lạc quan trạng thái khóa hoặc mở khóa user và hoàn tác nếu API trả lỗi.
   const handleConfirmStatusChange = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Chặn thực thi đổi trạng thái nếu modal chưa gắn tài khoản mục tiêu để tránh gửi request rỗng.
     if (!statusModalUser) return;
+    // Bắt buộc nhập lý do khóa hoặc mở khóa tài khoản trước khi gửi API để phục vụ kiểm toán.
     if (!statusReason.trim()) {
       showNotice('error', 'Bắt buộc nhập lý do khi thay đổi trạng thái khóa/mở khóa.');
       return;
@@ -258,6 +271,7 @@ export const useUserManagement = () => {
     );
 
     setIsSubmittingStatus(true);
+    // Bắt lỗi API khi đổi trạng thái khóa tài khoản để hoàn tác danh sách user về trạng thái trước đó.
     try {
       const updated = await usersApi.updateStatus(targetUser.id, targetStatus, statusReason.trim());
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
@@ -273,6 +287,7 @@ export const useUserManagement = () => {
   const handleOpenTerminals = async (userItem: User) => {
     setTerminalsUser(userItem);
     setLoadingTerminals(true);
+    // Bắt lỗi tải danh sách phiên thiết bị đầu cuối của user để báo lỗi và tắt trạng thái loading.
     try {
       const list = await usersApi.getTerminals(userItem.id);
       setTerminalsList(list);
@@ -283,8 +298,10 @@ export const useUserManagement = () => {
     }
   };
 
+  // Gọi API thu hồi quyền truy cập một thiết bị đầu cuối cụ thể và loại bỏ khỏi danh sách hiển thị.
   const handleRevokeTerminal = async (terminalId: string) => {
     if (!terminalsUser) return;
+    // Bắt lỗi mạng hoặc máy chủ khi thu hồi thiết bị đầu cuối để thông báo thao tác thất bại.
     try {
       await usersApi.revokeTerminal(terminalsUser.id, terminalId);
       setTerminalsList((prev) => prev.filter((t) => t.id !== terminalId));
@@ -294,8 +311,10 @@ export const useUserManagement = () => {
     }
   };
 
+  // Đăng xuất khẩn cấp toàn bộ thiết bị của user được chọn, xóa danh sách phiên và phát cảnh báo an ninh.
   const handleLogoutAllTerminals = async () => {
     if (!terminalsUser) return;
+    // Bắt lỗi khi gọi API đăng xuất toàn bộ thiết bị để báo người dùng biết thao tác chưa thành công.
     try {
       await usersApi.logoutAll(terminalsUser.id);
       setTerminalsList([]);
@@ -319,6 +338,7 @@ export const useUserManagement = () => {
     setDeleteReason('');
   };
 
+  // Xóa lạc quan tài khoản khỏi giao diện sau khi có lý do Audit Log và hoàn tác nếu API lỗi.
   const handleConfirmDelete = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!deleteModalUser) return;
@@ -336,6 +356,7 @@ export const useUserManagement = () => {
     showNotice('success', `Đã xóa vĩnh viễn tài khoản [${targetUser.full_name}] thành công!`);
 
     setIsSubmittingDelete(true);
+    // Bắt lỗi máy chủ hoặc ràng buộc không cho xóa tài khoản để hoàn tác danh sách và hiển thị chi tiết lỗi.
     try {
       await usersApi.delete(targetUser.id, deleteReason.trim());
     } catch (err: any) {
@@ -350,6 +371,7 @@ export const useUserManagement = () => {
   const handlePreviewDormant = async (level: '3m' | '6m' | '1y') => {
     setDormantLevel(level);
     setLoadingDormant(true);
+    // Bắt lỗi kết nối khi tải danh sách tài khoản ngủ đông theo mốc thời gian và tắt spinner chờ.
     try {
       const res = await usersApi.previewDormant(level);
       setDormantData(res);
@@ -360,12 +382,14 @@ export const useUserManagement = () => {
     }
   };
 
+  // Tự động gọi API tải danh sách tài khoản ngủ đông khi người dùng chuyển sang tab quản lý ngủ đông.
   useEffect(() => {
     if (activeMainTab === 'dormant') {
       handlePreviewDormant(dormantLevel);
     }
   }, [activeMainTab]);
 
+  // Kiểm tra danh sách ngủ đông có dữ liệu trước khi mở modal xác nhận nhắc nhở, khóa hoặc xóa hàng loạt.
   const handleOpenBatchModal = (action: 'remind' | 'lock' | 'delete') => {
     if (!dormantData || dormantData.count === 0) {
       showNotice('error', 'Không có tài khoản nào trong danh sách ngủ đông để thao tác.');
@@ -376,6 +400,7 @@ export const useUserManagement = () => {
     setDormantConfirmStep(1);
   };
 
+  // Xác thực đã có hành động và lý do bắt buộc rồi thực thi xử lý hàng loạt tài khoản ngủ đông.
   const handleExecuteBatchAction = async () => {
     if (!dormantBatchAction) return;
     if (!dormantBatchReason.trim()) {
@@ -384,6 +409,7 @@ export const useUserManagement = () => {
     }
 
     setIsSubmittingBatch(true);
+    // Bắt lỗi API khi xử lý hàng loạt tài khoản ngủ đông để hiện thông báo chi tiết từ máy chủ.
     try {
       const res = await usersApi.batchActionDormant(dormantLevel, dormantBatchAction, dormantBatchReason.trim());
       showNotice('success', `Thành công: Đã xử lý ${res.processed_count} tài khoản (${dormantBatchAction}).`);
@@ -409,6 +435,7 @@ export const useUserManagement = () => {
     setIsRuleModalOpen(true);
   };
 
+  // Kiểm tra tên quy tắc không rỗng rồi thêm mới hoặc cập nhật rule phân quyền trong state hiện tại.
   const handleSaveRule = (e: React.FormEvent) => {
     e.preventDefault();
     if (!ruleName.trim()) {

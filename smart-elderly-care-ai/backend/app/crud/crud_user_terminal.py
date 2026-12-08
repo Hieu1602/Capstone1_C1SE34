@@ -48,6 +48,7 @@ def parse_device_info(
             import httpx
             with httpx.Client(timeout=2.0) as client:
                 resp = client.get(f"http://ip-api.com/json/{clean_ip}?fields=status,city,regionName,country")
+                # Kiểm tra mã HTTP 200 từ dịch vụ GeoIP trước khi đọc tọa độ thành phố và quốc gia hoặc fallback về Đà Nẵng
                 if resp.status_code == 200:
                     geo = resp.json()
                     if geo.get("status") == "success":
@@ -281,6 +282,7 @@ class CRUDUserTerminal:
             matched_terminal.os = parsed_current["os"]
             matched_terminal.browser = parsed_current["browser"]
             matched_terminal.ip_address = parsed_current["ip_address"]
+            # Chỉ ghi đè vị trí địa lý của thiết bị đầu cuối khi người dùng gửi kèm custom_location khác rỗng
             if custom_location and custom_location.strip():
                 matched_terminal.location = custom_location.strip()
             matched_terminal.last_active_at = datetime.now(timezone.utc)

@@ -313,12 +313,14 @@ export async function resolveIncidentMediaUrl(
     rawUrl?: string | null,
     cameraId?: string,
 ): Promise<string | null> {
+    // Trả về null ngay khi đường dẫn media sự cố rỗng hoặc toàn khoảng trắng để tránh render URL lỗi.
     if (!rawUrl || !rawUrl.trim()) return null;
     const clean = rawUrl.trim();
     if (/^(https?:|data:|file:)/i.test(clean)) return clean;
 
     const archiveMatch = clean.match(/\/camera\/archive\/([0-9a-fA-F-]{36})\/playback/);
     if (archiveMatch) {
+        // Xin presigned URL phát lại video archive từ API camera, bỏ qua lỗi mạng để fallback sang ghép URL gốc.
         try {
             const { data } = await cameraApi.playback(archiveMatch[1], cameraId);
             if (data?.url) return data.url;
@@ -328,6 +330,7 @@ export async function resolveIncidentMediaUrl(
     }
 
     if (clean.startsWith("/recordings/")) {
+        // Xin vé truy cập media có chữ ký từ API và fallback ghép URL gốc khi lỗi
         try {
             return await cameraApi.media(clean.slice(1), cameraId);
         } catch {

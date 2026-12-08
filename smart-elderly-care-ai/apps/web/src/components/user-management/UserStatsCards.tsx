@@ -1,3 +1,4 @@
+// Nhóm thẻ thống kê số lượng tài khoản theo tổng số, trạng thái hoạt động và từng vai trò người dùng.
 import React from 'react';
 import {
   Users,

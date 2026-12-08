@@ -61,6 +61,7 @@ class DoctorAnalyticsMixin:
         from app.services.redis import redis_service
 
         cache_key = f"doctor:analytics:{elderly_id}:{days}:{start_date or ''}:{end_date or ''}"
+        # Bắt lỗi đọc cache phân tích sinh hiệu trên Redis để fallback truy vấn trực tiếp từ TimescaleDB
         try:
             r = await redis_service._client()
             cached_raw = await r.get(cache_key)
@@ -71,6 +72,7 @@ class DoctorAnalyticsMixin:
 
         elderly = None
         patient_name = "Bệnh nhân"
+        # Bắt ValueError hoặc TypeError khi mã bệnh nhân không phải UUID để tiếp tục luồng trả về thống kê mặc định
         try:
             val_uuid = UUID(elderly_id)
             res = await db.execute(
@@ -109,6 +111,7 @@ class DoctorAnalyticsMixin:
             is_single_day = bool(start_date and end_date and start_date == end_date) or days == 1
 
             if start_date:
+                # Bắt ValueError khi parse start_date sai định dạng YYYY-MM-DD để fallback lọc dữ liệu theo số ngày gần nhất
                 try:
                     s_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(
                         hour=0, minute=0, second=0, microsecond=0, tzinfo=vn_tz
@@ -121,6 +124,7 @@ class DoctorAnalyticsMixin:
                 conditions.append(VitalSign.time >= since_time)
 
             if end_date:
+                # Bắt ValueError khi parse end_date sai định dạng YYYY-MM-DD và bỏ qua mốc chặn trên để không lỗi truy vấn
                 try:
                     e_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(
                         hour=23, minute=59, second=59, microsecond=999999, tzinfo=vn_tz
@@ -266,6 +270,7 @@ class DoctorAnalyticsMixin:
             spo2_drops_count=spo2_drops,
             daily_trends=daily_trends,
         )
+        # Bắt lỗi ghi cache kết quả phân tích sinh hiệu lên Redis TTL 20 giây để không chặn phản hồi API
         try:
             r = await redis_service._client()
             await r.set(cache_key, json.dumps(result.model_dump(), ensure_ascii=False), ex=20)
@@ -290,6 +295,7 @@ class DoctorAnalyticsMixin:
         )
 
         updates = thresholds_in.model_dump(exclude_unset=True, exclude_none=True)
+        # Chặn yêu cầu cập nhật ngưỡng rỗng bằng lỗi HTTP 400 khi không có trường sinh hiệu nào được gửi lên
         if not updates:
             raise HTTPException(
                 status_code=http_status.HTTP_400_BAD_REQUEST,
@@ -298,6 +304,7 @@ class DoctorAnalyticsMixin:
 
         # Không "lấy đại" bệnh nhân / thiết bị khác: sai ID -> 404, tránh ghi đè nhầm ngưỡng sang người khác
         elderly = None
+        # Bắt ValueError hoặc TypeError khi mã bệnh nhân sai định dạng UUID nhằm trả về lỗi HTTP 404 thay vì 500
         try:
             res = await db.execute(
                 select(ElderlyProfile)
@@ -307,6 +314,7 @@ class DoctorAnalyticsMixin:
             elderly = res.scalar_one_or_none()
         except (ValueError, TypeError):
             pass
+        # Trả về lỗi HTTP 404 nếu không tìm thấy hồ sơ bệnh nhân đúng ID để tránh ghi nhầm ngưỡng sang người khác
         if not elderly:
             raise HTTPException(
                 status_code=http_status.HTTP_404_NOT_FOUND,
@@ -318,9 +326,11 @@ class DoctorAnalyticsMixin:
         if elderly.devices:
             band = next((d for d in elderly.devices if d.device_type == "SMARTBAND"), None)
             device_id = (band or elderly.devices[0]).id
+        # Fallback tìm một thiết bị gắn với house_id nếu bệnh nhân chưa có thiết bị riêng trước khi áp dụng ngưỡng
         if not device_id and elderly.house_id:
             dev_res = await db.execute(select(Device.id).where(Device.house_id == elderly.house_id).limit(1))
             device_id = dev_res.scalar_one_or_none()
+        # Chặn cập nhật bằng lỗi HTTP 404 khi bệnh nhân và căn nhà đều chưa có thiết bị nào để lưu ngưỡng
         if not device_id:
             raise HTTPException(
                 status_code=http_status.HTTP_404_NOT_FOUND,
@@ -336,6 +346,7 @@ class DoctorAnalyticsMixin:
 
         # Kiểm tra cặp min/max trên giá trị SAU khi gộp (cập nhật một phần vẫn phải hợp lệ)
         err = validate_threshold_pairs(serialize_thresholds(d_cfg))
+        # Rollback giao dịch và trả lỗi HTTP 422 nếu cặp ngưỡng min max sau gộp vi phạm quy tắc y tế
         if err:
             await db.rollback()
             raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY, detail=err)
@@ -371,6 +382,7 @@ class DoctorAnalyticsMixin:
         await db.commit()
         await db.refresh(new_incident)
 
+        # Bắt lỗi xóa cache sự cố và danh sách bệnh nhân trên Redis sau khi cập nhật ngưỡng để API vẫn thành công
         try:
             from app.services.redis import redis_service
             await redis_service.invalidate_incidents_cache()
@@ -378,6 +390,7 @@ class DoctorAnalyticsMixin:
         except Exception:
             pass
 
+        # Bắt lỗi phát thông báo WebSocket DEVICE_CONFIG_UPDATED tới các client đang kết nối sau khi lưu ngưỡng mới
         try:
             from app.api.websockets.vitals_ws import alert_clients
             ws_payload = json.dumps({
@@ -396,6 +409,7 @@ class DoctorAnalyticsMixin:
                 }
             }, ensure_ascii=False)
             for client_ws in list(alert_clients):
+                # Bắt lỗi gửi WebSocket tới từng client và tự động gỡ kết nối chết khỏi danh sách alert_clients
                 try:
                     await client_ws.send_text(ws_payload)
                 except Exception:

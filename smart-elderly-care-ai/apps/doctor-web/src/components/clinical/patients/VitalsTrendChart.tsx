@@ -77,6 +77,7 @@ const CustomVitalTooltip: React.FC<{ active?: boolean; payload?: any[] }> = ({
   active,
   payload,
 }) => {
+  // Dừng render tooltip biểu đồ khi chưa hover hoặc chưa có dữ liệu sinh hiệu tại điểm trỏ.
   if (!active || !payload || payload.length === 0) return null;
   const row: ChartPoint | undefined = payload[0]?.payload;
   const headerTime = row?.fullDateTime || '';
@@ -140,6 +141,7 @@ export const VitalsTrendChart: React.FC<VitalsTrendChartProps> = ({
   const effectiveMode: VitalRangeMode =
     mode || (isSingleDay || days === 1 ? 'DAY' : days > 10 ? 'MONTH' : 'WEEK');
 
+  // Sinh thông báo trạng thái trống kèm ngày, tuần hoặc tháng đang lọc khi chưa có dữ liệu sinh hiệu.
   const getEmptyMessage = () => {
     if (effectiveMode === 'DAY' && selectedDate) {
       return `Chưa có dữ liệu sinh hiệu trong ngày ${formatDMY(parseYMD(selectedDate))}`;
@@ -176,6 +178,7 @@ export const VitalsTrendChart: React.FC<VitalsTrendChartProps> = ({
     effectiveMode === 'DAY' && data[0]?.hourly_records && data[0].hourly_records.length > 0
   );
 
+  // Tách chuỗi huyết áp dạng tâm thu/tâm trương thành hai số hợp lệ và trả null nếu thiếu hoặc sai định dạng.
   const parseBp = (bpStr?: string): { sys: number | null; dia: number | null } => {
     if (!bpStr || !bpStr.includes('/')) return { sys: null, dia: null };
     const [s, d] = bpStr.split('/').map((n) => Number(n.trim()));
@@ -216,6 +219,7 @@ export const VitalsTrendChart: React.FC<VitalsTrendChartProps> = ({
       });
     }
 
+    // Chuẩn hóa từng mốc ngày thành điểm dữ liệu biểu đồ với nhãn trục X và tiêu đề tooltip theo chế độ xem.
     const toPoint = (d: Date, item?: TrendItem): ChartPoint => {
       const ymd = formatYMD(d);
       const dateLabel =

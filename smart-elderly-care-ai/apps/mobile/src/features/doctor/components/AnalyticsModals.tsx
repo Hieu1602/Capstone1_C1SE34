@@ -262,6 +262,7 @@ export const DayFilterSelectorModal: React.FC<DayFilterSelectorModalProps> = ({
   for (let d = 1; d <= daysInMonth; d++) calendarCells.push(d);
   while (calendarCells.length % 7 !== 0) calendarCells.push(null);
 
+  // Dịch tháng đang xem của lịch phân tích tiến hoặc lùi theo giá trị delta và đặt về ngày mùng một của tháng mới.
   const shiftMonth = (delta: number) => {
     setCursorMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
   };

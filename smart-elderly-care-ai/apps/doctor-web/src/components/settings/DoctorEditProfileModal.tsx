@@ -1,3 +1,4 @@
+// Modal biểu mẫu cho phép bác sĩ chỉnh sửa thông tin hồ sơ chuyên môn và ảnh đại diện
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -70,7 +71,9 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
 
   useBodyScrollLock();
 
+  // Lắng nghe click ngoài khi dropdown chọn đang mở để tự đóng danh sách và dọn listener
   useEffect(() => {
+    // Đóng menu select đang mở trong form hồ sơ khi người dùng click ra ngoài vùng dropdown
     const handleOutside = (e: MouseEvent) => {
       if (dropdownContainerRef.current && !dropdownContainerRef.current.contains(e.target as Node)) {
         setOpenSelectKey(null);

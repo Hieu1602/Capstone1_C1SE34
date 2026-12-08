@@ -1,3 +1,4 @@
+// Modal biểu mẫu cho bác sĩ tạo mới hoặc chỉnh sửa lịch hẹn khám, chọn bệnh nhân, ngày giờ và lặp lại.
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View, ScrollView, TouchableOpacity, Modal,
@@ -83,6 +84,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   const [calendarViewDate, setCalendarViewDate] = useState<Date>(new Date());
   const [calendarPickerMode, setCalendarPickerMode] = useState<'DAY' | 'MONTH_YEAR'>('DAY');
 
+  // Chuẩn hóa giờ phút từ chuỗi chọn (mặc định 08:30 nếu sai), ghép vào ngày hẹn và đồng bộ chuỗi ISO.
   const syncScheduledAt = (date: Date, timeSlot: string) => {
     const m = timeSlot.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
     const parsedH = m ? Number(m[1]) : NaN;
@@ -98,9 +100,11 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
     onChangeScheduledAt(target.toISOString());
   };
 
+  // Tự động điền địa chỉ nhà của bệnh nhân vào ô địa điểm khám hoặc dùng chuỗi mặc định khám tại gia.
   const applyHomeLocation = (pat?: any) =>
     onChangeLocation(pat?.house_address ? `Tại nhà: ${pat.house_address}` : 'Tại nhà bệnh nhân (Khám tại gia)');
 
+  // Khởi tạo lại ngày, khung giờ và ô nhập giờ tùy chỉnh từ scheduledAt mỗi khi mở modal form lịch hẹn.
   useEffect(() => {
     if (!visible) return;
     const d = getDefaultScheduledDate(scheduledAt);
@@ -136,11 +140,13 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
     });
   }, [calendarViewDate, selectedDate]);
 
+  // Kiểm tra khung giờ đặt khám có bị trùng lịch hẹn khác trong ngày cùng khoảng đệm thời gian không.
   const isSlotBooked = (slotStr: string): boolean => {
     const m = slotStr.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
     if (!m) return false;
     const slotMins = Number(m[1]) * 60 + Number(m[2]);
     return appointments.some((apt) => {
+      // Bỏ qua lịch đã hủy, lịch đang sửa, lịch khác ngày hoặc sai định dạng giờ khi kiểm tra trùng slot.
       if (apt.status === 'CANCELLED') return false;
       if (editingAppointmentId && String(apt.id) === String(editingAppointmentId)) return false;
       if (!apt.scheduled_at || !isSameLocalDay(apt.scheduled_at, selectedDate)) return false;
@@ -155,6 +161,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
     });
   };
 
+  // Kiểm tra khung giờ nhập vào đã trôi qua so với hiện tại nếu ngày chọn là hôm nay.
   const isSlotPast = (slotStr: string): boolean => {
     if (!isSameLocalDay(selectedDate, new Date())) return false;
     const m = slotStr.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
@@ -169,9 +176,11 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   const keyboardHeight = useKeyboardHeight();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const sectionY = useRef<Record<string, number>>({});
+  // Lưu tọa độ dọc của từng vùng nhập liệu trong form để phục vụ cuộn màn hình khi mở bàn phím.
   const trackSection = (key: string) => (e: any) => {
     sectionY.current[key] = e.nativeEvent.layout.y;
   };
+  // Tự động cuộn form tới ô nhập liệu vừa chọn sau độ trễ bàn phím để tránh bị che khuất.
   const scrollToSection = (key: string) => () => {
     setTimeout(() => {
       const y = sectionY.current[key];

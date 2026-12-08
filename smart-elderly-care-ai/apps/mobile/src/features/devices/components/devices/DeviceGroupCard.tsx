@@ -1,3 +1,4 @@
+// Component thẻ nhóm thiết bị hiển thị icon động, số thiết bị trực tuyến và danh sách thiết bị con.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

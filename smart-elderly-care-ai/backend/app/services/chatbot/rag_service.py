@@ -194,6 +194,7 @@ class ChatbotRAGService:
         if p_name in text_lower:
             return True
         parts = p_name.split()
+        # Khớp từng phần họ tên dài hơn 2 ký tự trong câu hỏi để nhận diện người cao tuổi được nhắc.
         if any(part in text_lower for part in parts if len(part) > 2):
             return True
         # Match short given names (e.g. "A" in "Nguyễn Văn A" when user writes "Cụ A") as a standalone token
@@ -251,6 +252,7 @@ class ChatbotRAGService:
         q = question.strip().lower()
         q_clean = re.sub(r'[?!.,;:\-_\(\)]', ' ', q)
         tokens = [t for t in q_clean.split() if t]
+        # Trả về False nếu câu hỏi sau khi tách dấu câu không còn từ nào để tránh nhận nhầm câu mơ hồ.
         if not tokens:
             return False
 
@@ -766,6 +768,7 @@ class ChatbotRAGService:
 
         # 4.1. AI 1: Generator sinh bản thảo câu trả lời (có giới hạn timeout để đảm bảo SLA < 3.0s)
         llm_result = None
+        # Bắt asyncio.TimeoutError khi AI 1 phản hồi quá hạn để chuyển sang bộ tổng hợp Pure RAG nội bộ.
         try:
             llm_result = await asyncio.wait_for(
                 self.llm_client.generate_response(system_prompt, user_prompt),
@@ -806,6 +809,7 @@ class ChatbotRAGService:
                     language=language,
                     chat_history=chat_history,
                 )
+                # Gọi AI Critic kiểm duyệt an toàn câu trả lời kèm timeout và fallback về bản thảo AI 1 khi lỗi.
                 try:
                     critic_result = await asyncio.wait_for(
                         self.llm_client.generate_critic_response(

@@ -48,6 +48,7 @@ async def recordings(db, device_id, start, end):
         CameraRecording.started_at >= start, CameraRecording.started_at < end,
     ).order_by(CameraRecording.started_at, CameraRecording.id).limit(1801))
     rows = list(result.scalars())
+    # Giới hạn tối đa 1800 phân đoạn mỗi phiên phát lại và báo lỗi 400 nếu vượt ngưỡng.
     if len(rows) > 1800:
         raise HTTPException(400, "Choose a smaller playback window")
     return rows
@@ -60,20 +61,25 @@ def fingerprint(rows):
 
 # Giải mã và xác thực ticket JWT của phiên phát lại HLS camera.
 async def session_context(ticket: str = Query(...), db: AsyncSession = Depends(get_db)):
+    # Giải mã, kiểm tra tính hợp lệ ticket HLS và trả lỗi 401 nếu token hết hạn hoặc sai.
     try:
         claims = jwt.decode(ticket, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        # Loại bỏ token sai mục đích bằng ValueError nếu trường type không phải là camera_hls.
         if claims["type"] != "camera_hls":
             raise ValueError()
         user_id, device_id = UUID(claims["sub"]), UUID(claims["device"])
         start, end = datetime.fromisoformat(claims["start"]), datetime.fromisoformat(claims["end"])
+        # Kiểm tra mốc thời gian trong ticket phải có múi giờ và không vượt quá 30 phút.
         if start.tzinfo is None or end.tzinfo is None or not timedelta(0) < end - start <= timedelta(minutes=30):
             raise ValueError()
     except (JWTError, ValueError, KeyError, TypeError):
         raise HTTPException(401, "Playback session expired or invalid") from None
     user = await crud_user.get(db, user_id=user_id)
+    # Từ chối phiên phát lại bằng lỗi 401 nếu tài khoản trong ticket không còn tồn tại.
     if not user:
         raise HTTPException(401, "Account not found")
     device, _ = await access(user, db, camera_id=str(device_id))
+    # Chặn truy cập bằng lỗi 403 nếu quyền camera của người dùng đã đổi khác ticket.
     if device.id != device_id:
         raise HTTPException(403, "Camera changed")
     return claims, device_id, start, end
@@ -83,6 +89,7 @@ async def session_context(ticket: str = Query(...), db: AsyncSession = Depends(g
 @router.get("")
 async def create_session(start: AwareDatetime, end: AwareDatetime, response: Response, context=Depends(viewer), db: AsyncSession = Depends(get_db)):
     response.headers.update(PRIVATE_HEADERS)
+    # Kiểm tra khoảng thời gian phát lại hợp lệ tối đa 30 phút, trả lỗi 400 nếu vượt quá.
     if not timedelta(0) < end - start <= timedelta(minutes=30):
         raise HTTPException(400, "Use a playback window up to 30 minutes")
     user, (device, _) = context
@@ -90,6 +97,7 @@ async def create_session(start: AwareDatetime, end: AwareDatetime, response: Res
     # Ưu tiên trích xuất phiên phát lại trực tiếp từ thẻ nhớ MicroSD qua camera upstream
     cam_key = str(device.id)
     if time.monotonic() >= _edge_unreachable_until.get(cam_key, 0.0):
+        # Thử tạo phiên phát lại từ thẻ nhớ camera trước khi chuyển sang luồng HLS trên S3.
         try:
             from app.api.v1.endpoints.mobile.camera import forward_camera
             res = await forward_camera(context, "/archive/session", params={"start": start.isoformat(), "end": end.isoformat()})
@@ -109,6 +117,7 @@ async def create_session(start: AwareDatetime, end: AwareDatetime, response: Res
                     "items": [{"id": file_name, "started_at": started_at, "duration": dur}],
                 }
         except HTTPException as exc:
+            # Đặt thời gian chờ 15 giây khi camera trả 503 để tránh lặp lại gọi thiết bị ngoại tuyến.
             if exc.status_code == 503 and "Không kết nối được" in str(exc.detail):
                 _edge_unreachable_until[cam_key] = time.monotonic() + 15.0
             import logging
@@ -118,6 +127,7 @@ async def create_session(start: AwareDatetime, end: AwareDatetime, response: Res
             logging.getLogger(__name__).warning("[HLS Session] Error forward archive session: %s", exc)
 
     rows = await recordings(db, device.id, start, end)
+    # Trả lỗi 404 khi không có phân đoạn video nào trong khoảng thời gian yêu cầu.
     if not rows:
         raise HTTPException(404, "No recordings in this window")
     end = min(end, rows[-1].started_at + timedelta(seconds=rows[-1].duration))
@@ -135,6 +145,7 @@ async def manifest(ticket: str, context=Depends(session_context), db: AsyncSessi
     claims, device_id, start, end = context
     rows = await recordings(db, device_id, start, end)
     fp = fingerprint(rows)
+    # Báo lỗi 409 yêu cầu mở lại phiên nếu danh sách bản ghi đã thay đổi so với ticket.
     if fp != claims["fingerprint"]:
         raise HTTPException(409, "Archive changed; reopen playback")
     offsets = {}
@@ -173,6 +184,7 @@ def transport_stream(key, expected_size, offset=0):
             event = threading.Event()
             _inflight_segments[cache_key] = event
             leader = True
+    # Chờ tối đa 25 giây luồng dẫn đầu xử lý xong để lấy phân đoạn từ cache, tránh tải trùng.
     if not leader:
         event.wait(timeout=25)
         with _segment_lock:
@@ -180,13 +192,17 @@ def transport_stream(key, expected_size, offset=0):
                 _segment_cache.move_to_end(cache_key)
                 return _segment_cache[cache_key]
 
+    # Tải, chuẩn hóa phân đoạn video vào cache và luôn giải phóng khóa chờ cho các luồng khác.
     try:
         result = video_storage.client().get_object(Bucket=video_storage.bucket(), Key=key)
         body = result["Body"]
+        # Đọc đủ kích thước byte hợp lệ từ S3 dưới 100MB và luôn đóng luồng đọc.
         try:
+            # Chặn đọc file rỗng, vượt 100MB hoặc lệch ContentLength từ S3 bằng ValueError.
             if not 0 < expected_size <= 100 * 1024**2 or result["ContentLength"] != expected_size:
                 raise ValueError("Invalid recording size")
             data = body.read(expected_size + 1)
+            # Phát hiện dữ liệu S3 bị thiếu hoặc dư byte so với kích thước kỳ vọng để báo lỗi.
             if len(data) != expected_size:
                 raise ValueError("Incomplete recording")
         finally:
@@ -215,6 +231,7 @@ def transport_stream(key, expected_size, offset=0):
                 _segment_cache.popitem(last=False)
         return output
     finally:
+        # Luồng dẫn đầu xóa trạng thái đang xử lý và đánh thức các luồng đang chờ phân đoạn.
         if leader:
             with _segment_lock:
                 _inflight_segments.pop(cache_key, None)
@@ -229,10 +246,13 @@ async def _prefetch_segments(targets: list[tuple[str, int, float]]):
     for key, size_bytes, off in targets:
         cache_key = (key, off, size_bytes)
         with _segment_lock:
+            # Bỏ qua phân đoạn đã có trong cache hoặc đang được tải để tránh xử lý trùng lặp.
             if cache_key in _segment_cache or cache_key in _inflight_segments:
                 continue
+        # Bỏ qua tải trước phân đoạn khi semaphore đã kín luồng để ưu tiên luồng phát chính.
         if media_slots.locked():
             return
+        # Tải trước phân đoạn kế tiếp trong nền và âm thầm dừng nếu gặp lỗi xử lý.
         try:
             async with media_slots:
                 await asyncio.to_thread(transport_stream, key, size_bytes, off)
@@ -245,6 +265,7 @@ async def _prefetch_segments(targets: list[tuple[str, int, float]]):
 async def segment(recording_id: UUID, context=Depends(session_context), db: AsyncSession = Depends(get_db)):
     claims, device_id, start, end = context
     row = await db.get(CameraRecording, recording_id)
+    # Trả lỗi 404 nếu phân đoạn không tồn tại, sai thiết bị hoặc nằm ngoài khung giờ phiên.
     if not row or row.device_id != device_id or row.kind != "segment" or not start <= row.started_at < end:
         raise HTTPException(404, "Recording outside playback session")
     fp = claims["fingerprint"]
@@ -261,6 +282,7 @@ async def segment(recording_id: UUID, context=Depends(session_context), db: Asyn
         session_rows = cached_rows
     else:
         rows = await recordings(db, device_id, start, end)
+        # Trả lỗi 409 khi danh sách bản ghi thay đổi giữa phiên phát lại lúc cache miss.
         if fingerprint(rows) != fp:
             raise HTTPException(409, "Archive changed; reopen playback")
         offsets = {}
@@ -268,6 +290,7 @@ async def segment(recording_id: UUID, context=Depends(session_context), db: Asyn
         for item in rows:
             offsets[item.id] = current_offset
             current_offset += item.duration
+        # Trả lỗi 404 nếu mã phân đoạn yêu cầu không nằm trong danh sách phiên phát lại.
         if recording_id not in offsets:
             raise HTTPException(404, "Recording outside playback session")
         offset = offsets[recording_id]
@@ -276,17 +299,20 @@ async def segment(recording_id: UUID, context=Depends(session_context), db: Asyn
             _session_cache[fp] = (rows, offsets, time.time() + 3600)
             if len(_session_cache) > _SESSION_CACHE_MAX:
                 _session_cache.popitem(last=False)
+    # Xử lý phân đoạn video trong giới hạn luồng, trả 404 khi mất tệp S3 và 503 khi lỗi.
     try:
         async with media_slots:
             data = await asyncio.to_thread(transport_stream, row.object_key, row.size_bytes, offset)
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code")
+        # Trả lỗi 404 khi đối tượng S3 không còn tồn tại, ngược lại trả lỗi 503 tạm thời.
         if code in {"NoSuchKey", "NotFound"}:
             raise HTTPException(404, "Recording no longer exists in storage") from None
         raise HTTPException(503, "Recording temporarily unavailable") from None
     except (BotoCoreError, ClientError, OSError, ValueError, subprocess.SubprocessError):
         raise HTTPException(503, "Recording temporarily unavailable") from None
     if session_rows and transport_stream is _transport_stream_impl:
+        # Lên lịch tải trước tối đa 3 phân đoạn kế tiếp và bỏ qua lỗi nếu có.
         try:
             idx = next((i for i, r in enumerate(session_rows) if r.id == recording_id), -1)
             if idx >= 0:

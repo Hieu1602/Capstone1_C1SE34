@@ -1,3 +1,4 @@
+// Tab hiển thị danh mục phân quyền của vai trò, hỗ trợ tìm kiếm và bật tắt quyền khi chỉnh sửa.
 import React from 'react';
 import { Search, Info, Sliders } from 'lucide-react';
 import { SystemRole, PermissionCategory } from './types';

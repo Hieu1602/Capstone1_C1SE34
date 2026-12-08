@@ -1,3 +1,4 @@
+# Bộ kiểm thử đơn vị cho FaceReID kiểm tra embedding 128 chiều, căn chỉnh mặt nghiêng và bộ nhớ đệm.
 import math
 import tempfile
 import unittest
@@ -63,6 +64,7 @@ class FaceReIDTests(unittest.TestCase):
         mat = cv2.getRotationMatrix2D((160.0, 160.0), angle, 1.0)
         tilted = cv2.warpAffine(canvas, mat, (320, 320))
 
+        # Xoay tọa độ điểm mốc khuôn mặt theo ma trận biến đổi 2D để tạo dữ liệu kiểm thử đầu nghiêng 35 độ.
         def rot_pt(x, y):
             nx = mat[0, 0] * x + mat[0, 1] * y + mat[0, 2]
             ny = mat[1, 0] * x + mat[1, 1] * y + mat[1, 2]

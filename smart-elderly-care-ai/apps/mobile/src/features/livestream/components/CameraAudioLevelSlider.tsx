@@ -47,6 +47,7 @@ export default function CameraAudioLevelSlider({
         }),
     ).current;
 
+    // Tăng giảm âm lượng theo bước nhảy và giới hạn giá trị trong ngưỡng an toàn khi không bị khóa.
     const adjustBy = (delta: number) => {
         if (!disabled) onChange(clampVolume(value + delta));
     };

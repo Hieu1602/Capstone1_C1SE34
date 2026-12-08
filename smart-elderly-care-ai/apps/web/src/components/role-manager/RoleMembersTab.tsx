@@ -1,3 +1,4 @@
+// Tab hiển thị danh sách tài khoản theo vai trò đang chọn kèm lọc nhóm vai trò và tìm kiếm từ khóa.
 import React from 'react';
 import { Search } from 'lucide-react';
 import { SystemRole } from './types';

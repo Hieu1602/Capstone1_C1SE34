@@ -1,3 +1,4 @@
+// Thẻ hiển thị một mục thông báo của bác sĩ kèm trạng thái chưa đọc và nút chấp nhận hoặc từ chối.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

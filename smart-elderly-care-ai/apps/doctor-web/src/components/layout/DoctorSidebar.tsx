@@ -41,6 +41,7 @@ export const DoctorSidebar: React.FC = () => {
     },
   ];
 
+  // Render từng mục điều hướng sidebar kèm icon và trạng thái active theo đường dẫn hiện tại
   const renderNavItem = (item: (typeof navItems)[number]) => {
     const Icon = item.icon;
     return (

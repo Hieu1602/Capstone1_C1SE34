@@ -48,6 +48,7 @@ export const ScheduleTimesSelector: React.FC<ScheduleTimesSelectorProps> = ({
     [value]
   );
 
+  // Thêm hoặc bỏ khung giờ uống thuốc mẫu khỏi danh sách đang chọn rồi sắp xếp tăng dần.
   const togglePreset = (timeStr: string) => {
     const next = selectedTimes.includes(timeStr)
       ? selectedTimes.filter((t) => t !== timeStr)
@@ -55,8 +56,10 @@ export const ScheduleTimesSelector: React.FC<ScheduleTimesSelectorProps> = ({
     onChange(next.join(', '));
   };
 
+  // Xóa một mốc giờ uống thuốc khỏi danh sách đã chọn và trả về chuỗi ngăn cách bởi dấu phẩy.
   const removeTime = (timeStr: string) => onChange(selectedTimes.filter((t) => t !== timeStr).join(', '));
 
+  // Kiểm tra định dạng giờ HH:mm hợp lệ (0–23 giờ, 0–59 phút) và thêm mốc giờ mới nếu chưa trùng.
   const addCustomTime = () => {
     const match = /^(\d{1,2}):(\d{1,2})$/.exec(customInput.trim());
     if (!match) return;

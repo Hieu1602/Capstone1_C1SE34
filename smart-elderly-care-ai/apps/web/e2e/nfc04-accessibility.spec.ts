@@ -1,3 +1,4 @@
+// Bộ kiểm thử E2E NFC04 đánh giá khả năng sử dụng, độ tương phản WCAG 2.1, tràn layout và trợ năng form
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +49,9 @@ function escapeHtml(text: string): string {
 
 // Trả về CSS màu sắc tương ứng với trạng thái Pass, Partial hoặc lỗi khác.
 function badgeStyle(status: string): string {
+  // Kiểm tra nếu trạng thái là Pass thì trả về CSS nền xanh lá cho ô kết quả trong bảng báo cáo
   if (status === 'Pass') return 'background:#dcfce7;color:#166534';
+  // Kiểm tra nếu trạng thái chứa Partial thì trả về CSS nền vàng cảnh báo, ngược lại dùng nền đỏ cho Fail
   if (status.includes('Partial')) return 'background:#fef3c7;color:#92400e';
   return 'background:#fee2e2;color:#991b1b';
 }
@@ -58,6 +61,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Đọc và parse file JSON tổng hợp kết quả NFC04, fallback về mảng rỗng nếu dữ liệu JSON bị lỗi
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -110,6 +114,7 @@ async function openLoginScreen(page: Page, viewport = { width: 390, height: 844 
   if (await homeMarker.isVisible().catch(() => false)) {
     // Log out to inspect unauthenticated screens cleanly when needed
     await page.evaluate(() => {
+      // Xóa khóa xác thực trong localStorage để đăng xuất sạch, bỏ qua lỗi nếu trình duyệt chặn truy cập storage
       try {
         localStorage.removeItem('auth-storage');
         localStorage.removeItem('smartcare-auth-storage');
@@ -407,7 +412,9 @@ async function auditLayoutOverflow(page: Page, screen: string): Promise<{
 
 test.use({ locale: 'vi-VN' });
 
+// Nhóm test NFC04 gom các kịch bản kiểm tra nhập OTP, tương phản màu, kích thước nút và trình đọc màn hình
 test.describe('NFC04 - Usability & Form Accessibility', () => {
+  // Kiểm thử TC-NFC04-01 xác minh tự động chuyển ô focus khi nhập OTP và lùi ô khi bấm Backspace
   test('TC-NFC04-01: OTP input focus progression & Backspace behavior', async ({ page }, testInfo) => {
     await openForgotOtpScreen(page);
 
@@ -478,6 +485,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Kiểm thử TC-NFC04-02 kiểm tra tỷ lệ tương phản chữ đạt chuẩn WCAG AA trên giao diện nền sáng
   test('TC-NFC04-02: WCAG AA text contrast in Light theme', async ({ page }, testInfo) => {
     const screens: Array<{ name: string; result: Awaited<ReturnType<typeof auditContrast>> }> = [];
 
@@ -527,6 +535,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Kiểm thử TC-NFC04-03 kiểm tra tỷ lệ tương phản chữ đạt chuẩn WCAG AA trên giao diện nền tối
   test('TC-NFC04-03: WCAG AA text contrast in Dark theme', async ({ page }, testInfo) => {
     const screens: Array<{ name: string; result: Awaited<ReturnType<typeof auditContrast>> }> = [];
 
@@ -555,6 +564,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
         await appearanceBtn.click();
         await page.waitForTimeout(300);
         const darkOpt = page.getByText('Tối', { exact: true }).first();
+        // Kiểm tra nếu tùy chọn giao diện tối đang hiển thị thì nhấn chọn và chờ UI cập nhật trước khi đo tương phản
         if (await darkOpt.isVisible().catch(() => false)) {
           await darkOpt.click();
           await page.waitForTimeout(500);
@@ -593,7 +603,9 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Kiểm thử TC-NFC04-04 kiểm tra không vỡ hoặc tràn bố cục khi phóng to cỡ chữ hệ thống lên mức tối đa
   test('TC-NFC04-04: No layout overflows at maximum system font size', async ({ page }, testInfo) => {
+    // Hàm duyệt các nút văn bản hiển thị trên DOM và nhân cỡ chữ theo hệ số để mô phỏng chữ lớn
     const injectMaxFontScale = async (scale: number) => {
       await page.evaluate((s) => {
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -677,6 +689,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Kiểm thử TC-NFC04-05 xác minh giao diện không bị tràn ngang trên màn hình nhỏ 360x640 và lớn 430x932
   test('TC-NFC04-05: No layout overflows on small (360x640) and large (430x932) screens', async ({ page }, testInfo) => {
     const viewports = [
       { label: 'Small-360x640', width: 360, height: 640 },
@@ -725,6 +738,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Kiểm thử TC-NFC04-06 kiểm tra khả năng hiển thị và cuộn tới ô nhập khi bàn phím ảo thu hẹp chiều cao
   test('TC-NFC04-06: Keyboard visibility & scrollability in portrait and landscape', async ({ page }, testInfo) => {
     await openRegisterForm(page, { width: 390, height: 844 });
     const confirmInput = page.getByPlaceholder('Xác nhận lại mật khẩu');
@@ -795,7 +809,9 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Kiểm thử TC-NFC04-07 đảm bảo các nút và ô nhập tương tác đạt kích thước chạm tối thiểu 48x48 pixel
   test('TC-NFC04-07: Interactive touch targets meet >= 48x48 minimum', async ({ page }, testInfo) => {
+    // Hàm thu thập các phần tử tương tác hiển thị có kích thước nhỏ hơn ngưỡng chuẩn 48x48 trên màn hình
     const collectSmallTargets = async (screen: string) =>
       page.evaluate((scr) => {
         const els = Array.from(
@@ -860,7 +876,9 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Kiểm thử TC-NFC04-08 kiểm tra nhãn aria cho trình đọc màn hình và thông báo lỗi trên form đăng nhập, đăng ký
   test('TC-NFC04-08: Screen reader labels and error announcements on Login & Register', async ({ page }, testInfo) => {
+    // Hàm kiểm tra từng thẻ input có thuộc tính aria-label, aria-labelledby hay nhãn label liên kết không
     const inspectFormA11y = async (screen: string) =>
       page.evaluate((scr) => {
         const inputs = Array.from(document.querySelectorAll('input'));
@@ -918,6 +936,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Kiểm thử TC-NFC04-09 xác minh thông báo lỗi validation hiển thị rõ ràng và nằm sát ô nhập liệu tương ứng
   test('TC-NFC04-09: Validation messages are clear and shown next to the related field', async ({ page }, testInfo) => {
     // 1. Login invalid submit
     await openLoginScreen(page);
@@ -946,6 +965,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     const regProximity = await page.evaluate(() => {
       const pwInp = document.querySelector('input[placeholder="Mật khẩu (8-16 ký tự)"]')?.getBoundingClientRect();
       const confirmInp = document.querySelector('input[placeholder="Xác nhận lại mật khẩu"]')?.getBoundingClientRect();
+      // Hàm tìm phần tử DOM lá đang hiển thị chứa chính xác đoạn thông báo lỗi để đo vị trí hiển thị
       const findLeafWithText = (needle: string) => {
         const matches = Array.from(document.querySelectorAll('div, span')).filter(
           (el) => (el.textContent || '').includes(needle) && el.getBoundingClientRect().height > 0
@@ -982,6 +1002,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
   });
 
+  // Sinh trang HTML tổng hợp kết quả kiểm thử NFC04 và chụp ảnh màn hình lưu làm báo cáo
   test('Render NFC04 summary table screenshot', async ({ page }) => {
     const list: SummarySheetRow[] = fs.existsSync(RESULTS_JSON)
       ? JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'))

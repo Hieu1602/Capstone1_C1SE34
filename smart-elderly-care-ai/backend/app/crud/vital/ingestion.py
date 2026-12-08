@@ -35,6 +35,7 @@ class VitalIngestionMixin:
             return device_identifier
 
         clean_str = device_identifier.strip()
+        # Thử ép chuỗi định danh thành UUID trực tiếp trước khi tra cứu theo mã serial hoặc tên thiết bị.
         try:
             return UUID(clean_str)
         except ValueError:
@@ -115,6 +116,7 @@ class VitalIngestionMixin:
         b3 = data.pop("battery", None)
         battery = b1 if b1 is not None else (b2 if b2 is not None else b3)
         if battery is not None:
+            # Chuyển đổi mức pin thiết bị sang số nguyên an toàn, gán None nếu dữ liệu gửi lên sai định dạng.
             try:
                 battery = int(battery)
             except (ValueError, TypeError):
@@ -140,6 +142,7 @@ class VitalIngestionMixin:
 
         # Cập nhật mức pin, trạng thái kết nối và phát hiện sự cố sinh hiệu
         if uuid_val:
+            # Bọc toàn bộ luồng cập nhật trạng thái thiết bị, phân tích ngưỡng sinh hiệu, tạo sự cố và gửi FCM cảnh báo.
             try:
                 from app.models.device import Device
                 from app.models.incident import Incident
@@ -172,6 +175,7 @@ class VitalIngestionMixin:
 
                     # Chỉ resolve sự cố ngoài vùng sóng khi thiết bị chuyển trạng thái từ offline sang online
                     if prev_online is False and dev.is_online:
+                        # Tự động đóng sự cố ngoài vùng phủ sóng khi vòng tay trực tuyến lại, bỏ qua nếu lỗi cập nhật DB.
                         try:
                             await db.execute(
                                 update(Incident)
@@ -191,6 +195,7 @@ class VitalIngestionMixin:
 
                     # Nếu trạng thái thiết bị thay đổi (đặc biệt khi ngắt kết nối BLE) -> phát ngay WS DEVICE_STATUS cho cả Gia đình & Bác sĩ
                     if prev_online != dev.is_online:
+                        # Phát ngay sự kiện DEVICE_STATUS qua WebSocket khi thiết bị đổi trạng thái kết nối để đồng bộ giao diện gia đình, bác sĩ.
                         try:
                             import json as _json
                             status_payload = _json.dumps({
@@ -201,6 +206,7 @@ class VitalIngestionMixin:
                                 "elderly_id": str(dev.elderly_id) if dev.elderly_id else None,
                             }, ensure_ascii=False)
                             for c_ws in list(alert_clients):
+                                # Gửi gói tin trạng thái thiết bị tới từng client và xóa socket bị ngắt khỏi alert_clients nếu gửi thất bại.
                                 try:
                                     await c_ws.send_text(status_payload)
                                 except Exception:
@@ -252,6 +258,7 @@ class VitalIngestionMixin:
                 # LỌC TẦNG 0: BỎ QUA CẢNH BÁO CHO MẪU ĐỒNG BỘ TRỄ TỪ QUÁ KHỨ (STALE / BATCH SYNC)
                 sample_time = obj.time
                 if isinstance(sample_time, str):
+                    # Parse mốc thời gian đo dạng chuỗi ISO về datetime để lọc mẫu cũ quá 3 phút tránh báo động giả.
                     try:
                         sample_time = datetime.fromisoformat(sample_time.replace("Z", "+00:00"))
                     except Exception:
@@ -322,6 +329,7 @@ class VitalIngestionMixin:
                         hr_high_limit = 120
                         hr_low_limit = 50
                         spo2_low_limit = 90
+                        # Đọc ngưỡng cảnh báo nhịp tim và SpO2 riêng từ cấu hình thiết bị, fallback ngưỡng mặc định nếu lỗi quan hệ.
                         try:
                             if dev and dev.config:
                                 if dev.config.hr_threshold_high and dev.config.hr_threshold_high > 60:
@@ -335,6 +343,7 @@ class VitalIngestionMixin:
 
                         # Lấy 2 mẫu liền trước để lọc nhiễu đơn lẻ (HR & SpO2) và kiểm tra biến thiên đột ngột
                         prev_rows = []
+                        # Truy vấn 2 mẫu sinh hiệu liền trước để chống nhiễu đơn lẻ và phát hiện biến thiên nhịp tim đột ngột.
                         try:
                             prev_res = await db.execute(
                                 select(VitalSign.heart_rate, VitalSign.time, VitalSign.spo2)
@@ -647,6 +656,7 @@ class VitalIngestionMixin:
 
                     # Kích hoạt bộ đếm ngược Leo thang Khẩn cấp Tự động (15s) cho sự cố té ngã / nguy kịch
                     if alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE", "HIGH_HEART_RATE", "LOW_HEART_RATE") or alert_level == "CRITICAL":
+                        # Kích hoạt bộ đếm leo thang gọi khẩn cấp tự động cho sự cố nguy kịch, gọi ngay nếu tái phát trong 5 phút.
                         try:
                             from app.services.escalation_service import schedule_auto_escalation, check_recent_stood_down, DEFAULT_ESCALATION_DELAY_SECONDS
                             is_relapse = check_recent_stood_down(uuid_val)
@@ -671,6 +681,7 @@ class VitalIngestionMixin:
                         "data": alert_payload_dict,
                     }, ensure_ascii=False)
                     for client_ws in list(alert_clients):
+                        # Phát cảnh báo sự cố mới tới từng WebSocket trên alert_clients và loại bỏ kết nối lỗi để giữ danh sách sạch.
                         try:
                             await client_ws.send_text(alert_payload)
                         except Exception:
@@ -728,6 +739,7 @@ class VitalIngestionMixin:
                             house_users = u_res.scalars().all()
                             fcm_tokens = [u.fcm_token for u in house_users if u.fcm_token]
 
+                            # Kiểm tra có FCM token hợp lệ mới ánh xạ tiêu đề tiếng Việt theo loại cảnh báo và bắn push khẩn cấp.
                             if fcm_tokens:
                                 fcm = FCMService()
                                 fcm.initialize()
@@ -791,6 +803,7 @@ class VitalIngestionMixin:
             if data.get(k) is not None:
                 extra_telemetry[k] = data[k]
 
+        # Lưu bản ghi sinh hiệu mới nhất vào Redis và xóa cache tổng hợp cũ, ghi log nếu Redis gặp lỗi.
         try:
             from app.services.redis import redis_service
             dev_str = str(data.get("device_id", obj.device_id))
@@ -808,6 +821,7 @@ class VitalIngestionMixin:
                 "raw_payload": raw_payload,
             }
             await redis_service.set_latest_vitals(dev_str, payload)
+            # Xóa các khóa cache sinh hiệu hiện tại trong Redis để ép tải dữ liệu mới, bỏ qua nếu mất Redis.
             try:
                 r = await redis_service._client()
                 stale_keys = await r.keys("cache:vitals:current:*")
@@ -852,6 +866,7 @@ class VitalIngestionMixin:
             if alert_clients:
                 ws_text = json.dumps(ws_data, ensure_ascii=False)
                 for c_ws in list(alert_clients):
+                    # Đẩy sinh hiệu real-time tới từng client trên kênh cảnh báo và dọn socket đã đóng để tránh rò rỉ bộ nhớ.
                     try:
                         await c_ws.send_text(ws_text)
                     except Exception:
@@ -881,6 +896,7 @@ class VitalIngestionMixin:
             if uuid_val and rec_time:
                 dt_time = rec_time
                 if isinstance(dt_time, str):
+                    # Chuyển chuỗi thời gian của từng mẫu backfill sang datetime để kiểm tra trùng lặp trong biên độ cộng trừ 2 giây.
                     try:
                         dt_time = datetime.fromisoformat(dt_time.replace("Z", "+00:00"))
                     except Exception:
@@ -977,6 +993,7 @@ class VitalIngestionMixin:
                 import json as _json
                 payload_str = _json.dumps({"type": "ALERT_NEW", "alert_type": "OUT_OF_RANGE_NO_PHONE", "data": alert_dict}, ensure_ascii=False)
                 for c_ws in list(alert_clients):
+                    # Gửi cảnh báo ngoài vùng phủ sóng qua WebSocket và tự gỡ các kết nối hỏng khỏi danh sách phát.
                     try:
                         await c_ws.send_text(payload_str)
                     except Exception:
@@ -1001,8 +1018,10 @@ class VitalIngestionMixin:
                         select(HouseMember.user_id).where(HouseMember.house_id == band.house_id)
                     )
                     for m_uid in mem_res.scalars():
+                        # Lọc bỏ giá trị user_id rỗng của thành viên trong nhà trước khi thêm vào tập người nhận thông báo đẩy.
                         if m_uid:
                             target_user_ids.add(m_uid)
+                # Chỉ truy vấn danh sách FCM token của chủ nhà và thành viên hợp lệ khi tập người nhận không rỗng.
                 if target_user_ids:
                     u_res = await db.execute(
                         select(User.fcm_token).where(
@@ -1012,6 +1031,7 @@ class VitalIngestionMixin:
                         )
                     )
                     fcm_tokens = [t for t in u_res.scalars().all() if t]
+                    # Chỉ khởi tạo dịch vụ Firebase và bắn thông báo đẩy mức cao khi tìm thấy ít nhất một FCM token.
                     if fcm_tokens:
                         fcm = FCMService()
                         fcm.initialize()

@@ -1,3 +1,4 @@
+# Bộ kiểm thử đơn vị luồng đăng ký thiết bị trên mobile: tự tạo nhà mặc định, chặn 403 thiếu quyền và xung đột 409.
 import asyncio
 from types import SimpleNamespace
 from typing import Any

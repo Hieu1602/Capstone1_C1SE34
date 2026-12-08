@@ -36,6 +36,7 @@ fcm_service = FCMService()
 
 async def _broadcast_system_notification_ws(notif: SystemNotification):
     """Phát thông báo Admin tới toàn bộ Web Bác sĩ & Client qua WebSocket."""
+    # Phát thông báo hệ thống qua WebSocket tới các client đang kết nối và tự dọn dẹp socket hỏng nếu gửi lỗi
     try:
         from app.api.websockets.vitals_ws import alert_clients
         import json
@@ -53,6 +54,7 @@ async def _broadcast_system_notification_ws(notif: SystemNotification):
             }
         }, ensure_ascii=False)
         for client_ws in list(alert_clients):
+            # Bắt lỗi gửi WebSocket tới từng client và tự động xóa kết nối hỏng khỏi danh sách phát.
             try:
                 await client_ws.send_text(ws_payload)
             except Exception:
@@ -157,6 +159,7 @@ async def create_notification(
         pass
 
     if target_status == "published":
+        # Bọc gửi thông báo WebSocket sau khi publish để lỗi kết nối client không làm gián đoạn phản hồi API.
         try:
             await _broadcast_system_notification_ws(notif)
         except Exception:
@@ -200,6 +203,7 @@ async def get_notification_detail(
         select(SystemNotification).where(SystemNotification.id == notification_id).limit(1)
     )
     notif = result.scalars().first()
+    # Trả về lỗi 404 khi không tìm thấy thông báo theo ID trong lúc truy vấn chi tiết
     if not notif:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thông báo.")
     return notif
@@ -217,9 +221,11 @@ async def update_notification(
         select(SystemNotification).where(SystemNotification.id == notification_id).limit(1)
     )
     notif = result.scalars().first()
+    # Chặn thao tác chỉnh sửa bằng lỗi 404 nếu mã thông báo không tồn tại trong hệ thống
     if not notif:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thông báo.")
 
+    # Từ chối cập nhật với lỗi 400 nếu thông báo đã bị thu hồi để tránh sửa nhầm dữ liệu cũ
     if notif.status == "revoked":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -258,6 +264,7 @@ async def publish_notification(
         select(SystemNotification).where(SystemNotification.id == notification_id).limit(1)
     )
     notif = result.scalars().first()
+    # Báo lỗi 404 khi không tìm thấy thông báo theo ID trước lúc kích hoạt phát hành ngay
     if not notif:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thông báo.")
 
@@ -294,6 +301,7 @@ async def publish_notification(
     except Exception:
         pass
 
+    # Phát thông báo vừa xuất bản qua WebSocket và bỏ qua nếu lỗi để không làm hỏng API phát hành
     try:
         await _broadcast_system_notification_ws(notif)
     except Exception:
@@ -314,6 +322,7 @@ async def schedule_notification(
         select(SystemNotification).where(SystemNotification.id == notification_id).limit(1)
     )
     notif = result.scalars().first()
+    # Kiểm tra tồn tại thông báo trước khi lên lịch phát hành, trả về lỗi 404 nếu không tìm thấy.
     if not notif:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thông báo.")
 
@@ -353,6 +362,7 @@ async def revoke_notification(
         select(SystemNotification).where(SystemNotification.id == notification_id).limit(1)
     )
     notif = result.scalars().first()
+    # Kiểm tra tồn tại thông báo trước khi thu hồi, trả về lỗi 404 nếu bản ghi không tồn tại.
     if not notif:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thông báo.")
 
@@ -380,6 +390,7 @@ async def revoke_notification(
     except Exception:
         pass
 
+    # Bọc gửi thông báo qua WebSocket khi phát hành để lỗi kết nối realtime không làm hỏng API tạo.
     try:
         await _broadcast_system_notification_ws(notif)
     except Exception:
@@ -399,6 +410,7 @@ async def delete_notification(
         select(SystemNotification).where(SystemNotification.id == notification_id).limit(1)
     )
     notif = result.scalars().first()
+    # Kiểm tra tồn tại thông báo trước khi xóa khỏi DB, trả về lỗi 404 nếu không tìm thấy.
     if not notif:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thông báo.")
 

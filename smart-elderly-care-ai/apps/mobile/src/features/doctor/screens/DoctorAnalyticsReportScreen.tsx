@@ -73,6 +73,7 @@ export default function DoctorAnalyticsReportScreen() {
 
   // 1. Tải danh sách bệnh nhân
   const loadPatients = useCallback(async () => {
+    // Tải danh sách bệnh nhân do bác sĩ phụ trách và bỏ qua lỗi mạng im lặng để giữ ổn định màn hình.
     try {
       const res = await doctorApi.getPatients();
       if (res.data && Array.isArray(res.data)) {
@@ -81,6 +82,7 @@ export default function DoctorAnalyticsReportScreen() {
     } catch {}
   }, []);
 
+  // Kích hoạt tải danh sách bệnh nhân lần đầu khi màn hình báo cáo phân tích sức khỏe được khởi tạo.
   useEffect(() => {
     loadPatients();
   }, [loadPatients]);
@@ -116,6 +118,7 @@ export default function DoctorAnalyticsReportScreen() {
   // 3. Tải phân tích khi chọn bệnh nhân
   const fetchAnalytics = useCallback(async () => {
     if (!selectedPatient) return;
+    // Gọi API lấy báo cáo phân tích sức khỏe bệnh nhân, xóa dữ liệu cũ về null nếu lỗi mạng và tắt trạng thái loading.
     try {
       setLoading(true);
       const res = await doctorApi.getAnalytics(selectedPatient.id, days);
@@ -127,6 +130,7 @@ export default function DoctorAnalyticsReportScreen() {
     }
   }, [selectedPatient, days]);
 
+  // Tự động tải lại dữ liệu phân tích sức khỏe mỗi khi bác sĩ chọn bệnh nhân mới hoặc hàm tải thay đổi.
   useEffect(() => {
     if (selectedPatient) fetchAnalytics();
   }, [selectedPatient, fetchAnalytics]);
@@ -155,6 +159,7 @@ export default function DoctorAnalyticsReportScreen() {
 
   // Lấy dữ liệu của ngày đang được lọc (nếu có)
   const filteredDayItem = useMemo(() => {
+    // Trả về null khi chưa chọn ngày cụ thể để tránh dò tìm nhầm dữ liệu xu hướng sinh hiệu trong mảng trends.
     if (!selectedFilteredDate) return null;
     return trends.find((t) => t.date === selectedFilteredDate) || null;
   }, [trends, selectedFilteredDate]);
@@ -165,6 +170,7 @@ export default function DoctorAnalyticsReportScreen() {
     setIsDayModalVisible(true);
   };
 
+  // Cập nhật bộ lọc chỉ số sinh hiệu và chuyển chế độ biểu đồ khi chọn riêng lẻ HR, SPO2, BP hoặc TEMP.
   const handleSelectMetricFilter = (m: 'ALL' | 'HR' | 'SPO2' | 'BP' | 'TEMP') => {
     setSelectedMetricFilter(m);
     if (m !== 'ALL') setChartMode(m as any);

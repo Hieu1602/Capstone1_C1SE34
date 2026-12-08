@@ -163,6 +163,7 @@ async def execute_dormant_batch_action(
     """
     3. Thực hiện hành động hàng loạt (Nhắc nhở, Khóa, Xóa) có xác nhận 2 bước.
     """
+    # Bắt buộc xác nhận hai bước trước khi xử lý hàng loạt tài khoản ngủ đông, chặn bằng lỗi 400.
     if not payload.confirmed:
         raise HTTPException(status_code=400, detail="Cần xác nhận hai bước để thực hiện hành động hàng loạt.")
 
@@ -280,6 +281,7 @@ async def dissolve_or_transfer_house(
     - Nếu không còn ai: Giải tán 4 bước (thông báo, gỡ thiết bị, xóa house_members, xóa nhà & Owner)
     """
     from uuid import UUID
+    # Bắt lỗi định dạng UUID của house_id trước khi chuyển quyền chủ hộ hoặc giải tán nhà, trả lỗi 400.
     try:
         h_uuid = UUID(house_id)
     except ValueError:
@@ -298,6 +300,7 @@ async def dissolve_or_transfer_house(
     )
     res = await db.execute(stmt)
     house = res.scalar_one_or_none()
+    # Kiểm tra căn nhà tồn tại trước khi chuyển quyền hoặc giải tán, trả về HTTP 404 nếu không thấy.
     if not house:
         raise HTTPException(status_code=404, detail="Không tìm thấy căn nhà")
 

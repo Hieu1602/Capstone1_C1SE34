@@ -26,6 +26,7 @@ if (Platform.OS === "web") {
     NativeAlert.alert = (...args: any[]) => {
         (LocalizedAlert.alert as any)(...args);
     };
+    // Kiểm tra tồn tại đối tượng window trước khi ghi đè window.alert sang modal thông báo trong ứng dụng.
     if (typeof window !== "undefined") {
         window.alert = (msg?: any) => {
             (LocalizedAlert.alert as any)("Thông báo", String(msg ?? ""));
@@ -45,6 +46,7 @@ if (Platform.OS === "web") {
     if (typeof Node !== "undefined" && Node.prototype) {
         const originalRemoveChild = Node.prototype.removeChild;
         Node.prototype.removeChild = function <T extends Node>(child: T): T {
+            // Bắt lỗi NotFoundError khi React 19 và react-native-web gỡ node DOM không còn là con trực tiếp.
             try {
                 return originalRemoveChild.call(this, child) as T;
             } catch (err: any) {
@@ -56,11 +58,13 @@ if (Platform.OS === "web") {
         };
     }
 
+    // Lọc bỏ các log cảnh báo deprecation và DOM không nghiêm trọng của react-native-web trên trình duyệt.
     const isIgnoredWebLog = (...args: unknown[]) => {
         const fullMsg = args
             .map((a) => {
                 if (typeof a === "string") return a;
                 if (a instanceof Error) return `${a.message} ${a.stack || ""}`;
+                // Bắt lỗi tuần tự hóa đối tượng log có tham chiếu vòng bằng JSON.stringify, fallback sang String.
                 try {
                     return JSON.stringify(a);
                 } catch {
@@ -105,6 +109,7 @@ if (Platform.OS === "web") {
 export default function App() {
     const accessToken = useAuthStore((state: any) => state.accessToken);
 
+    // Khóa hướng màn hình dọc mặc định trên thiết bị di động ngay khi ứng dụng khởi chạy.
     useEffect(() => {
         // Giữ giao diện dọc mặc định; trình xem camera tạm khóa ngang khi toàn màn hình.
         if (Platform.OS !== "web") {
@@ -114,9 +119,11 @@ export default function App() {
         }
     }, []);
 
+    // Khởi tạo dịch vụ thông báo đẩy FCM và dịch vụ theo dõi nền khi ứng dụng mở.
     useEffect(() => {
         // Khởi tạo FCM push notifications & Android Background Service khi app khởi động
         fcmService.initialize();
+        // Khởi tạo kênh thông báo cục bộ trước khi kiểm tra URL máy chủ tùy chỉnh cho service nền.
         notificationService.init();
         getCustomServerUrl().then((url) => {
             if (url) {
@@ -129,6 +136,7 @@ export default function App() {
         };
     }, []);
 
+    // Nạp Google Fonts hỗ trợ đầy đủ dấu tiếng Việt khi ứng dụng chạy trên nền tảng web.
     useEffect(() => {
         if (Platform.OS !== "web" || typeof document === "undefined")
             return undefined;
@@ -181,6 +189,7 @@ export default function App() {
         };
     }, []);
 
+    // Đặt lại ngôn ngữ tiếng Việt khi chưa đăng nhập và đồng bộ FCM token sau khi có accessToken.
     useEffect(() => {
         if (!accessToken) {
             void i18n.changeLanguage("vi");

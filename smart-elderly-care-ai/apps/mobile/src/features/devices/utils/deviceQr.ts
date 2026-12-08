@@ -1,3 +1,4 @@
+// Khai báo kiểu ScannedDevice và hàm parseDeviceQr để phân tích mã QR hoặc mã vạch thành thiết bị camera hoặc vòng tay.
 export type ScannedDevice = {
   deviceId: string;
   type: 'camera' | 'watch';
@@ -14,12 +15,14 @@ const TP_LINK_OUIS = ['0CEF15', '50C7BF', '14EBCE', '54AF97', '704F57', 'B0A7B9'
 
 // Phân tích chuỗi QR hoặc mã vạch serial thành thông tin camera hoặc vòng tay.
 export const parseDeviceQr = (data: string, barcodeType = 'qr'): ScannedDevice | null => {
+  // Trả về null ngay lập tức khi chuỗi dữ liệu quét được rỗng để tránh xử lý mã QR không hợp lệ.
   if (!data) return null;
   const raw = data.trim();
   const upper = raw.toUpperCase().replace(/^(S\/N|SN|MAC)[:\s-]+/, '');
 
   // 1. Kiểm tra nếu là địa chỉ MAC -> Từ chối, chỉ dùng mã S/N làm định danh duy nhất (Zero Risk)
   const cleanMac = upper.replace(/[:-]/g, '');
+  // Từ chối chuỗi là địa chỉ MAC 12 ký tự hex để ép buộc chỉ dùng số serial làm định danh duy nhất cho thiết bị.
   if (/^[0-9A-F]{12}$/.test(cleanMac)) {
     return null;
   }

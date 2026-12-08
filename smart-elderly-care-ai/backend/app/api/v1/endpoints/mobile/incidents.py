@@ -48,6 +48,7 @@ async def list_incidents(
 
     # 1. Thử lấy từ Redis Cache (< 1ms)
     from app.services.redis import redis_service
+    # Đọc danh sách sự cố từ Redis cache để trả kết quả nhanh và fallback sang truy vấn DB nếu Redis lỗi
     try:
         cached = await redis_service.get_cached_incidents(cache_key)
         if cached is not None:
@@ -79,12 +80,14 @@ async def list_incidents(
     for item in serialized:
         thumb = item.get("thumbnail_url") or ""
         if thumb.startswith("/api/v1/camera/archive/") and thumb.endswith("/playback"):
+            # Tách và ép kiểu UUID bản ghi camera từ đường dẫn thumbnail để gom nhóm ký URL, bỏ qua chuỗi sai định dạng
             try:
                 rec_id = UUID(thumb.split("/")[5])
                 rec_map.setdefault(rec_id, []).append(item)
             except (ValueError, IndexError):
                 pass
     if rec_map:
+        # Truy vấn hàng loạt object_key từ CameraRecording để tạo presigned S3 URL cho thumbnail, tránh N+1 và bỏ qua nếu lỗi
         try:
             from sqlalchemy import select
             from app.models.camera_recording import CameraRecording
@@ -161,6 +164,7 @@ async def acknowledge_all_incidents(
     await db.commit()
 
     for apt_id in apt_ids_to_confirm:
+        # Đồng bộ trạng thái xác nhận lịch khám tới bác sĩ khi xác nhận tất cả sự cố, ghi log nếu lỗi
         try:
             await notify_doctor_appointment_confirmed(
                 db=db,
@@ -187,6 +191,7 @@ async def get_incident(
 ):
     """Lấy chi tiết một sự kiện cụ thể kèm URL clip video 5 giây."""
     incident = await crud_incident.get(db, incident_id)
+    # Kiểm tra sự cố có tồn tại không trước khi phân quyền, trả về HTTP 404 nếu không tìm thấy bản ghi
     if not incident:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -199,10 +204,13 @@ async def get_incident(
 
         dev = await db.get(Device, incident.device_id) if getattr(incident, "device_id", None) else None
         house = await db.get(House, dev.house_id) if (dev and getattr(dev, "house_id", None)) else None
+        # Chặn truy cập bằng HTTP 403 nếu không tìm thấy căn nhà gắn với thiết bị phát sinh sự cố
         if not house:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Không có quyền truy cập sự kiện này.")
+        # Kiểm tra quyền thành viên ACTIVE nếu người dùng không phải chủ nhà, trả lỗi HTTP 403 nếu không hợp lệ
         if house.owner_id != current_user.id:
             member = await crud_house.get_member_by_user(db, house.id, current_user.id)
+            # Kiểm tra thành viên có tồn tại và ở trạng thái ACTIVE không, chặn truy cập sự cố bằng lỗi HTTP 403
             if not member or getattr(member, "status", "ACTIVE") != "ACTIVE":
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Không có quyền truy cập sự kiện này.")
     return incident
@@ -210,9 +218,11 @@ async def get_incident(
 
 async def _broadcast_alert_payload(ws_payload: str):
     """Phát WebSocket payload tới tất cả alert_clients."""
+    # Phát payload cảnh báo WebSocket tới toàn bộ alert_clients và tự động gỡ socket lỗi để tránh làm sập luồng phát
     try:
         from app.api.websockets.vitals_ws import alert_clients
         for client_ws in list(alert_clients):
+            # Gửi chuỗi JSON cảnh báo qua từng kết nối WebSocket và gỡ bỏ socket hỏng khỏi danh sách alert_clients
             try:
                 await client_ws.send_text(ws_payload)
             except Exception:
@@ -224,6 +234,7 @@ async def _broadcast_alert_payload(ws_payload: str):
 
 async def _bg_post_acknowledge(ws_payload: str):
     """Background task: Xóa cache Redis TRƯỚC khi phát WS để client re-fetch không dính cache cũ."""
+    # Xóa cache sự cố trên Redis sau khi xác nhận hoặc mở lại, bỏ qua nếu Redis lỗi để vẫn phát WebSocket
     try:
         from app.services.redis import redis_service
         await redis_service.invalidate_incidents_cache()
@@ -251,6 +262,7 @@ async def acknowledge_incident(
     incident = await crud_incident.acknowledge(
         db, incident_id, notes=resolved_note, acknowledged_by=ack_by
     )
+    # Kiểm tra sự cố tồn tại trước khi xác nhận và đồng bộ lịch khám bác sĩ, trả HTTP 404 nếu thiếu
     if not incident:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -271,6 +283,7 @@ async def acknowledge_incident(
         )
         apt_id = extract_appointment_id(incident.notes)
         if apt_id:
+            # Gửi thông báo xác nhận lịch khám tới bác sĩ khi người nhà xác nhận sự cố và ghi log nếu thất bại
             try:
                 await notify_doctor_appointment_confirmed(
                     db=db,
@@ -326,6 +339,7 @@ async def reopen_incident(
     incident = await crud_incident.reopen(
         db, incident_id, notes=note or "Chưa an toàn - Người nhà đã mở lại cảnh báo khẩn cấp"
     )
+    # Kiểm tra sự cố tồn tại trước khi mở lại cảnh báo WebSocket, trả về lỗi HTTP 404 nếu không tìm thấy
     if not incident:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -370,6 +384,7 @@ async def escalate_incident(
     cancel_auto_escalation(incident_id)
     reason = ack.notes if (ack and ack.notes) else note
     result = await mark_incident_escalated(incident_id, reason=reason)
+    # Kiểm tra kết quả xóa hoặc cập nhật sự cố có hợp lệ không, trả lỗi HTTP 404 nếu không tìm thấy
     if not result:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

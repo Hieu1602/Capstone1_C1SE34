@@ -68,6 +68,7 @@ const NAV_ITEMS: NavItem[] = [
 export const Sidebar: React.FC = () => {
   const { user, logout } = useAuthStore();
   const [collapsed, setCollapsed] = useState<boolean>(() => {
+    // Bắt lỗi truy cập localStorage khi khởi tạo trạng thái thu gọn thanh bên và fallback về mặc định mở rộng nếu trình duyệt chặn.
     try {
       return localStorage.getItem('seca_admin_sidebar_collapsed') === 'true';
     } catch {
@@ -75,9 +76,11 @@ export const Sidebar: React.FC = () => {
     }
   });
 
+  // Đảo trạng thái thu gọn hoặc mở rộng của thanh điều hướng bên và lưu tùy chọn người dùng vào localStorage.
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
       const next = !prev;
+      // Bắt lỗi ghi localStorage khi lưu trạng thái thu gọn thanh bên nhằm tránh gián đoạn giao diện nếu trình duyệt chặn lưu trữ.
       try {
         localStorage.setItem('seca_admin_sidebar_collapsed', String(next));
       } catch {}

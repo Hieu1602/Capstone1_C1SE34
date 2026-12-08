@@ -44,6 +44,7 @@ def _parse_utc_dt(val: Any) -> Optional[datetime]:
     if isinstance(val, datetime):
         return val if val.tzinfo else val.replace(tzinfo=timezone.utc)
     if isinstance(val, str):
+        # Bắt lỗi parse chuỗi thời gian ISO trong cache sinh hiệu và trả về None nếu định dạng không hợp lệ
         try:
             dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
             return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
@@ -81,6 +82,7 @@ def _extract_cache_utc_dt(cached_vs: Optional[Dict[str, Any]]) -> Optional[datet
     if cached_vs.get("time"):
         return _parse_utc_dt(cached_vs.get("time"))
     if cached_vs.get("cached_at") is not None:
+        # Bắt lỗi ép kiểu timestamp số thực cached_at trong cache sinh hiệu để fallback sang chuỗi cached_at_iso
         try:
             return datetime.fromtimestamp(float(cached_vs["cached_at"]), tz=timezone.utc)
         except Exception:
@@ -181,6 +183,7 @@ async def _resolve_elderly_id(
     db: AsyncSession, elderly_id_str: str, create_if_missing: bool = False
 ) -> Optional[uuid.UUID]:
     target_uuid = None
+    # Bắt ValueError hoặc TypeError khi chuyển chuỗi định danh người cao tuổi sang UUID và trả None nếu không hợp lệ
     try:
         target_uuid = uuid.UUID(elderly_id_str)
     except (ValueError, TypeError):

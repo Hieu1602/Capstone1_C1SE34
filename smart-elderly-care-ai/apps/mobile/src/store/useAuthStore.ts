@@ -151,6 +151,7 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
     // Chỉ reset domain stores khi chuyển đổi giữa 2 tài khoản khác nhau để tối ưu tốc độ và giữ cache
     const currentUserId = get().userId;
     if (currentUserId && String(currentUserId) !== String(userId)) {
+      // Reset các store thiết bị, bệnh nhân, sức khỏe và cảnh báo khi đổi tài khoản đăng nhập nhằm tránh rò rỉ dữ liệu cũ
       try {
         require('./useDeviceStore').useDeviceStore.getState().resetDeviceStore?.();
         require('./usePatientStore').usePatientStore.getState().resetPatientStore?.();
@@ -204,6 +205,7 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
     });
 
     if (resolvedHouseId) {
+      // Đồng bộ thông tin căn nhà, camera mặc định và tải thiết bị sang DeviceStore ngay khi đăng nhập có household_id
       try {
         const devStore = require('./useDeviceStore').useDeviceStore.getState();
         devStore.setHouseInfo?.({
@@ -221,12 +223,14 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
         devStore.fetchDevicesFromBackend?.().catch(() => {});
       } catch {}
     } else if (profileExtras?.has_house === false) {
+      // Xóa sạch dữ liệu thiết bị cũ trong DeviceStore khi tài khoản đăng nhập xác nhận chưa thuộc căn nhà nào
       try {
         const devStore = require('./useDeviceStore').useDeviceStore.getState();
         devStore.resetDeviceStore?.();
       } catch {}
     }
 
+    // Ngắt còi báo động cũ và khởi động trình theo dõi nền theo URL server sau đăng nhập, bỏ qua lỗi khởi tạo
     try {
       const { notificationService } = require('../services/notificationService');
       notificationService.stopEmergencyAlarm?.();
@@ -324,6 +328,7 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
       set({ permissions: p });
       return p;
     }
+    // Truy vấn quyền thành viên trong nhà từ API và xử lý lỗi mạng hoặc 404 để giữ cache hoặc hạ quyền
     try {
       const { householdApi } = await import('../services/api');
       const target = hId || s.household_id || 'current';
@@ -366,6 +371,7 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
       }
     } catch (err: any) {
       const status = err?.response?.status;
+      // Chỉ xóa dữ liệu nhà và đặt lại quyền người dùng mới khi backend trả HTTP 404 xác nhận đã bị gỡ
       if (status === 404) {
         // Chỉ khi backend xác nhận HTTP 404 (chưa thuộc nhà nào hoặc vừa bị kick)
         const independentPerms: HousePermissions = {
@@ -428,6 +434,7 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
   },
 
   clearHouseData: () => {
+    // Reset dữ liệu bệnh nhân trong PatientStore khi rời hoặc mất quyền truy cập nhà, bỏ qua lỗi nếu store chưa khởi tạo
     try {
       require('./usePatientStore').usePatientStore.getState().resetPatientStore?.();
     } catch {}
@@ -453,6 +460,7 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
   setTwoFactorEnabled: (enabled: boolean) => set({ two_factor_enabled: enabled }),
 
   logout: () => {
+    // Gửi yêu cầu đăng xuất lên API kèm tên và vai trò hiện tại, bỏ qua lỗi mạng để không chặn thoát phiên
     try {
       const state = get();
       const uName = state.userName || state.full_name || undefined;
@@ -463,11 +471,13 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
         })
         .catch(() => {});
     } catch {}
+    // Dọn sạch toàn bộ store nghiệp vụ, tắt báo động nền và xóa khóa AsyncStorage khi người dùng đăng xuất
     try {
       require('./useDeviceStore').useDeviceStore.getState().resetDeviceStore?.();
       require('./usePatientStore').usePatientStore.getState().resetPatientStore?.();
       require('./useHealthStore').useHealthStore.getState().resetHealthStore?.();
       require('./useAlertStore').useAlertStore.getState().resetAlertStore?.();
+      // Dừng còi báo động và trình giám sát nền khi đăng xuất, bỏ qua lỗi service trước khi xóa AsyncStorage
       try {
         const { notificationService } = require('../services/notificationService');
         notificationService.stopEmergencyAlarm?.();
@@ -507,6 +517,7 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
 
 const safeStorage = {
   getItem: async (name: string) => {
+    // Đọc dữ liệu phiên đăng nhập từ AsyncStorage và trả về null nếu lỗi bộ nhớ để tránh sập lúc khởi động
     try {
       return await AsyncStorage.getItem(name);
     } catch {
@@ -514,6 +525,7 @@ const safeStorage = {
     }
   },
   setItem: async (name: string, value: string) => {
+    // Lưu trạng thái xác thực vào AsyncStorage và bắt lỗi tràn dung lượng quota để không làm gián đoạn phiên dùng
     try {
       await AsyncStorage.setItem(name, value);
     } catch (err) {
@@ -521,6 +533,7 @@ const safeStorage = {
     }
   },
   removeItem: async (name: string) => {
+    // Xóa khóa lưu trữ phiên trong AsyncStorage khi reset persist và bỏ qua lỗi I/O bộ nhớ cục bộ
     try {
       await AsyncStorage.removeItem(name);
     } catch {}

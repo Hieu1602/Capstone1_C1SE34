@@ -27,6 +27,7 @@ class CRUDIncident:
                 return existing
         payload = {key: data[key] for key in ("device_id", "alert_type", "alert_level", "message", "confidence", "video_clip_url", "thumbnail_url", "notes") if key in data}
         if "device_id" in payload and not isinstance(payload["device_id"], UUID):
+            # Bắt ValueError hoặc TypeError khi chuẩn hóa device_id từ edge payload sang UUID trước khi lưu sự cố
             try:
                 payload["device_id"] = UUID(str(payload["device_id"]))
             except (ValueError, TypeError):
@@ -56,6 +57,7 @@ class CRUDIncident:
     async def _attach_device_owner(self, db: AsyncSession, incidents: List[Incident]) -> None:
         """Gắn elderly_id/house_id (lấy từ Device) để Web/App nhận diện đúng bệnh nhân kể cả khi notes bị ghi đè.
         house_id cần cho thiết bị cấp nhà (camera té ngã) không gắn với 1 bệnh nhân cụ thể."""
+        # Bắt lỗi khi gắn bổ sung elderly_id và house_id từ Device sang danh sách sự cố để không hỏng truy vấn chính
         try:
             dev_ids = {inc.device_id for inc in incidents if getattr(inc, "device_id", None)}
             if not dev_ids:
@@ -319,6 +321,7 @@ class CRUDIncident:
         """Bổ sung elderly_id, patient_name và snapshot sinh hiệu (HR/SpO2) tại thời điểm phát hiện."""
         if not incidents:
             return
+        # Bắt lỗi khi bổ sung ngữ cảnh bệnh nhân và sinh hiệu từ DB hoặc Redis cho danh sách sự cố bác sĩ
         try:
             from app.models.device import Device, DeviceType
             from app.models.elderly_profile import ElderlyProfile
@@ -385,6 +388,7 @@ class CRUDIncident:
                 if not ep_id and inc.notes:
                     m_pat = re.search(r"PATIENT:([0-9a-fA-F-]{36})", inc.notes)
                     if m_pat:
+                        # Bắt ValueError khi trích xuất mã bệnh nhân UUID từ chuỗi PATIENT trong notes tránh sập quá trình nạp ngữ cảnh
                         try:
                             ep_id = UUID(m_pat.group(1))
                         except ValueError:
@@ -516,6 +520,7 @@ class CRUDIncident:
         obj = Incident(**data)
         db.add(obj)
         await db.flush()
+        # Bắt lỗi xóa cache sự cố trên Redis khi tạo sự cố mới để lỗi cache không làm thất bại ghi DB
         try:
             from app.services.redis import redis_service
             await redis_service.invalidate_incidents_cache()
@@ -554,6 +559,7 @@ class CRUDIncident:
             missing = [tag for tag in preserved_tags if tag not in notes]
             incident.notes = f"{'|'.join(missing)} | {notes}" if missing else notes
         incident.acknowledged_at = datetime.now(timezone.utc)
+        # Chỉ gán trường acknowledged_by khi có mã người xác nhận tránh ghi đè None vào người xử lý sự cố
         if acknowledged_by:
             incident.acknowledged_by = acknowledged_by
         await db.flush()

@@ -104,12 +104,14 @@ export const AppointmentHistoryLine: React.FC<Props> = ({ appointmentId, lastEve
   const sub = isDarkMode ? '#94A3B8' : '#64748B';
   const main = isDarkMode ? '#E2E8F0' : '#334155';
 
+  // Đóng mở dòng lịch sử lịch hẹn và gọi API tải danh sách sự kiện khi người dùng mở xem chi tiết.
   const toggle = async () => {
     const next = !open;
     setOpen(next);
     if (!next) return;
     setLoading(true);
     setError(false);
+    // Gọi API lấy lịch sử lịch hẹn theo patientId hoặc bác sĩ, bắt lỗi mạng để bật cờ error hiển thị trạng thái lỗi.
     try {
       const url = patientId
         ? `/patients/${patientId}/appointments/${appointmentId}/history`

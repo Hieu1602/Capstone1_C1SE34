@@ -1,3 +1,4 @@
+// Modal quét mã QR và mã vạch thiết bị dùng webcam trình duyệt getUserMedia kèm nhập tay dự phòng.
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -46,6 +47,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
 
   // Khởi động Camera Webcam trên trình duyệt
   const startCamera = async () => {
+    // Mở luồng webcam trình duyệt và bắt lỗi từ chối quyền hoặc thiết bị bận để báo người dùng.
     try {
       setCameraError(null);
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -80,6 +82,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     }
   };
 
+  // Dừng timer quét mã và giải phóng toàn bộ track của webcam khi đóng hoặc quét xong.
   const stopCamera = () => {
     if (scanTimerRef.current) {
       clearInterval(scanTimerRef.current);
@@ -91,12 +94,14 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     }
   };
 
+  // Đảo trạng thái đèn flash và gửi cấu hình bật tắt torch tới track video webcam nếu hỗ trợ.
   const toggleFlash = async () => {
     const nextState = !isFlashOn;
     setIsFlashOn(nextState);
     if (streamRef.current) {
       const track = streamRef.current.getVideoTracks()[0];
       if (track) {
+        // Thử bật tắt đèn torch trên track video và bỏ qua lỗi nếu trình duyệt hoặc phần cứng không hỗ trợ.
         try {
           const capabilities = (track.getCapabilities ? track.getCapabilities() : {}) as any;
           if (capabilities?.torch) {
@@ -111,6 +116,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     }
   };
 
+  // Tắt đèn flash, dừng luồng camera và gọi callback đóng modal quét mã QR.
   const handleClose = () => {
     setIsFlashOn(false);
     stopCamera();
@@ -155,6 +161,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
 
     let detector: any = null;
     if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+      // Khởi tạo BarcodeDetector với các định dạng mã vạch hỗ trợ và bỏ qua lỗi nếu trình duyệt không tương thích.
       try {
         detector = new (window as any).BarcodeDetector({
           formats: ['code_128', 'code_39', 'code_93', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf'],
@@ -168,6 +175,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
       if (!videoRef.current || videoRef.current.readyState < 2 || scanned) return;
 
       if (detector) {
+        // Nhận diện mã QR hoặc mã vạch từ khung hình video để phân tích thiết bị và bỏ qua lỗi khung hình.
         try {
           const barcodes = await detector.detect(videoRef.current);
           if (barcodes && barcodes.length > 0) {
@@ -192,8 +200,10 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     return () => clearInterval(interval);
   }, [visible, hasPermission, scanned]);
 
+  // Kiểm tra mã S/N nhập tay, chặn mã rỗng hoặc nhầm địa chỉ MAC trước khi trả về thiết bị.
   const handleManualSubmit = () => {
     const trimmed = manualCode.trim();
+    // Chặn gửi khi người dùng chưa nhập mã S/N ở đáy camera và bật cảnh báo lỗi nhập liệu.
     if (!trimmed) {
       const msg = 'Vui lòng nhập mã vạch S/N ở đáy camera.';
       setManualError(msg);

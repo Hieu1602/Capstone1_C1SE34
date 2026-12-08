@@ -109,6 +109,7 @@ class VideoRingBuffer:
         Returns:
             True nếu lưu thành công
         """
+        # Kiểm tra thư viện OpenCV trước khi xuất video sự cố và trả về False nếu môi trường thiếu cv2
         try:
             import cv2  # type: ignore
         except ImportError:
@@ -150,6 +151,7 @@ class VideoRingBuffer:
         Returns:
             Danh sách đường dẫn các ảnh đã lưu thành công
         """
+        # Kiểm tra thư viện OpenCV trước khi trích xuất ảnh bằng chứng sự cố và trả về danh sách rỗng nếu thiếu
         try:
             import cv2  # type: ignore
         except ImportError:

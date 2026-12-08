@@ -1,3 +1,4 @@
+// Trình phát video lưu trữ trên nền tảng Web hỗ trợ luồng HLS qua hls.js hoặc phát trực tiếp.
 import React, { useEffect, useRef } from "react";
 import Hls from "hls.js";
 import type { ArchivePlayerProps } from "./ArchivePlayer";
@@ -11,6 +12,7 @@ export default function ArchivePlayer({ uri, startAt = 0, onEnd, onError, onProg
     const lastProgressAt = useRef(0);
     const pendingSeek = useRef<number | null>(startAt > 0 ? startAt : null);
     latest.current = { onError, startAt, paused };
+    // Khởi tạo hls.js hoặc gắn trực tiếp nguồn video khi URI đổi và dọn dẹp luồng lúc unmount.
     useEffect(() => {
         const video = player.current!;
         let stream: any | undefined;
@@ -46,6 +48,7 @@ export default function ArchivePlayer({ uri, startAt = 0, onEnd, onError, onProg
             video.load();
         };
     }, [uri, hls]);
+    // Đồng bộ tua video HTML ngay khi startAt hoặc seekVersion đổi nếu metadata đã sẵn sàng trên web.
     useEffect(() => {
         const video = player.current;
         pendingSeek.current = startAt;
@@ -55,6 +58,7 @@ export default function ArchivePlayer({ uri, startAt = 0, onEnd, onError, onProg
             pendingSeek.current = null;
         }
     }, [startAt, seekVersion]);
+    // Đồng bộ trạng thái phát hoặc tạm dừng của thẻ video trên web theo biến paused truyền vào.
     useEffect(() => {
         if (paused) player.current?.pause();
         else void player.current?.play().catch(() => {});

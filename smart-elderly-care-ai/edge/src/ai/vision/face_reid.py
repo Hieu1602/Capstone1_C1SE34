@@ -213,6 +213,7 @@ def _load_sface():
     """Nạp YuNet (phát hiện mặt + 5 điểm mốc) và SFace (embedding) một lần; None nếu thiếu model."""
     global _sface_models
     if _sface_models is None:
+        # Bắt lỗi thiếu file ONNX hoặc OpenCV cũ khi nạp YuNet và SFace để fallback về đặc trưng HOG cũ.
         try:
             import cv2  # type: ignore
             det = cv2.FaceDetectorYN.create(str(_MODEL_DIR / _YUNET), "", (320, 320), 0.7)
@@ -366,6 +367,7 @@ class FaceReIDManager:
 
     def save_cache(self) -> None:
         """Lưu danh sách khuôn mặt vào file JSON để chạy offline."""
+        # Bắt lỗi quyền ghi hoặc đường dẫn khi lưu cache vector khuôn mặt JSON xuống đĩa để tránh gián đoạn hệ thống.
         try:
             self.cache_file.parent.mkdir(parents=True, exist_ok=True)
             data_to_save = {}
@@ -385,6 +387,7 @@ class FaceReIDManager:
         """Đọc danh sách khuôn mặt từ file JSON."""
         if not self.cache_file.exists():
             return
+        # Bắt lỗi đọc hoặc giải mã JSON cache khuôn mặt bị hỏng để tiếp tục chạy và đồng bộ lại sau.
         try:
             with open(self.cache_file, "r", encoding="utf-8") as f:
                 data = json.load(f)

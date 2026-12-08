@@ -69,6 +69,7 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     | null
   >(null);
 
+  // Tự động ẩn thông báo thao tác đơn thuốc thành công sau 3,5 giây và dọn timer khi trạng thái đổi.
   useEffect(() => {
     if (!successMsg) return;
     const t = setTimeout(() => setSuccessMsg(null), 3500);
@@ -101,6 +102,7 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
   const dailySchedule = buildDailyDoseSchedule(group.items);
   const allSpeakerOn = group.items.every((m) => m.enable_speaker_reminder);
 
+  // Mở chế độ sửa tên đơn, lời dặn và thời gian điều trị, đồng thời đóng các form sửa thuốc đang mở.
   const openMetaEditor = () => {
     setMetaTitle(group.title);
     setMetaNotes(group.generalNotes || '');
@@ -111,14 +113,17 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     setIsAddingMed(false);
   };
 
+  // Chặn thao tác trùng khi đang xử lý, kiểm tra tên đơn thuốc và lưu thay đổi metadata cho cả nhóm thuốc.
   const handleSaveMeta = async () => {
     if (!patientId || busyId) return;
+    // Chặn lưu thông tin chung đơn thuốc và báo lỗi ngay nếu bác sĩ để trống tên đơn hoặc chẩn đoán.
     if (!metaTitle.trim()) {
       setErrorMsg('Vui lòng nhập tên đơn / chẩn đoán.');
       return;
     }
     setErrorMsg(null);
     setBusyId('save-meta');
+    // Cập nhật đồng loạt metadata các thuốc trong đơn qua API và bắt lỗi nếu lưu thất bại.
     try {
       const startIso = metaStartDate ? new Date(`${metaStartDate}T08:00:00`).toISOString() : undefined;
       const endIso = metaEndDate ? new Date(`${metaEndDate}T23:59:59`).toISOString() : undefined;
@@ -142,6 +147,7 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     }
   };
 
+  // Nạp dữ liệu thuốc cần sửa vào form cục bộ với giá trị mặc định an toàn và đóng các editor khác.
   const openMedEditor = (rx: PrescriptionItem) => {
     setEditingMedId(rx.id);
     setMedName(rx.medication_name || '');
@@ -155,6 +161,7 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     setIsAddingMed(false);
   };
 
+  // Thêm hoặc bỏ giờ uống thuốc trong danh sách nhưng chặn bỏ giờ cuối cùng để luôn giữ ít nhất một mốc.
   const toggleTimeIn = (list: string[], setList: (v: string[]) => void, t: string) => {
     if (list.includes(t)) {
       if (list.length <= 1) return;
@@ -164,6 +171,7 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     }
   };
 
+  // Phân tích chuỗi giờ uống thuốc tự nhập, báo lỗi nếu sai định dạng hoặc thêm giờ mới vào danh sách.
   const addCustomTimeTo = (
     raw: string,
     list: string[],
@@ -171,6 +179,7 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     clearInput: () => void
   ) => {
     const parsed = parseCustomTime(raw);
+    // Dừng thêm giờ uống thuốc và hiển thị thông báo lỗi ngay khi chuỗi giờ nhập vào không đúng chuẩn HH:mm.
     if (parsed.error) {
       setErrorMsg(parsed.error);
       return;
@@ -182,14 +191,17 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     clearInput();
   };
 
+  // Kiểm tra tên thuốc, khóa nút tránh gửi trùng và gọi API lưu chỉnh sửa cho một thuốc trong đơn.
   const handleSaveMed = async (rx: PrescriptionItem) => {
     if (!patientId || busyId) return;
+    // Ngăn gọi API cập nhật thuốc và hiện thông báo lỗi nếu người dùng xóa trống tên thuốc.
     if (!medName.trim()) {
       setErrorMsg('Vui lòng nhập tên thuốc.');
       return;
     }
     setErrorMsg(null);
     setBusyId(`save-${rx.id}`);
+    // Gọi API cập nhật thông tin thuốc, làm mới danh sách khi thành công và bắt lỗi mạng để báo người dùng.
     try {
       await doctorApi.updatePrescription(patientId, rx.id, {
         medication_name: medName.trim(),
@@ -209,14 +221,17 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     }
   };
 
+  // Xác thực tên thuốc mới, chống bấm lưu nhiều lần và gửi yêu cầu thêm thuốc vào đơn hiện tại.
   const handleAddMedToOrder = async () => {
     if (!patientId || busyId) return;
+    // Chặn tạo thuốc mới trong đơn và hiển thị lỗi khi trường tên thuốc đang bị bỏ trống.
     if (!newMed.medication_name.trim()) {
       setErrorMsg('Vui lòng nhập tên thuốc.');
       return;
     }
     setErrorMsg(null);
     setBusyId('add-med');
+    // Gọi API thêm thuốc mới vào đơn, đặt lại form khi xong và bắt lỗi nếu server từ chối yêu cầu.
     try {
       await doctorApi.createPrescription(patientId, {
         diagnosis: group.title,
@@ -241,10 +256,12 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     }
   };
 
+  // Đảo trạng thái loa nhắc cho các thuốc chưa đồng bộ trong đơn để bật hoặc tắt nhắc loa cả đơn.
   const handleToggleGroupSpeaker = async () => {
     if (!patientId || busyId) return;
     setErrorMsg(null);
     setBusyId('group-speaker');
+    // Gửi tuần tự yêu cầu bật tắt nhắc loa từng thuốc trong đơn và luôn giải phóng khóa busyId trong finally.
     try {
       for (const med of group.items) {
         if (Boolean(med.enable_speaker_reminder) === allSpeakerOn) {
@@ -258,11 +275,13 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
     }
   };
 
+  // Xử lý xác nhận xóa toàn bộ đơn thuốc hoặc từng thuốc lẻ và ngăn thao tác trùng khi đang gọi API.
   const handleConfirmDelete = async () => {
     if (!patientId || !confirmTarget || busyId) return;
     setErrorMsg(null);
     if (confirmTarget.type === 'group') {
       setBusyId('group-delete');
+      // Xóa đồng loạt mọi thuốc thuộc đơn qua API và bắt lỗi nếu thất bại để đóng hộp thoại xác nhận.
       try {
         await Promise.all(group.items.map((m) => doctorApi.deletePrescription(patientId, m.id)));
         setConfirmTarget(null);
@@ -279,6 +298,7 @@ export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyPr
 
     const med = confirmTarget.med;
     setBusyId(med.id);
+    // Gọi API xóa một thuốc khỏi đơn, làm mới danh sách và luôn tắt trạng thái bận trong khối finally.
     try {
       await doctorApi.deletePrescription(patientId, med.id);
       setConfirmTarget(null);

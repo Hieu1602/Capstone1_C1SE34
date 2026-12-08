@@ -61,6 +61,7 @@ def _read_sampled_frames(clip_path: Path, stride: int = 3, max_frames: int = 90)
     cap = cv2.VideoCapture(str(clip_path))
     frames: list[np.ndarray] = []
     idx = 0
+    # Đọc và lấy mẫu khung hình từ VideoCapture theo stride đến khi đủ số lượng và luôn giải phóng cap ở finally.
     try:
         while len(frames) < max_frames:
             ok, frame = cap.read()
@@ -89,6 +90,7 @@ def _read_laptop_temp_celsius() -> float | None:
     )
     if res.returncode != 0 or not res.stdout.strip():
         return None
+    # Chuyển đổi chuỗi nhiệt độ ACPI từ phần mười độ Kelvin sang độ C, trả None nếu ValueError khi đọc dữ liệu.
     try:
         tenths_kelvin = float(res.stdout.strip().splitlines()[-1])
         return round((tenths_kelvin / 10.0) - 273.15, 2)
@@ -100,6 +102,7 @@ def _read_laptop_temp_celsius() -> float | None:
 def _is_local_host(host: str) -> bool:
     if not host or host == "localhost":
         return True
+    # Phân tích chuỗi địa chỉ IP để xác định loopback hoặc mạng nội bộ, trả False nếu ValueError do là hostname.
     try:
         ip = ipaddress.ip_address(host)
         return ip.is_loopback or ip.is_private
@@ -277,8 +280,10 @@ def test_tc_fc13_05_raw_video_stays_local_no_external_egress(shared_detector: Po
     outbound_hosts: list[tuple[str, int]] = []
     orig_create = socket.create_connection
 
+    # Hàm theo dõi socket.create_connection để ghi nhận kết nối mạng và chặn mọi kết nối ra ngoài mạng cục bộ.
     def spy_create(address, *args, **kwargs):
         outbound_hosts.append((str(address[0]), int(address[1])))
+        # Chặn và làm thất bại bài kiểm thử ngay nếu phát hiện luồng xử lý video kết nối tới máy chủ ngoài nội bộ.
         if not _is_local_host(str(address[0])):
             raise AssertionError(f"Forbidden non-local connection during video loop: {address}")
         return orig_create(address, *args, **kwargs)
@@ -356,10 +361,12 @@ def test_tc_fc13_06_offline_fall_detection_and_local_evidence_queue(shared_detec
         orig_save_clip = ring.save_clip
         orig_save_snaps = ring.save_incident_snapshots
 
+        # Hàm bọc save_clip để ghi lại đường dẫn tệp video tạm được tạo nhằm xác nhận và dọn dẹp sau kiểm thử.
         def track_clip(out_path, **kw):
             created_tmp_files.append(Path(out_path))
             return orig_save_clip(out_path, **kw)
 
+        # Hàm bọc save_incident_snapshots để thu thập danh sách đường dẫn ảnh chụp tạm phục vụ kiểm tra tồn tại và dọn dẹp.
         def track_snaps(base):
             paths = orig_save_snaps(base)
             created_tmp_files.extend(Path(p) for p in paths)
@@ -375,6 +382,7 @@ def test_tc_fc13_06_offline_fall_detection_and_local_evidence_queue(shared_detec
         manifest_path = next(Path(tmp).glob("*.json"))
         orig_deliver = archive._deliver
 
+        # Hàm bọc _deliver đặt cờ dừng luồng tải lên sau một lượt để kiểm tra trạng thái manifest khi tải lên thất bại.
         def fail_deliver(manifest):
             archive.upload_stop.set()
             return orig_deliver(manifest)
@@ -528,6 +536,7 @@ def test_tc_fc13_10_acceptance_fall_and_privacy_end_to_end_laptop(shared_detecto
 
     egress_attempts: list[str] = []
 
+    # Hàm giả lập chặn kết nối socket để kiểm thử phát hiện ngã ngoại tuyến và ghi nhận nỗ lực gửi ra ngoài.
     def spy_connect(address, *args, **kwargs):
         egress_attempts.append(str(address[0]))
         raise OSError("Simulated offline isolation")

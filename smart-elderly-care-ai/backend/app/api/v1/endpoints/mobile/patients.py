@@ -51,6 +51,7 @@ async def list_patients(
 
     # Thử lấy nhanh từ Redis Cache
     from app.services.redis import redis_service
+    # Lấy danh sách bệnh nhân từ Redis cache để tăng tốc phản hồi và âm thầm chuyển sang truy vấn DB nếu lỗi
     try:
         cached = await redis_service.get_cached_patients_list(cache_key)
         if cached is not None:
@@ -151,10 +152,12 @@ async def create_patient(
     """
     Thêm một người cao tuổi mới vào căn nhà (> 1 người cao tuổi/nhà).
     """
+    # Chặn yêu cầu tạo hồ sơ bệnh nhân bằng mã HTTP 401 nếu người dùng chưa đăng nhập hợp lệ
     if not current_user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Yêu cầu đăng nhập")
 
     house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+    # Trả về lỗi HTTP 404 nếu không lấy hoặc khởi tạo được căn nhà mặc định cho người dùng hiện tại
     if not house:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy căn nhà")
 
@@ -196,10 +199,12 @@ async def delete_patient(
     Xóa hồ sơ người cao tuổi (khi qua đời hoặc không còn chăm sóc).
     Tự động giải phóng các thiết bị đang gán (devices.elderly_id = NULL).
     """
+    # Chặn truy cập bằng lỗi HTTP 401 nếu chưa xác thực người dùng trước khi kiểm tra UUID hồ sơ
     if not current_user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Yêu cầu đăng nhập")
 
     import uuid
+    # Kiểm tra và ép kiểu tham số patient_id sang UUID, trả về lỗi HTTP 400 nếu mã định dạng không hợp lệ
     try:
         p_uuid = uuid.UUID(patient_id)
     except (ValueError, TypeError):
@@ -207,10 +212,12 @@ async def delete_patient(
 
     from app.models.elderly_profile import ElderlyProfile
     profile = await db.get(ElderlyProfile, p_uuid)
+    # Kiểm tra hồ sơ người cao tuổi có tồn tại trước khi xóa, trả về HTTP 404 nếu không tìm thấy
     if not profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hồ sơ người cao tuổi không tồn tại")
 
     success = await crud_elderly.delete_profile(db, profile_id=p_uuid)
+    # Bắt kết quả xóa hồ sơ thất bại từ tầng CRUD để trả về mã lỗi HTTP 500 trước khi xóa cache
     if not success:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Không thể xóa hồ sơ")
 
@@ -247,6 +254,7 @@ async def get_patient_medical_record(
 
     house_id = None
     patient_uuid = None
+    # Thử ép kiểu patient_id sang UUID để tra cứu hồ sơ bệnh nhân, bỏ qua nếu chuỗi không phải UUID
     try:
         patient_uuid = uuid.UUID(patient_id)
     except (ValueError, TypeError):
@@ -266,8 +274,10 @@ async def get_patient_medical_record(
     if current_user and current_user.role not in ("admin", "doctor"):
         if house_id:
             house = await db.get(House, house_id)
+            # Kiểm tra quyền xem sức khỏe của thành viên không phải chủ nhà trước khi trả bệnh án, thiếu thì 403.
             if house and house.owner_id != current_user.id:
                 member = await crud_house.get_member_by_user(db, house.id, current_user.id)
+                # Chặn xem hồ sơ bệnh án bằng HTTP 403 khi thành viên không tồn tại hoặc thiếu quyền xem sức khỏe.
                 if not member or not member.can_view_health:
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
@@ -288,6 +298,7 @@ async def _notify_doctors_medical_record_background(
     detail_parts: list[str],
 ) -> None:
     """Tạo thông báo Incident, WS và FCM cho bác sĩ phụ trách ở background để không chặn HTTP PUT."""
+    # Chạy tác vụ nền mở phiên DB mới để tạo thông báo Incident và gửi bác sĩ khi hồ sơ được cập nhật
     try:
         import json
         from sqlalchemy import select, or_
@@ -335,11 +346,13 @@ async def _notify_doctors_medical_record_background(
                 db.add(new_incident)
                 created_incidents.append((doc, new_incident))
 
+            # Thoát sớm khỏi tác vụ nền nếu không có bác sĩ phụ trách nào khác cần tạo cảnh báo bệnh án.
             if not created_incidents:
                 return
             await db.commit()
 
             for doc, inc in created_incidents:
+                # Đẩy thông báo cập nhật bệnh án qua WebSocket tới các client đang kết nối mà không làm sập tác vụ nền.
                 try:
                     from app.api.websockets.vitals_ws import alert_clients
                     ws_payload = json.dumps({
@@ -356,6 +369,7 @@ async def _notify_doctors_medical_record_background(
                         },
                     }, ensure_ascii=False)
                     for client_ws in list(alert_clients):
+                        # Gửi payload cảnh báo qua từng kết nối WebSocket và tự dọn client bị đứt kết nối khỏi danh sách.
                         try:
                             await client_ws.send_text(ws_payload)
                         except Exception:
@@ -364,7 +378,9 @@ async def _notify_doctors_medical_record_background(
                 except Exception:
                     pass
 
+                # Chỉ gửi thông báo đẩy FCM về cập nhật hồ sơ bệnh án khi tài khoản bác sĩ có token thiết bị.
                 if doc.fcm_token:
+                    # Gửi thông báo đẩy FCM báo cập nhật bệnh án cho bác sĩ và bỏ qua nếu dịch vụ FCM lỗi.
                     try:
                         # pyrefly: ignore[missing-module-attribute]
                         from app.services.notification.fcm_service import send_fcm_notification
@@ -401,6 +417,7 @@ async def update_patient_medical_record(
 
     house_id = None
     patient_uuid = None
+    # Thử chuyển đổi patient_id sang UUID phục vụ truy vấn chi tiết hồ sơ, bỏ qua ngoại lệ sai định dạng
     try:
         patient_uuid = uuid.UUID(patient_id)
     except (ValueError, TypeError):
@@ -417,8 +434,10 @@ async def update_patient_medical_record(
         if target_profile:
             house_id = target_profile.house_id
 
+    # Lấy căn nhà mặc định theo tài khoản hiện tại nếu thiếu house_id và trả lỗi HTTP 404 nếu chưa có nhà
     if not house_id and current_user:
         house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+        # Trả về HTTP 404 khi người dùng chưa thuộc căn nhà nào để gắn với hồ sơ bệnh án.
         if not house:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -432,8 +451,10 @@ async def update_patient_medical_record(
             if not house:
                 from app.models.house import House
                 house = await db.get(House, house_id)
+            # Bắt buộc thành viên không phải chủ nhà phải có quyền quản lý hồ sơ trước khi sửa bệnh án.
             if house and house.owner_id != current_user.id:
                 member = await crud_house.get_member_by_user(db, house.id, current_user.id)
+                # Từ chối sửa hồ sơ bệnh án bằng HTTP 403 khi thành viên không có quyền quản lý bản ghi.
                 if not member or not member.can_manage_records:
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
@@ -447,6 +468,7 @@ async def update_patient_medical_record(
         house_id=house_id,
     )
 
+    # Kiểm tra bản ghi hồ sơ y tế sau truy vấn có tồn tại không, trả về lỗi HTTP 404 nếu thiếu
     if not res_record:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -529,25 +551,31 @@ async def enroll_patient_face(
     Chấp nhận tệp ảnh tải lên (JPG / PNG) từ điện thoại hoặc máy tính.
     """
     house_id = None
+    # Xác định căn nhà mặc định của người dùng đang đăng nhập và trả lỗi HTTP 404 nếu chưa tham gia nhà nào
     if current_user:
         house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+        # Chặn đăng ký khuôn mặt bằng HTTP 404 nếu tài khoản hiện tại chưa tham gia căn nhà nào.
         if not house:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Bạn chưa tham gia căn nhà nào.",
             )
         house_id = house.id
+        # Kiểm tra thành viên không phải chủ nhà, bác sĩ hay admin phải có quyền quản lý mới được đăng ký ảnh.
         if current_user.role not in ("admin", "doctor") and house.owner_id != current_user.id:
             member = await crud_house.get_member_by_user(db, house.id, current_user.id)
+            # Chặn cập nhật khuôn mặt bằng HTTP 403 nếu thành viên trong nhà không được cấp quyền quản lý hồ sơ.
             if not member or not member.can_manage_records:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Chỉ Người sở hữu hoặc Bác sĩ phụ trách mới có quyền cập nhật khuôn mặt người cao tuổi.",
                 )
 
+    # Kiểm tra tệp ảnh khuôn mặt đầu vào có rỗng không, trả về lỗi HTTP 400 nếu thiếu ảnh chân dung
     if not file:
         raise HTTPException(status_code=400, detail="Vui lòng cung cấp tệp ảnh chân dung khuôn mặt.")
 
+    # Đọc dữ liệu bytes từ tệp ảnh tải lên và gọi đăng ký khuôn mặt, trả lỗi HTTP 400 nếu sai định dạng
     try:
         if hasattr(file, "read"):
             content = await file.read()
@@ -586,6 +614,7 @@ async def get_enrolled_faces(
 
     authenticate_ingest(device_id, authorization)
     camera = await db.get(Device, device_id)
+    # Kiểm tra thiết bị có phải CAMERA đã gán vào căn nhà không, trả về HTTP 404 nếu chưa cấu hình
     if not camera or camera.device_type != "CAMERA" or not camera.house_id:
         raise HTTPException(status_code=404, detail="Camera is not assigned to a house")
 
@@ -617,13 +646,16 @@ async def _ensure_house_access(
 
     house = await db.get(House, house_id)
     owner_id = getattr(house, "owner_id", None) if house else None
+    # Kiểm tra quyền thành viên ACTIVE đối với người không phải chủ hộ để chặn xem lịch khám bằng lỗi HTTP 403
     if house and owner_id is not None and owner_id != current_user.id:
         member = await crud_house.get_member_by_user(db, house.id, current_user.id)
+        # Chặn truy cập lịch khám bằng HTTP 403 nếu không phải thành viên hoặc trạng thái thành viên chưa kích hoạt.
         if not member or getattr(member, "status", "ACTIVE") != "ACTIVE":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Bạn không có quyền truy cập lịch khám của hộ gia đình này.",
             )
+        # Từ chối quyền xem lịch khám bằng HTTP 403 khi thành viên bị tắt quyền xem thông tin sức khỏe.
         if not require_manage and getattr(member, "can_view_health", True) is False:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -637,6 +669,7 @@ async def _ensure_house_access(
                 or role_in_house in ("OWNER", "CAREGIVER", "DOCTOR")
                 or perms in ("ADMIN", "EDIT", "OPERATOR")
             )
+            # Trả về HTTP 403 nếu thành viên thiếu quyền quản lý hồ sơ để đặt, sửa hoặc xác nhận lịch khám.
             if not can_manage:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -681,8 +714,10 @@ async def _resolve_assigned_doctor(
 def _map_patient_apt_error(exc: ValueError) -> HTTPException:
     msg = str(exc)
     low = msg.lower()
+    # Ánh xạ chuỗi thông báo lỗi nghiệp vụ sang mã HTTP 404 khi thiếu dữ liệu, 409 khi trùng lịch hoặc 400
     if "không tìm thấy" in low:
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=msg)
+    # Kiểm tra thông báo lỗi trùng lịch hoặc khung giờ để trả về HTTP 409 Conflict thay vì 400.
     if "trùng" in low or "đã có lịch khám" in low or "khung giờ này" in low:
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=msg)
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
@@ -697,16 +732,19 @@ async def _load_family_owned_appointment(
 ):
     from app.crud.crud_appointment import crud_appointment
 
+    # Ép kiểu UUID cho mã bệnh nhân và chặn chuỗi sai định dạng bằng lỗi HTTP 400.
     try:
         patient_uuid = uuid.UUID(patient_id)
     except (ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID bệnh nhân không hợp lệ.")
+    # Ép kiểu UUID cho mã lịch khám cần tải và báo HTTP 400 nếu sai định dạng.
     try:
         apt_uuid = uuid.UUID(appointment_id)
     except (ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID lịch khám không hợp lệ.")
 
     existing = await crud_appointment.get_by_id(db, apt_uuid)
+    # Chặn truy cập bằng HTTP 404 khi lịch khám không tồn tại hoặc không thuộc bệnh nhân này.
     if not existing or existing.patient_id != patient_uuid:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch khám yêu cầu.")
 
@@ -719,6 +757,7 @@ async def _load_family_owned_appointment(
         or "[BS dời lịch]" in notes_str
     )
     is_family_created = existing.created_by is not None and existing.created_by != existing.doctor_id
+    # Ngăn gia đình hủy hoặc dời lịch chưa xác nhận do bác sĩ tạo bằng lỗi HTTP 403.
     if not is_family_created and not is_confirmed_or_negotiating:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -735,6 +774,7 @@ async def _load_family_owned_appointment(
             detail="Bạn không có quyền thao tác trên lịch khám này.",
         )
 
+    # Chặn sửa hoặc hủy bằng HTTP 400 nếu lịch khám không ở trạng thái sắp tới hoặc đã xác nhận.
     if existing.status not in ("UPCOMING", "CONFIRMED"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -758,12 +798,14 @@ async def get_patient_doctor_busy_slots(
     from app.models.appointment import Appointment
     from app.models.elderly_profile import ElderlyProfile
 
+    # Chuyển mã bệnh nhân sang UUID khi lấy giờ bận bác sĩ, báo HTTP 400 nếu sai định dạng.
     try:
         patient_uuid = uuid.UUID(patient_id)
     except (ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID bệnh nhân không hợp lệ.")
 
     profile = await db.get(ElderlyProfile, patient_uuid)
+    # Trả về HTTP 404 khi không tìm thấy hồ sơ người cao tuổi để tra giờ bận bác sĩ.
     if not profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
 
@@ -820,6 +862,7 @@ async def get_patient_appointments(
     from app.crud.crud_appointment import build_appointment_response, crud_appointment
     from app.models.elderly_profile import ElderlyProfile
 
+    # Kiểm tra định dạng UUID của mã bệnh nhân trước khi truy vấn danh sách lịch khám, lỗi trả 400.
     try:
         patient_uuid = uuid.UUID(patient_id)
     except (ValueError, TypeError):
@@ -863,12 +906,14 @@ async def get_patient_appointment_history(
 ):
     from app.crud.crud_appointment import crud_appointment
 
+    # Xác thực đồng thời UUID bệnh nhân và lịch khám trước khi xem lịch sử, lỗi trả HTTP 400.
     try:
         patient_uuid = uuid.UUID(patient_id)
         apt_uuid = uuid.UUID(appointment_id)
     except (ValueError, TypeError):
         raise HTTPException(status_code=400, detail="ID không hợp lệ.")
     existing = await crud_appointment.get_by_id(db, apt_uuid)
+    # Trả về HTTP 404 khi tra lịch sử của lịch khám không tồn tại hoặc sai bệnh nhân.
     if not existing or existing.patient_id != patient_uuid:
         raise HTTPException(status_code=404, detail="Không tìm thấy lịch khám yêu cầu.")
     await _ensure_house_access(db, current_user, existing.house_id)
@@ -903,12 +948,14 @@ async def request_patient_appointment(
     from sqlalchemy import select
 
     target_id_str = patient_id or appointment_in.patient_id
+    # Kiểm tra UUID bệnh nhân khi đặt lịch khám mới và chặn mã sai định dạng với HTTP 400.
     try:
         patient_uuid = uuid.UUID(target_id_str)
     except (ValueError, TypeError):
         raise HTTPException(status_code=400, detail="ID bệnh nhân không hợp lệ.")
 
     target_profile = await db.get(ElderlyProfile, patient_uuid)
+    # Báo lỗi HTTP 404 khi người nhà đặt lịch khám cho hồ sơ người cao tuổi không tồn tại.
     if not target_profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
 
@@ -922,6 +969,7 @@ async def request_patient_appointment(
 
     created_by = current_user.id if current_user else None
 
+    # Tạo chuỗi lịch khám mới và ánh xạ lỗi nghiệp vụ sang mã HTTP 400, 404 hoặc 409.
     try:
         root_apt, _, _ = await crud_appointment.create_appointment_series(
             db=db,
@@ -961,6 +1009,7 @@ async def request_patient_appointment(
             db.add(incident)
             await db.commit()
             await db.refresh(incident)
+            # Làm mới cache sự cố trên Redis sau khi đặt lịch khám và bỏ qua lỗi kết nối Redis.
             try:
                 from app.services.redis import redis_service
                 await redis_service.invalidate_incidents_cache()
@@ -1044,6 +1093,7 @@ async def update_patient_appointment(
         or appointment_in.location is not None
     )
 
+    # Cập nhật hoặc dời lịch khám và chuyển đổi lỗi trùng giờ, dữ liệu sai sang HTTP tương ứng.
     try:
         updated = await crud_appointment.update_appointment(
             db=db,
@@ -1055,6 +1105,7 @@ async def update_patient_appointment(
     except ValueError as e:
         raise _map_patient_apt_error(e)
 
+    # Trả về HTTP 404 nếu lịch khám cần cập nhật hoặc dời không còn tồn tại trong hệ thống.
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch khám yêu cầu.")
     await appointment_history.record(db, updated, "UPDATED", current_user, before=before)
@@ -1066,6 +1117,7 @@ async def update_patient_appointment(
     scheduled_str = format_vn_dt(updated.scheduled_at, "thời gian đã hẹn")
     notify_msg = f"🗓️ {req_user_name} đã dời lịch khám của {patient_name} sang {scheduled_str}."
 
+    # Tìm thiết bị đại diện để lưu sự cố dời lịch và gửi thông báo nhưng bỏ qua nếu lỗi.
     try:
         dev_stmt = (
             select(Device.id).where(Device.house_id == updated.house_id).limit(1)
@@ -1092,6 +1144,7 @@ async def update_patient_appointment(
             await db.commit()
             await db.refresh(resched_inc)
             inc_id_str = str(resched_inc.id)
+            # Xóa cache sự cố trên Redis sau khi dời lịch khám và không để lỗi cache chặn phản hồi.
             try:
                 from app.services.redis import redis_service
                 await redis_service.invalidate_incidents_cache()
@@ -1169,6 +1222,7 @@ async def cancel_patient_appointment(
     _, apt_uuid, _ = await _load_family_owned_appointment(db, patient_id, appointment_id, current_user)
     reason = (cancel_in.cancellation_reason if cancel_in else None) or "Gia đình hủy yêu cầu lịch khám"
 
+    # Thực hiện hủy lịch khám và trả về HTTP 400 nếu vi phạm điều kiện trạng thái hủy.
     try:
         cancelled = await crud_appointment.cancel_appointment(
             db=db, appointment_id=apt_uuid, cancellation_reason=reason
@@ -1176,6 +1230,7 @@ async def cancel_patient_appointment(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
+    # Trả về HTTP 404 khi không tìm thấy lịch khám cần hủy trong cơ sở dữ liệu.
     if not cancelled:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch khám yêu cầu.")
     await appointment_history.record(db, cancelled, "CANCELLED", current_user, note=reason)
@@ -1187,6 +1242,7 @@ async def cancel_patient_appointment(
     scheduled_str = format_vn_dt(cancelled.scheduled_at, "thời gian đã hẹn")
     notify_msg = f"🗓️ {req_user_name} đã hủy lịch khám cho {patient_name} vào {scheduled_str}. Lý do: {cancelled.cancellation_reason}."
 
+    # Đánh dấu đã xử lý các cảnh báo đặt hoặc dời lịch liên quan và báo hủy qua WS, FCM.
     try:
         inc_stmt = select(Incident).where(
             Incident.alert_type.in_(["APPOINTMENT_SCHEDULED", "APPOINTMENT_RESCHEDULED"]),
@@ -1200,8 +1256,10 @@ async def cancel_patient_appointment(
             inc.is_acknowledged = True
             inc.acknowledged_at = datetime.now(timezone.utc)
             inc.acknowledged_by = current_user.id if current_user else None
+        # Chỉ commit cơ sở dữ liệu khi có sự cố đặt hoặc dời lịch liên quan vừa được đánh dấu đã đọc.
         if related_incidents:
             await db.commit()
+        # Xóa cache danh sách sự cố trên Redis sau khi hủy lịch và bỏ qua nếu Redis gián đoạn.
         try:
             from app.services.redis import redis_service
             await redis_service.invalidate_incidents_cache()
@@ -1270,31 +1328,38 @@ async def _execute_confirm_appointment(
     logger = logging.getLogger("appointments")
 
     patient_uuid: Optional[uuid.UUID] = None
+    # Chỉ kiểm tra định dạng UUID mã bệnh nhân khi endpoint truyền tham số này, sai thì báo HTTP 400.
     if patient_id is not None:
+        # Xác thực chuỗi UUID của mã bệnh nhân khi xác nhận lịch khám và trả HTTP 400 nếu sai.
         try:
             patient_uuid = uuid.UUID(patient_id)
         except (ValueError, TypeError):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID bệnh nhân không hợp lệ.")
 
+    # Ép kiểu UUID cho mã lịch khám cần xác nhận và báo HTTP 400 nếu chuỗi không hợp lệ.
     try:
         apt_uuid = uuid.UUID(appointment_id)
     except (ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID lịch khám không hợp lệ.")
 
     existing = await crud_appointment.get_by_id(db, apt_uuid)
+    # Chặn xác nhận bằng HTTP 404 nếu lịch khám không tồn tại trong cơ sở dữ liệu.
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch khám yêu cầu.")
+    # Ngăn xác nhận nhầm lịch của bệnh nhân khác bằng lỗi HTTP 404 khi có truyền mã bệnh nhân.
     if patient_uuid is not None and existing.patient_id != patient_uuid:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch khám của bệnh nhân này.")
 
     await _ensure_house_access(db, current_user, existing.house_id, require_manage=True)
 
+    # Chặn xác nhận bằng HTTP 400 nếu lịch khám không còn ở trạng thái sắp tới UPCOMING.
     if existing.status != AppointmentStatusEnum.UPCOMING.value:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Chỉ có thể xác nhận lịch khám đang ở trạng thái sắp tới (UPCOMING).",
         )
 
+    # Cập nhật xác nhận lịch khám kèm báo bác sĩ và chuyển ValueError nghiệp vụ sang lỗi HTTP 400.
     try:
         apt = await notify_doctor_appointment_confirmed(
             db=db,
@@ -1304,6 +1369,7 @@ async def _execute_confirm_appointment(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
+    # Trả về HTTP 404 nếu không tìm thấy bản ghi lịch khám sau bước xác nhận với bác sĩ.
     if not apt:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch khám yêu cầu.")
     await appointment_history.record(db, apt, "CONFIRMED", current_user)

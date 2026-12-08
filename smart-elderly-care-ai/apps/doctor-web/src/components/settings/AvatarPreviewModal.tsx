@@ -24,6 +24,7 @@ export const AvatarPreviewModal: React.FC<AvatarPreviewModalProps> = ({
   onChangeAvatar,
   onResetAvatar,
 }) => {
+  // Không render portal xem trước ảnh đại diện khi modal chưa ở trạng thái mở
   if (!isOpen) return null;
 
   return createPortal(

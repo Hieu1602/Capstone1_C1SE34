@@ -60,6 +60,7 @@ const DEVICE_TYPE_DEFAULTS: Record<
 };
 /** Tra cứu ID của nhóm theo tên từ backend (Tách logic lặp lại từ lần 3 - Rule DRY) */
 const getGroupIdByName = async (name: string): Promise<string | null> => {
+  // Truy vấn danh sách nhóm thiết bị từ backend để tìm ID theo tên, trả về null khi lỗi mạng
   try {
     const res = await deviceGroupApi.listGroups();
     const target = name.trim().toLowerCase();
@@ -246,6 +247,7 @@ export const useDeviceStore = create<DeviceState>()(
       },
       setCameraStatus: (cameraId, status) =>
         set((state) => {
+          // So khớp ID hoặc deviceId dạng chuỗi để xác định đúng camera đang chọn và các thiết bị IoT cần cập nhật trạng thái
           const matches = (id?: string) => Boolean(cameraId && id && String(id) === String(cameraId));
           const isSelectedCamera = matches(state.camera.id) || matches((state.camera as any).deviceId);
           return {
@@ -276,6 +278,7 @@ export const useDeviceStore = create<DeviceState>()(
           (device as any).houseId ||
           get().house?.id ||
           undefined;
+        // Gọi API đăng ký thiết bị IoT mới lên hệ thống, cập nhật UUID chuẩn hoặc hoàn tác nếu server từ chối
         try {
           const res = await devicesApi.createDevice({
             device_id: device.id,
@@ -320,6 +323,7 @@ export const useDeviceStore = create<DeviceState>()(
             status,
             detail || err?.message,
           );
+          // Hoàn tác thiết bị đã thêm tạm vào state và ném lỗi khi API trả mã 400, 403 hoặc 409 trùng lặp
           if (status === 409 || status === 403 || status === 400) {
             // Hoàn tác thiết bị đã thêm tạm vào local state
             set((state) => ({
@@ -391,6 +395,7 @@ export const useDeviceStore = create<DeviceState>()(
                 )
               : state.iotDevices,
         }));
+        // Tạo nhóm mới hoặc gán danh sách UUID thiết bị vào nhóm trên backend rồi đồng bộ lại dữ liệu
         try {
           if (!exists) {
             await deviceGroupApi.createGroup({
@@ -436,6 +441,7 @@ export const useDeviceStore = create<DeviceState>()(
           );
         }
         set({ deviceGroups: updatedGroups, iotDevices: updatedDevices });
+        // Tìm ID nhóm theo tên cũ hoặc mới để cập nhật tên và thành viên nhóm lên backend, ghi log nếu lỗi
         try {
           const groupId =
             (await getGroupIdByName(trimmedOld)) ||
@@ -504,6 +510,7 @@ export const useDeviceStore = create<DeviceState>()(
         );
       },
       fetchHouseFromBackend: async () => {
+        // Lấy thông tin căn nhà hiện tại từ backend để cập nhật DeviceStore và xử lý riêng mã lỗi 404 hoặc lỗi mạng
         try {
           const res = await houseApi.getCurrentHouse();
           if (res.data && res.data.id) {
@@ -517,6 +524,7 @@ export const useDeviceStore = create<DeviceState>()(
                 hasHouse: true,
               },
             }));
+            // Bổ sung household_id và has_house ngược lại cho AuthStore nếu bị thiếu sau khi tải thông tin nhà từ backend
             try {
               const auth = require('./useAuthStore').useAuthStore;
               if (auth && (!auth.getState().household_id || !auth.getState().has_house)) {
@@ -532,6 +540,7 @@ export const useDeviceStore = create<DeviceState>()(
           // Chỉ xóa dữ liệu nhà khi server trả về mã HTTP 404 (chưa tham gia nhà hoặc đã bị gỡ)
           // Lỗi mạng hoặc timeout phải giữ nguyên cache để tránh nhấp nháy màn hình trống
           const status = err?.response?.status;
+          // Xóa sạch thông tin nhà, camera và thiết bị trong DeviceStore chỉ khi API trả HTTP 404 xác nhận chưa có nhà
           if (status === 404) {
             set({
               house: {
@@ -558,10 +567,12 @@ export const useDeviceStore = create<DeviceState>()(
                 streamUrl: "",
               },
             });
+            // Gọi xóa dữ liệu nhà ở AuthStore và reset HealthStore khi backend trả 404, bỏ qua lỗi nếu store chưa nạp
             try {
               const { useAuthStore } = require('./useAuthStore');
               useAuthStore.getState().clearHouseData?.();
             } catch {}
+            // Reset HealthStore khi nhà trả về 404 và bỏ qua lỗi import nhằm giữ an toàn trong lúc dọn dẹp state
             try {
               const { useHealthStore } = require('./useHealthStore');
               useHealthStore.getState().resetHealthStore?.();
@@ -572,6 +583,7 @@ export const useDeviceStore = create<DeviceState>()(
         }
       },
       fetchGroupsFromBackend: async () => {
+        // Tải danh sách tên nhóm thiết bị từ backend và giữ nguyên cache cục bộ khi mất mạng hoặc API lỗi
         try {
           const res = await deviceGroupApi.listGroups();
           if (res.data && Array.isArray(res.data)) {
@@ -582,6 +594,7 @@ export const useDeviceStore = create<DeviceState>()(
         }
       },
       fetchDevicesFromBackend: async () => {
+        // Lấy danh sách thiết bị từ API và ánh xạ loại thiết bị sang cấu hình giao diện mặc định trong store
         try {
           const res = await devicesApi.listDevices();
           if (res.data && Array.isArray(res.data)) {
@@ -675,6 +688,7 @@ export const useDeviceStore = create<DeviceState>()(
       },
       syncAllWithBackend: async () => {
         set({ isLoadingDevices: true });
+        // Đồng bộ song song nhà, nhóm và thiết bị với Promise.allSettled rồi luôn tắt cờ isLoadingDevices trong finally
         try {
           await Promise.allSettled([
             get().fetchHouseFromBackend(),

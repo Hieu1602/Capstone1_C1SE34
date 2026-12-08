@@ -121,6 +121,7 @@ class Resolver:
         for e in self.entities.values():
             for a in [e["canonical"], *e["aliases"]]:
                 k = norm(a).replace(" ", "")
+                # Phát hiện xung đột alias trùng giữa hai thực thể y tế khác nhau ngay khi nạp từ điển để sửa sớm.
                 if self.keys.get(k, e["id"]) != e["id"]:
                     raise ValueError(f"Alias trùng giữa {self.keys[k]} và {e['id']}: {a!r}")
                 self.keys[k] = e["id"]
@@ -311,6 +312,7 @@ def llm_pick(resolver: Resolver, text: str, cands: list[tuple[str, float]], mode
         model=model or os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"),
         max_tokens=100, messages=[{"role": "user", "content": prompt}],
     )
+    # Bắt lỗi regex hoặc parse JSON khi LLM chọn thực thể y tế và trả về None nếu sai định dạng.
     try:
         m = re.search(r"\{.*\}", resp.content[0].text, re.S)
         out = json.loads(m.group()) if m else {}

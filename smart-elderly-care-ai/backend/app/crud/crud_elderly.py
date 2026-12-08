@@ -71,6 +71,7 @@ def parse_valid_upcoming_appointment(val) -> Optional[str]:
     m1 = re.search(r"(\d{1,2}):(\d{2})\s*(?:ngày|-)?\s*(\d{1,2})/(\d{1,2})/(\d{4})", s)
     if m1:
         hh, mm, d, m_val, y = map(int, m1.groups())
+        # Bắt lỗi ngày giờ không hợp lệ khi phân tích lịch hẹn dạng HH:MM DD/MM/YYYY để tránh sập hàm
         try:
             dt = datetime(y, m_val, d, hh, mm)
             if dt >= now:
@@ -83,6 +84,7 @@ def parse_valid_upcoming_appointment(val) -> Optional[str]:
     m2 = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})\s*(\d{1,2}):(\d{2})", s)
     if m2:
         d, m_val, y, hh, mm = map(int, m2.groups())
+        # Bắt lỗi ngày giờ sai lịch khi phân tích lịch hẹn dạng DD/MM/YYYY HH:MM trước khi trả về kết quả
         try:
             dt = datetime(y, m_val, d, hh, mm)
             if dt >= now:
@@ -95,6 +97,7 @@ def parse_valid_upcoming_appointment(val) -> Optional[str]:
     m3 = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", s)
     if m3:
         d, m_val, y = map(int, m3.groups())
+        # Bắt lỗi ngày tháng sai lịch khi phân tích chuỗi hẹn DD/MM/YYYY theo mốc cuối ngày 23:59:59
         try:
             dt = datetime(y, m_val, d, 23, 59, 59)
             if dt >= now:
@@ -212,6 +215,7 @@ class CRUDElderly:
         """
         profile: Optional[ElderlyProfile] = None
 
+        # Bắt ValueError hoặc TypeError khi mã bệnh nhân không phải UUID để fallback sang tìm theo house_id
         try:
             val_uuid = UUID(patient_id_or_serial)
             res = await db.execute(
@@ -257,6 +261,7 @@ class CRUDElderly:
 
         if profile.conditions_json:
 
+            # Bắt lỗi parse JSON hoặc schema MedicalCondition sai định dạng nhằm tránh hỏng toàn bộ hồ sơ y tế
             try:
 
                 raw_conds = json.loads(profile.conditions_json)
@@ -286,6 +291,7 @@ class CRUDElderly:
         # 1. Tìm Bác sĩ phụ trách người cao tuổi (từ HouseMember của ngôi nhà, hoặc Lịch hẹn)
         doc_user = None
         if profile.house_id:
+            # Bắt lỗi truy vấn bác sĩ phụ trách trong thành viên nhà để fallback sang tìm theo lịch hẹn khám
             try:
                 from app.models.house import HouseMember
                 from app.models.user import User
@@ -310,6 +316,7 @@ class CRUDElderly:
                 pass
 
         if not doc_user:
+            # Bắt lỗi truy vấn bác sĩ từ lịch hẹn gần nhất để tiếp tục fallback sang bác sĩ hoạt động trong hệ thống
             try:
                 from app.models.appointment import Appointment
                 from app.models.user import User
@@ -326,6 +333,7 @@ class CRUDElderly:
                 pass
 
         if not doc_user:
+            # Bắt lỗi truy vấn bác sĩ mặc định đang hoạt động nhằm tránh làm gián đoạn việc dựng hồ sơ y tế
             try:
                 from app.models.user import User
                 doc_sys_stmt = select(User).where(User.role == "doctor", User.is_active == True).limit(1)
@@ -350,6 +358,7 @@ class CRUDElderly:
 
         # 2. Lịch tái khám sắp tới (từ DB appointments hoặc _CLINICAL_STORE)
         next_appointment_str = ""
+        # Bắt lỗi truy vấn lịch hẹn UPCOMING từ bảng Appointment để fallback sang dữ liệu lưu trong clinical_store
         try:
             from app.models.appointment import Appointment
             from datetime import timezone
@@ -441,6 +450,7 @@ class CRUDElderly:
 
         profile: Optional[ElderlyProfile] = None
 
+        # Bắt ValueError hoặc TypeError khi mã hồ sơ không phải UUID để fallback sang hồ sơ mặc định trước khi cập nhật
         try:
 
             val_uuid = UUID(patient_id_or_serial)
@@ -477,6 +487,7 @@ class CRUDElderly:
 
             if update_in.birth_year is not None:
 
+                # Bỏ qua ValueError nếu năm sinh gửi lên không ép được sang số nguyên tránh ghi đè dữ liệu lỗi
                 try:
 
                     profile.birth_year = int(update_in.birth_year)
@@ -557,6 +568,7 @@ class CRUDElderly:
                     clinical_store[p_key]["hospital"] = update_in.hospital
                 if update_in.next_appointment is not None:
                     clinical_store[p_key]["next_appointment"] = update_in.next_appointment
+                # Chỉ cập nhật ảnh đại diện bác sĩ vào clinical_store khi có trường doctor_avatar_url tránh ghi đè mất ảnh cũ
                 if update_in.doctor_avatar_url is not None:
                     clinical_store[p_key]["doctor_avatar_url"] = update_in.doctor_avatar_url
 
@@ -599,6 +611,7 @@ class CRUDElderly:
 
         profile: Optional[ElderlyProfile] = None
 
+        # Bắt ValueError hoặc TypeError nếu mã bệnh nhân không phải UUID trước khi tìm hồ sơ mặc định đăng ký mặt
         try:
 
             val_uuid = UUID(patient_id_or_serial)
@@ -627,6 +640,7 @@ class CRUDElderly:
 
 
 
+        # Chặn luồng đăng ký khuôn mặt và báo ValueError nếu không tìm thấy hồ sơ người cao tuổi hợp lệ
         if not profile:
 
             raise ValueError("Không tìm thấy hồ sơ người cao tuổi để đăng ký khuôn mặt.")

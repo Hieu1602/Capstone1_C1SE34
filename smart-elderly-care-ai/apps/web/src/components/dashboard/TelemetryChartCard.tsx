@@ -1,3 +1,4 @@
+// Thành phần hiển thị biểu đồ vùng theo dõi chỉ số sinh hiệu và nguy cơ ngã kèm bộ chọn chu kỳ và lọc chỉ số.
 import React from 'react';
 import { Activity } from 'lucide-react';
 import {
@@ -171,6 +172,7 @@ export const TelemetryChartCard: React.FC<TelemetryChartCardProps> = ({
                   formatter={formatTooltipValue}
                 />
                 {AREA_RENDER_ORDER.map((key) => {
+                  // Bỏ qua không vẽ đường biểu đồ của những chỉ số sinh hiệu đang bị người dùng tắt trong thanh bộ lọc hiển thị.
                   if (!activeMetrics[key]) return null;
                   const m = metricByKey[key];
                   return (

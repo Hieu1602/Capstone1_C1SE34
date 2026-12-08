@@ -56,6 +56,7 @@ export function normalizePhone(rawPhone: string | null | undefined): string {
 export function validatePhoneNumber(rawPhone: string): PhoneValidationResult {
     const formatted = normalizePhone(rawPhone);
 
+    // Báo lỗi thiếu thông tin khi người dùng để trống ô nhập số điện thoại.
     if (!formatted) {
         return {
             isValid: false,
@@ -82,6 +83,7 @@ export function validatePhoneNumber(rawPhone: string): PhoneValidationResult {
     // Kiểm tra độ dài hợp lệ của đầu số Việt Nam (+84xxxxxxxxx có 12 ký tự: +84 và 9 số)
     if (formatted.startsWith("+84")) {
         const localPart = formatted.slice(3);
+        // Kiểm tra phần số nội địa phải đủ chín chữ số theo chuẩn số điện thoại Việt Nam.
         if (localPart.length !== 9) {
             return {
                 isValid: false,

@@ -63,6 +63,7 @@ export const HealthDatePickerModal: React.FC<HealthDatePickerModalProps> = ({
   const [viewDate, setViewDate] = useState<Date>(() => parseYMD(draftDate || todayStr));
   const [pickerMode, setPickerMode] = useState<'DAY' | 'MONTH_YEAR'>('DAY');
 
+  // Đặt lại tháng đang xem theo ngày nháp và chuyển về chế độ chọn ngày mỗi khi mở modal lịch.
   useEffect(() => {
     if (visible) {
       const base = parseYMD(draftDate || todayStr);
@@ -101,6 +102,7 @@ export const HealthDatePickerModal: React.FC<HealthDatePickerModalProps> = ({
     });
   }, [viewDate, draftDate, todayStr, dataSet]);
 
+  // Cập nhật ngày nháp, truyền ngày đã chọn ra component cha qua callback và đóng modal lịch.
   const selectAndConfirm = (ymd: string) => {
     setDraftDate(ymd);
     onConfirmDate(ymd);

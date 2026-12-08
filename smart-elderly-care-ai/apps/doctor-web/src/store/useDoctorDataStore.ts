@@ -18,6 +18,7 @@ const STORAGE_KEYS = {
 // Đọc và giải mã JSON một khóa từ localStorage kèm giá trị dự phòng.
 const getStorageItem = <T>(key: string, fallback: T): T => {
   if (typeof window === 'undefined') return fallback;
+  // Đọc và giải mã dữ liệu cache từ localStorage, trả về giá trị mặc định nếu dữ liệu hỏng hoặc bị chặn truy cập.
   try {
     const val = localStorage.getItem(key);
     return val ? JSON.parse(val) : fallback;
@@ -29,6 +30,7 @@ const getStorageItem = <T>(key: string, fallback: T): T => {
 // Lưu giá trị dạng chuỗi JSON vào localStorage theo khóa chỉ định.
 const setStorageItem = (key: string, value: any) => {
   if (typeof window === 'undefined') return;
+  // Lưu dữ liệu cache xuống localStorage và bỏ qua ngoại lệ đầy bộ nhớ hoặc chế độ ẩn danh để không gián đoạn luồng.
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {}
@@ -105,6 +107,7 @@ export const useDoctorDataStore = create<DoctorDataState>((set, get) => ({
     set({ isRevalidating: true, isLoading: !hasData });
 
     inFlightFetchAll = (async () => {
+      // Tải song song toàn bộ dữ liệu bác sĩ với fallback giữ state cũ từng mục khi lỗi và dọn khóa inFlight ở finally.
       try {
         // Thực hiện tất cả các request song song bằng Promise.all()
         const [patData, aptData, invData, incData, clinicalData] = await Promise.all([
@@ -178,6 +181,7 @@ export const useDoctorDataStore = create<DoctorDataState>((set, get) => ({
     }
 
     inFlightFetchPatients = (async () => {
+      // Tải danh sách bệnh nhân, lưu cache và xử lý lỗi mạng để tắt cờ loading tránh treo giao diện chờ dữ liệu.
       try {
         set({ isLoadingPatients: patients.length === 0, isRevalidating: true });
         const res = await doctorApi.getPatients();
@@ -209,6 +213,7 @@ export const useDoctorDataStore = create<DoctorDataState>((set, get) => ({
     }
 
     inFlightFetchAppointments = (async () => {
+      // Tải danh sách lịch khám, cập nhật cache cục bộ và bắt lỗi thất bại để đặt lại trạng thái loading an toàn.
       try {
         set({ isLoadingAppointments: appointments.length === 0, isRevalidating: true });
         const res = await doctorApi.getAppointments();

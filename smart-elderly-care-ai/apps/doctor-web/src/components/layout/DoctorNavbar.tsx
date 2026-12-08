@@ -57,6 +57,7 @@ export const DoctorNavbar: React.FC = () => {
 
   const doctorAvatar = useDoctorAvatar();
 
+  // Chuyển đổi giao diện sáng tối trên thẻ html và lưu tùy chọn vào localStorage
   const toggleTheme = () => {
     const next = !isDark;
     setIsDark(next);
@@ -66,6 +67,7 @@ export const DoctorNavbar: React.FC = () => {
 
   // Lắng nghe sự kiện đồng bộ trạng thái đọc/chưa đọc toàn cục từ bất kỳ component nào (0ms)
   useEffect(() => {
+    // Đồng bộ trạng thái đã đọc giữa thanh thông báo và các màn hình khác qua CustomEvent
     const handleSync = (e: Event) => {
       const customEvent = e as CustomEvent<SyncPayload>;
       const nextSet = customEvent.detail?.readIds
@@ -83,6 +85,7 @@ export const DoctorNavbar: React.FC = () => {
   }, []);
 
   const fetchNotifData = useCallback(async () => {
+    // Tải danh sách thông báo tổng hợp và bỏ qua lỗi mạng để giữ nguyên danh sách cũ
     try {
       const list = await fetchDoctorNavbarNotifications(user?.id);
       setNotifications(list);
@@ -112,6 +115,7 @@ export const DoctorNavbar: React.FC = () => {
 
   // Phím tắt ⌘K để focus tìm kiếm
   useEffect(() => {
+    // Bắt tổ hợp phím Ctrl+K hoặc Cmd+K để focus nhanh vào ô tìm kiếm trên navbar
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -124,6 +128,7 @@ export const DoctorNavbar: React.FC = () => {
 
   // Đóng dropdown khi click ra ngoài
   useEffect(() => {
+    // Đóng menu dropdown thông báo khi người dùng click ra bên ngoài vùng chứa danh sách
     const handleClickOutside = (e: MouseEvent) => {
       if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
         setShowNotifMenu(false);
@@ -137,6 +142,7 @@ export const DoctorNavbar: React.FC = () => {
 
   // Đánh dấu đã đọc tất cả
   const handleMarkAllRead = async () => {
+    // Gọi API xác nhận tất cả sự cố và ghi cảnh báo thay vì chặn cập nhật đã đọc cục bộ
     try {
       incidentsApi.acknowledgeAll().catch(console.warn);
     } catch (err) {
@@ -177,8 +183,10 @@ export const DoctorNavbar: React.FC = () => {
     setShowDetailModal(true);
   };
 
+  // Xác nhận tiếp nhận sự cố lên backend, đánh dấu đã đọc và cập nhật UI ngay lập tức
   const handleAcknowledgeNotification = async (item: UnifiedNotification) => {
     if (item.rawIncidentId) {
+      // Gọi API xác nhận sự cố và ghi log nếu lỗi để vẫn đánh dấu đã đọc trên UI
       try {
         await incidentsApi.acknowledge(item.rawIncidentId);
       } catch (err) {
@@ -187,6 +195,7 @@ export const DoctorNavbar: React.FC = () => {
     }
     markAsRead(item.id, item.rawIncidentId);
     const labelDoctorName = user?.full_name ? `BS. ${user.full_name}` : 'Bác sĩ phụ trách';
+    // So khớp thông báo theo id hoặc rawIncidentId để cập nhật đồng thời danh sách và modal chi tiết
     const matchesItem = (n: UnifiedNotification) =>
       n.id === item.id || Boolean(n.rawIncidentId && n.rawIncidentId === item.rawIncidentId);
 
@@ -194,9 +203,11 @@ export const DoctorNavbar: React.FC = () => {
     setSelectedNotif((curr) => (curr && matchesItem(curr) ? applyAcknowledgeToItem(curr, labelDoctorName) : curr));
   };
 
+  // Tách memberId từ ghi chú sự cố rồi gửi chấp nhận hoặc từ chối lời mời vào nhà
   const handleRespondInvite = async (incident: Incident, action: 'accept' | 'reject') => {
     const memberIdMatch = (incident.notes || incident.note || '')?.match(/MEMBER_ID:([a-fA-F0-9-]+)/);
     const memberId = memberIdMatch?.[1] || incident.device_id || incident.id;
+    // Gửi phản hồi lời mời, xác nhận sự cố và tải lại thông báo trong khối bắt lỗi an toàn
     try {
       await householdApi.respondInvite(memberId, action);
       await incidentsApi.acknowledge(incident.id, action === 'accept' ? 'Đã đồng ý vào nhà' : 'Đã từ chối vào nhà');
@@ -206,11 +217,13 @@ export const DoctorNavbar: React.FC = () => {
     }
   };
 
+  // Điều hướng thanh tìm kiếm nhanh tới trang lịch hẹn, cài đặt hoặc tìm kiếm bệnh nhân
   const handleQuickSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const raw = quickSearch.trim();
     if (!raw) return;
     const q = raw.toLowerCase();
+    // Phân loại từ khóa tìm kiếm nhanh để chuyển đúng route lịch khám, cài đặt hay bệnh nhân
     if (q.includes('lịch') || q.includes('hẹn') || q.includes('khám')) {
       navigate('/appointments');
     } else if (q.includes('cài đặt') || q.includes('mật khẩu') || q.includes('hồ sơ bác sĩ')) {

@@ -1,3 +1,4 @@
+// Component bước đầu chọn danh mục thiết bị cần thêm gồm camera Wi-Fi hoặc đồng hồ Bluetooth.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

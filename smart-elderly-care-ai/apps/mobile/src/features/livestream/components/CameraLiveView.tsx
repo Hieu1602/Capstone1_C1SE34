@@ -42,12 +42,14 @@ export function CameraLiveView({
     const [failed, setFailed] = useState("");
     const uri = connection.liveUrl;
 
+    // Xóa trạng thái URL video lỗi mỗi khi kết nối camera hoạt động lại hoặc đổi sang ticket mới.
     useEffect(() => {
         if (connection.active) {
             setFailed("");
         }
     }, [connection.active, uri]);
 
+    // Đánh dấu URL luồng hiện tại bị lỗi và tự động làm mới kết nối sau 3 giây nếu không riêng tư.
     const handleMediaError = () => {
         setFailed(uri);
         if (connection.active && connection.privacy !== true) {

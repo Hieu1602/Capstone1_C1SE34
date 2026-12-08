@@ -1,3 +1,4 @@
+// Cung cấp cấu hình biểu đồ sinh hiệu, hàm tính điểm nguy cơ ngã và tổng hợp dữ liệu theo khung thời gian.
 import { Users, ShieldCheck, Activity, Server } from 'lucide-react';
 
 export type TimeRange = 'live' | 'week' | 'month';
@@ -310,6 +311,7 @@ export const buildTelemetryData = (
   const days = timeRange === 'week' ? 7 : 30;
   const dayMap = new Map<string, BucketAccumulator>();
 
+  // Định dạng đối tượng Date thành chuỗi khóa YYYY-MM-DD để tra cứu và gom nhóm bản ghi sinh hiệu theo ngày.
   const toKey = (d: Date): string => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');

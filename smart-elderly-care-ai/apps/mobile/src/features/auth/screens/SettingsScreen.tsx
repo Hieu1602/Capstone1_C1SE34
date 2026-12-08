@@ -185,12 +185,14 @@ export default function SettingsScreen({ navigation, route }: any) {
 
     /** Đổi ngôn ngữ i18n, lưu AsyncStorage và đồng bộ lên hồ sơ người dùng trên server. */
     const handleLanguageChange = async (lang: "vi" | "en") => {
+        // Đổi ngôn ngữ giao diện i18n, lưu AsyncStorage và đồng bộ server, đóng modal dù gặp lỗi.
         try {
             setLanguageMode(lang);
             await i18n.changeLanguage(lang);
             await AsyncStorage.setItem("smartcare-user-language", lang);
             setLanguageVisible(false);
 
+            // Gọi API cập nhật ngôn ngữ chính, fallback sang updateMe nếu endpoint chuyên biệt gặp lỗi.
             try {
                 await usersApi.updateLanguage(lang);
             } catch {
@@ -208,6 +210,7 @@ export default function SettingsScreen({ navigation, route }: any) {
     /** Lưu tùy chọn chế độ và mức cỡ chữ lên backend. */
     const saveFontPreferences = useCallback(
         async (mode: "system" | "custom", scale: number) => {
+            // Gửi tùy chọn chế độ và mức cỡ chữ lên server, ghi cảnh báo nếu lưu thất bại.
             try {
                 await usersApi.updateFontPreferences(mode, scale);
             } catch (err) {
@@ -257,6 +260,7 @@ export default function SettingsScreen({ navigation, route }: any) {
         if (key === "alert_sound_enabled") setAlertSoundEnabled(value);
         if (key === "critical_alert_enabled") setCriticalAlertEnabled(value);
 
+        // Đồng bộ trạng thái bật tắt cảnh báo thông báo lên server, ghi log cảnh báo khi lỗi mạng.
         try {
             await usersApi.updateNotificationPreferences({ [key]: value });
         } catch (err) {

@@ -245,6 +245,7 @@ class CRUDAppointment:
         Kiểm tra thời gian tương lai và chống trùng lịch.
         """
         scheduled_at = _to_utc(obj_in.scheduled_at)
+        # Chặn đặt lịch khám ở thời điểm quá khứ hoặc hiện tại bằng cách ném ValueError kiểm tra đầu vào
         if scheduled_at <= datetime.now(timezone.utc):
             raise ValueError("Thời gian hẹn phải ở tương lai")
 
@@ -257,6 +258,7 @@ class CRUDAppointment:
         p_stmt = select(ElderlyProfile).where(ElderlyProfile.id == patient_uuid)
         p_res = await db.execute(p_stmt)
         elderly = p_res.scalar_one_or_none()
+        # Ngăn tạo lịch hẹn khi ID bệnh nhân không khớp hồ sơ người cao tuổi nào trong cơ sở dữ liệu
         if not elderly:
             raise ValueError("Không tìm thấy hồ sơ người cao tuổi.")
         house_id = elderly.house_id
@@ -270,6 +272,7 @@ class CRUDAppointment:
             doctor_id=doctor_id,
             visit_type=obj_in.visit_type,
         )
+        # Chặn tạo lịch hẹn gốc khi khung giờ bị trùng với lịch đã xác nhận hoặc đang chờ bác sĩ duyệt
         if is_conflict:
             raise ValueError("Khung giờ này đã có lịch khám khác (đã xác nhận hoặc đang chờ bác sĩ duyệt). Vui lòng chọn giờ khác.")
 
@@ -365,13 +368,16 @@ class CRUDAppointment:
     ) -> Optional[Appointment]:
         """Dời lịch hẹn hoặc cập nhật ghi chú y khoa."""
         apt = await self.get_by_id(db, appointment_id)
+        # Trả về None ngay khi cập nhật lịch khám không tìm thấy bản ghi theo appointment_id
         if not apt:
             return None
+        # Chặn chỉnh sửa lịch khám đã hoàn tất hoặc đã hủy bằng ValueError để bảo toàn lịch sử khám
         if apt.status not in (AppointmentStatusEnum.UPCOMING.value, "CONFIRMED"):
             raise ValueError("Chỉ có thể cập nhật lịch khám ở trạng thái sắp tới (UPCOMING).")
 
         # Nếu thay đổi thời gian hoặc thời lượng
         new_time = _to_utc(obj_in.scheduled_at) if obj_in.scheduled_at is not None else _to_utc(apt.scheduled_at)
+        # Ngăn dời lịch khám về thời điểm quá khứ hoặc hiện tại khi người dùng gửi scheduled_at mới
         if obj_in.scheduled_at is not None and new_time <= datetime.now(timezone.utc):
             raise ValueError("Thời gian hẹn phải ở tương lai")
         new_duration = obj_in.duration_minutes if obj_in.duration_minutes is not None else apt.duration_minutes
@@ -386,6 +392,7 @@ class CRUDAppointment:
                 exclude_id=apt.id,
                 visit_type=obj_in.visit_type or apt.visit_type,
             )
+            # Từ chối dời lịch bằng ValueError nếu khung giờ hoặc loại hình khám mới bị trùng lịch khác
             if is_conflict:
                 raise ValueError("Khung giờ này đã có lịch khám khác (đã xác nhận hoặc đang chờ bác sĩ duyệt). Vui lòng chọn giờ khác.")
 
@@ -432,6 +439,7 @@ class CRUDAppointment:
             notes_now = apt.clinical_notes or ""
             if "[BS dời lịch]" not in notes_now:
                 apt.clinical_notes = f"[BS dời lịch] {notes_now}".strip()
+        # Cập nhật lại người tạo lịch hẹn khi có yêu cầu chuyển quyền tạo lịch mới lúc dời lịch
         if new_created_by is not None:
             apt.created_by = new_created_by
 
@@ -445,8 +453,10 @@ class CRUDAppointment:
     ) -> Optional[Appointment]:
         """Bác sĩ xác nhận lịch khám do gia đình yêu cầu (UPCOMING -> CONFIRMED)."""
         apt = await self.get_by_id(db, appointment_id)
+        # Trả về None khi xác nhận lịch khám không tìm thấy bản ghi tương ứng theo appointment_id
         if not apt:
             return None
+        # Chỉ cho phép xác nhận lịch đang ở trạng thái UPCOMING để tránh xác nhận đè lịch đã xử lý
         if apt.status != AppointmentStatusEnum.UPCOMING.value:
             raise ValueError("Chỉ có thể xác nhận lịch khám đang chờ xử lý (UPCOMING).")
 
@@ -462,8 +472,10 @@ class CRUDAppointment:
     ) -> Optional[Appointment]:
         """Xác nhận đã khám xong (COMPLETED). Hủy các mốc nhắc nhở còn lại."""
         apt = await self.get_by_id(db, appointment_id)
+        # Trả về None khi đánh dấu hoàn tất lịch khám nhưng không tìm thấy bản ghi trong DB
         if not apt:
             return None
+        # Chặn đánh dấu hoàn tất nếu lịch khám đã xong hoặc bị hủy trước đó nhằm tránh xử lý trùng
         if apt.status not in (AppointmentStatusEnum.UPCOMING.value, AppointmentStatusEnum.CONFIRMED.value):
             raise ValueError("Lịch khám đã hoàn tất hoặc đã bị hủy trước đó.")
 
@@ -499,6 +511,7 @@ class CRUDAppointment:
 
         # Nếu đã hủy trước đó: Cập nhật lại lý do hủy nếu có thay đổi và trả về bản ghi hiện tại
         if apt.status == AppointmentStatusEnum.CANCELLED.value:
+            # Cập nhật bổ sung lý do hủy mới khi lịch đã ở trạng thái CANCELLED để đảm bảo hủy idempotent
             if cancellation_reason and apt.cancellation_reason != cancellation_reason:
                 apt.cancellation_reason = cancellation_reason
                 await db.commit()
@@ -532,6 +545,7 @@ class CRUDAppointment:
     ) -> bool:
         """Xóa vĩnh viễn một bản ghi lịch hẹn."""
         apt = await self.get_by_id(db, appointment_id)
+        # Trả về False khi xóa vĩnh viễn lịch khám không tồn tại trong DB theo appointment_id
         if not apt:
             return False
         await db.delete(apt)

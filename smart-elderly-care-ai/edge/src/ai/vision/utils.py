@@ -23,6 +23,7 @@ def _get_unicode_font(font_size: int = 18):
     """Nạp font TrueType hỗ trợ tiếng Việt (cache theo kích thước)."""
     if font_size in _FONT_CACHE:
         return _FONT_CACHE[font_size]
+    # Bắt lỗi ImportError khi thiếu thư viện Pillow để đánh dấu cache font rỗng thay vì làm sập luồng vẽ chữ
     try:
         from PIL import ImageFont  # type: ignore
     except ImportError:
@@ -40,6 +41,7 @@ def _get_unicode_font(font_size: int = 18):
     font = None
     for path in candidates:
         if Path(path).is_file():
+            # Thử nạp từng file font hệ thống và bỏ qua đường dẫn lỗi để fallback sang font khả dụng tiếp theo
             try:
                 font = ImageFont.truetype(path, font_size)
                 break
@@ -117,6 +119,7 @@ def blur_faces(
     Làm mờ khuôn mặt người cao tuổi để bảo vệ quyền riêng tư (Privacy Preservation).
     Trích xuất từ vị trí 5 keypoints vùng đầu (nose, eyes, ears) của COCO Pose.
     """
+    # Bắt lỗi ImportError nếu môi trường thiếu OpenCV để trả về khung hình gốc và bỏ qua bước vẽ khung xương
     try:
         import cv2  # type: ignore
     except ImportError:
@@ -191,6 +194,7 @@ def draw_pose(
         is_fall: True nếu phát hiện té ngã (vẽ màu đỏ)
         tracks: Danh sách TrackedPerson (nếu có)
     """
+    # Bắt lỗi thiếu OpenCV khi vẽ trực quan hóa tư thế để ghi cảnh báo và trả nguyên khung hình gốc
     try:
         import cv2  # type: ignore
     except ImportError:
@@ -331,6 +335,7 @@ def letterbox(
     Returns:
         (padded_image, scale_ratio, (pad_left, pad_top))
     """
+    # Bắt lỗi thiếu OpenCV khi tiền xử lý kích thước ảnh để trả về ảnh gốc cùng tỷ lệ scale mặc định
     try:
         import cv2  # type: ignore
     except ImportError:

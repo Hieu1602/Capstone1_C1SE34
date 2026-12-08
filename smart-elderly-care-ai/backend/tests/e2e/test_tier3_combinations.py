@@ -296,6 +296,7 @@ async def test_t3_07_f5_f6_context_builder_and_next_appointment_react_to_cancel_
     expected_vn = slot2.astimezone(VN_TZ).strftime("%H:%M ngày %d/%m/%Y")
 
     _STATIC_CARE_CACHE.pop(str(e2e_entities.family_user_id), None)
+    # Lấy lại ngữ cảnh chatbot sau khi tạo lịch mới và xóa _STATIC_CARE_CACHE ở finally để kiểm tra đồng bộ.
     try:
         async with AsyncSessionFactory() as db:
             ctx2 = await ChatbotContextBuilder().get_realtime_context(db=db, user_id=e2e_entities.family_user_id)

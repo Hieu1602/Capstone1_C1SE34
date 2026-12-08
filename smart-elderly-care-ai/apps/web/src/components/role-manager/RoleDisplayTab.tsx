@@ -1,3 +1,4 @@
+// Tab thiết lập tên hiển thị và bảng màu nhận diện cho vai trò hệ thống trong giao diện tạo hoặc chỉnh sửa quyền.
 import React from 'react';
 import { Palette, Check, Info } from 'lucide-react';
 import { SystemRole } from './types';

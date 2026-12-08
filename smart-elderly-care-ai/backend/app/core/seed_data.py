@@ -39,6 +39,7 @@ async def seed_master_data() -> None:
     Tuân thủ nguyên tắc Zero Fake Data: Không tạo bất kỳ thiết bị ảo hay hồ sơ người cao tuổi mẫu nào.
     """
     async with AsyncSessionFactory() as db:
+        # Khởi tạo tài khoản quản trị mặc định và bắt lỗi giao dịch DB để rollback giữ dữ liệu nhất quán
         try:
             logger.info("[SEED] Khởi tạo tài khoản nền tảng (Zero Fake Data)...")
 
@@ -119,6 +120,7 @@ async def clean_mock_data() -> None:
     khỏi Database để đảm bảo 100% dữ liệu xuất phát từ thiết bị và người dùng thực tế.
     """
     async with AsyncSessionFactory() as db:
+        # Dọn dẹp toàn bộ dữ liệu ảo trong DB và bắt ngoại lệ từng bước để không dừng giữa chừng
         try:
             logger.info("[CLEAN] Bắt đầu dọn dẹp toàn bộ dữ liệu ảo trong Database...")
 

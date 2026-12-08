@@ -28,6 +28,7 @@ export const DormantBatchModal: React.FC<DormantBatchModalProps> = ({
   onClose,
   onExecute,
 }) => {
+  // Không hiển thị modal xử lý hàng loạt tài khoản ngủ đông khi chưa chọn loại hành động cần thực hiện.
   if (!action) return null;
 
   return (

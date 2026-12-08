@@ -90,7 +90,9 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         permissions?.role_in_house === 'OWNER';
     const canViewCamera = isOwnerOrAdmin || Boolean(permissions?.can_view_camera);
 
+    // Theo dõi quyền xem camera để cảnh báo và thoát khỏi màn hình khi chủ hộ thu hồi quyền
     useEffect(() => {
+        // Chặn truy cập trái phép khi không còn quyền xem camera bằng cách báo lỗi và quay lại màn trước
         if (!canViewCamera) {
             LocalizedAlert.alert(
                 "Không có quyền truy cập",
@@ -103,10 +105,12 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
     // Camera viền cam là đích chung của PTZ, ghi hình, snapshot và đàm thoại.
     const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
     const removeIoTDevice = useDeviceStore((state) => state.removeIoTDevice);
+    // Đóng bảng tùy chọn hiện tại và mở modal xác nhận xóa thiết bị camera đang xem
     const handleDeleteCamera = () => {
         setSheet(null);
         setShowDeleteModal(true);
     };
+    // Xóa thiết bị camera khỏi danh sách IoT theo ID đang chọn rồi đóng modal và quay lại
     const handleConfirmDeleteCamera = () => {
         const targetId = selectedCameraId || route?.params?.cameraId;
         if (targetId) {
@@ -159,6 +163,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         () => allIncidents.filter((i) => i.video_clip_url && (!effectiveCameraId || !i.device_id || i.device_id === effectiveCameraId)),
         [allIncidents, effectiveCameraId],
     );
+    // Điều hướng sang màn hình IncidentDetail kèm đầy đủ thông tin và video clip của sự cố đã chọn
     const openIncidentVideo = (item: (typeof incidents)[number]) =>
         navigation.navigate?.("IncidentDetail", {
             incidentId: item.id,
@@ -191,6 +196,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const recordingRequest = useRef(0);
     const archiveFade = useRef(new Animated.Value(1)).current;
+    // Tạo hiệu ứng mờ dần hiển thị mượt mà mỗi khi mở sheet hoặc đổi tab xem bản ghi
     useEffect(() => {
         if (sheet === "recordings") {
             archiveFade.setValue(0.35);
@@ -201,25 +207,30 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             }).start();
         }
     }, [sheet, archiveTab]);
+    // Tự động dừng đàm thoại và mở sheet bản ghi khi điều hướng vào với tham số tab playback
     useEffect(() => {
         if (route?.params?.tab === "playback") {
             intercom.stop();
             setSheet("recordings");
         }
     }, [route?.params]);
+    // Khởi tạo panel điều khiển mặc định theo tham số initialPanel truyền từ màn hình trước
     useEffect(() => {
         if (route?.params?.initialPanel) {
             setPanel(route.params.initialPanel);
         }
     }, [route?.params?.initialPanel]);
+    // Xóa URI phát lại cũ và tăng bộ đếm request để hủy kết quả cũ khi đổi camera
     useEffect(() => {
         setRecordingUri("");
         setPreviewImageUri("");
         return () => { recordingRequest.current++; };
     }, [selectedCameraId, sheet]);
+    // Tải danh sách ảnh chụp và clip thủ công trong 30 ngày gần nhất của camera đang chọn
     const loadArchiveFiles = async () => {
         if (!cameraApi.timeline) return;
         setLoadingArchive(true);
+        // Gọi API timeline lấy danh sách lưu trữ 30 ngày và giữ UI ổn định nếu mất kết nối
         try {
             const now = new Date();
             const past = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
@@ -241,6 +252,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         }
     };
 
+    // Tải lại danh sách tệp lưu trữ và làm mới kết nối camera khi mở tab tải xuống
     useEffect(() => {
         if (sheet === "recordings" && archiveTab === "download") {
             void loadArchiveFiles();
@@ -248,12 +260,15 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         }
     }, [sheet, archiveTab, selectedCameraId]);
 
+    // Lấy URL playback để phát video, xem ảnh chụp nhanh hoặc tải tệp về thiết bị theo yêu cầu
     const openArchiveRecording = async (item: ArchivedRecording, download = false) => {
         const request = ++recordingRequest.current;
         if (download) setDownloadingId(item.id);
+        // Gọi API playback và bắt lỗi tải tệp để báo người dùng thay vì treo trạng thái đang tải
         try {
             const result = await cameraApi.playback?.(item.id, selectedCameraId, download);
             if (result?.data?.url && request === recordingRequest.current) {
+                // Phân nhánh giữa tải tệp xuống máy, xem trước ảnh chụp hoặc phát video dựa trên cờ download
                 if (download) {
                     await downloadVideo(result.data.url);
                     LocalizedAlert.alert("Tải xuống", "Đang bắt đầu tải tệp xuống thiết bị.");
@@ -266,6 +281,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                 }
             }
         } catch {
+            // Chỉ hiện cảnh báo lỗi tải tệp nếu yêu cầu đó vẫn là lượt bấm mới nhất hiện tại
             if (request === recordingRequest.current)
                 LocalizedAlert.alert(download ? "Tải xuống" : "Xem lại", "Không tải được tệp. Vui lòng thử lại.");
         } finally {
@@ -273,9 +289,11 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         }
     };
 
+    // Gửi yêu cầu xóa tệp lưu trữ trên camera và loại bỏ khỏi danh sách hiển thị ngay
     const deleteArchiveRecording = async (item: ArchivedRecording) => {
         if (deletingId) return;
         setDeletingId(item.id);
+        // Thực thi xóa tệp lưu trữ và bắt lỗi để báo thử lại đồng thời mở khóa nút xóa
         try {
             await cameraApi.deleteArchive(item.id, selectedCameraId);
             setArchiveFiles((prev) => prev.filter((f) => f.id !== item.id));
@@ -286,9 +304,11 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         }
     };
 
+    // Lấy đường dẫn media bản ghi cục bộ theo tên tệp để phát trực tiếp hoặc tải về máy
     const openRecording = async (file: string, download = false) => {
         const request = ++recordingRequest.current;
         if (download) setDownloadingId(file);
+        // Nạp URI video bản ghi và bắt lỗi mạng hoặc thiếu tệp để thông báo người dùng thử lại
         try {
             const uri = await cameraApi.media("recordings/" + file, selectedCameraId);
             if (request === recordingRequest.current) {
@@ -296,6 +316,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                 else setRecordingUri(uri);
             }
         } catch {
+            // Chặn thông báo lỗi từ yêu cầu tải video cũ khi người dùng đã chuyển sang tệp khác
             if (request === recordingRequest.current)
                 LocalizedAlert.alert(download ? "Tải xuống" : "Xem lại", "Không tải được video. Vui lòng thử lại.");
         } finally {
@@ -304,6 +325,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
     };
     // Thông báo xác nhận lệnh PTZ trong panel.
     const [feedback, setFeedback] = useState<string | null>(null);
+    // Đồng bộ âm lượng loa camera từ cache store hoặc gọi API lấy cấu hình ban đầu nếu chưa có
     useEffect(() => {
         if (typeof cachedCameraSpeakerVolume === "number") {
             setCameraSpeakerVolume(cachedCameraSpeakerVolume);
@@ -323,12 +345,14 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         return () => { cancelled = true; };
     }, [cachedCameraSpeakerVolume, selectedCameraId, setCachedCameraSpeakerVolume]);
 
+    // Cập nhật lại state âm lượng loa camera khi giá trị lưu trong store thay đổi
     useEffect(() => {
         if (typeof cachedCameraSpeakerVolume === "number") {
             setCameraSpeakerVolume(cachedCameraSpeakerVolume);
         }
     }, [cachedCameraSpeakerVolume]);
 
+    // Chuẩn hóa âm lượng loa trong khoảng 0 đến 100 và trì hoãn lưu API tránh spam request
     const updateCameraSpeakerVolume = (volume: number) => {
         if (!isOwnerOrAdmin) return;
         const nextVolume = Math.max(0, Math.min(100, Math.round(volume)));
@@ -348,6 +372,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             });
         }, 250);
     };
+    // Dọn timer debounce và gửi nốt mức âm lượng loa đang chờ lưu khi rời màn hình
     useEffect(() => () => {
         if (cameraSpeakerVolumeSaveTimer.current) {
             clearTimeout(cameraSpeakerVolumeSaveTimer.current);
@@ -372,6 +397,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         ip: string;
         isDefault: boolean;
     }) => {
+        // Cập nhật cấu hình RTSP lên server, lưu camera mặc định và vẫn làm mới kết nối khi lỗi
         try {
             setShowRtspConfigModal(false);
             if (selectedCameraId) {
@@ -402,6 +428,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         }
     };
 
+    // Dừng intercom và đóng thanh âm lượng trước khi mở modal bản ghi hoặc cài đặt camera
     const openSheet = (next: DetailSheet) => {
         if (next === "recordings") {
             intercom.stop();
@@ -451,6 +478,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
      * Chuyển trực tiếp sang màn hình khẩn cấp EmergencySOS, không bật alert trình duyệt.
      */
     const sos = () => {
+        // Điều hướng sang màn hình EmergencySOS nếu khả dụng hoặc fallback sang gọi khẩn cấp trực tiếp
         if (navigation?.navigate) {
             navigation.navigate("EmergencySOS");
             return;

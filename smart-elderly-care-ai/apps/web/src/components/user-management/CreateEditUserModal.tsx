@@ -1,3 +1,4 @@
+// Modal tạo mới hoặc cập nhật tài khoản người dùng gồm chọn vai trò, đặt lại mật khẩu và cảnh báo chưa lưu.
 import React, { useState, useMemo } from 'react';
 import {
   KeyRound,
@@ -111,27 +112,33 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
     setShowSaveConfirmModal(true);
   };
 
+  // Đóng hai hộp thoại xác nhận và gọi callback onSubmit với sự kiện giả để lưu thông tin tài khoản.
   const handleConfirmSave = () => {
     setShowSaveConfirmModal(false);
     setShowUnsavedModal(false);
     const dummyEvent = { preventDefault: () => {} } as React.FormEvent;
+    // Gửi sự kiện form giả lên component cha để thực thi tạo mới hoặc cập nhật tài khoản sau khi xác nhận.
     onSubmit(dummyEvent);
   };
 
+  // Mở hộp thoại xác nhận trước khi đặt lại mật khẩu tài khoản về giá trị mặc định để tránh thao tác nhầm.
   const handleTriggerResetPassword = () => {
     setShowResetConfirmModal(true);
   };
 
+  // Đặt lại mật khẩu trong form về chuỗi mặc định Seca@123456, bật hiển thị mật khẩu và đóng modal xác nhận.
   const handleConfirmResetPassword = () => {
     setFormPassword('Seca@123456');
     setShowPassword(true);
     setShowResetConfirmModal(false);
   };
 
+  // Xóa trắng ô nhập mật khẩu trên biểu mẫu khi quản trị viên muốn hủy nhập mật khẩu mới.
   const handleClearPassword = () => {
     setFormPassword('');
   };
 
+  // Sao chép mật khẩu hiện có trên form vào clipboard và bật cờ đã sao chép trong hai giây.
   const handleCopyPassword = () => {
     if (!formPassword) return;
     navigator.clipboard.writeText(formPassword);
@@ -139,6 +146,7 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  // Không render modal tạo hoặc sửa tài khoản người dùng khi prop isOpen đang tắt.
   if (!isOpen) return null;
 
   return (
@@ -285,6 +293,7 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
                 {SELECTABLE_ROLES.map((roleKey, idx) => {
                   const r = roleKey as UserRole;
                   const cfg = ROLE_CONFIG[r];
+                  // Bỏ qua vai trò không có cấu hình trong ROLE_CONFIG để tránh lỗi truy cập thuộc tính icon hoặc nhãn bị undefined.
                   if (!cfg) return null;
                   const Icon = cfg.icon;
                   const isSelected =

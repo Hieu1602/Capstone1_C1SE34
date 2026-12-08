@@ -1,3 +1,4 @@
+# Cung cấp hàm mã hóa hoặc giải mã AES-CBC cho Zepp và đóng gói dữ liệu GPS thành tệp nhị phân UIHH.
 import zipfile
 import zlib
 from pathlib import Path

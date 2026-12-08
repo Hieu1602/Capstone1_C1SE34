@@ -14,6 +14,7 @@ interface HomeModeToastProps {
 
 /** Toast thông báo nổi phản hồi khi chuyển đổi chế độ bảo vệ hoặc gặp lỗi */
 export function HomeModeToast({ modeToast, isDarkMode, colors }: HomeModeToastProps) {
+  // Ẩn hoàn toàn khung thông báo nổi trên header khi không có trạng thái toast cần hiển thị.
   if (!modeToast) return null;
 
   return (

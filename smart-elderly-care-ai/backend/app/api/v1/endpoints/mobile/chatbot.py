@@ -35,11 +35,13 @@ from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger(__name__)
 
+# Nhập tùy chọn thư viện speech_recognition và gán None nếu thiếu để dịch vụ vẫn khởi động.
 try:
     import speech_recognition as sr
 except ImportError:
     sr = None
 
+# Nhập tùy chọn AudioSegment của pydub và gán None nếu môi trường chưa cài đặt.
 try:
     from pydub import AudioSegment
 except ImportError:
@@ -189,6 +191,7 @@ async def _get_or_create_session(
             )
         )
         session = result.scalar_one_or_none()
+        # Trả lỗi 404 khi session_id được gửi lên không tồn tại hoặc thuộc tài khoản khác.
         if not session:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -259,6 +262,7 @@ async def chat(
       7. Trả về câu trả lời + sources + vitals_snapshot + disclaimer (BR-1).
       8. Lưu vào ChatSession / ChatMessage (Post-condition).
     """
+    # Điều phối luồng hỏi đáp RAG, lưu lịch sử chat và trả lỗi 503 khi mất kết nối AI.
     try:
         service = get_chatbot_rag_service()
         # BR-2: get_current_user đảm bảo chỉ đưa sinh hiệu của user đã xác thực
@@ -280,6 +284,7 @@ async def chat(
         # Lấy tối đa 6 tin nhắn lâm sàng hợp lệ gần nhất (loại bỏ các tin nhắn bị từ chối / lỗi ở is_error=True)
         history_msgs = []
         if request.session_id:
+            # Truy vấn lịch sử hội thoại gần nhất cho RAG và ghi cảnh báo nếu truy vấn DB lỗi.
             try:
                 hist_stmt = (
                     select(ChatMessage)
@@ -329,11 +334,13 @@ async def chat(
         want_stream = request.stream or "text/event-stream" in http_request.headers.get("accept", "").lower()
         if want_stream:
             answer_text = res.get("answer", "")
+            # Phát luồng SSE từng cụm 8 từ câu trả lời AI và gửi sự kiện done kèm metadata.
             async def _sse_gen():
                 words = answer_text.split(" ")
                 chunk_size = 8
                 for i in range(0, max(1, len(words)), chunk_size):
                     piece = " ".join(words[i:i + chunk_size])
+                    # Thêm dấu cách nối từ trước khi phát SSE token trừ đoạn cuối câu trả lời.
                     if i + chunk_size < len(words):
                         piece += " "
                     yield f"data: {json.dumps({'type': 'token', 'text': piece}, ensure_ascii=False)}\n\n"
@@ -459,6 +466,7 @@ async def get_session_detail(
         )
     )
     session = result.scalar_one_or_none()
+    # Trả lỗi 404 nếu phiên chat không tồn tại hoặc người dùng không có quyền xem.
     if not session:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -501,6 +509,7 @@ async def delete_session(
         )
     )
     session = result.scalar_one_or_none()
+    # Trả lỗi 404 nếu phiên chat cần xóa không tồn tại hoặc không thuộc người dùng.
     if not session:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -528,11 +537,13 @@ async def transcribe_audio(
 
     Exception Stream 2: Không nhận diện được giọng nói → trả về message chuẩn theo UC.
     """
+    # Trả lỗi 503 khi thư viện nhận diện giọng nói chưa cài đặt, hướng dẫn nhập bàn phím.
     if sr is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Tính năng nhận diện giọng nói chưa sẵn sàng. Vui lòng nhập câu hỏi bằng bàn phím.",
         )
+    # Đọc và chuyển đổi file ghi âm sang văn bản tiếng Việt, xử lý lỗi nhận diện và mạng.
     try:
         content = await file.read()
         if not content:
@@ -557,6 +568,7 @@ async def transcribe_audio(
                     "status": "error",
                     "message": "Không nhận diện được giọng nói. Vui lòng thử lại hoặc nhập bằng bàn phím.",
                 }
+            # Chuyển đổi file âm thanh sang WAV bằng pydub khi đọc trực tiếp thất bại và báo lỗi thân thiện.
             try:
                 audio_buf.seek(0)
                 audio_segment_cls: Any = AudioSegment

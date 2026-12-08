@@ -145,6 +145,7 @@ export default function AppNavigator() {
 
   const [ready, setReady] = React.useState(Boolean(isHydrated));
 
+  // Đánh dấu điều hướng sẵn sàng ngay khi state khôi phục xong hoặc sau tối đa 300ms để tránh kẹt màn hình chờ.
   React.useEffect(() => {
     if (isHydrated) {
       setReady(true);

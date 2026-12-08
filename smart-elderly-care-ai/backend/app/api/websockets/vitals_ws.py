@@ -50,6 +50,7 @@ class VitalsConnectionManager:
         dead: list[WebSocket] = []
 
         for ws in conns:
+            # Gửi dữ liệu qua WebSocket và gom các kết nối lỗi vào danh sách dead để ngắt kết nối an toàn
             try:
                 await ws.send_text(message)
             except Exception:  # noqa: BLE001
@@ -143,6 +144,7 @@ async def alerts_websocket(websocket: WebSocket):
     except Exception as err:
         logger.warning("[WS-Alerts] Lỗi gửi cache Redis ban đầu: %s", err)
 
+    # Duy trì vòng lặp ping/pong WebSocket cảnh báo và gỡ client khỏi alert_clients khi bắt WebSocketDisconnect
     try:
         while True:
             data = await websocket.receive_text()

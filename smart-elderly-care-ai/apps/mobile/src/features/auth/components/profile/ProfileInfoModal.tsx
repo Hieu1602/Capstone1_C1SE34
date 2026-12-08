@@ -93,8 +93,10 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
     const executeSaveName = async (cleanName: string) => {
         setIsSavingName(true);
         setNameError(null);
+        // Gọi API lưu họ tên mới và bắt lỗi mạng hoặc server từ chối để hiển thị thông báo dưới ô nhập
         try {
             const success = await onSaveName(cleanName);
+            // Nếu cập nhật họ tên thành công thì tắt chế độ chỉnh sửa và hiện thông báo xác nhận hoàn tất
             if (success) {
                 setIsEditingName(false);
                 Alert.alert("Thành công", "Đã cập nhật họ và tên thành công.");
@@ -110,6 +112,7 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
     const handleSaveName = () => {
         const cleanName = draftName.trim();
         const validation = validateFullName(cleanName);
+        // Chặn mở hộp thoại xác nhận lưu nếu họ tên nhập vào không đạt quy tắc kiểm tra hợp lệ
         if (!validation.isValid) {
             setNameError(validation.message || "Họ và tên không hợp lệ.");
             return;
@@ -128,6 +131,7 @@ export const ProfileInfoModal: React.FC<ProfileInfoModalProps> = ({
     /** Đóng modal sửa họ tên; nếu có thay đổi chưa lưu thì hỏi xác nhận trước khi thoát. */
     const handleCloseEditName = () => {
         const isDirty = draftName.trim() !== (displayName || "").trim();
+        // Phát hiện họ tên đã sửa nhưng chưa lưu để cảnh báo hỏi người dùng trước khi đóng màn hình chỉnh sửa
         if (isDirty) {
             Alert.alert(
                 "Thay đổi chưa lưu",

@@ -49,6 +49,7 @@ def test_update_notification_preferences_endpoint(monkeypatch):
     )
     fake_db = object()
 
+    # Giả lập hàm cập nhật người dùng để gán trực tiếp các tùy chọn thông báo mới lên đối tượng kiểm thử.
     async def fake_update(db, db_obj, obj_in):
         for k, v in obj_in.items():
             setattr(db_obj, k, v)

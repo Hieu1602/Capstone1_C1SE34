@@ -1,4 +1,6 @@
+// Quản lý kết nối BLE đo nhịp tim từ thiết bị đeo, giải mã byte và dự phòng đọc từ HealthKit
 let BleManagerClass: any = null;
+// Nạp động lớp BleManager ngoài nền tảng web và bỏ qua im lặng nếu thiếu module Bluetooth
 try {
   if (Platform.OS !== 'web') {
     BleManagerClass = require('react-native-ble-plx')?.BleManager;
@@ -43,8 +45,10 @@ export class WearableManager {
 
   // Khởi tạo và trả về đối tượng BleManager trên thiết bị di động
   private getManager(): BleManager | null {
+    // Bỏ qua khởi tạo Bluetooth BLE trên nền tảng Web hoặc khi thiếu module BleManager để tránh crash ứng dụng
     if (Platform.OS === 'web' || !BleManagerClass) return null;
     if (!this.manager) {
+      // Bắt lỗi khi khởi tạo instance BleManager trên thiết bị di động và ghi cảnh báo mà không làm sập luồng đo
       try {
         this.manager = new BleManagerClass();
       } catch (e) {
@@ -80,6 +84,7 @@ export class WearableManager {
       async (error: any, device: any) => {
         if (error || !device) return;
         mgr.stopDeviceScan();
+        // Bắt lỗi kết nối hoặc khám phá dịch vụ BLE với vòng đeo tay để tự động chuyển sang đọc HealthKit dự phòng
         try {
           const connected = await device.connect();
           await connected.discoverAllServicesAndCharacteristics();
@@ -87,6 +92,7 @@ export class WearableManager {
           this.subscribe(connected, callback);
         } catch (e) {
           console.warn('[Wearable] Connection failed', e);
+          // Chuyển sang đọc dữ liệu nhịp tim từ HealthKit dự phòng khi kết nối trực tiếp vòng đeo tay BLE thất bại
           this.fallbackHealthKit(callback);
         }
       }
@@ -114,6 +120,7 @@ export class WearableManager {
   // Đọc dữ liệu nhịp tim gần nhất từ HealthKit khi BLE thất bại
   private async fallbackHealthKit(callback: (m: Measurement) => void) {
     if (Platform.OS === 'web') return;
+    // Tải động module HealthKit và đọc chỉ số nhịp tim dự phòng, bắt lỗi tương thích tránh crash trên Web TurboModuleRegistry
     try {
       // Dynamic import to prevent crash on Web TurboModuleRegistry
       const mod = require('@mbdayo/react-native-health-kits');

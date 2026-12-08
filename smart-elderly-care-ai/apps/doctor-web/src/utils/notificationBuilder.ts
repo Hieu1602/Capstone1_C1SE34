@@ -149,7 +149,9 @@ export function getDateGroup(str?: string) {
   const d = str ? new Date(str) : new Date();
   const time = isNaN(d.getTime()) ? Date.now() : d.getTime();
   const now = new Date();
+  // Đệm số 0 vào giá trị ngày hoặc tháng một chữ số để ghép khóa so sánh.
   const pad = (n: number) => String(n).padStart(2, '0');
+  // Chuyển đối tượng Date thành chuỗi khóa YYYY-MM-DD phục vụ phân nhóm thông báo theo ngày.
   const toKey = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
   const dKey = toKey(d);
@@ -343,6 +345,7 @@ export function buildNotificationItems(
 
   // B. Sinh hiệu cảnh báo từ Bệnh nhân (chỉ khi trực tuyến và có dữ liệu sinh hiệu nguy cấp)
   pats?.forEach((p, idx) => {
+    // Kiểm tra bệnh nhân đang trực tuyến có sinh hiệu DANGER và chưa tồn tại để tạo báo động đỏ.
     if (Boolean(p.is_online) && p.health_status === 'DANGER' && !list.some((i) => i.id === `pat_${p.id}`)) {
       const dg = getDateGroup(new Date().toISOString());
       const title = `BÁO ĐỘNG ĐỎ: ${p.name} - Sinh hiệu nguy cấp`;

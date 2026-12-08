@@ -452,6 +452,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
 
   const metrics: { label: string; value: string; icon: string; status: 'danger' | 'warning' | 'normal' }[] = [];
 
+  // Kiểm tra có giá trị nhịp tim hợp lệ để phân loại mức nguy hiểm, cảnh báo hay bình thường trên thẻ chỉ số.
   if (hrVal !== null) {
     metrics.push({
       label: 'Nhịp tim',
@@ -466,6 +467,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
     });
   }
 
+  // Khi có giá trị SpO2, thêm chỉ số kèm mức danger nếu dưới 90% hoặc warning nếu dưới 95%
   if (spo2Val !== null) {
     metrics.push({
       label: 'Oxy SpO2',
@@ -475,6 +477,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
     });
   }
 
+  // Khi có giá trị thân nhiệt, thêm chỉ số kèm mức danger từ 38.5°C trở lên hoặc warning từ 37.5°C
   if (tempVal !== null) {
     metrics.push({
       label: 'Thân nhiệt',
@@ -500,6 +503,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
     });
   }
 
+  // Khi phát hiện té ngã, chèn mục Camera AI trạng thái danger vào danh sách chỉ số cảnh báo
   if (isFall) {
     metrics.push({
       label: 'Camera AI',
@@ -510,6 +514,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
 
     // Hiển thị thêm ô Âm thanh AI nếu sự cố có kèm audio_ai / notes.audio / thông điệp âm thanh xác nhận
     let parsedAudio: any = null;
+    // Bắt lỗi JSON.parse chuỗi notes để trích xuất dữ liệu âm thanh xác nhận mà không làm sập luồng hiển thị
     try {
       const notesObj = typeof item.notes === 'string' ? JSON.parse(item.notes) : item.notes;
       parsedAudio = notesObj?.audio || null;
@@ -639,6 +644,7 @@ export function resolveAlertPatientName(
   patientsList: any[] = [],
   devices: any[] = []
 ): string | null {
+  // Chặn sớm bản ghi cảnh báo rỗng hoặc undefined trước khi truy xuất tên bệnh nhân từ trường patient_name và notes
   if (!item) return null;
   if (item.patient_name && String(item.patient_name).trim()) {
     return String(item.patient_name).trim();
@@ -668,6 +674,7 @@ export function resolveAlertPatientName(
 
 // Định dạng thời gian tương đối thân thiện như vừa xong hoặc phút trước
 export function formatFriendlyTime(dateStr: string, translate: (key: string, count?: number) => string) {
+  // Bắt lỗi định dạng ngày giờ không hợp lệ khi tính thời gian tương đối để fallback về chuỗi gốc
   try {
     const diffMs = Date.now() - new Date(dateStr).getTime();
     if (diffMs <= 60 * 1000) return translate('Vừa xong');
@@ -680,6 +687,7 @@ export function formatFriendlyTime(dateStr: string, translate: (key: string, cou
     if (diffDay < 7) return translate('{{count}} ngày trước', diffDay);
 
     const d = new Date(dateStr);
+    // Hàm đệm số 0 ở đầu cho giờ, phút, ngày, tháng đủ hai chữ số khi định dạng mốc thời gian
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${pad(d.getHours())}:${pad(d.getMinutes())} • ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
   } catch {

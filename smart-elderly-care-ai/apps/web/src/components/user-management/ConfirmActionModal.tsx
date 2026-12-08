@@ -1,3 +1,4 @@
+// Hộp thoại xác nhận dùng chung cho các thao tác lưu, bỏ thay đổi chưa lưu, xóa hoặc đặt lại mật khẩu.
 import React from 'react';
 import { AlertTriangle, CheckCircle2, HelpCircle, Trash2, X } from 'lucide-react';
 
@@ -27,6 +28,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
   onCancel,
   onDiscard,
 }) => {
+  // Ngừng render hộp thoại xác nhận khi trạng thái mở modal đang tắt để tránh che lớp nền giao diện.
   if (!isOpen) return null;
 
   const isDelete = type === 'delete';

@@ -1,3 +1,4 @@
+// Điều phối giao diện quản lý vai trò theo chế độ danh sách, chi tiết và chỉnh sửa kèm lưu localStorage.
 import React, { useState, useMemo, useEffect } from 'react';
 import { Eye, Edit2, RotateCcw, X, AlertTriangle } from 'lucide-react';
 import { SystemRole, RoleManagerProps, RoleViewMode, RoleDetailTab, PermissionCategory } from './types';
@@ -24,6 +25,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
 
   // Đóng dropdown khi click ra ngoài
   useEffect(() => {
+    // Đóng menu thao tác ba chấm đang mở khi người dùng click bất kỳ đâu ngoài phạm vi menu.
     const handleGlobalClick = () => setOpenMenuRoleId(null);
     window.addEventListener('click', handleGlobalClick);
     return () => window.removeEventListener('click', handleGlobalClick);
@@ -31,6 +33,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
 
   // Danh sách vai trò lưu trữ
   const [roles, setRoles] = useState<SystemRole[]>(() => {
+    // Đọc vai trò từ localStorage, lọc bỏ vai trò lỗi thời và fallback về mặc định nếu JSON lỗi.
     try {
       const saved = localStorage.getItem('seca_system_roles');
       if (saved) {
@@ -48,6 +51,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
 
   // Lưu vào localStorage khi roles thay đổi
   useEffect(() => {
+    // Lưu danh sách vai trò vào localStorage và bỏ qua ngoại lệ khi bộ nhớ trình duyệt đầy hoặc bị chặn.
     try {
       localStorage.setItem('seca_system_roles', JSON.stringify(roles));
     } catch {
@@ -117,6 +121,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     setViewMode('detail');
   };
 
+  // Chuyển sang chế độ chỉnh sửa bằng cách sao chép sâu vai trò được chọn vào nháp và mở tab quyền hạn.
   const handleEditRole = (role: SystemRole) => {
     setSelectedRoleId(role.id);
     setDraftRole(JSON.parse(JSON.stringify(role)));
@@ -124,6 +129,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     setViewMode('edit');
   };
 
+  // Khởi tạo vai trò tùy chỉnh mới với ID theo timestamp, quyền mặc định và mở ngay ở chế độ sửa.
   const handleCreateNewRole = () => {
     const newId = `role-${Date.now()}`;
     const newRole: SystemRole = {
@@ -149,6 +155,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     }
   };
 
+  // Chặn xóa vai trò mặc định của hệ thống SECA và mở xác nhận nếu là vai trò tùy chỉnh hợp lệ.
   const handleDeleteRole = (roleId: string) => {
     const target = roles.find((r) => r.id === roleId);
     if (!target) return;
@@ -159,6 +166,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     setConfirmDeleteRole(target);
   };
 
+  // Xóa vai trò đã xác nhận khỏi danh sách, chuyển chọn về vai trò đầu tiên và quay lại màn hình danh sách.
   const executeDeleteRole = () => {
     if (!confirmDeleteRole) return;
     const remaining = roles.filter((r) => r.id !== confirmDeleteRole.id);
@@ -169,6 +177,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     setConfirmDeleteRole(null);
   };
 
+  // Lưu hoặc hủy bản nháp trước khi thực thi điều hướng đang chờ như đổi vai trò, quay lại hoặc thoát sửa.
   const handleConfirmPendingAction = (save: boolean) => {
     if (!pendingAction) return;
     if (save) {
@@ -188,6 +197,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     setPendingAction(null);
   };
 
+  // Nhân bản vai trò hiện có thành vai trò tùy chỉnh mới gắn hậu tố bản sao và mở chế độ chỉnh sửa.
   const handleCloneRole = (role: SystemRole) => {
     const cloneId = `role-${Date.now()}`;
     const clonedRole: SystemRole = {
@@ -203,6 +213,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     if (onNotice) onNotice('success', `Đã nhân bản vai trò "${role.name}"!`);
   };
 
+  // Bật hoặc tắt từng quyền trong bản nháp thông qua Set và chỉ cho phép khi đang ở chế độ sửa.
   const handleTogglePermission = (permId: string) => {
     if (!draftRole || viewMode !== 'edit') return;
     const currentPerms = new Set(draftRole.permissions);
@@ -217,6 +228,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     });
   };
 
+  // Bật hoặc thu hồi toàn bộ quyền thuộc một nhóm danh mục trên bản nháp khi đang chỉnh sửa vai trò.
   const handleToggleCategoryPermissions = (cat: PermissionCategory, enableAll: boolean) => {
     if (!draftRole || viewMode !== 'edit') return;
     const currentPerms = new Set(draftRole.permissions);
@@ -233,6 +245,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     });
   };
 
+  // Cập nhật bản nháp vào danh sách vai trò chính, thoát về chế độ xem chi tiết và thông báo lưu thành công.
   const handleSaveChanges = () => {
     if (!draftRole) return;
     const updated = roles.map((r) => (r.id === draftRole.id ? draftRole : r));
@@ -243,6 +256,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     }
   };
 
+  // Khôi phục dữ liệu bản nháp về đúng trạng thái vai trò gốc hiện tại và chuyển về chế độ xem chi tiết.
   const handleResetChanges = () => {
     if (currentRole) {
       setDraftRole(JSON.parse(JSON.stringify(currentRole)));
@@ -250,6 +264,7 @@ export const RoleManager: React.FC<RoleManagerProps> = ({
     setViewMode('detail');
   };
 
+  // Hợp nhất các trường thuộc tính mới vào bản nháp vai trò hiện tại nếu bản nháp đang tồn tại.
   const handleUpdateDraft = (updates: Partial<SystemRole>) => {
     if (!draftRole) return;
     setDraftRole({ ...draftRole, ...updates });

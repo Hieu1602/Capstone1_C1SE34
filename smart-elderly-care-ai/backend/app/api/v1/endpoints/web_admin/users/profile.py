@@ -97,6 +97,7 @@ async def get_current_user_profile(
     # Nếu avatar_url trỏ tới đường dẫn file cục bộ /static/avatars/... và file tồn tại,
     # tự động đồng bộ chuyển đổi sang Base64 data URI vào database
     if current_user.avatar_url and current_user.avatar_url.startswith("/static/avatars/"):
+        # Đọc ảnh avatar cục bộ, chuyển sang RGB rồi đồng bộ Base64 vào DB và bỏ qua nếu lỗi xử lý ảnh
         try:
             avatar_dir = get_avatar_dir()
             filename = current_user.avatar_url.split("/static/avatars/")[-1]
@@ -123,6 +124,7 @@ async def get_current_user_profile(
     # và các quyền hạn xem camera/sức khỏe để Frontend phản hồi tức thì
     from app.crud.crud_house import crud_house
     user_out = UserOut.model_validate(current_user)
+    # Bắt lỗi tra cứu nhà và phân quyền hộ gia đình để vẫn trả về thông tin hồ sơ người dùng.
     try:
         house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
         if house:
@@ -169,8 +171,10 @@ async def update_profile(
     # Cập nhật số điện thoại
     if "phone" in update_data and update_data["phone"]:
         new_phone = normalize_phone(update_data["phone"])
+        # Chỉ kiểm tra trùng số điện thoại và bắt xác thực OTP khi người dùng thay đổi sang số mới
         if new_phone != current_user.phone:
             existing = await crud_user.get_by_phone(db, phone=new_phone)
+            # Trả về HTTP 409 Conflict khi số điện thoại mới đã được một tài khoản khác trong hệ thống sử dụng
             if existing and existing.id != current_user.id:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -179,8 +183,11 @@ async def update_profile(
 
             # Bắt buộc xác thực OTP với số điện thoại mới
             otp_code = update_data.pop("otp_code", None)
+            # Bắt buộc kiểm tra mã OTP cho số điện thoại mới nếu số này chưa được xác thực gần đây
             if not is_recently_verified(new_phone):
+                # Kiểm tra đã truyền otp_code khi đổi số điện thoại và báo HTTP 400 nếu người dùng chưa nhập mã
                 if otp_code:
+                    # Xác thực OTP ngoài luồng chính và bắt lỗi khóa hoặc giới hạn tần suất để trả HTTP 429 Too Many Requests
                     try:
                         valid = await run_in_threadpool(verify_otp, new_phone, str(otp_code).strip(), False)
                     except (OTPLockoutError, OTPRateLimitError, RuntimeError) as exc:
@@ -193,6 +200,7 @@ async def update_profile(
                             status_code=status.HTTP_400_BAD_REQUEST,
                             detail=f"Lỗi xác thực mã OTP: {str(exc)}",
                         ) from exc
+                    # Trả về HTTP 400 kèm số lần thử còn lại khi mã OTP xác thực đổi số điện thoại sai hoặc hết hạn
                     if not valid:
                         remaining = get_otp_remaining_attempts(new_phone)
                         raise HTTPException(
@@ -214,6 +222,7 @@ async def update_profile(
 
     # Nếu avatar_url gửi lên dưới dạng Base64 data URI, tối ưu và lưu trực tiếp vào database
     if update_data.get("avatar_url") and update_data["avatar_url"].startswith("data:image"):
+        # Giải mã avatar Base64 và chuẩn hóa sang JPEG, bắt lỗi ảnh hỏng để tránh crash luồng cập nhật hồ sơ
         try:
             raw_val = update_data["avatar_url"]
             _, b64_str = raw_val.split(",", 1)
@@ -243,6 +252,7 @@ async def update_profile(
                 pass
         except Exception as e:
             logger.warning("[update_profile] Could not optimize avatar: %s", e)
+            # Loại bỏ avatar_url dài quá 100KB khi nén ảnh thất bại nhằm tránh ghi chuỗi quá lớn vào DB
             if len(update_data.get("avatar_url", "")) > 100000:
                 update_data.pop("avatar_url", None)
 
@@ -279,6 +289,7 @@ async def upload_my_avatar(
 
     # 1. Kiểm tra multipart/form-data
     if "multipart/form-data" in content_type:
+        # Đọc bytes ảnh đại diện từ multipart form-data và bỏ qua lỗi parse để tiếp tục thử đọc dạng JSON
         try:
             form = await request.form()
             uploaded_file = form.get("file") or form.get("avatar") or form.get("image")
@@ -292,6 +303,7 @@ async def upload_my_avatar(
 
     # 2. Kiểm tra JSON body (Base64 data URI hoặc URL)
     if not img_bytes:
+        # Đọc JSON body lấy chuỗi hoặc URL ảnh đại diện và bỏ qua lỗi parse để kiểm tra thiếu dữ liệu
         try:
             body = await request.json()
 
@@ -321,6 +333,7 @@ async def upload_my_avatar(
 
                         return current_user
                     else:
+                        # Giải mã chuỗi Base64 thuần làm ảnh đại diện và bỏ qua lỗi định dạng để trả HTTP 400 phía sau
                         try:
                             img_bytes = base64.b64decode(raw_b64)
                         except Exception:
@@ -328,6 +341,7 @@ async def upload_my_avatar(
         except Exception:
             pass
 
+    # Chặn yêu cầu tải avatar khi không đọc được dữ liệu ảnh hợp lệ bằng lỗi HTTP 400.
     if not img_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -362,6 +376,7 @@ async def delete_my_avatar(
         old_path = avatar_dir / old_filename
 
         if old_path.exists():
+            # Xóa tệp avatar cũ trên đĩa khi gỡ ảnh đại diện và bỏ qua ngoại lệ tránh chặn việc reset avatar
             try:
                 old_path.unlink()
             except Exception:
@@ -400,6 +415,7 @@ async def delete_my_account(
             status_code=400,
             detail="Vui lòng cung cấp mật khẩu hiện tại để xác nhận xóa tài khoản."
         )
+    # Xác thực mật khẩu hiện tại trước khi cho phép tự xóa vĩnh viễn tài khoản, trả lỗi 400 nếu sai.
     if not verify_password(provided_password, current_user.hashed_password):
         raise HTTPException(
             status_code=400,
@@ -413,6 +429,7 @@ async def delete_my_account(
             select(func.count(User.id)).where(User.role == "admin", User.is_active == True)
         )
         admin_count = admin_count_res.scalar() or 0
+        # Chặn tự xóa tài khoản với HTTP 400 nếu người dùng hiện tại là quản trị viên hoạt động duy nhất
         if admin_count <= 1:
             raise HTTPException(
                 status_code=400,
@@ -431,6 +448,7 @@ async def delete_my_account(
             )
         )
         active_mems = mem_res.scalar() or 0
+        # Chặn xóa tài khoản chủ hộ bằng HTTP 400 khi căn nhà vẫn còn thành viên khác đang hoạt động
         if active_mems > 0:
             raise HTTPException(
                 status_code=400,
@@ -447,6 +465,7 @@ async def delete_my_account(
         )
         .limit(1)
     )
+    # Chặn người dùng tự xóa tài khoản bằng lỗi 400 khi vẫn còn cảnh báo khẩn cấp chưa xử lý.
     if inc_res.scalar_one_or_none():
         raise HTTPException(
             status_code=400,
@@ -489,6 +508,7 @@ async def delete_my_account(
         old_filename = current_user.avatar_url.split("/static/avatars/")[-1]
         old_path = get_avatar_dir() / old_filename
         if old_path.exists():
+            # Xóa tệp avatar cũ trên đĩa khi tự xóa tài khoản và bỏ qua lỗi file hệ thống để tiếp tục xóa
             try:
                 old_path.unlink()
             except Exception:
@@ -631,12 +651,14 @@ async def change_current_user_password(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    # Xác minh mật khẩu cũ trước khi đổi mật khẩu mới, trả về HTTP 400 nếu mật khẩu hiện tại sai.
     if not verify_password(update_in.current_password, current_user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Mật khẩu hiện tại không chính xác.",
         )
 
+    # Chặn đổi mật khẩu trùng với mật khẩu hiện tại bằng lỗi HTTP 400 để đảm bảo an toàn tài khoản.
     if verify_password(update_in.new_password, current_user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -674,6 +696,7 @@ async def test_push_notification(
     db: AsyncSession = Depends(get_db),
 ):
     """Bắn thông báo đẩy thử nghiệm (FCM / Web Push) tới thiết bị của người dùng hiện tại."""
+    # Chặn gửi thông báo đẩy thử nghiệm bằng lỗi 400 nếu tài khoản chưa liên kết FCM Push Token.
     if not current_user.fcm_token:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -718,6 +741,7 @@ async def get_my_terminals(
     user_agent = request.headers.get("user-agent", "")
     client_location = request.headers.get("x-client-location")
     if client_location:
+        # Giải mã URL header x-client-location của thiết bị và bỏ qua lỗi encoding để tránh gián đoạn danh sách terminal
         try:
             from urllib.parse import unquote
             client_location = unquote(client_location).strip()
@@ -726,6 +750,7 @@ async def get_my_terminals(
     raw_dev_name = request.headers.get("x-device-name")
     decoded_dev_name = None
     if raw_dev_name:
+        # Giải mã URL tên thiết bị từ header x-device-name và fallback dùng chuỗi thô cắt khoảng trắng nếu giải mã lỗi
         try:
             from urllib.parse import unquote
             decoded_dev_name = unquote(raw_dev_name).strip()
@@ -753,6 +778,7 @@ async def revoke_my_terminal(
     """Thu hồi quyền và xóa thiết bị đầu cuối khỏi tài khoản."""
     from uuid import UUID
 
+    # Ép kiểu terminal_id sang UUID khi thu hồi thiết bị và trả về HTTP 400 nếu định dạng không hợp lệ
     try:
         t_uuid = UUID(terminal_id)
     except ValueError:
@@ -760,6 +786,7 @@ async def revoke_my_terminal(
 
     deleted = await crud_user_terminal.delete_terminal(db, user_id=current_user.id, terminal_id=t_uuid)
 
+    # Trả về HTTP 404 khi thiết bị cần thu hồi không tồn tại hoặc không thuộc tài khoản đang đăng nhập
     if not deleted:
         raise HTTPException(status_code=404, detail="Không tìm thấy thiết bị hoặc không thuộc tài khoản của bạn")
 

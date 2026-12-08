@@ -1,3 +1,4 @@
+// Màn hình mời thành viên hoặc bác sĩ vào nhà qua số điện thoại, mã mời và liên kết chia sẻ.
 import React, { useState } from 'react';
 import {
   View,
@@ -46,6 +47,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
 
   const [toastInfo, setToastInfo] = useState<{ message: string; type?: 'success' | 'error' } | null>(null);
 
+  // Hiển thị thông báo toast thành công hoặc lỗi và tự động ẩn sau 3,2 giây.
   const triggerToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToastInfo({ message: msg, type });
     setCopySuccessToast(msg);
@@ -55,12 +57,14 @@ export default function HouseInviteScreen({ navigation, route }: any) {
     }, 3200);
   };
 
+  // Kiểm tra hợp lệ số điện thoại rồi gọi API gửi lời mời thành viên hoặc bác sĩ vào nhà.
   const handleAddMember = async () => {
     const phoneToSubmit = newMemberPhone.trim();
     if (!phoneToSubmit) {
       triggerToast('Vui lòng nhập số điện thoại người thân hoặc bác sĩ.', 'error');
       return;
     }
+    // Chặn gửi lời mời nếu số điện thoại sai định dạng hoặc trùng với số của chính người dùng.
     if (!validatePhoneNumber(phoneToSubmit).isValid) {
       triggerToast('Số điện thoại không đúng.', 'error');
       return;
@@ -71,6 +75,7 @@ export default function HouseInviteScreen({ navigation, route }: any) {
       return;
     }
 
+    // Gọi API thêm thành viên hoặc bác sĩ vào nhà, bắt lỗi API để hiện toast và tắt loading.
     try {
       setIsAddingMember(true);
       const targetHId = household_id || 'current';
@@ -105,7 +110,9 @@ export default function HouseInviteScreen({ navigation, route }: any) {
     }
   };
 
+  // Tạo mã mời hiệu lực ngắn rồi mở hộp thoại chia sẻ gốc của thiết bị gửi tin nhắn mời.
   const handleNativeShare = async () => {
+    // Mở trình chia sẻ hệ thống kèm mã mời và báo Alert nếu thiết bị không hỗ trợ chia sẻ.
     try {
       const roleName = selectedInviteRole === 'ADMIN' ? 'Quản trị viên' : 'Thành viên';
       const { code } = generateHouseInviteCode30m(household_id);
@@ -120,11 +127,13 @@ export default function HouseInviteScreen({ navigation, route }: any) {
     }
   };
 
+  // Tạo liên kết mời kèm mã 30 phút và sao chép vào clipboard tùy nền tảng web hay mobile.
   const handleCopyLink = async () => {
     const roleSlug = selectedInviteRole === 'ADMIN' ? 'admin' : 'member';
     const { code } = generateHouseInviteCode30m(household_id);
     const link = `https://smartcare.vn/invite?houseId=${household_id || 'current'}&code=${code}&role=${roleSlug}`;
 
+    // Thử ghi liên kết mời vào clipboard web hoặc Expo, bỏ qua lỗi quyền để vẫn hiện toast.
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(link);

@@ -144,6 +144,7 @@ const parseApptDate = (raw: string): Date => {
 
 // Định dạng đối tượng Date thành chuỗi ngày giờ DD/MM/YYYY - HH:mm.
 const formatApptDate = (d: Date): string => {
+  // Đệm số 0 đứng trước giá trị ngày, tháng, giờ, phút nhỏ hơn 10 để định dạng lịch hẹn.
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} - ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
@@ -169,6 +170,7 @@ export const DoctorNotesModal: React.FC<DoctorNotesModalProps> = ({
     () => new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
   );
 
+  // Tính ngày tái khám theo số ngày cộng thêm, giữ giờ hẹn hiện tại và cập nhật tháng trên lịch.
   const applyPresetDays = (days: number) => {
     const target = new Date();
     target.setDate(target.getDate() + days);
@@ -177,6 +179,7 @@ export const DoctorNotesModal: React.FC<DoctorNotesModalProps> = ({
     onChangeNextAppt(formatApptDate(target));
   };
 
+  // Cập nhật ngày tái khám từ ô lịch được chọn, giữ nguyên giờ phút hiện tại hoặc mặc định 08:30.
   const selectCalendarDay = (yearNum: number, monthNum: number, dayNum: number) => {
     const next = new Date(
       yearNum,
@@ -190,6 +193,7 @@ export const DoctorNotesModal: React.FC<DoctorNotesModalProps> = ({
     onChangeNextAppt(formatApptDate(next));
   };
 
+  // Áp dụng khung giờ tái khám theo chuỗi HH:mm vào ngày đang chọn rồi đóng ô nhập giờ tùy chỉnh.
   const setTimeSlot = (slot: string) => {
     const [hh, mm] = slot.split(':').map(Number);
     const next = new Date(currentDate);
@@ -198,6 +202,7 @@ export const DoctorNotesModal: React.FC<DoctorNotesModalProps> = ({
     setShowCustomTime(false);
   };
 
+  // Kiểm tra định dạng giờ HH:mm hợp lệ (0–23 giờ, 0–59 phút) trước khi đặt giờ tái khám.
   const applyCustomTime = () => {
     const clean = customTimeText.trim();
     if (!/^\d{1,2}:\d{2}$/.test(clean)) return;
@@ -207,6 +212,7 @@ export const DoctorNotesModal: React.FC<DoctorNotesModalProps> = ({
     setCustomTimeText('');
   };
 
+  // Thêm số 0 ở đầu cho giờ hoặc phút dưới 10 để hiển thị chuỗi thời gian hiện tại.
   const pad = (n: number) => String(n).padStart(2, '0');
   const currentTimeStr = `${pad(currentDate.getHours())}:${pad(currentDate.getMinutes())}`;
 
@@ -648,6 +654,7 @@ const AllergyChipsSection: React.FC<{
   const extraCustomTags = selected.filter((t) => !presetChips.some((p) => p.toLowerCase() === t.toLowerCase()));
   const allChips = [...presetChips, ...extraCustomTags];
 
+  // Bật hoặc tắt thẻ chẩn đoán và tự động loại bỏ nhãn Không có khi chọn mục khác.
   const toggleTag = (tag: string) => {
     if (tag === noneChipLabel) {
       const hasNone = selected.includes(noneChipLabel);
@@ -662,6 +669,7 @@ const AllergyChipsSection: React.FC<{
     onChange(next.join(', '));
   };
 
+  // Thêm nhãn tùy chỉnh mới vào danh sách đang chọn nếu chưa trùng lặp rồi xóa ô nhập.
   const addCustomTag = () => {
     const clean = customInput.trim();
     if (!clean) return;
@@ -856,6 +864,7 @@ const ThresholdStepperRow: React.FC<{
   const numeric = parseInt(value, 10);
   const safeNum = Number.isNaN(numeric) ? min : numeric;
 
+  // Tăng giảm giá trị chỉ số sinh tồn theo bước nhảy và giới hạn trong khoảng min–max cho phép.
   const adjust = (delta: number) => {
     const next = Math.max(min, Math.min(max, safeNum + delta));
     onChange(String(next));

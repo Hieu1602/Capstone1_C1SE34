@@ -52,6 +52,7 @@ def main() -> int:
 
     args = parser.parse_args()
 
+    # Bọc luồng đăng nhập Zepp hoặc Xiaomi và trích xuất khóa thiết bị để bắt HuamiTokenError và trả về mã thoát 1.
     try:
         match args.method:
             case "amazfit":
@@ -74,10 +75,12 @@ def main() -> int:
                     client.download_gps_data(output_dir)
                     build_gps_uihh(base_folder=output_dir)
 
+                # Kiểm tra cờ giữ phiên Zepp để in app_token và login_token ra màn hình thay vì tự động đăng xuất ngay.
                 if args.no_logout:
                     print("\nNo logout!")
                     print(f"app_token={session.app_token}\nlogin_token={session.login_token}")
                 else:
+                    # Bọc thao tác gọi API đăng xuất Zepp để bắt lỗi LogoutError và thông báo mà không làm sập tiến trình CLI.
                     try:
                         session.logout()
                         print("\nLogged out.")
@@ -111,6 +114,7 @@ def main() -> int:
                         else:
                             print("  Key: (not available)")
 
+                # Kiểm tra cờ giữ phiên Xiaomi để xuất toàn bộ ssecurity, service_token và user_id phục vụ tái sử dụng token sau này.
                 if args.no_logout:
                     print("\nNo logout!")
                     print(f"ssecurity={xi_session.ssecurity}")

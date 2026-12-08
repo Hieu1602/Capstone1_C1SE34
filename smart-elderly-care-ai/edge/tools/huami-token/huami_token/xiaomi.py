@@ -1,3 +1,4 @@
+# Cài đặt luồng đăng nhập Xiaomi Mi Account qua mật khẩu hoặc QR và client gọi API sức khỏe có mã hóa.
 from __future__ import annotations
 
 import base64
@@ -60,6 +61,7 @@ class XiaomiSession:
     # Thuộc tính trả về mã ssecurity hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def ssecurity(self) -> str:
+        # Chặn truy cập ssecurity khi phiên Xiaomi chưa đăng nhập thành công bằng cách ném ngoại lệ AuthenticationError.
         if self._ssecurity is None:
             raise AuthenticationError(message="Not logged in — no ssecurity available")
         return self._ssecurity
@@ -67,6 +69,7 @@ class XiaomiSession:
     # Thuộc tính trả về service_token hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def service_token(self) -> str:
+        # Chặn truy cập service_token khi chưa hoàn tất lấy cookie xác thực Xiaomi bằng ngoại lệ AuthenticationError.
         if self._service_token is None:
             raise AuthenticationError(message="Not logged in — no service_token available")
         return self._service_token
@@ -74,6 +77,7 @@ class XiaomiSession:
     # Thuộc tính trả về user_id Xiaomi hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def user_id(self) -> str:
+        # Kiểm tra user_id đã được gán sau đăng nhập Xiaomi chưa nhằm tránh gửi yêu cầu API thiếu định danh người dùng.
         if self._user_id is None:
             raise AuthenticationError(message="Not logged in — no user_id available")
         return self._user_id
@@ -81,6 +85,7 @@ class XiaomiSession:
     # Thuộc tính trả về c_user_id hoặc báo lỗi AuthenticationError nếu chưa đăng nhập
     @property
     def c_user_id(self) -> str:
+        # Kiểm tra c_user_id đã tồn tại chưa trước khi tạo cookie gọi API sức khỏe Xiaomi, báo lỗi nếu chưa đăng nhập.
         if self._c_user_id is None:
             raise AuthenticationError(message="Not logged in — no c_user_id available")
         return self._c_user_id
@@ -114,6 +119,7 @@ class XiaomiSession:
         login_url = data.get("loginUrl")
         lp_url = data.get("lp")
         timeout_sec = int(data.get("timeout", 180))
+        # Kiểm tra phản hồi khởi tạo QR từ Xiaomi có đủ đường dẫn đăng nhập và long-polling hay không, tránh kẹt luồng chờ.
         if not login_url or not lp_url:
             raise AuthenticationError(code="qr-init-failed", message="Could not obtain loginUrl from Xiaomi")
 
@@ -127,8 +133,10 @@ class XiaomiSession:
         start = time.time()
         lp_resp = None
         while time.time() - start < timeout_sec:
+            # Gọi long-polling Xiaomi kèm bắt lỗi Timeout để tiếp tục vòng lặp và xử lý lỗi mạng tạm thời bằng cách chờ 1 giây.
             try:
                 r = http.get(lp_url, timeout=12)
+                # Kiểm tra phản hồi HTTP 200 hợp lệ từ long-polling và thoát vòng chờ ngay khi nhận đủ ssecurity cùng location.
                 if r.status_code == 200 and r.text:
                     lp_resp = _parse_xiaomi_json(r.text)
                     if lp_resp.get("ssecurity") and lp_resp.get("location"):
@@ -139,6 +147,7 @@ class XiaomiSession:
                 logger.debug(f"Long polling retry: {exc}")
                 time.sleep(1)
 
+        # Phát hiện quá thời gian chờ xác nhận QR Xiaomi trên trình duyệt khi thiếu ssecurity và báo lỗi qr-timeout.
         if not lp_resp or not lp_resp.get("ssecurity"):
             raise AuthenticationError(code="qr-timeout", message="Timed out waiting for Xiaomi browser confirmation")
 
@@ -149,6 +158,7 @@ class XiaomiSession:
         self._location = lp_resp.get("location")
         self._pass_token = lp_resp.get("passToken")
         self._http = http
+        # Ghi cache phản hồi long-polling vào tệp cục bộ và bỏ qua lỗi ghi đĩa để không gián đoạn quá trình lấy serviceToken.
         try:
             with open(".xiaomi_lp_cache.json", "w", encoding="utf-8") as cf:
                 json.dump(lp_resp, cf)
@@ -175,6 +185,7 @@ class XiaomiSession:
             headers=XIAOMI_HEADERS.SERVICE_LOGIN.value,
             cookies=cookies,
         )
+        # Chặn phản hồi HTTP khác 200 ở bước serviceLogin Xiaomi nhằm tránh giải mã JSON lỗi từ máy chủ xác thực.
         if response.status_code != 200:
             raise AuthenticationError(
                 code="service-login-failed",
@@ -185,6 +196,7 @@ class XiaomiSession:
         sign = data.get("_sign")
         qs = data.get("qs")
         callback = data.get("callback")
+        # Kiểm tra thiếu tham số _sign, qs hoặc callback từ serviceLogin để báo lỗi sớm trước khi gửi mật khẩu đăng nhập.
         if not sign or not qs or not callback:
             raise AuthenticationError(
                 code="missing-login-params",
@@ -216,6 +228,7 @@ class XiaomiSession:
             headers=XIAOMI_HEADERS.SERVICE_LOGIN_AUTH2.value,
             cookies=cookies,
         )
+        # Kiểm tra mã HTTP khác 200 khi gọi serviceLoginAuth2 để phát hiện lỗi kết nối hoặc từ chối từ cổng xác thực Xiaomi.
         if response.status_code != 200:
             raise AuthenticationError(
                 code="auth-request-failed",
@@ -223,6 +236,7 @@ class XiaomiSession:
             )
 
         data = _parse_xiaomi_json(response.text)
+        # Chặn đăng nhập khi API Xiaomi trả về mã lỗi khác 0 như sai mật khẩu hoặc tài khoản bị từ chối.
         if data.get("code") != 0:
             raise AuthenticationError(
                 code="auth-failed",
@@ -237,6 +251,7 @@ class XiaomiSession:
             print("=" * 70)
             print("Vui lòng mở liên kết sau trên trình duyệt để xác thực danh tính:")
             print(f"👉 {notif_url}\n")
+            # Chờ người dùng nhấn Enter sau khi hoàn tất 2FA trên web và bỏ qua EOFError nếu chạy ở môi trường không tương tác.
             try:
                 input("Sau khi hoàn tất xác minh trên trang web, nhấn [Enter] tại đây để tiếp tục...")
             except EOFError:
@@ -257,6 +272,7 @@ class XiaomiSession:
         self._c_user_id = data.get("cUserId")
         location = data.get("location")
 
+        # Kiểm tra thiếu ssecurity hoặc URL location sau xác thực Xiaomi để ngăn bước lấy serviceToken tiếp theo bị lỗi.
         if not self._ssecurity or not location:
             raise AuthenticationError(
                 code="missing-auth-data",
@@ -271,6 +287,7 @@ class XiaomiSession:
         import time
 
         location = self._location
+        # Xác nhận URL location tồn tại trước khi ký clientSign và gửi yêu cầu lấy cookie serviceToken từ Xiaomi.
         if not location:
             raise AuthenticationError(
                 code="missing-location",
@@ -291,9 +308,11 @@ class XiaomiSession:
         headers = XIAOMI_HEADERS.SERVICE_LOGIN.value
         service_token = None
         for attempt in range(4):
+            # Thử gửi yêu cầu lấy cookie serviceToken tối đa 4 lần và bắt RequestException để thử lại sau khi mạng ổn định.
             try:
                 response = requests.get(url, headers=headers, allow_redirects=False, timeout=10)
                 service_token = response.cookies.get("serviceToken")
+                # Thử gọi lại URL location cho phép tự chuyển hướng khi lần gọi không redirect chưa trả về cookie serviceToken.
                 if not service_token:
                     response = requests.get(url, headers=headers, timeout=10)
                     service_token = response.cookies.get("serviceToken")
@@ -302,6 +321,7 @@ class XiaomiSession:
                 logger.warning(f"Attempt {attempt+1} to fetch serviceToken failed: {exc}")
                 time.sleep(1.0)
 
+        # Kiểm tra cookie serviceToken đã lấy được sau các lần thử lại chưa và báo lỗi AuthenticationError nếu vẫn rỗng.
         if not service_token:
             raise AuthenticationError(
                 code="no-service-token",

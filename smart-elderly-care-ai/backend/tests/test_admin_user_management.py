@@ -179,6 +179,7 @@ async def test_guard_rules_and_db_flow():
         await db.commit()
         print("🧹 Cleaned up test entities successfully.")
 
+# Chạy trực tiếp các ca kiểm thử tính toán trạng thái ngủ đông, vô hiệu hóa token và luồng khóa tài khoản admin.
 if __name__ == "__main__":
     test_dormancy_calculation()
     test_token_version_invalidation()

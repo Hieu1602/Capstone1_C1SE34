@@ -72,11 +72,13 @@ export function useCameraIntercom(
         (nextMode: Mode) => {
             stop();
             setError("");
+            // Chặn khởi tạo đàm thoại khi camera chưa sẵn sàng hoặc đang bật chế độ riêng tư
             if (!available || !cameraId) {
                 setState("error");
                 setError("Camera chưa sẵn sàng hoặc đang bật chế độ riêng tư.");
                 return;
             }
+            // Chặn truyền micro nếu người dùng không có quyền điều khiển thiết bị trên camera hiện tại
             if (nextMode !== "listen" && !connection.status?.can_control) {
                 setState("error");
                 setError("Bạn cần quyền quản lý thiết bị để đàm thoại.");
@@ -93,6 +95,7 @@ export function useCameraIntercom(
                 );
                 return;
             }
+            // Khởi tạo phiên WebRTC intercom, trao đổi SDP với backend và bắt lỗi quyền mic hoặc signaling
             try {
                 const platform = createIntercomPlatform();
                 const next = new IntercomSession({
@@ -220,7 +223,9 @@ export function useCameraIntercom(
     }, []);
 
     const prevCameraId = useRef(cameraId);
+    // Theo dõi chế độ riêng tư và quyền điều khiển để ngắt ngay phiên đàm thoại khi mất điều kiện
     useEffect(() => {
+        // Kiểm tra camera vừa bật riêng tư hoặc bị thu hồi quyền điều khiển để dừng audio lập tức
         if (
             connection.privacy === true ||
             (modeRef.current &&
@@ -229,6 +234,7 @@ export function useCameraIntercom(
         )
             stop();
     }, [connection.privacy, connection.status?.can_control, stop]);
+    // Dừng phiên audio cũ khi đổi sang camera khác và đóng kết nối WebRTC khi unmount
     useEffect(() => {
         if (prevCameraId.current && cameraId && prevCameraId.current !== cameraId) {
             stop();
@@ -239,6 +245,7 @@ export function useCameraIntercom(
             session.current = null;
         };
     }, [cameraId, stop]);
+    // Tự động mở luồng chỉ nghe âm thanh khi camera sẵn sàng và hỗ trợ WebRTC native
     useEffect(() => {
         if (
             available &&

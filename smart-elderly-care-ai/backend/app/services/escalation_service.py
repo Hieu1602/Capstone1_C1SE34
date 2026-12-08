@@ -36,6 +36,7 @@ def get_fall_escalation_delay(incident) -> int:
     """Trả 45s cho té ngã CRITICAL; 60s (có va đập IMPACT) hoặc 90s cho té ngã HIGH."""
     if incident.alert_type not in ("FALL_DETECTED", "AI_FALL_DETECTED") or incident.alert_level == "CRITICAL":
         return DEFAULT_ESCALATION_DELAY_SECONDS
+    # Đọc JSON ghi chú sự cố lấy thời gian chờ recheck từ watch fusion và bỏ qua nếu notes sai định dạng.
     try:
         notes_obj = json.loads(incident.notes) if isinstance(incident.notes, str) else (incident.notes or {})
         delay = (notes_obj.get("fusion") or {}).get("recheck_delay_sec")
@@ -76,10 +77,12 @@ def check_recent_stood_down(device_id: str | UUID) -> bool:
 
 async def broadcast_ws_event(payload: dict) -> None:
     """Phát sự kiện WebSocket tới toàn bộ client đang kết nối (/ws/alerts)."""
+    # Phát sự kiện WebSocket tới toàn bộ client cảnh báo và chặn ngoại lệ tổng để không làm sập luồng leo thang.
     try:
         from app.api.websockets.vitals_ws import alert_clients
         text = json.dumps(payload, ensure_ascii=False)
         for client_ws in list(alert_clients):
+            # Gửi tin nhắn WebSocket cho từng client và gỡ kết nối hỏng khỏi alert_clients nếu gửi thất bại.
             try:
                 await client_ws.send_text(text)
             except Exception:
@@ -180,6 +183,7 @@ async def _recheck_high_fall_with_watch(session, incident) -> tuple[bool, str]:
     )
 
     fusion = {}
+    # Phân tích JSON ghi chú sự cố để lấy ID đồng hồ ghép nối và bỏ qua nếu sai định dạng.
     try:
         notes_obj = json.loads(incident.notes) if isinstance(incident.notes, str) else (incident.notes or {})
         fusion = notes_obj.get("fusion") or {}
@@ -278,12 +282,14 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
 
         # 2B. NẾU VẪN NGUY HIỂM / MẤT TÍN HIỆU / TÉ NGÃ -> TỰ ĐỘNG GỌI 0898230852
         existing_notes = (incident.notes or "").strip()
+        # Ghi thẻ ESCALATED_AUTO_CALL vào notes sự cố một lần duy nhất nhằm tránh lưu trùng lặp khi leo thang.
         if ESCALATION_TAG not in existing_notes:
             tag_line = f"{ESCALATION_TAG}|{reason} - Tự động gọi tới số {ESCALATION_TARGET_PHONE}"
             incident.notes = f"{existing_notes}\n{tag_line}".strip() if existing_notes else tag_line
             await session.commit()
             await session.refresh(incident)
 
+        # Xóa cache danh sách sự cố trên Redis sau khi cập nhật notes và bỏ qua âm thầm nếu Redis lỗi.
         try:
             from app.services.redis import redis_service
             await redis_service.invalidate_incidents_cache()
@@ -330,6 +336,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
                         stmt_users = select(User).where(User.id.in_(user_ids), User.is_active.is_(True))
                         u_res = await session.execute(stmt_users)
                         for u in u_res.scalars().all():
+                            # Chỉ thu thập FCM token của người dùng đã bật cả thông báo chung và cảnh báo khẩn cấp.
                             if (
                                 u.fcm_token
                                 and getattr(u, "notifications_enabled", True)
@@ -338,6 +345,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
                                 fcm_tokens.append(u.fcm_token)
 
             unique_tokens = list(dict.fromkeys(fcm_tokens))
+            # Chỉ khởi tạo FCMService và gửi cảnh báo đỏ leo thang khi danh sách FCM token người nhận không rỗng.
             if unique_tokens:
                 fcm = FCMService()
                 fcm.send_alert(
@@ -381,6 +389,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
 
 async def _escalation_countdown_worker(incident_id: str, delay_seconds: int) -> None:
     """Chờ hết delay_seconds, sau đó thực hiện RECHECK lâm sàng và ra quyết định gọi điện."""
+    # Chờ hết thời gian đếm ngược rồi thực thi leo thang, xử lý hủy task và dọn timer đang chạy.
     try:
         if delay_seconds > 0:
             await asyncio.sleep(delay_seconds)
@@ -399,6 +408,7 @@ def schedule_auto_escalation(incident_id: str | UUID, delay_seconds: int = DEFAU
     existing = _active_timers.get(inc_str)
     if existing and not existing.done():
         return
+    # Tạo task asyncio đếm ngược leo thang sự cố và bắt RuntimeError nếu hàm chạy ngoài event loop đang hoạt động.
     try:
         loop = asyncio.get_running_loop()
         task = loop.create_task(_escalation_countdown_worker(inc_str, delay_seconds))

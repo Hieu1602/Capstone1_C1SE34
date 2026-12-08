@@ -220,6 +220,7 @@ async def test_t4_04_family_request_doctor_reschedule_slot_release_and_cache_ref
 
     # Context builder & patient detail next_appointment reflect earliest future UPCOMING (09:00 for doc, 15:00 for patient_1)
     _STATIC_CARE_CACHE.pop(str(e2e_entities.family_user_id), None)
+    # Lấy ngữ cảnh chatbot sau khi bác sĩ dời lịch và luôn xóa _STATIC_CARE_CACHE ở finally để tránh dùng cache cũ.
     try:
         async with AsyncSessionFactory() as db:
             ctx = await ChatbotContextBuilder().get_realtime_context(db=db, user_id=e2e_entities.family_user_id)
@@ -308,6 +309,7 @@ async def test_t4_06_multi_tenant_isolation_and_invalid_patient_id_rejection(
 
     # Family 1 ChatbotContextBuilder never leaks House B appointment
     _STATIC_CARE_CACHE.pop(str(e2e_entities.family_user_id), None)
+    # Kiểm tra ngữ cảnh chatbot cô lập đa hộ và luôn dọn _STATIC_CARE_CACHE ở finally để không lọt dữ liệu nhà khác.
     try:
         async with AsyncSessionFactory() as db:
             ctx = await ChatbotContextBuilder().get_realtime_context(db=db, user_id=e2e_entities.family_user_id)
@@ -366,6 +368,7 @@ async def test_t4_07_end_to_end_completion_guards_and_active_banner_progression(
     # Complete Apt 2 -> no UPCOMING left -> ChatbotContextBuilder returns None
     assert (await client.post(f"/api/v1/doctor/appointments/{apt2_id}/complete", headers=e2e_entities.doctor_headers)).status_code == 200
     _STATIC_CARE_CACHE.pop(str(e2e_entities.family_user_id), None)
+    # Lấy ngữ cảnh chatbot sau khi hoàn tất hết lịch hẹn và luôn xóa _STATIC_CARE_CACHE ở finally để xác nhận trả None.
     try:
         async with AsyncSessionFactory() as db:
             ctx_empty = await ChatbotContextBuilder().get_realtime_context(db=db, user_id=e2e_entities.family_user_id)

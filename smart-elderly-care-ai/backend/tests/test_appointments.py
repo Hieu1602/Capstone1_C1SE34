@@ -305,6 +305,7 @@ async def test_broadcast_alert_ws_prunes_dead_sockets():
     snapshot = list(alert_clients)
     alert_clients.clear()
     alert_clients.extend([bad_ws, good_ws])
+    # Kiểm tra broadcast_alert_ws tự loại bỏ socket lỗi và luôn khôi phục danh sách alert_clients ban đầu trong khối finally.
     try:
         await broadcast_alert_ws({"type": "APPOINTMENT_DELETED", "appointment_id": "123"})
         good_ws.send_text.assert_awaited_once()
@@ -324,6 +325,7 @@ async def test_broadcast_alert_ws_prunes_dead_sockets():
 async def test_check_conflict_overlap_and_back_to_back_matrix():
     existing_start = datetime(2026, 11, 21, 9, 0, tzinfo=timezone.utc)
 
+    # Hàm giả lập truy vấn DB để kiểm tra xung đột giờ khám theo thời lượng và quy tắc đệm di chuyển.
     async def _run_check(
         cand_start: datetime,
         cand_dur: int,
@@ -498,6 +500,7 @@ async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache()
     await fake_redis.set("cache:incidents:u_1", "[]")
     ws_messages: list[dict] = []
 
+    # Hàm giả lập thu thập payload WebSocket phát ra khi xác nhận lịch hẹn để kiểm tra sự kiện INCIDENT_RESOLVED.
     async def _capture_ws(payload: dict):
         ws_messages.append(payload)
 
@@ -707,6 +710,7 @@ async def test_main_app_validation_handler_returns_422_on_value_error():
     snapshot = dict(main_app.dependency_overrides)
     main_app.dependency_overrides[get_db] = lambda: mock_db
     main_app.dependency_overrides[get_current_user_optional] = lambda: doc_user
+    # Gửi các payload lỗi schema tới main_app xác nhận trả HTTP 422 và luôn khôi phục dependency_overrides ở khối finally.
     try:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=main_app, raise_app_exceptions=False),
@@ -916,6 +920,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
 
     day = datetime.now(timezone.utc).replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=7)
 
+    # Thực thi luồng tích hợp vòng đời lịch hẹn trên PostgreSQL thật và luôn dọn sạch bản ghi theo thứ tự FK ở finally.
     try:
         with patch.object(redis_service, "_client", AsyncMock(return_value=fake_redis)):
           async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:

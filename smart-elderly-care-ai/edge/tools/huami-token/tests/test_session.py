@@ -1,3 +1,4 @@
+# Kiểm thử đơn vị ZeppSession cho luồng đăng nhập, xử lý lỗi 401 hoặc thiếu token và đăng xuất.
 from unittest.mock import MagicMock, patch
 
 import pytest

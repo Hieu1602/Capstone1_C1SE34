@@ -46,15 +46,20 @@ class RecordingMetadata(BaseModel):
             f"cameras/{self.device_id}/{self.id}{suffix}",
             f"{folder}/{self.device_id}/{self.id}{suffix}",
         ]
+        # Bổ sung đường dẫn đuôi .ts hợp lệ cho các phân đoạn video hai giây.
         if self.kind == "segment":
             allowed.append(f"cameras/{self.device_id}/{self.id}.ts")
             allowed.append(f"{folder}/{self.device_id}/{self.id}.ts")
+        # Kiểm tra object_key phải khớp đúng cấu trúc thư mục, device_id và ID bản ghi.
         if self.object_key not in allowed:
             raise ValueError("Object key must match camera and recording IDs")
+        # Ràng buộc phân đoạn video chỉ dài tối đa 2 giây và không gắn với incident_id.
         if self.kind == "segment" and (not 0 < self.duration <= 2 or self.incident_id is not None):
             raise ValueError("Invalid two-second segment")
+        # Bắt buộc bằng chứng sự cố và ảnh chụp phải liên kết với một incident_id cụ thể.
         if self.kind != "segment" and self.incident_id is None:
             raise ValueError("Evidence requires an incident ID")
+        # Kiểm tra thời lượng hợp lệ: ảnh chụp phải bằng 0 và clip sự cố lớn hơn 0.
         if (self.kind == "snapshot" and self.duration != 0) or (self.kind == "incident" and self.duration <= 0):
             raise ValueError("Invalid evidence duration")
         return self
@@ -88,6 +93,7 @@ class SaveClipRequest(BaseModel):
 
 # Xác thực token Bearer nạp dữ liệu camera dựa trên biến môi trường.
 def authenticate_ingest(device_id, authorization):
+    # Bắt lỗi parse JSON hoặc header khi đối chiếu token ingest camera theo chuẩn timing-safe.
     try:
         tokens = json.loads(os.getenv("VIDEO_INGEST_TOKENS", "{}"))
         expected = tokens.get(str(device_id), "")
@@ -95,6 +101,7 @@ def authenticate_ingest(device_id, authorization):
         valid = valid and hmac.compare_digest(authorization.encode(), f"Bearer {expected}".encode())
     except (ValueError, AttributeError):
         valid = False
+    # Từ chối yêu cầu nạp metadata bằng HTTP 401 nếu token Bearer không hợp lệ.
     if not valid:
         raise HTTPException(401, "Invalid camera ingest credential")
 
@@ -104,25 +111,32 @@ def authenticate_ingest(device_id, authorization):
 async def ingest(body: RecordingMetadata, authorization: str = Header(default=""), db: AsyncSession = Depends(get_db)):
     authenticate_ingest(body.device_id, authorization)
     device = await db.get(Device, body.device_id)
+    # Trả lỗi 404 nếu thiết bị không tồn tại, không phải camera hoặc chưa gắn nhà.
     if not device or device.device_type != "CAMERA" or not device.house_id:
         raise HTTPException(404, "Camera is not assigned to a house")
     existing = await db.get(CameraRecording, body.id)
+    # Đảm bảo tính bất biến của bản ghi: trả về ID nếu trùng khớp, khác dữ liệu báo 409.
     if existing:
+        # Chặn ghi đè metadata bản ghi đã tồn tại bằng lỗi 409 nếu có trường dữ liệu sai khác.
         if any(getattr(existing, key) != value for key, value in body.model_dump().items()):
             raise HTTPException(409, "Recording metadata is immutable")
         return {"id": str(existing.id)}
+    # Kiểm tra tệp đã tồn tại trên S3 trước khi lưu metadata, báo 503 nếu S3 chưa sẵn sàng.
     try:
         head = await asyncio.to_thread(lambda: video_storage.client().head_object(
             Bucket=video_storage.bucket(), Key=body.object_key))
     except (BotoCoreError, ClientError):
         raise HTTPException(503, "S3 object is not available; retry metadata later") from None
     content_type = "image/jpeg" if body.kind == "snapshot" else "video/mp2t" if body.object_key.endswith(".ts") else "video/mp4"
+    # Đối chiếu dung lượng và Content-Type trên S3 khớp metadata, sai lệch trả lỗi 400.
     if head["ContentLength"] != body.size_bytes or head.get("ContentType") != content_type:
         raise HTTPException(400, "S3 object does not match metadata")
     inserted = await db.execute(insert(CameraRecording).values(**body.model_dump())
                                .on_conflict_do_nothing(index_elements=["id"]).returning(CameraRecording.id))
+    # Xử lý xung đột ghi đồng thời: rollback và báo 409 nếu bản ghi đã tồn tại khác dữ liệu.
     if inserted.scalar_one_or_none() is None:
         existing = await db.get(CameraRecording, body.id)
+        # Rollback và trả lỗi 409 khi chèn đồng thời bị xung đột hoặc metadata bản ghi không khớp.
         if existing is None or any(getattr(existing, key) != value for key, value in body.model_dump().items()):
             await db.rollback()
             raise HTTPException(409, "Recording metadata is immutable")
@@ -139,11 +153,13 @@ async def ingest(body: RecordingMetadata, authorization: str = Header(default=""
                 updated_incident = incident
     await db.commit()
     if updated_incident is not None:
+        # Bỏ qua lỗi xóa cache Redis sự cố để luồng nạp bản ghi vẫn hoàn tất an toàn.
         try:
             from app.services.redis import redis_service
             await redis_service.invalidate_incidents_cache()
         except Exception:
             pass
+        # Gửi thông báo WebSocket cập nhật media sự cố và bỏ qua lỗi mạng tránh làm hỏng ingest.
         try:
             from app.api.websockets.vitals_ws import alert_clients, manager
             ws_payload = {
@@ -156,6 +172,7 @@ async def ingest(body: RecordingMetadata, authorization: str = Header(default=""
             await manager.broadcast_to_device(str(updated_incident.device_id), ws_payload)
             raw_msg = json.dumps(ws_payload, ensure_ascii=False)
             for client_ws in list(alert_clients):
+                # Gửi cảnh báo qua WebSocket từng client và tự gỡ bỏ kết nối chết khi gửi thất bại.
                 try:
                     await client_ws.send_text(raw_msg)
                 except Exception:
@@ -173,6 +190,7 @@ async def timeline(start: AwareDatetime, end: AwareDatetime,
                    incident_id: UUID | None = None, kinds: str | None = None,
                    limit: int = Query(100, ge=1, le=300),
                    context=Depends(viewer), db: AsyncSession = Depends(get_db)):
+    # Giới hạn khoảng truy vấn tối đa 30 ngày và buộc đủ cặp cursor phân trang, sai báo 400.
     if end <= start or end - start > timedelta(days=30) or (after_time is None) != (after_id is None):
         raise HTTPException(400, "Use a time range up to 30 days and a complete cursor")
     query = select(CameraRecording).where(CameraRecording.device_id == context[1][0].id,
@@ -195,6 +213,7 @@ async def timeline(start: AwareDatetime, end: AwareDatetime,
 @router.get("/coverage")
 async def coverage(start: AwareDatetime, end: AwareDatetime,
                    context=Depends(viewer), db: AsyncSession = Depends(get_db)):
+    # Giới hạn truy vấn dải thời gian có video tối đa 24 giờ, vượt quá trả lỗi 400.
     if end <= start or end - start > timedelta(days=1):
         raise HTTPException(400, "Use a time range up to 24 hours")
     # Ưu tiên lấy dải bản ghi trực tiếp từ thẻ nhớ MicroSD của camera qua upstream
@@ -202,13 +221,16 @@ async def coverage(start: AwareDatetime, end: AwareDatetime,
     from app.api.v1.endpoints.mobile.camera_hls import _edge_unreachable_until
     cam_key = str(context[1][0].id)
     if _time.monotonic() >= _edge_unreachable_until.get(cam_key, 0.0):
+        # Thử lấy dải bản ghi từ thẻ nhớ camera và chuyển sang truy vấn S3 khi lỗi kết nối.
         try:
             from app.api.v1.endpoints.mobile.camera import forward_camera
             res = await forward_camera(context, "/coverage", params={"start": start.isoformat(), "end": end.isoformat()})
+            # Xóa cờ tạm ngắt kết nối camera và trả ngay dải bản ghi khi upstream có dữ liệu.
             if isinstance(res, dict) and "items" in res and res["items"]:
                 _edge_unreachable_until.pop(cam_key, None)
                 return res
         except HTTPException as exc:
+            # Đặt thời gian chờ 15 giây khi camera trả 503 để tránh lặp lại request tới thiết bị ngoại tuyến.
             if exc.status_code == 503 and "Không kết nối được" in str(exc.detail):
                 _edge_unreachable_until[cam_key] = _time.monotonic() + 15.0
         except Exception:
@@ -239,12 +261,14 @@ async def coverage(start: AwareDatetime, end: AwareDatetime,
 async def playback(recording_id: UUID, response: Response, download: bool = False, context=Depends(viewer), db: AsyncSession = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
     recording = await db.get(CameraRecording, recording_id)
+    # Chặn phát lại bằng lỗi 404 nếu bản ghi không tồn tại hoặc không thuộc camera đang xem.
     if not recording or recording.device_id != context[1][0].id:
         raise HTTPException(404, "Recording not found")
     params = {"Bucket": video_storage.bucket(), "Key": recording.object_key}
     if download:
         suffix = ".jpg" if recording.kind in ("snapshot", "manual_snapshot") else ".ts" if recording.object_key.endswith(".ts") else ".mp4"
         params["ResponseContentDisposition"] = f'attachment; filename="{recording_id}{suffix}"'
+    # Tạo URL S3 có chữ ký hết hạn 300 giây, bắt lỗi AWS trả HTTP 503.
     try:
         url = await asyncio.to_thread(lambda: video_storage.client().generate_presigned_url(
             "get_object", Params=params, ExpiresIn=300))
@@ -261,8 +285,10 @@ async def delete_archive_recording(
     db: AsyncSession = Depends(get_db),
 ):
     recording = await db.get(CameraRecording, recording_id)
+    # Chặn xóa bản ghi bằng lỗi 404 khi không tìm thấy hoặc sai chủ sở hữu camera.
     if not recording or recording.device_id != context[1][0].id:
         raise HTTPException(404, "Recording not found")
+    # Thử xóa tệp khỏi S3 và bỏ qua lỗi lưu trữ để vẫn dọn sạch bản ghi DB.
     try:
         await asyncio.to_thread(
             lambda: video_storage.client().delete_object(
@@ -283,10 +309,12 @@ async def _fetch_edge_bytes(device: Device, resource_path: str) -> bytes:
     dev_id = str(device.id)
     params = {}
     dev_config = getattr(device, "config", None)
+    # Truyền thêm tham số nguồn RTSP khi tải dữ liệu từ dịch vụ camera, lỗi HTTP trả 503.
     if dev_config and getattr(dev_config, "stream_url", None):
         params["src"] = dev_config.stream_url
     async with (cam_client(dev_id) if dev_id in extra_sources() else cam_client()) as upstream:
         resp = await upstream.get(resource_path, params=params)
+        # Trả lỗi 503 khi dịch vụ camera upstream phản hồi mã HTTP lỗi từ 400 trở lên.
         if resp.status_code >= 400:
             raise HTTPException(503, "Không lấy được dữ liệu từ camera")
         return resp.content
@@ -296,17 +324,20 @@ async def _fetch_edge_bytes(device: Device, resource_path: str) -> bytes:
 async def save_snapshot(context=Depends(viewer), db: AsyncSession = Depends(get_db)):
     """Chụp ảnh từ camera và lưu trực tiếp lên AWS S3 để hiển thị ở mục Download."""
     _, (device, _) = context
+    # Tải ảnh chụp trực tiếp từ dịch vụ camera, giữ HTTPException gốc hoặc báo 503 khi mất kết nối.
     try:
         data = await _fetch_edge_bytes(device, "/snapshot.jpg")
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(503, "Không kết nối được dịch vụ camera") from None
+    # Báo lỗi 503 nếu dữ liệu ảnh chụp từ camera rỗng trước khi đẩy lên S3.
     if not data:
         raise HTTPException(503, "Ảnh chụp rỗng")
     rec_id = uuid4()
     key = f"manual/{device.id}/{rec_id}.jpg"
     now = datetime.now(timezone.utc)
+    # Lưu ảnh chụp mã hóa AES256 lên S3 và tạo link tải 300 giây, lỗi AWS trả 503.
     try:
         await asyncio.to_thread(
             lambda: video_storage.client().put_object(
@@ -347,10 +378,13 @@ async def save_clip(body: SaveClipRequest, context=Depends(viewer), db: AsyncSes
     started_at = body.started_at or datetime.now(timezone.utc)
     duration = body.duration
 
+    # Kiểm tra tên tệp MP4 chống path traversal (400) rồi tải clip từ dịch vụ camera.
     if body.file_name:
         import re as _re
+        # Chặn tên file clip sai định dạng .mp4 hoặc chứa ".." bằng lỗi 400 chống path traversal.
         if not _re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.mp4", body.file_name) or ".." in body.file_name:
             raise HTTPException(400, "Tên file không hợp lệ")
+        # Tải clip từ camera upstream và quy đổi lỗi kết nối bất ngờ thành HTTP 503.
         try:
             data = await _fetch_edge_bytes(device, f"/recordings/{body.file_name}")
         except HTTPException:
@@ -359,10 +393,12 @@ async def save_clip(body: SaveClipRequest, context=Depends(viewer), db: AsyncSes
             raise HTTPException(503, "Không kết nối được dịch vụ camera") from None
     elif body.recording_id:
         src_row = await db.get(CameraRecording, body.recording_id)
+        # Trả lỗi 404 nếu bản ghi nguồn không tồn tại hoặc không thuộc camera đang chọn.
         if not src_row or src_row.device_id != device.id:
             raise HTTPException(404, "Không tìm thấy bản ghi nguồn")
         started_at = src_row.started_at
         duration = duration or src_row.duration
+        # Đọc dữ liệu video nguồn từ AWS S3 và trả lỗi 503 nếu S3 gặp sự cố.
         try:
             obj = await asyncio.to_thread(
                 lambda: video_storage.client().get_object(Bucket=video_storage.bucket(), Key=src_row.object_key)
@@ -374,6 +410,7 @@ async def save_clip(body: SaveClipRequest, context=Depends(viewer), db: AsyncSes
     else:
         raise HTTPException(400, "Thiếu file_name hoặc recording_id")
 
+    # Từ chối lưu và trả lỗi 503 nếu nội dung video thu được bị rỗng.
     if not data:
         raise HTTPException(503, "Dữ liệu video rỗng")
 
@@ -382,6 +419,7 @@ async def save_clip(body: SaveClipRequest, context=Depends(viewer), db: AsyncSes
     suffix = ".ts" if is_ts else ".mp4"
     content_type = "video/mp2t" if is_ts else "video/mp4"
     key = f"manual/{device.id}/{rec_id}{suffix}"
+    # Đẩy clip mã hóa AES256 lên S3 và sinh link tải về, bắt lỗi AWS trả 503.
     try:
         await asyncio.to_thread(
             lambda: video_storage.client().put_object(

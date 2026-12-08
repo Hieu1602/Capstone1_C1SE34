@@ -1,3 +1,4 @@
+// Hiển thị bảng theo dõi bệnh nhân trên dashboard với tìm kiếm, lọc trạng thái, sinh hiệu và mức độ cảnh báo.
 import React from 'react';
 import { Search, Filter, Heart, Activity, WifiOff, LucideIcon } from 'lucide-react';
 import { DoctorPatientCard } from '../../types';
@@ -58,6 +59,7 @@ const STATUS_BADGES = {
 // Trả về cấu hình nhãn trạng thái sức khỏe hoặc ngoại tuyến của bệnh nhân.
 const getStatusBadge = (p: DoctorPatientCard) => {
   if (!p.is_online) return STATUS_BADGES.offline;
+  // Ưu tiên gán nhãn trạng thái Khẩn cấp khi bệnh nhân đang trực tuyến có chỉ số health_status ở mức DANGER.
   if (p.health_status === 'DANGER') return STATUS_BADGES.danger;
   return p.health_status === 'WARNING' ? STATUS_BADGES.warning : STATUS_BADGES.stable;
 };

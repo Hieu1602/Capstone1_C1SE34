@@ -84,6 +84,7 @@ def test_tc_fc24_10_heartbeat_timeout_branches_30_59_61_never():
 
     assert svc.TTL_DEVICE_HEARTBEAT == 60
 
+    # Kiểm thử vòng đời heartbeat của gateway ở các mốc 30s, 59s còn trực tuyến và 61s quá hạn ngoại tuyến.
     async def _run():
         # Sent at t=1000.0
         await svc.set_device_heartbeat("GW-EDGE-01")

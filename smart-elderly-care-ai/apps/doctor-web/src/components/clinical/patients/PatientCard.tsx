@@ -1,3 +1,4 @@
+// Component thẻ bệnh nhân hiển thị ảnh đại diện, mã hồ sơ, trạng thái trực tuyến và phân tầng cảnh báo lâm sàng.
 import React from 'react';
 import { Home, Heart, Activity, PhoneCall, ChevronRight } from 'lucide-react';
 import { DoctorPatientCard } from '../../../types';

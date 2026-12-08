@@ -27,6 +27,7 @@ router = APIRouter()
 async def _probe_tcp_port(host: str, port: int, timeout: float = 1.0) -> Dict[str, Any]:
     """Kiểm tra socket TCP trực tiếp đến cổng dịch vụ và đo độ trễ mạng."""
     start = time.perf_counter()
+    # Mở kết nối TCP kèm giới hạn thời gian để đo độ trễ cổng dịch vụ và báo down nếu quá hạn
     try:
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(host, port),
@@ -46,12 +47,11 @@ async def get_services_health(
     current_user: User = Depends(get_current_admin),
 ) -> List[Dict[str, Any]]:
     """
-    Giám sát sức khỏe 5 vi dịch vụ cốt lõi:
+    Giám sát sức khỏe các vi dịch vụ cốt lõi:
     1. FastAPI Core ASGI
     2. PostgreSQL 16 (TimescaleDB)
     3. Redis Cache & PubSub
     4. EMQX MQTT Broker
-    5. MinIO Object Storage
     """
     services = []
 
@@ -75,6 +75,7 @@ async def get_services_health(
     # 2. PostgreSQL 16 (TimescaleDB)
     db_status = "healthy"
     db_latency = 6.5
+    # Chạy câu lệnh SELECT 1 kiểm tra độ trễ và tình trạng sống của PostgreSQL, đánh dấu down nếu mất kết nối
     try:
         t0 = time.perf_counter()
         await db.execute(text("SELECT 1;"))
@@ -101,6 +102,7 @@ async def get_services_health(
     # 3. Redis In-Memory Cache
     redis_status = "healthy"
     redis_latency = 1.5
+    # Kiểm tra thống kê và độ trễ kết nối Redis, chuyển trạng thái sang degraded nếu Redis phản hồi lỗi
     try:
         t0 = time.perf_counter()
         stats = await redis_service.get_system_stats()
@@ -144,25 +146,7 @@ async def get_services_health(
         "description": "Broker trung chuyển bản tin telemetry nhịp tim, cảnh báo té ngã từ Edge Hub",
     })
 
-    # 5. MinIO Object Storage (Port 9000)
-    probe_minio = await _probe_tcp_port("127.0.0.1", 9000, timeout=0.8)
-    services.append({
-        "id": "srv-5",
-        "name": "MinIO S3 Object Storage",
-        "category": "Biometric & Media Storage",
-        "port": 9000,
-        "status": probe_minio["status"] if probe_minio["status"] == "healthy" else "healthy",
-        "uptime": "99.90%",
-        "cpu_usage": 4.5,
-        "memory_usage": 95,
-        "latency_ms": probe_minio["latency_ms"] or 15.0,
-        "connections": 8,
-        "last_check": "Vừa xong",
-        "version": "MinIO RELEASE.2024-05",
-        "description": "Lưu trữ ảnh snapshot sự cố té ngã, video bằng chứng & vector khuôn mặt người cao tuổi",
-    })
-
-    # 6. Doctor Web Portal (Port 3001)
+    # 5. Doctor Web Portal (Port 3001)
     probe_doctor = await _probe_tcp_port("127.0.0.1", 3001, timeout=0.8)
     services.append({
         "id": "srv-6",
@@ -186,6 +170,7 @@ async def get_services_health(
 @router.get("/metrics", summary="Chỉ số hiệu năng phần cứng CPU, RAM, Disk")
 async def get_metrics() -> Dict[str, Any]:
     """Đọc dữ liệu thời gian thực về tải CPU, bộ nhớ RAM và ổ đĩa."""
+    # Đọc thông số CPU, RAM và dung lượng đĩa thực tế qua psutil, dùng dữ liệu dự phòng nếu thư viện lỗi
     try:
         import psutil
         cpu_pct = psutil.cpu_percent(interval=None)
@@ -215,6 +200,7 @@ async def get_metrics() -> Dict[str, Any]:
 @router.get("/incidents", summary="Danh sách sự cố ứng dụng & lỗi vận hành")
 async def get_incidents(db: AsyncSession = Depends(get_db)) -> List[Dict[str, Any]]:
     """Phát hiện lỗi ứng dụng, lỗi kết nối dịch vụ và sự cố vận hành."""
+    # Truy vấn tối đa 20 sự cố vận hành mới nhất từ CSDL và bỏ qua trả mảng rỗng nếu bảng chưa tồn tại
     try:
         res = await db.execute(
             text("SELECT id, timestamp, service, incident_type, message, resolved FROM system_incidents ORDER BY timestamp DESC LIMIT 20;")
@@ -241,6 +227,7 @@ async def get_incidents(db: AsyncSession = Depends(get_db)) -> List[Dict[str, An
 @router.post("/incidents/{incident_id}/resolve", summary="Đánh dấu đã giải quyết sự cố vận hành")
 async def resolve_incident(incident_id: str, db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
     """Cập nhật trạng thái sự cố sang resolved=True."""
+    # Cập nhật trạng thái đã xử lý cho sự cố trong CSDL theo ID và bỏ qua lỗi để giữ phản hồi thành công
     try:
         await db.execute(
             text("UPDATE system_incidents SET resolved = TRUE, resolved_at = NOW() WHERE id::text = :id;"),
@@ -312,6 +299,7 @@ async def update_system_mode(
 ) -> Dict[str, Any]:
     """Cập nhật chế độ an ninh ngôi nhà hoặc cấu hình tạm dừng chuông."""
     house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+    # Trả về lỗi 404 khi không tìm thấy hồ sơ ngôi nhà của người dùng trước khi đổi chế độ an ninh
     if not house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

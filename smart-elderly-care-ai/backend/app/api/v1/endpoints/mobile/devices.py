@@ -34,6 +34,7 @@ router = APIRouter()
 async def _get_device_or_404(db: AsyncSession, device_id: str) -> Device:
     """Tra cứu thiết bị theo ID/UUID hoặc trả về HTTP 404 (Tách logic lặp lại từ lần 3 - Rule DRY)."""
     device = await crud_device.get_by_id_or_device_id(db, id_or_device_id=device_id)
+    # Trả lỗi HTTP 404 nếu không tìm thấy thiết bị tương ứng trong cơ sở dữ liệu.
     if not device:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -73,8 +74,10 @@ async def register_device(
     Đăng ký thiết bị IoT mới (thêm thủ công hoặc qua quét mã QR).
     Tự động liên kết vào căn nhà mặc định của người dùng nếu chưa chỉ định.
     """
+    # Tìm căn nhà chỉ định hoặc tự tạo nhà mặc định nếu người dùng chưa truyền house_id.
     if device_in.house_id:
         house = await crud_house.get_by_id(db, id=device_in.house_id)
+        # Trả lỗi HTTP 404 khi house_id chỉ định không tồn tại trong hệ thống.
         if not house:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -97,6 +100,7 @@ async def register_device(
     existing = await crud_device.get_by_device_id_or_mac(
         db, device_id=device_in.device_id, mac_address=device_in.mac_address
     )
+    # Phát hiện thiết bị đã tồn tại để chặn thêm trùng vào cùng căn nhà với lỗi HTTP 409.
     if existing:
         # Trường hợp 1: Thiết bị đã thuộc chính căn nhà này -> chặn thêm trùng lần 2
         if existing.house_id == house.id:
@@ -120,6 +124,7 @@ async def register_device(
                 existing.ip_address = device_in.ip_address
             existing.is_online = True
             existing.status_text = "Trực tuyến"
+            # Cập nhật cấu hình ban đầu rồi commit giao dịch trước khi trả về thông tin thiết bị vừa xử lý.
             if device_in.config:
                 await crud_device.update_config(db, device=existing, config_in=device_in.config)
             await db.flush()
@@ -133,6 +138,7 @@ async def register_device(
             member_old = await crud_house.get_member_by_user(db, house_id=existing.house_id, user_id=current_user.id)
             is_member_old = bool(member_old and member_old.status == "ACTIVE")
 
+        # Trả lỗi HTTP 409 hướng dẫn chuyển nhà nếu thiết bị đã nằm trong căn nhà khác mà user tham gia.
         if is_member_old:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -147,6 +153,7 @@ async def register_device(
             ),
         )
 
+    # Chặn người dùng không có quyền quản lý thêm thiết bị vào căn nhà với mã lỗi HTTP 403.
     if not can_manage:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -217,9 +224,12 @@ async def update_device_config(
     - Smartband: hr_threshold_high, hr_threshold_low, spo2_threshold_low, fall_impact_threshold.
     """
     device = await _get_device_or_404(db, device_id)
+    # Kiểm tra quyền sở hữu hoặc quyền quản lý trong nhà trước khi sửa cấu hình, trả HTTP 403 nếu thiếu.
     if current_user.role != "admin" and device.owner_id != current_user.id:
+        # Kiểm tra thành viên có quyền can_manage_devices trong căn nhà trước khi cho phép sửa cấu hình thiết bị.
         if device.house_id:
             member = await crud_house.get_member_by_user(db, device.house_id, current_user.id)
+            # Từ chối với mã lỗi HTTP 403 nếu thành viên không có quyền chỉnh sửa cấu hình và ngưỡng an toàn.
             if not member or not member.can_manage_devices:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -235,6 +245,7 @@ async def update_device_config(
     res_cfg = await crud_device.update_config(db, device=device, config_in=config_in)
     current_thresholds = serialize_thresholds(res_cfg)
     err = validate_threshold_pairs(current_thresholds)
+    # Rollback giao dịch và trả lỗi HTTP 422 nếu ngưỡng sinh hiệu hoặc cấu hình thiết bị không hợp lệ.
     if err:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=err)
@@ -246,6 +257,7 @@ async def update_device_config(
     # Nếu có thay đổi ngưỡng cảnh báo sinh hiệu, đồng bộ và thông báo cho Bác sĩ phụ trách
     has_threshold_changes = any(getattr(config_in, f, None) is not None for f in THRESHOLD_FIELDS)
     if has_threshold_changes and device.house_id:
+        # Bắt mọi ngoại lệ để việc đồng bộ ngưỡng và thông báo bác sĩ không làm hỏng API lưu cấu hình.
         try:
             import json
             from sqlalchemy import select, or_
@@ -313,6 +325,7 @@ async def update_device_config(
                     }
                 }, ensure_ascii=False)
                 for client_ws in list(alert_clients):
+                    # Bắt lỗi gửi WebSocket để gỡ bỏ kết nối chết khỏi alert_clients mà không làm gián đoạn vòng lặp.
                     try:
                         await client_ws.send_text(ws_payload)
                     except Exception:
@@ -396,9 +409,11 @@ async def delete_device(
         if device.house_id:
             from app.models.house import House
             house = await db.get(House, device.house_id)
+            # Truy vấn quyền thành viên trong căn nhà để xác định người dùng có được phép xóa thiết bị không.
             if house:
                 perms = await crud_house.get_user_permissions(db, house, current_user)
                 can_delete = bool(perms.get("is_owner") or perms.get("can_manage_devices"))
+        # Chặn hành động xóa thiết bị và trả lỗi HTTP 403 khi người dùng không đủ quyền hạn.
         if not can_delete:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

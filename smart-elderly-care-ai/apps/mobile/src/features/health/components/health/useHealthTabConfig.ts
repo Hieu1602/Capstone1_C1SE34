@@ -1,3 +1,4 @@
+// Định nghĩa hàm định dạng ngày giờ và tính toán cấu hình banner, thẻ chỉ số, biểu đồ theo tab ngày tuần tháng.
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 import { VitalCardConfig } from '../HealthVitalsGrid';

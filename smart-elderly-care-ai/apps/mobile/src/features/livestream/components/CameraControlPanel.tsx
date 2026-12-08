@@ -40,6 +40,7 @@ export default function CameraControlPanel(props: Props) {
     const slideAnim = useRef(new Animated.Value(24)).current;
     const contentAnim = useRef(new Animated.Value(1)).current;
 
+    // Chạy hiệu ứng mờ dần và trượt lên khi mở bảng điều khiển chức năng của camera.
     useEffect(() => {
         if (props.panel) {
             fadeAnim.setValue(0);
@@ -60,6 +61,7 @@ export default function CameraControlPanel(props: Props) {
         }
     }, [props.panel !== null]);
 
+    // Tạo hiệu ứng phóng nhẹ nội dung bên trong mỗi khi chuyển đổi tab trên bảng điều khiển camera.
     useEffect(() => {
         if (props.panel) {
             contentAnim.setValue(0.35);
@@ -71,10 +73,12 @@ export default function CameraControlPanel(props: Props) {
         }
     }, [props.panel]);
 
+    // Đồng bộ tab âm thanh giữa chế độ nói một chiều và gọi thoại khi panel được chọn.
     useEffect(() => {
         if (props.panel === "talk" || props.panel === "call")
             setAudioTab(props.panel);
     }, [props.panel]);
+    // Không render bảng điều khiển nếu chưa có mục panel nào được người dùng chọn mở.
     if (!props.panel) return null;
     const surface = { backgroundColor: colors.card };
     const textColor = { color: colors.textPrimary };

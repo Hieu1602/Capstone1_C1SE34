@@ -220,6 +220,7 @@ async def list_users(
             user_outs.append(user_out)
 
         if include_elderly:
+            # Bắt lỗi nạp danh sách hồ sơ người cao tuổi để tránh làm hỏng toàn bộ API danh sách user.
             try:
                 eld_res = await db.execute(
                     select(
@@ -335,9 +336,11 @@ async def create_user_by_admin(
     phone = (user_in.get("phone") or "").strip()
     full_name = (user_in.get("full_name") or "").strip()
     role = (user_in.get("role") or "owner").strip().lower()
+    # Chuẩn hóa vai trò user mặc định thành owner để đồng bộ phân quyền chủ hộ khi tạo tài khoản.
     if role == "user":
         role = "owner"
 
+    # Chặn tạo tài khoản hoặc hồ sơ người cao tuổi khi thiếu họ tên với mã lỗi HTTP 400.
     if not full_name:
         raise HTTPException(status_code=400, detail="Thiếu họ tên người dùng")
 
@@ -347,6 +350,7 @@ async def create_user_by_admin(
         h_res = await db.execute(select(House).limit(1))
         default_house = h_res.scalar_one_or_none()
 
+        # Chặn tạo hồ sơ người cao tuổi bằng lỗi 400 nếu hệ thống chưa có căn nhà mặc định nào.
         if not default_house:
             raise HTTPException(status_code=400, detail="Chưa có căn nhà nào trong hệ thống để gán người cao tuổi")
 
@@ -387,11 +391,13 @@ async def create_user_by_admin(
             assigned_house=f"{default_house.name} ({default_house.address})",
         )
 
+    # Bắt buộc cung cấp số điện thoại đăng nhập khi tạo tài khoản thường, trả lỗi 400 nếu bỏ trống.
     if not phone:
         raise HTTPException(status_code=400, detail="Thiếu số điện thoại đăng nhập")
 
     existing = await crud_user.get_by_phone(db, phone=phone)
 
+    # Chặn đăng ký trùng số điện thoại đã tồn tại trong hệ thống bằng lỗi HTTP 400.
     if existing:
         raise HTTPException(status_code=400, detail="Số điện thoại đã được đăng ký")
 
@@ -429,12 +435,14 @@ async def get_user_terminals_by_admin(
 ):
     """5. Xem danh sách thiết bị đang đăng nhập của một tài khoản cụ thể."""
     from uuid import UUID
+    # Bắt lỗi định dạng UUID của user_id trước khi truy vấn thiết bị đầu cuối, trả về HTTP 400.
     try:
         uid = UUID(user_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="User ID không hợp lệ")
 
     user = await crud_user.get_by_id(db, uid)
+    # Kiểm tra tài khoản tồn tại trước khi lấy danh sách thiết bị đầu cuối, trả lỗi 404 nếu thiếu.
     if not user:
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
 
@@ -451,6 +459,7 @@ async def revoke_user_terminal_by_admin(
 ):
     """5. Thu hồi quyền một thiết bị đầu cuối cụ thể."""
     from uuid import UUID
+    # Bắt lỗi chuyển đổi UUID của user_id và terminal_id khi thu hồi thiết bị, trả lỗi HTTP 400.
     try:
         uid = UUID(user_id)
         t_uuid = UUID(terminal_id)
@@ -458,10 +467,12 @@ async def revoke_user_terminal_by_admin(
         raise HTTPException(status_code=400, detail="ID không hợp lệ")
 
     user = await crud_user.get_by_id(db, uid)
+    # Kiểm tra người dùng tồn tại trước khi thu hồi thiết bị đầu cuối, trả về HTTP 404 nếu không thấy.
     if not user:
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
 
     deleted = await crud_user_terminal.delete_terminal(db, user_id=uid, terminal_id=t_uuid)
+    # Chặn ghi log thu hồi và trả về lỗi 404 khi thiết bị không tồn tại hoặc không thuộc người dùng.
     if not deleted:
         raise HTTPException(status_code=404, detail="Không tìm thấy thiết bị của người dùng này")
 
@@ -494,12 +505,14 @@ async def logout_all_devices_by_admin(
     """5. Đăng xuất tất cả thiết bị (thu hồi token và gửi thông báo)."""
     from uuid import UUID
     from sqlalchemy import text
+    # Bắt lỗi định dạng UUID của user_id khi đăng xuất toàn bộ thiết bị, trả về lỗi HTTP 400.
     try:
         uid = UUID(user_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="User ID không hợp lệ")
 
     user = await crud_user.get_by_id(db, uid)
+    # Kiểm tra tài khoản tồn tại trước khi tăng token_version và xóa phiên thiết bị, trả 404 nếu thiếu.
     if not user:
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
 
@@ -555,12 +568,14 @@ async def update_user_status_by_admin(
     - Kiểm tra ràng buộc không khóa Admin cuối hoặc tự khóa mình
     """
     from uuid import UUID
+    # Bắt lỗi parse UUID của user_id trước khi khóa hoặc mở khóa tài khoản, trả về HTTP 400.
     try:
         uid = UUID(user_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="User ID không hợp lệ")
 
     user = await crud_user.get_by_id(db, uid)
+    # Kiểm tra người dùng tồn tại trước khi thay đổi trạng thái khóa hoặc kích hoạt, trả lỗi 404.
     if not user:
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
 
@@ -570,8 +585,10 @@ async def update_user_status_by_admin(
     old_status = getattr(user, "status", "active")
     new_status = payload.status
 
+    # Phân nhánh xử lý khóa tài khoản thủ công, vô hiệu hóa token và ghi lý do khóa bởi admin.
     if new_status == "locked_admin":
         can_lock, lock_err = await check_user_locking_guards(db, user, current_user)
+        # Chặn hành vi tự khóa chính mình hoặc khóa admin cuối cùng bằng lỗi HTTP 400.
         if not can_lock:
             raise HTTPException(status_code=400, detail=lock_err)
 
@@ -646,6 +663,7 @@ async def update_user_by_admin(
     """Admin cập nhật thông tin, vai trò hoặc mật khẩu tài khoản."""
     from uuid import UUID
 
+    # Bắt lỗi định dạng UUID của user_id trước khi cập nhật thông tin tài khoản, trả về HTTP 400.
     try:
         uid = UUID(user_id)
     except ValueError:
@@ -658,6 +676,7 @@ async def update_user_by_admin(
         target_name = user.full_name
         target_phone = user.phone or ""
 
+        # Kiểm tra có mật khẩu mới để băm trước khi lưu DB và ghi log đặt lại mật khẩu.
         if has_password_change:
             update_data["hashed_password"] = hash_password(update_data.pop("password"))
 
@@ -702,6 +721,7 @@ async def update_user_by_admin(
         if "full_name" in update_data and update_data["full_name"]:
             eld.full_name = update_data["full_name"]
 
+        # Kiểm tra có số điện thoại mới để đồng bộ vào trường liên hệ khẩn cấp của người cao tuổi.
         if "phone" in update_data and update_data["phone"]:
             eld.emergency_contact_phone = update_data["phone"]
 
@@ -756,6 +776,7 @@ async def delete_user_by_admin(
     """
     from uuid import UUID
 
+    # Bắt lỗi parse UUID của user_id trước khi thực hiện xóa tài khoản hoặc hồ sơ, trả lỗi 400.
     try:
         uid = UUID(user_id)
     except ValueError:
@@ -763,8 +784,10 @@ async def delete_user_by_admin(
 
     user = await crud_user.get_by_id(db, uid)
 
+    # Kiểm tra tìm thấy tài khoản người dùng để áp dụng guard bảo vệ và xóa kèm audit log.
     if user:
         can_del, fail_reason = await check_user_deletion_guards(db, user, current_user)
+        # Chặn xóa tài khoản nếu vi phạm guard như admin cuối, chủ hộ còn thành viên hoặc còn cảnh báo.
         if not can_del:
             raise HTTPException(status_code=400, detail=fail_reason)
 

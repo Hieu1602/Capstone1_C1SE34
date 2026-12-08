@@ -67,6 +67,7 @@ export const setCustomServerUrl = async (url: string) => {
 
 // Đọc URL máy chủ đã lưu từ AsyncStorage hoặc trả về URL mặc định.
 export const getCustomServerUrl = async (): Promise<string> => {
+  // Đọc URL máy chủ tùy chỉnh từ AsyncStorage, bắt lỗi lưu trữ cục bộ để fallback về địa chỉ BASE_URL mặc định.
   try {
     const saved = await AsyncStorage.getItem('custom_server_url');
     if (saved && saved.trim()) {
@@ -89,6 +90,7 @@ const api: AxiosInstance = axios.create({
 // ---- Request Interceptor: Attach JWT token ----
 api.interceptors.request.use(
   async (config: import('axios').InternalAxiosRequestConfig) => {
+    // Nạp lại URL máy chủ tùy chỉnh vào config request và bỏ qua lỗi đọc AsyncStorage để không chặn gọi API.
     try {
       const saved = await AsyncStorage.getItem('custom_server_url');
       if (saved && saved.trim()) {
@@ -97,11 +99,13 @@ api.interceptors.request.use(
     } catch { }
 
     const token = useAuthStore.getState().accessToken;
+    // Đính kèm header Authorization Bearer JWT khi người dùng đã đăng nhập để xác thực các request gọi API bảo mật.
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     config.headers['x-client-platform'] = Platform.OS === 'web' ? 'WEB' : 'MOBILE_APP';
     if (Platform.OS !== 'web') {
+      // Đọc tên thiết bị và hệ điều hành gắn vào header, bỏ qua lỗi phần cứng để không gián đoạn API.
       try {
         const pConst = (Platform.constants || {}) as Record<string, any>;
         const brand = String(pConst.Brand || pConst.Manufacturer || '').trim();
@@ -130,6 +134,7 @@ api.interceptors.request.use(
         }
       } catch {}
     }
+    // Đọc ngôn ngữ người dùng từ AsyncStorage gắn vào Accept-Language, ghi cảnh báo nếu lỗi đọc bộ nhớ cục bộ.
     try {
       const language = await AsyncStorage.getItem('smartcare-user-language');
       if (language === 'en' || language === 'vi') {
@@ -150,10 +155,13 @@ api.interceptors.response.use(
     const original = error.config as any;
     const isAuthRoute =
       original?.url?.includes('/auth/login') || original?.url?.includes('/auth/refresh');
+    // Bắt lỗi HTTP 401 ngoài luồng đăng nhập để tự động làm mới token một lần rồi gửi lại request cũ.
     if (error.response?.status === 401 && !original._retry && !isAuthRoute) {
       original._retry = true;
+      // Gọi endpoint refresh cấp lại access token khi gặp 401, nếu thất bại thì đăng xuất phiên người dùng hiện tại.
       try {
         const refreshToken = useAuthStore.getState().refreshToken;
+        // Chặn gọi API làm mới token khi thiếu refresh token và ném lỗi để kích hoạt đăng xuất phiên an toàn.
         if (!refreshToken) throw new Error('No refresh token');
         const { data } = await axios.post(`${BASE_URL}/auth/refresh`, {
           refresh_token: refreshToken,
@@ -675,6 +683,7 @@ export const reportsApi = {
     if (patientId) url += `&patient_id=${encodeURIComponent(patientId)}`;
     if (deviceId) url += `&device_id=${encodeURIComponent(deviceId)}`;
     const token = useAuthStore.getState().accessToken;
+    // Đính kèm JWT access token vào query URL tải báo cáo PDF để xác thực quyền truy cập khi mở file.
     if (token) url += `&token=${encodeURIComponent(token)}`;
     return url;
   },
@@ -683,6 +692,7 @@ export const reportsApi = {
     if (patientId) url += `&patient_id=${encodeURIComponent(patientId)}`;
     if (deviceId) url += `&device_id=${encodeURIComponent(deviceId)}`;
     const token = useAuthStore.getState().accessToken;
+    // Đính kèm JWT access token vào query URL tải báo cáo Excel để xác thực quyền truy cập khi xuất file.
     if (token) url += `&token=${encodeURIComponent(token)}`;
     return url;
   },

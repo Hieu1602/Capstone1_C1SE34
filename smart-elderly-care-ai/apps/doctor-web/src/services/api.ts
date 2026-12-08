@@ -32,6 +32,7 @@ export const api = axios.create({
 // Interceptor đính kèm JWT Token và định danh nền tảng Cổng Web Bác sĩ
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('seca_doctor_token');
+  // Đính kèm JWT Bearer token vào header Authorization nếu bác sĩ đã đăng nhập trước khi gửi request API.
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -51,6 +52,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (error) => {
+    // Bắt lỗi HTTP 401 hết hạn phiên trừ API đăng nhập để xóa token cục bộ và đẩy bác sĩ về trang login.
     if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
       localStorage.removeItem('seca_doctor_token');
       localStorage.removeItem('seca_doctor_user');
@@ -123,6 +125,7 @@ export const authApi = {
     return res.data;
   },
   getTerminals: async (): Promise<any[]> => {
+    // Gọi API lấy danh sách thiết bị đăng nhập và trả về mảng rỗng khi gặp lỗi để giao diện không bị crash.
     try {
       const res = await api.get('/users/me/terminals');
       return Array.isArray(res.data) ? res.data : [];
@@ -144,6 +147,7 @@ export const authApi = {
   },
   logout: async (userName?: string, role: string = 'doctor') => {
     const token = localStorage.getItem('seca_doctor_token');
+    // Gửi yêu cầu ghi nhận đăng xuất lên máy chủ và chỉ cảnh báo log nếu lỗi mạng để không chặn thoát phiên.
     try {
       await api.post(
         '/auth/logout',
@@ -236,6 +240,7 @@ export const doctorApi = {
   // Lịch hẹn & Tái khám
   getAppointments: async (status?: string, patientId?: string): Promise<AppointmentItem[]> => {
     const params = new URLSearchParams();
+    // Chỉ thêm tham số truy vấn status vào URL khi có bộ lọc trạng thái lịch khám để tránh gửi giá trị rỗng.
     if (status) params.append('status', status);
     if (patientId) params.append('patient_id', patientId);
     const res = await api.get(`/doctor/appointments?${params.toString()}`);
@@ -277,6 +282,7 @@ export const doctorApi = {
 // 3. HOUSEHOLD API (Lời mời bác sĩ gia đình)
 export const householdApi = {
   getInvites: async () => {
+    // Gọi API lấy danh sách lời mời vào hộ gia đình và trả về mảng rỗng khi lỗi mạng để giữ UI ổn định.
     try {
       const res = await api.get('/houses/my-invitations');
       return res.data || [];
@@ -294,6 +300,7 @@ export const householdApi = {
 // 4. INCIDENTS & NOTIFICATIONS API (Đồng bộ trực tiếp với Backend CSDL & Mobile App)
 export const incidentsApi = {
   list: async (deviceId?: string, limit = 100, targetRole = 'doctor'): Promise<Incident[]> => {
+    // Lấy danh sách thông báo sự cố theo thiết bị hoặc vai trò và fallback về mảng rỗng nếu request gặp lỗi.
     try {
       const res = await api.get('/notifications', { params: { device_id: deviceId, limit, target_role: targetRole } });
       return Array.isArray(res.data) ? res.data : [];
@@ -334,6 +341,7 @@ export const notificationReadsApi = {
 
 export const systemNotificationsApi = {
   getActiveBroadcasts: async (targetAudience: string = 'doctors'): Promise<SystemNotification[]> => {
+    // Tải các thông báo phát sóng hệ thống đang hoạt động và trả về mảng rỗng khi lỗi để không gián đoạn UI.
     try {
       const res = await api.get<SystemNotification[]>('/system-notifications/broadcasts/active', {
         params: { target_audience: targetAudience },

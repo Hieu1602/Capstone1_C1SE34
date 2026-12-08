@@ -1,3 +1,4 @@
+// Thanh chọn nhanh ngày kiểm tra sức khỏe, mở lịch tùy chỉnh và cảnh báo khi ngày chưa có dữ liệu.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView, Platform, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

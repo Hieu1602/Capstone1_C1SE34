@@ -222,6 +222,7 @@ async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_typ
                     "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat(),
                     "visit_type": visit_type,
                 }
+                # Kiểm tra nếu tham số exam_type khác None thì gắn thêm vào payload tạo lịch để kiểm thử nhãn thông báo tiếng Việt.
                 if exam_type is not None:
                     payload["exam_type"] = exam_type
                 res = await client.post("/api/v1/doctor/appointments", json=payload)
@@ -251,6 +252,7 @@ async def test_recurring_series_persists_exam_fields_and_returns_created_appoint
     # 3a. Verify CRUD layer persists exam_type & instructions on root + child ORM objects
     added_models = []
 
+    # Hàm giả lập db.add tự gán UUID và danh sách reminders rỗng cho Appointment mới nhằm theo dõi ORM được tạo.
     def _track_add(obj):
         if isinstance(obj, Appointment) and not getattr(obj, "id", None):
             obj.id = uuid.uuid4()
