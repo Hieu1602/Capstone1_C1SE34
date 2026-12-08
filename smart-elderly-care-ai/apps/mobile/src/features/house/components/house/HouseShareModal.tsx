@@ -1,3 +1,4 @@
+// Modal tạo mã mời nhà hiệu lực 10 phút và hỗ trợ chia sẻ qua Zalo, clipboard hoặc trình chia sẻ hệ thống.
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -76,6 +77,7 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
   const [inviteCode, setInviteCode] = useState(() => generateHouseInviteCode10m(householdId).code);
   const [remainingMinutes, setRemainingMinutes] = useState(10);
 
+  // Khởi tạo mã mời 10 phút, đồng bộ mã từ API và chạy bộ đếm ngược mỗi 5 giây khi mở modal.
   useEffect(() => {
     if (!visible) return;
 
@@ -109,7 +111,9 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
     selectedInviteRole === 'ADMIN' ? 'Quản trị viên' : 'Thành viên'
   }. Mã mời: ${inviteCode} (hiệu lực trong 10 phút). Tải app Smart Elderly Care AI để kết nối!`;
 
+  // Sao chép nội dung lời mời vào clipboard trên web hoặc mobile rồi bật toast thông báo kết quả.
   const copyToClipboard = async (text: string, successMessage: string) => {
+    // Bắt lỗi không truy cập được clipboard trên web hoặc native để vẫn kích hoạt toast phản hồi cho người dùng.
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -122,6 +126,7 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
     triggerToast(successMessage);
   };
 
+  // Sao chép tin nhắn mời rồi mở ứng dụng Zalo qua native module, deep link hoặc fallback trình duyệt web.
   const handleOpenZalo = async () => {
     await copyToClipboard(inviteMsg, 'Đã sao chép nội dung lời mời! Đang chuyển sang Zalo...');
 
@@ -134,6 +139,7 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
 
     // 1. Trên Android: Gọi trực tiếp NativeModule để mở app Zalo và chuyển tiếp tin nhắn
     if (Platform.OS === 'android' && NativeModules.NativeNotificationModule?.openZalo) {
+      // Bắt lỗi khi gọi NativeNotificationModule mở app Zalo trên Android để chuyển sang phương án mở qua URL scheme.
       try {
         const opened = await NativeModules.NativeNotificationModule.openZalo(inviteMsg);
         if (opened) return;
@@ -144,6 +150,7 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
 
     // 2. Mở qua custom scheme zalo://
     const zaloAppUrl = 'zalo://';
+    // Bắt lỗi Linking.canOpenURL bị chặn trên OS mới để không làm gián đoạn luồng fallback mở Zalo.
     try {
       const supported = await Linking.canOpenURL(zaloAppUrl);
       if (supported) {
@@ -154,6 +161,7 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
       // canOpenURL có thể bị chặn trên một số phiên bản OS
     }
 
+    // Bắt lỗi mở trực tiếp scheme zalo:// khi máy chưa cài app để tiếp tục fallback sang web hoặc kho ứng dụng.
     try {
       await Linking.openURL(zaloAppUrl);
       return;

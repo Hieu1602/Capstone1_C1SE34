@@ -1,3 +1,4 @@
+// Modal xác nhận thao tác đánh dấu sự cố đã an toàn hoặc mở lại trạng thái cảnh báo khẩn cấp cho người dùng
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

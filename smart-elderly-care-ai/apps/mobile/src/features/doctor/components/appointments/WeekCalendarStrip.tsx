@@ -1,3 +1,4 @@
+// Thanh lịch chọn ngày theo tuần kèm modal xem cả tháng và các chấm màu trạng thái lịch hẹn.
 import React, { useMemo, useState, useEffect } from 'react';
 import { View, TouchableOpacity, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -72,6 +73,7 @@ export const WeekCalendarStrip: React.FC<WeekCalendarStripProps> = ({
     });
   }, [weekOffset]);
 
+  // Đồng bộ lại độ lệch tuần hiển thị trên thanh lịch mỗi khi ngày đang chọn thay đổi từ ngoài.
   useEffect(() => {
     if (!selectedDate) return;
     setWeekOffset(getWeekOffsetFromToday(selectedDate));
@@ -83,15 +85,20 @@ export const WeekCalendarStrip: React.FC<WeekCalendarStripProps> = ({
       if (!a.scheduled_at) continue;
       const key = toLocalYMD(a.scheduled_at);
       const list = (map[key] ||= []);
+      // Thêm tối đa một chấm màu vàng đại diện cho ngày có lịch hẹn sắp tới hoặc đã xác nhận.
       if ((a.status === 'UPCOMING' || a.status === 'CONFIRMED') && !list.includes('#F59E0B')) list.push('#F59E0B');
+      // Thêm tối đa một chấm màu xanh lá biểu thị ngày có lịch hẹn đã hoàn thành khám.
       if (a.status === 'COMPLETED' && !list.includes('#10B981')) list.push('#10B981');
+      // Thêm tối đa một chấm màu đỏ đánh dấu ngày có lịch hẹn đã bị hủy trong tuần.
       if (a.status === 'CANCELLED' && !list.includes('#EF4444')) list.push('#EF4444');
     }
     return map;
   }, [appointments]);
 
+  // Truy xuất danh sách mã màu chấm trạng thái lịch hẹn tương ứng với một ngày cụ thể trên lịch.
   const getDotsForDate = (dateObj: Date) => dotsByYMD[toLocalYMD(dateObj)] || [];
 
+  // Chuyển thanh tuần đến tuần chứa ngày vừa chọn trong modal tháng, cập nhật ngày và đóng modal.
   const jumpToDateWeek = (targetDate: Date) => {
     setWeekOffset(getWeekOffsetFromToday(targetDate));
     onSelectDate(targetDate);

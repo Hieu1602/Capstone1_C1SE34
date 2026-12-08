@@ -63,6 +63,7 @@ def normalize_vi_text(text: str) -> str:
 class VietnameseKeywordSpotter:
     """Nhận diện cụm từ khóa khẩn cấp tiếng Việt offline từ luồng PCM 16kHz."""
 
+    # Khởi tạo đường dẫn model Zipformer tiếng Việt, tần số mẫu, thời gian cửa sổ và danh sách từ khóa.
     def __init__(self, config: Optional[dict] = None):
         cfg = config or {}
         default_dir = Path(__file__).resolve().parent / "models" / "zipformer-vi"
@@ -89,6 +90,7 @@ class VietnameseKeywordSpotter:
         self._chunks: Deque[Tuple[float, np.ndarray]] = deque()
         self._last_trigger_at: float = -1e9
 
+    # Kiểm tra mô hình nhận diện từ khóa Zipformer đã được nạp sẵn sàng để suy luận hay chưa.
     @property
     def ready(self) -> bool:
         return self._recognizer is not None
@@ -99,6 +101,7 @@ class VietnameseKeywordSpotter:
         if not all((self.model_dir / name).is_file() for name in required):
             logger.info("[KeywordSpotter] Chưa có model tại %s — bỏ qua bắt từ khóa tiếng Việt.", self.model_dir)
             return False
+        # Bắt lỗi thiếu thư viện sherpa-onnx hoặc file model hỏng để tắt bắt từ khóa, chỉ chạy YAMNet.
         try:
             import sherpa_onnx  # type: ignore
             self._recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
@@ -129,6 +132,7 @@ class VietnameseKeywordSpotter:
                 return display_kw
         return None
 
+    # Chuyển đổi đoạn sóng âm thanh đầu vào thành văn bản tiếng Việt bằng bộ giải mã Zipformer ngoại tuyến.
     def _transcribe(self, waveform: np.ndarray) -> str:
         if self._recognizer is None:
             return ""

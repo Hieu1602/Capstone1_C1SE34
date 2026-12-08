@@ -1,3 +1,4 @@
+// Bộ kiểm thử E2E Playwright cho FC11 cấu hình ngưỡng sinh tồn trên Expo Web, API EC2 và pytest xuất báo cáo ảnh.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,6 +55,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Đọc và phân tích JSON kết quả kiểm thử FC11 hiện có, khởi tạo mảng rỗng nếu tệp hỏng để tránh sập báo cáo.
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -139,6 +141,7 @@ async function openAlgoConfigScreen(page: Page) {
 // Gửi yêu cầu API lấy thông tin thiết bị kèm tối đa ba lần thử lại
 async function apiGetDevice(request: any, devId: string) {
   for (let i = 0; i < 3; i++) {
+    // Gọi GET lấy cấu hình thiết bị từ API kèm Bearer token và chờ nửa giây để thử lại khi lỗi mạng tạm thời.
     try {
       const r = await request.get(`${API_BASE}/devices/${devId}`, {
         headers: { Authorization: `Bearer ${authToken}` },
@@ -202,6 +205,7 @@ async function submitAndCaptureOutcome(page: Page): Promise<{
   message: string;
 }> {
   let windowAlertText = '';
+  // Hàm lắng nghe và lưu nội dung hộp thoại cảnh báo trình duyệt rồi tự động chấp nhận khi bấm lưu cấu hình ngưỡng.
   const dialogHandler = async (dialog: any) => {
     windowAlertText = dialog.message();
     await dialog.accept();
@@ -227,6 +231,7 @@ async function submitAndCaptureOutcome(page: Page): Promise<{
   if (await successTitle.isVisible().catch(() => false)) {
     const modalText = await successTitle.locator('..').innerText().catch(() => 'Cập nhật ngưỡng thành công');
     const okBtn = page.getByText('Đồng ý', { exact: true }).last();
+    // Kiểm tra nút Đồng ý trên modal thành công có hiển thị để bấm đóng và trả về kết quả kiểm thử.
     if (await okBtn.isVisible().catch(() => false)) {
       await okBtn.click();
       await page.waitForTimeout(500);
@@ -249,6 +254,7 @@ async function submitAndCaptureOutcome(page: Page): Promise<{
 
 test.use({ locale: 'vi-VN' });
 
+// Nhóm kiểm thử FC11 đăng nhập lấy token xác thực, lấy UUID vòng đeo tay và sao lưu ngưỡng ban đầu.
 test.describe('FC11 - Vital Alert Threshold Configuration', () => {
   test.beforeAll(async ({ request }) => {
     const loginRes = await request.post(`${API_BASE}/auth/login`, {
@@ -283,6 +289,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     }
   });
 
+  // Kiểm thử TC-FC11-01 lưu ngưỡng nhịp tim hợp lệ 50-110 bpm trên giao diện và xác minh dữ liệu bền vững qua API.
   test('TC-FC11-01: Save valid heart rate thresholds (HR min 50, max 110 bpm)', async ({ page, request }, testInfo) => {
     await openAlgoConfigScreen(page);
     await enableEditMode(page);
@@ -318,6 +325,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử TC-FC11-02 lưu ngưỡng SpO2 tối thiểu 92% trên ứng dụng, mở lại màn hình và đối chiếu với máy chủ.
   test('TC-FC11-02: Save valid SpO2 minimum threshold (92%)', async ({ page, request }, testInfo) => {
     await openAlgoConfigScreen(page);
     await enableEditMode(page);
@@ -350,6 +358,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử TC-FC11-03 từ chối khi ngưỡng nhịp tim tối thiểu 120 lớn hơn tối đa 100 và giữ nguyên cấu hình API.
   test('TC-FC11-03: Reject minimum > maximum (HR min 120, max 100)', async ({ page, request }, testInfo) => {
     const beforeApi = await apiGetDevice(request, smartbandUuid);
 
@@ -388,6 +397,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử TC-FC11-04 xác minh hệ thống từ chối khi ngưỡng nhịp tim tối thiểu bằng tối đa ở mức 80 bpm.
   test('TC-FC11-04: Verify minimum equals maximum (HR min 80, max 80)', async ({ page, request }, testInfo) => {
     const beforeApi = await (
       await request.get(`${API_BASE}/devices/${smartbandUuid}`, {
@@ -430,6 +440,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử TC-FC11-05 thăm dò biên nhịp tim 29, 30, 220, 221 bpm so với giới hạn thực tế 40-80 và 90-160.
   test('TC-FC11-05: Heart rate boundary limits (assumed 30-220 bpm vs actual 40-80 / 90-160)', async ({ page }, testInfo) => {
     await openAlgoConfigScreen(page);
     await enableEditMode(page);
@@ -469,6 +480,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     });
   });
 
+  // Kiểm thử TC-FC11-06 thăm dò biên SpO2 69%, 70%, 100%, 101% để ghi nhận phạm vi kiểm tra thực tế 85%-98%.
   test('TC-FC11-06: SpO2 boundary limits (assumed 70-100% vs actual 85-98%)', async ({ page }, testInfo) => {
     await openAlgoConfigScreen(page);
     await enableEditMode(page);
@@ -500,6 +512,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     });
   });
 
+  // Kiểm thử TC-FC11-07 phát hiện lỗi ô nhập trống hoặc chữ abc tự ép về ngưỡng mặc định mà không báo lỗi.
   test('TC-FC11-07: Empty and non-numeric inputs silently fall back and save', async ({ page }, testInfo) => {
     await openAlgoConfigScreen(page);
     await enableEditMode(page);
@@ -531,6 +544,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     });
   });
 
+  // Kiểm thử TC-FC11-08 xác minh số âm -10 bị chặn tại giao diện còn số thập phân 72.5 bị backend trả lỗi 422.
   test('TC-FC11-08: Decimal (72.5) and negative (-10) threshold inputs', async ({ page }, testInfo) => {
     await openAlgoConfigScreen(page);
     await enableEditMode(page);
@@ -574,6 +588,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     });
   });
 
+  // Kiểm thử TC-FC11-09 kiểm tra giá trị ngưỡng mặc định và xác nhận màn hình cấu hình AI thiếu nút khôi phục mặc định.
   test('TC-FC11-09: Verify default thresholds and Reset to default action', async ({ page }, testInfo) => {
     await openAlgoConfigScreen(page);
     const hasResetBtn = await page
@@ -597,6 +612,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     });
   });
 
+  // Kiểm thử TC-FC11-10 chạy pytest xác minh nhịp tim 120 bpm vượt ngưỡng 110 kích hoạt cảnh báo còn 100 thì không.
   test('TC-FC11-10: Alert raised when reading crosses saved threshold (120 vs 100 bpm)', async ({ page }, testInfo) => {
     const out = execFileSync(
       BACKEND_PYTHON,
@@ -624,6 +640,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     });
   });
 
+  // Kiểm thử TC-FC11-11 gọi API PATCH kiểm tra nhánh hợp lệ trả 200 và payload min>max hoặc vượt ngưỡng trả 422.
   test('TC-FC11-11: Server-side validation of threshold API (3 payloads)', async ({ page, request }, testInfo) => {
     const headers = { Authorization: `Bearer ${authToken}` };
 
@@ -672,6 +689,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử TC-FC11-12 chạy pytest nghiệm thu ngưỡng tùy chỉnh HR 100 bpm và SpO2 95% kích hoạt đúng cảnh báo tương ứng.
   test('TC-FC11-12: Acceptance — custom thresholds trigger matching alerts', async ({ page }, testInfo) => {
     const out = execFileSync(
       BACKEND_PYTHON,
@@ -699,6 +717,7 @@ test.describe('FC11 - Vital Alert Threshold Configuration', () => {
     });
   });
 
+  // Dựng trang HTML tổng hợp kết quả các ca kiểm thử FC11 từ JSON và chụp ảnh bảng báo cáo.
   test('Render FC11 summary table screenshot', async ({ page }) => {
     const list: SummarySheetRow[] = fs.existsSync(RESULTS_JSON)
       ? JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'))

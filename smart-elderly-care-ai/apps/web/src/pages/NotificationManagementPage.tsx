@@ -55,10 +55,12 @@ export const NotificationManagementPage: React.FC = () => {
   const [formExpiresAt, setFormExpiresAt] = useState('');
   const [secondaryApprover, setSecondaryApprover] = useState('');
 
+  // Hiển thị thông báo toast xác nhận đã gửi mẫu thông báo thử nghiệm tới thiết bị quản trị viên.
   const handleTestSend = () => {
     showToast('Đã gửi thông báo thử nghiệm mẫu tới thiết bị của Quản trị viên!');
   };
 
+  // Điền sẵn tiêu đề và nội dung mẫu đính chính từ thông báo đang thu hồi để tạo bản phát hành mới.
   const handleStartCorrection = () => {
     if (!revokingNotification) return;
     const target = revokingNotification;
@@ -72,6 +74,7 @@ export const NotificationManagementPage: React.FC = () => {
     setIsCreateModalOpen(true);
   };
 
+  // Tính mốc thời gian hết hạn tương ứng với gói chọn nhanh để điền vào trường thời điểm hết hạn thông báo.
   const handleSelectExpiryPreset = (type: 'never' | 'preset_1h' | 'preset_24h' | 'preset_3d' | 'preset_7d' | 'custom') => {
     setFormExpiryType(type);
     const now = new Date();
@@ -98,13 +101,16 @@ export const NotificationManagementPage: React.FC = () => {
     }
   };
 
+  // Hiển thị thông báo toast phản hồi thao tác và tự động ẩn sau 3,5 giây.
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  // Tải danh sách thông báo hệ thống từ API, đồng bộ state và tắt trạng thái loading khi hoàn tất.
   const fetchNotifications = async () => {
     setIsLoading(true);
+    // Bắt lỗi gọi API tải danh sách thông báo để hiển thị toast cảnh báo và luôn tắt trạng thái loading.
     try {
       const data = await notificationsApi.list();
       setNotifications(data);
@@ -115,6 +121,7 @@ export const NotificationManagementPage: React.FC = () => {
     }
   };
 
+  // Tự động tải danh sách thông báo hệ thống một lần khi trang quản lý thông báo được mount.
   useEffect(() => {
     fetchNotifications();
   }, []);
@@ -161,6 +168,7 @@ export const NotificationManagementPage: React.FC = () => {
     setIsCreateModalOpen(true);
   };
 
+  // Nạp dữ liệu thông báo được chọn vào state biểu mẫu và mở modal chỉnh sửa tương ứng.
   const handleOpenEditModal = (notif: SystemNotification) => {
     setEditingNotification(notif);
     setFormTitle(notif.title);
@@ -181,6 +189,7 @@ export const NotificationManagementPage: React.FC = () => {
     setIsCreateModalOpen(true);
   };
 
+  // Kiểm tra tiêu đề, nội dung hợp lệ rồi gọi API tạo mới hoặc cập nhật thông báo hệ thống.
   const handleSaveNotification = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim() || !formBody.trim()) {
@@ -188,6 +197,7 @@ export const NotificationManagementPage: React.FC = () => {
       return;
     }
 
+    // Gọi API tạo mới hoặc cập nhật thông báo theo trạng thái phát hành và báo toast lỗi nếu thất bại.
     try {
       if (editingNotification) {
         const payload: UpdateNotificationPayload = {
@@ -227,6 +237,7 @@ export const NotificationManagementPage: React.FC = () => {
     }
   };
 
+  // Áp dụng Optimistic UI chuyển thông báo sang trạng thái đã phát hành ngay lập tức rồi đồng bộ API.
   const handlePublishNow = async (id: string) => {
     // Optimistic UI: Cập nhật ngay trên bảng và hiện thông báo thao tác tức thì (0ms)
     const prevNotifications = [...notifications];
@@ -235,6 +246,7 @@ export const NotificationManagementPage: React.FC = () => {
     );
     showToast('Đã phát hành thông báo thành công');
 
+    // Gọi API phát hành thông báo và khôi phục danh sách cũ kèm thông báo lỗi nếu máy chủ từ chối.
     try {
       const updated = await notificationsApi.publish(id);
       setNotifications((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
@@ -244,6 +256,7 @@ export const NotificationManagementPage: React.FC = () => {
     }
   };
 
+  // Cập nhật Optimistic UI thu hồi thông báo kèm lý do, đóng modal rồi gửi yêu cầu thu hồi lên API.
   const handleConfirmRevoke = async () => {
     if (!revokingNotification) return;
     const targetId = revokingNotification.id;
@@ -256,6 +269,7 @@ export const NotificationManagementPage: React.FC = () => {
     showToast('Đã thu hồi thông báo thành công');
     setRevokingNotification(null);
 
+    // Gọi API thu hồi thông báo và hoàn tác trạng thái cũ kèm toast lỗi nếu yêu cầu thất bại.
     try {
       const updated = await notificationsApi.revoke(targetId, revokeReason);
       setNotifications((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
@@ -265,6 +279,7 @@ export const NotificationManagementPage: React.FC = () => {
     }
   };
 
+  // Xác nhận xóa vĩnh viễn thông báo qua hộp thoại rồi xóa ngay trên UI trước khi gọi API.
   const handleDeleteNotification = async (notif: SystemNotification) => {
     if (!window.confirm(`Bạn có chắc muốn xóa vĩnh viễn thông báo "${notif.title}"?`)) {
       return;
@@ -274,6 +289,7 @@ export const NotificationManagementPage: React.FC = () => {
     setNotifications((prev) => prev.filter((n) => n.id !== notif.id));
     showToast('Đã xóa thông báo');
 
+    // Gọi API xóa thông báo trên máy chủ và khôi phục lại danh sách cũ nếu thao tác thất bại.
     try {
       await notificationsApi.delete(notif.id);
     } catch {

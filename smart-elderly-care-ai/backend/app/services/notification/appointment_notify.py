@@ -46,6 +46,7 @@ def extract_appointment_id(notes: Optional[str]) -> Optional[str]:
         return None
     match = re.search(r"APT:([0-9a-fA-F-]+)", notes)
     candidate = match.group(1) if match else notes.strip()
+    # Kiểm tra tính hợp lệ chuỗi UUID lịch khám và trả về None khi notes không chứa UUID đúng chuẩn.
     try:
         return str(uuid.UUID(candidate))
     except (ValueError, TypeError):
@@ -54,11 +55,13 @@ def extract_appointment_id(notes: Optional[str]) -> Optional[str]:
 
 async def broadcast_alert_ws(payload: dict) -> None:
     """Broadcast JSON payload to alert_clients with per-client error handling & pruning."""
+    # Phát thông báo lịch khám qua WebSocket tới alert_clients và bắt lỗi kết nối để không gián đoạn luồng chính.
     try:
         from app.api.websockets.vitals_ws import alert_clients
 
         raw = json.dumps(payload, ensure_ascii=False)
         for client_ws in list(alert_clients):
+            # Gửi cảnh báo WebSocket tới từng client và tự động gỡ kết nối chết nếu gửi thất bại
             try:
                 await client_ws.send_text(raw)
             except Exception:
@@ -77,6 +80,7 @@ async def send_appointment_fcm(
     data: dict,
 ) -> None:
     """Collect distinct FCM tokens for household and/or doctor and dispatch safely."""
+    # Gom FCM token của người nhà và bác sĩ để đẩy thông báo lịch khám, ghi log nếu Firebase lỗi.
     try:
         tokens: list[str] = []
         if target_house_id:
@@ -93,12 +97,15 @@ async def send_appointment_fcm(
             h_res = await db.execute(h_stmt)
             tokens.extend(u.fcm_token for u in h_res.scalars().all() if u.fcm_token)
 
+        # Lấy thêm FCM token của bác sĩ phụ trách khi có doctor_id để đưa vào danh sách nhận thông báo.
         if doctor_id:
             doc_user = await db.get(User, doctor_id)
+            # Thêm FCM token của bác sĩ vào danh sách nhận thông báo đẩy nếu tài khoản có token
             if doc_user and doc_user.fcm_token:
                 tokens.append(doc_user.fcm_token)
 
         unique_tokens = list(dict.fromkeys(tokens))
+        # Dừng sớm quá trình gửi thông báo đẩy lịch khám khi không có FCM token hợp lệ nào để gọi Firebase.
         if not unique_tokens:
             return
 
@@ -107,8 +114,10 @@ async def send_appointment_fcm(
 
         fcm = FCMService()
         cred_path = Path(settings.FCM_SERVICE_ACCOUNT_PATH)
+        # Phân giải đường dẫn tương đối file chứng chỉ Firebase theo thư mục gốc backend nếu chưa tìm thấy file.
         if not cred_path.is_absolute() and not cred_path.is_file():
             cred_path = Path(__file__).resolve().parents[4] / cred_path
+        # Khởi tạo FCM bằng file chứng chỉ Firebase nếu tồn tại trước khi đẩy thông báo lịch hẹn
         if cred_path.is_file():
             fcm.initialize(str(cred_path))
         fcm.send_alert(unique_tokens, title, body, data=data, priority="high")
@@ -118,6 +127,7 @@ async def send_appointment_fcm(
 
 # Xóa bộ nhớ đệm danh sách sự cố trên Redis và bỏ qua nếu gặp lỗi.
 async def _invalidate_incidents_cache_safe() -> None:
+    # Xóa cache sự cố trên Redis sau khi đồng bộ trạng thái lịch khám và bỏ qua nếu Redis gặp sự cố.
     try:
         from app.services.redis import redis_service
 
@@ -155,14 +165,17 @@ async def notify_doctor_appointment_confirmed(
     )
     res = await db.execute(stmt)
     apt = res.scalar_one_or_none()
+    # Trả về None ngay nếu không tìm thấy lịch khám theo ID để tránh lỗi truy cập thuộc tính None.
     if not apt:
         return None
+    # Chặn xác nhận và ném ValueError nếu lịch khám không ở trạng thái UPCOMING nhằm bảo vệ tính hợp lệ.
     if apt.status != "UPCOMING":
         raise ValueError("Chỉ có thể xác nhận lịch khám đang chờ (UPCOMING).")
 
     # Cập nhật ghi chú xác nhận của gia đình
     confirm_tag = "[ĐÃ XÁC NHẬN ĐÓN TIẾP]"
     cleaned_notes = (apt.clinical_notes or "").replace("[BS dời lịch]", "").strip()
+    # Gắn thẻ xác nhận đón tiếp và xóa nhãn dời lịch khỏi clinical_notes nếu chưa có hoặc còn nhãn cũ.
     if confirm_tag not in cleaned_notes or "[BS dời lịch]" in (apt.clinical_notes or ""):
         apt.clinical_notes = (
             cleaned_notes if confirm_tag in cleaned_notes else f"{confirm_tag} {cleaned_notes}".strip()
@@ -172,6 +185,7 @@ async def notify_doctor_appointment_confirmed(
 
     # 2. Đánh dấu đã xác nhận trong bảng incidents của người nhà
     resolved_inc_ids: list[str] = []
+    # Đánh dấu đã xác nhận các incident đặt hoặc dời lịch cũ của gia đình và ghi cảnh báo nếu lỗi DB.
     try:
         inc_stmt = select(Incident).where(
             Incident.alert_type.in_(["APPOINTMENT_SCHEDULED", "APPOINTMENT_RESCHEDULED"]),
@@ -187,6 +201,7 @@ async def notify_doctor_appointment_confirmed(
             inc.acknowledged_at = datetime.now(timezone.utc)
             inc.acknowledged_by = ack_user.id if ack_user else None
             resolved_inc_ids.append(str(inc.id))
+        # Lưu thay đổi các sự cố khớp và xóa cache Redis để đồng bộ trạng thái sau cập nhật
         if matched_incidents:
             await db.commit()
             await _invalidate_incidents_cache_safe()

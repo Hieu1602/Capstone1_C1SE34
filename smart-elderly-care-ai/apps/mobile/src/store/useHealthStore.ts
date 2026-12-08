@@ -125,8 +125,10 @@ export const useHealthStore = create<HealthState>()((set, get) => ({
   isLoadingMode: false,
 
   fetchVitals: async () => {
+    // Chặn gọi trùng fetchVitals khi đang có request tải chỉ số sinh hiệu chưa hoàn tất để tránh race condition
     if (get().isLoadingVitals) return null;
     set({ isLoadingVitals: true });
+    // Lấy chỉ số sinh tồn mới nhất trong 2 phút, bắt lỗi mạng để xóa dữ liệu cũ tránh hiển thị sai.
     try {
       const res = await vitalsApi.getCurrent();
       if (res.data) {
@@ -184,6 +186,7 @@ export const useHealthStore = create<HealthState>()((set, get) => ({
 
   fetchSystemMode: async () => {
     set({ isLoadingMode: true });
+    // Gọi API lấy chế độ vận hành hệ thống và tắt trạng thái tải dự phòng nếu kết nối máy chủ thất bại.
     try {
       const res = await systemApi.getMode();
       if (res.data) {
@@ -218,6 +221,7 @@ export const useHealthStore = create<HealthState>()((set, get) => ({
     const devId = deviceId || get().thresholdsDeviceId;
     if (!devId) return;
     if (devId !== get().thresholdsDeviceId) set({ thresholdsDeviceId: devId });
+    // Tải cấu hình ngưỡng cảnh báo thiết bị, bỏ qua phản hồi trễ khi đổi thiết bị và bắt lỗi mạng dự phòng.
     try {
       const res = await devicesApi.getDeviceConfig(devId);
       // Bỏ qua response trễ nếu người dùng đã chuyển sang thiết bị khác trong lúc chờ

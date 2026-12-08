@@ -21,6 +21,7 @@ export const DeleteUserModal: React.FC<DeleteUserModalProps> = ({
   onClose,
   onConfirm,
 }) => {
+  // Ẩn hoàn toàn modal xác nhận xóa tài khoản khi chưa có đối tượng người dùng mục tiêu được chọn.
   if (!user) return null;
 
   return (

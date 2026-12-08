@@ -58,6 +58,7 @@ def build_detector() -> PoseDetector:
 
 def start_microphone(audio: SimpleNamespace) -> bool:
     """Thu micro 16 kHz, mỗi giây chạy SoundClassifier.classify_emergency như camera service."""
+    # Bắt lỗi thiếu thư viện sounddevice hoặc hỏng micro để chuyển sang chế độ chỉ kiểm thử hình ảnh.
     try:
         import sounddevice as sd  # type: ignore
         from src.ai.audio.sound_classifier import SoundClassifier
@@ -67,6 +68,7 @@ def start_microphone(audio: SimpleNamespace) -> bool:
         LOG.warning("Không bật được micro (%s) -> chỉ test hình. Cài: pip install sounddevice", e)
         return False
 
+    # Đọc âm thanh micro liên tục theo khối 1 giây, cập nhật biên độ đỉnh và phân loại sự cố khẩn cấp.
     def worker():
         with sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=16000) as stream:
             while not audio.stop:
@@ -106,6 +108,7 @@ def main() -> None:
              detector.tracker.kinematic_engine.min_fallen_duration)
     banner_until, banner, last_alert, falls = 0.0, "", 0.0, 0
     frames, started = 0, time.time()
+    # Chạy vòng lặp đọc webcam nhận diện ngã và đảm bảo giải phóng camera, cửa sổ, detector khi thoát.
     try:
         while True:
             ok, frame = cap.read()

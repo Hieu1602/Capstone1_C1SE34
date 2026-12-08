@@ -1,3 +1,4 @@
+// Thẻ hiển thị trạng thái trực tuyến, pin, ngưỡng cảnh báo sức khỏe của thiết bị IoT cùng nút khởi động lại và cấu hình.
 import React from 'react';
 import {
   Video,

@@ -101,12 +101,14 @@ export function useCameraConnection(
      * @remarks Tác động: Tăng revision, khiến effect xóa dữ liệu cũ rồi tải lại.
      */
     const refresh = () => setRevision((v) => v + 1);
+    // Lắng nghe AppState để biết app đang ở foreground và tạm dừng polling khi xuống nền
     useEffect(() => {
         const subscription = AppState.addEventListener("change", (state) =>
             setForeground(state === "active"),
         );
         return () => subscription.remove();
     }, []);
+    // Đếm thời gian ghi hình theo từng giây khi đang quay và đặt lại về 0 khi dừng
     useEffect(() => {
         if (!isRecording) {
             setRecordingSeconds(0);
@@ -118,6 +120,7 @@ export function useCameraConnection(
         return () => clearInterval(interval);
     }, [isRecording]);
 
+    // Theo dõi bản ghi hoàn tất để tự động gọi lưu video clip lên Cloud và báo kết quả
     const handleRecordingsUpdate = (next: CameraRecordings) => {
         setRecordings(next);
         const pending = pendingRecordSave.current;
@@ -177,6 +180,7 @@ export function useCameraConnection(
                 });
         }
     };
+    // Quản lý vòng đời polling trạng thái, ticket video và dọn state cũ khi đổi camera hoặc thoát
     useEffect(() => {
         // Bỏ kết quả cũ khi đổi camera, rời màn hình hoặc kết nối lại.
         const currentGeneration = ++generation.current;
@@ -213,6 +217,7 @@ export function useCameraConnection(
          */
         const poll = async () => {
             let isConnected = false;
+            // Gọi song song setup, status và cấp ticket MJPEG mỗi chu kỳ, bắt lỗi mạng để reset kết nối
             try {
                 const needTicket =
                     !ticketAt ||
@@ -232,6 +237,7 @@ export function useCameraConnection(
                 ]);
                 if (cancelled) return;
 
+                // Kiểm tra camera đã liên kết chưa; nếu chưa thì bật nhập mã ghép nối và xóa trạng thái luồng
                 if (setupRes.status === "fulfilled") {
                     setNeedsPairing(!setupRes.value.data.paired);
                     if (!setupRes.value.data.paired) {
@@ -245,10 +251,12 @@ export function useCameraConnection(
                     }
                 }
 
+                // Ném lỗi từ API status để dừng xử lý phiên polling và hiển thị thông báo mất kết nối
                 if (statusRes.status !== "fulfilled") {
                     throw statusRes.reason;
                 }
                 const data = statusRes.value.data;
+                // Chặn nhầm lẫn camera khi ID trả về không khớp với thiết bị được chọn từ giao diện
                 if (cameraId && ![data.id, data.device_id].includes(cameraId)) {
                     throw new Error(
                         "Camera được chọn chưa được kết nối với dịch vụ Tapo.",
@@ -259,6 +267,7 @@ export function useCameraConnection(
 
                 // Cập nhật URL luồng video ngay khi status xác nhận đã kết nối
                 if (data.connected && needTicket) {
+                    // Cập nhật URL ticket luồng MJPEG khi hợp lệ hoặc ném lỗi nếu cấp ticket thất bại
                     if (mediaRes.status === "fulfilled" && mediaRes.value) {
                         setLiveUrl(mediaRes.value);
                         ticketAt = Date.now();
@@ -287,26 +296,32 @@ export function useCameraConnection(
                             : Promise.resolve(null),
                     ]).then(([privRes, motRes, recRes, fallRes, audioRes, alarmRes]) => {
                         if (cancelled) return;
+                        // Cập nhật trạng thái chế độ riêng tư từ camera và đồng bộ cờ isSleep vào device store
                         if (privRes.status === "fulfilled") {
                             const enabled = privRes.value.data?.result?.enabled === "on";
                             setPrivacy(enabled);
                             useDeviceStore.getState().setCameraStatus?.(cameraId, { isSleep: enabled });
                         }
+                        // Cập nhật trạng thái bật hoặc tắt tính năng phát hiện chuyển động của camera Tapo
                         if (motRes.status === "fulfilled") {
                             setMotion(motRes.value.data?.result?.enabled === "on");
                         }
+                        // Chuyển danh sách bản ghi mới nhận được sang bộ xử lý theo dõi hoàn tất lưu clip
                         if (recRes.status === "fulfilled") {
                             handleRecordingsUpdate(recRes.value.data);
                         }
+                        // Cập nhật trạng thái, thống kê nhận diện té ngã AI và đồng bộ isAIProtect vào store
                         if (fallRes.status === "fulfilled") {
                             setFallDetection(fallRes.value.data.enabled);
                             setFallStats(fallRes.value.data);
                             useDeviceStore.getState().setCameraStatus?.(cameraId, { isAIProtect: fallRes.value.data.enabled });
                         }
+                        // Cập nhật trạng thái và thông số của tính năng phát hiện âm thanh bất thường YAMNet
                         if (audioRes.status === "fulfilled") {
                             setAudioDetection(audioRes.value.data.enabled);
                             setAudioStats(audioRes.value.data);
                         }
+                        // Đồng bộ trạng thái bật hay tắt của còi báo động trên camera về giao diện
                         if (alarmRes.status === "fulfilled" && alarmRes.value) {
                             setAlarm(Boolean(alarmRes.value.data?.enabled));
                         }
@@ -321,6 +336,7 @@ export function useCameraConnection(
                 }
                 setError("");
             } catch (err) {
+                // Chỉ ghi nhận lỗi và xóa state kết nối khi phiên polling hiện tại chưa bị hủy bỏ
                 if (!cancelled) {
                     setError(errorMessage(err));
                     setLiveUrl("");
@@ -363,6 +379,7 @@ export function useCameraConnection(
         pairing = false,
     ) {
         if (busy.current) return false;
+        // Chặn thao tác khi màn hình không hoạt động hoặc camera chưa khớp với thiết bị đang chọn
         if (
             !active ||
             (!pairing &&
@@ -375,6 +392,7 @@ export function useCameraConnection(
             );
             return false;
         }
+        // Kiểm tra quyền quản lý thiết bị trước khi gửi lệnh điều khiển để tránh lỗi phân quyền
         if (control && !status?.can_control) {
             LocalizedAlert.alert(
                 "Camera",
@@ -384,10 +402,12 @@ export function useCameraConnection(
         }
         busy.current = true;
         const operationGeneration = generation.current;
+        // Thực thi lệnh điều khiển camera, cảnh báo lỗi đúng thế hệ kết nối và mở khóa hàng đợi PTZ
         try {
             await operation();
             return generation.current === operationGeneration;
         } catch (err) {
+            // Chỉ hiện cảnh báo lỗi thao tác nếu người dùng vẫn đang ở đúng phiên camera ban đầu
             if (generation.current === operationGeneration)
                 LocalizedAlert.alert("Camera", errorMessage(err));
             return false;
@@ -420,6 +440,7 @@ export function useCameraConnection(
      * @remarks Tác động: Gọi API liên kết, làm mới polling và đồng bộ danh sách thiết bị.
      */
     async function pair(code: string) {
+        // Chặn gửi yêu cầu ghép nối rỗng khi người dùng chưa nhập mã liên kết camera
         if (!code.trim()) {
             LocalizedAlert.alert("Camera", "Vui lòng nhập mã liên kết.");
             return false;
@@ -481,6 +502,7 @@ export function useCameraConnection(
         const saved = await run(async () => {
             await cameraApi.saveSnapshot(cameraId);
         });
+        // Hiển thị thông báo đã chụp và lưu ảnh lên Cloud khi thao tác lưu snapshot thành công
         if (saved) {
             LocalizedAlert.alert("Chụp ảnh", "Đã chụp và lưu ảnh lên Cloud (mục Download).");
         }
@@ -524,6 +546,7 @@ export function useCameraConnection(
         // Đồng bộ ngay với Home trong lúc hai API đang xử lý.
         setFallDetection(next);
         useDeviceStore.getState().setCameraStatus?.(cameraId, { isAIProtect: next });
+        // Gửi bật tắt nhận diện té ngã AI, đồng bộ cấu hình thiết bị và hoàn tác state nếu lỗi
         try {
             const res = await cameraApi.setFallDetection(next, cameraId);
             const actual = res.data?.enabled ?? next;
@@ -548,6 +571,7 @@ export function useCameraConnection(
      * Tải nhanh trạng thái mới nhất của tính năng nhận diện té ngã AI.
      */
     async function refreshFallDetection() {
+        // Tải nhanh trạng thái nhận diện té ngã AI và trả về null nếu mất mạng để tránh vỡ UI
         try {
             const res = await cameraApi.fallDetection(cameraId);
             setFallDetection(res.data.enabled);
@@ -562,6 +586,7 @@ export function useCameraConnection(
      * Bật hoặc tắt tính năng phân tích âm thanh YAMNet (Va đập & Kêu cứu).
      */
     async function toggleAudioDetection(desiredState?: boolean) {
+        // Gọi API bật tắt phân tích âm thanh YAMNet và cảnh báo lỗi nếu không đổi được cấu hình
         try {
             const next = desiredState !== undefined ? desiredState : !audioDetection;
             const res = await cameraApi.setAudioDetection(next, cameraId);
@@ -615,6 +640,7 @@ export function useCameraConnection(
                         },
                         cameraId,
                     );
+                    // Chỉ thông báo kết quả dừng quay và lưu video nếu vẫn đang ở đúng phiên camera hiện tại
                     if (generation.current === operationGeneration) {
                         LocalizedAlert.alert(
                             "Ghi hình",
@@ -627,6 +653,7 @@ export function useCameraConnection(
                         "Đã dừng quay nhưng chưa có tệp video để lưu.",
                     );
                 }
+                // Làm mới danh sách bản ghi sau khi dừng quay và bỏ qua lỗi để giữ thông báo thành công
                 try {
                     const result = await cameraApi.recordings(cameraId);
                     if (generation.current === operationGeneration)
@@ -650,6 +677,7 @@ export function useCameraConnection(
             };
             setRecordingSeconds(0);
             setIsRecording(true);
+            // Tải lại danh sách bản ghi ngay sau khi bắt đầu quay và ghi nhận lỗi riêng nếu thất bại
             try {
                 const result = await cameraApi.recordings(cameraId);
                 if (generation.current === operationGeneration) {

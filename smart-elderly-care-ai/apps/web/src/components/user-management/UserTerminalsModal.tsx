@@ -21,6 +21,7 @@ export const UserTerminalsModal: React.FC<UserTerminalsModalProps> = ({
   onRevokeTerminal,
   onLogoutAll,
 }) => {
+  // Ngăn render modal thiết bị đầu cuối khi chưa chọn user để tránh lỗi truy cập thuộc tính null.
   if (!user) return null;
 
   return (

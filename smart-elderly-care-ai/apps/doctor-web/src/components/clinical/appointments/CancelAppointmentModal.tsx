@@ -33,10 +33,12 @@ const QUICK_REASONS = [
 // Hàm định dạng chuỗi thời gian thành giờ và ngày theo chuẩn tiếng Việt.
 function formatDateTime(dateStr?: string): string {
   if (!dateStr) return '--:--';
+  // Chuyển chuỗi thời gian sang định dạng giờ và ngày kiểu Việt Nam, giữ nguyên nếu chuỗi không hợp lệ.
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
     const time = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    // Thêm số không vào trước ngày hoặc tháng một chữ số để đảm bảo định dạng hai chữ số.
     const pad = (n: number) => String(n).padStart(2, '0');
     const date = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
     return `${time} • ${date}`;
@@ -57,7 +59,9 @@ export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Đặt lại lý do mặc định, tắt trạng thái đang gửi và xóa thông báo lỗi mỗi khi mở modal.
   useEffect(() => {
+    // Khôi phục lựa chọn lý do nhanh đầu tiên và xóa lỗi cũ ngay khi hộp thoại hủy được mở.
     if (isOpen) {
       setReason(QUICK_REASONS[0]);
       setSelectedChip(QUICK_REASONS[0]);
@@ -68,8 +72,10 @@ export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
 
   useBodyScrollLock(isOpen);
 
+  // Dừng render hộp thoại hủy lịch khi modal đang đóng hoặc chưa có dữ liệu cuộc hẹn được chọn.
   if (!isOpen || !appointment) return null;
 
+  // Cập nhật chip lý do được chọn, xóa lỗi cũ và làm trống ô nhập nếu chọn Lý do khác.
   const handleSelectChip = (chip: string) => {
     setSelectedChip(chip);
     setErrorMsg(null);
@@ -80,6 +86,7 @@ export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
     }
   };
 
+  // Cập nhật nội dung lý do hủy nhập tay và đồng bộ trạng thái chọn với danh sách chip nhanh.
   const handleTextChange = (val: string) => {
     setReason(val);
     setErrorMsg(null);
@@ -90,16 +97,19 @@ export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
     }
   };
 
+  // Chặn gửi trùng khi đang xử lý, kiểm tra độ dài lý do hủy và gọi callback xác nhận.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
     const finalReason = reason.trim();
+    // Chặn gửi yêu cầu hủy lịch và báo lỗi nếu lý do sau khi cắt khoảng trắng dưới ba ký tự.
     if (finalReason.length < 3) {
       setErrorMsg('Vui lòng nhập lý do hủy lịch tối thiểu 3 ký tự.');
       return;
     }
     setIsSubmitting(true);
     setErrorMsg(null);
+    // Gửi yêu cầu hủy cuộc hẹn, đóng modal nếu thành công hoặc hiển thị chi tiết lỗi từ server.
     try {
       await onConfirm(appointment.id, finalReason);
       onClose();

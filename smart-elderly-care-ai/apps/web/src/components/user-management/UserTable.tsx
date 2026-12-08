@@ -1,3 +1,4 @@
+// Bảng hiển thị danh sách tài khoản người dùng kèm thông tin hộ gia đình, trạng thái và các nút thao tác quản trị.
 import React from 'react';
 import {
   Users,

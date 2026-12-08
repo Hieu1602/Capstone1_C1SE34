@@ -18,8 +18,10 @@ let activeAlarmTimeout: any = null;
 
 // Khởi tạo hoặc khôi phục AudioContext dùng chung để phát âm thanh thông báo.
 function getAudioContext(): AudioContext | null {
+  // Bắt lỗi khởi tạo Web AudioContext trên trình duyệt bị chặn hoặc không hỗ trợ, trả về null an toàn.
   try {
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    // Dừng tạo AudioContext và trả về null khi trình duyệt không hỗ trợ Web Audio API.
     if (!AudioContextClass) return null;
     if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
       sharedAudioCtx = new AudioContextClass();
@@ -53,6 +55,7 @@ export function getBrowserNotificationPermission(): NotificationPermission | 'un
  */
 export async function requestBrowserNotificationPermission(): Promise<boolean> {
   if (!isBrowserNotificationSupported()) return false;
+  // Bắt lỗi khi trình duyệt từ chối hoặc chặn hộp thoại xin quyền thông báo, fallback trả về false.
   try {
     const permission = await Notification.requestPermission();
     return permission === 'granted';
@@ -67,9 +70,12 @@ export async function requestBrowserNotificationPermission(): Promise<boolean> {
  * Ngay cả khi bác sĩ đang làm việc ở tab khác hoặc Chrome đang minimize
  */
 export function showBrowserNotification(options: BrowserNotificationOptions): Notification | null {
+  // Ngừng hiển thị thông báo desktop nếu môi trường hoặc trình duyệt không hỗ trợ Notification API.
   if (!isBrowserNotificationSupported()) return null;
+  // Chặn gửi thông báo hệ thống khi bác sĩ chưa cấp quyền để tránh ngoại lệ trình duyệt.
   if (Notification.permission !== 'granted') return null;
 
+  // Bắt lỗi khởi tạo Notification API của hệ điều hành khi hiển thị cảnh báo desktop cho bác sĩ.
   try {
     const { title, body, icon = '/vite.svg', tag = 'seca-alert', url = '/notifications', requireInteraction = true, onClick } = options;
 
@@ -82,6 +88,7 @@ export function showBrowserNotification(options: BrowserNotificationOptions): No
     });
 
     notif.onclick = () => {
+      // Bỏ qua lỗi window.focus() bị trình duyệt chặn khi người dùng bấm vào thông báo đẩy.
       try {
         window.focus();
       } catch {}

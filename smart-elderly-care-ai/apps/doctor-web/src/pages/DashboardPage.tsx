@@ -123,6 +123,7 @@ export const DashboardPage: React.FC = () => {
   const doctorInitial = getDoctorInitial(doctorName);
   const doctorAvatar = useDoctorAvatar();
 
+  // Tải dữ liệu ban đầu, đăng ký WebSocket cập nhật sinh hiệu realtime và polling làm mới trạng thái mỗi 15 giây.
   useEffect(() => {
     // Tải trước / revalidate dữ liệu trong nền không chặn UI
     fetchAllData();
@@ -176,7 +177,9 @@ export const DashboardPage: React.FC = () => {
     };
   }, [fetchAllData, setPatients]);
 
+  // Phản hồi lời mời tham gia hộ gia đình, loại lời mời đã xử lý khỏi danh sách và tải lại dữ liệu.
   const handleRespondInvite = async (inviteId: string, action: 'accept' | 'reject') => {
+    // Gọi API chấp nhận hoặc từ chối lời mời vào nhà và hiện thông báo cảnh báo nếu thao tác lỗi.
     try {
       await householdApi.respondInvite(inviteId, action);
       setInvites(invites.filter((i) => i.id !== inviteId));
@@ -212,6 +215,7 @@ export const DashboardPage: React.FC = () => {
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const dayApts = appointments.filter((a) => toLocalYMD(a.scheduled_at) === dateStr);
       let dotStatus: 'COMPLETED' | 'UPCOMING' | 'OVERDUE' | 'CRITICAL' | null = null;
+      // Xác định màu chấm trạng thái lịch trên mini calendar theo thứ tự ưu tiên quá hạn, sắp tới, hoàn tất hay đã hủy.
       if (dayApts.some((a) => isAppointmentOverdue(a.scheduled_at, a.status))) {
         dotStatus = 'OVERDUE';
       } else if (dayApts.some((a) => isUpcomingAppointmentStatus(a.status))) {

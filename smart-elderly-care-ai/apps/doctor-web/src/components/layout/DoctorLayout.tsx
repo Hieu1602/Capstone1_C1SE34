@@ -51,6 +51,7 @@ export const DoctorLayout: React.FC = () => {
     }
   }, []);
 
+  // Khởi tạo WebSocket duy nhất, tải trước dữ liệu store và đồng bộ trạng thái đọc thông báo
   useEffect(() => {
     // Duy trì kết nối WebSocket duy nhất tại Root Layout
     doctorWebSocket.connect();
@@ -135,6 +136,7 @@ export const DoctorLayout: React.FC = () => {
         if (incId) {
           const store = useDoctorDataStore.getState();
           const ackName = (event.data as { acknowledged_by_name?: string } | undefined)?.acknowledged_by_name;
+          // Cập nhật trạng thái đã xác nhận và tên bác sĩ trực tiếp vào đúng sự cố trong store
           const patchInc = (inc: import('../../types').Incident) =>
             String(inc.id) === String(incId)
               ? { ...inc, is_acknowledged: true, acknowledged_by_name: ackName }

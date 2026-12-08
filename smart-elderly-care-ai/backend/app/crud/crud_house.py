@@ -212,12 +212,14 @@ class CRUDHouse:
         phone = obj_in.phone_number.strip().replace(" ", "").replace("-", "")
         user = await crud_user.get_by_phone(db, phone=phone)
 
+        # Chặn mời thành viên với lỗi HTTP 404 nếu số điện thoại chưa đăng ký tài khoản trong hệ thống
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Số điện thoại {phone} chưa được đăng ký tài khoản trong hệ thống. Vui lòng tạo tài khoản trước khi mời vào nhà.",
             )
 
+        # Chặn chủ nhà tự mời chính mình vào căn nhà đang sở hữu bằng lỗi HTTP 400 Bad Request
         if house.owner_id == user.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -229,7 +231,9 @@ class CRUDHouse:
         is_doctor = (getattr(user, "role", "") == "doctor" or "bác sĩ" in (obj_in.role_in_house or "").lower() or (obj_in.role or "").lower() == "doctor")
         role_label = "DOCTOR" if is_doctor else (obj_in.role_in_house or "MEMBER")
 
+        # Kiểm tra bản ghi thành viên đã tồn tại để chặn mời trùng người ACTIVE hoặc gửi lại lời mời mới
         if existing:
+            # Chặn mời lại bằng lỗi HTTP 400 nếu tài khoản đã là thành viên ACTIVE của căn nhà này
             if existing.status == "ACTIVE":
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -278,6 +282,7 @@ class CRUDHouse:
         Không cho phép tước quyền của Chủ nhà chính.
         """
         member = await self.get_member_by_id(db, house_id=house.id, member_id=member_id)
+        # Trả về lỗi HTTP 404 nếu thành viên không tồn tại hoặc chưa ở trạng thái ACTIVE trước khi đổi quyền
         if not member or member.status != "ACTIVE":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -308,12 +313,14 @@ class CRUDHouse:
     ) -> bool:
         """Xóa thành viên khỏi căn nhà. Không thể xóa Chủ sở hữu."""
         member = await self.get_member_by_id(db, house_id=house.id, member_id=member_id)
+        # Trả về lỗi HTTP 404 Not Found khi không tìm thấy bản ghi thành viên cần xóa khỏi căn nhà
         if not member:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Không tìm thấy thành viên cần xóa.",
             )
 
+        # Chặn xóa chủ sở hữu căn nhà bằng lỗi HTTP 400 nhằm bảo vệ quyền quản trị cao nhất
         if member.user_id == house.owner_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

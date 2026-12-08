@@ -126,6 +126,7 @@ class DoctorPrescriptionsMixin:
         """Tạo Incident, phát WebSocket và bắn FCM thông báo đơn thuốc lên thanh thông báo của chủ nhà & gia đình."""
         if not patient_uuid:
             return
+        # Bọc an toàn luồng tạo sự cố, phát WebSocket và gửi FCM báo đơn thuốc mới để không làm fail lưu DB.
         try:
             from app.models.incident import Incident
             from app.api.websockets.vitals_ws import alert_clients
@@ -168,6 +169,7 @@ class DoctorPrescriptionsMixin:
                 db.add(new_incident)
                 await db.commit()
                 await db.refresh(new_incident)
+                # Xóa cache danh sách sự cố trên Redis sau khi tạo thông báo đơn thuốc mới, bỏ qua nếu Redis tạm lỗi.
                 try:
                     await redis_service.invalidate_incidents_cache()
                 except Exception:
@@ -190,6 +192,7 @@ class DoctorPrescriptionsMixin:
                 }
             }, ensure_ascii=False)
             for client_ws in list(alert_clients):
+                # Phát thông báo đơn thuốc mới qua WebSocket tới từng client và dọn socket chết nếu gửi thất bại.
                 try:
                     await client_ws.send_text(ws_payload)
                 except Exception:
@@ -284,6 +287,7 @@ class DoctorPrescriptionsMixin:
         from app.api.websockets.vitals_ws import alert_clients
         from app.services.redis import redis_service
 
+        # Cập nhật hoặc gỡ thuốc đã sửa, xóa khỏi cache nhắc uống thuốc hôm nay trong Redis, bỏ qua nếu Redis lỗi.
         try:
             r = redis or await redis_service._client()
             if r is not None:
@@ -327,6 +331,7 @@ class DoctorPrescriptionsMixin:
             },
         })
         for client_ws in list(alert_clients):
+            # Gửi sự kiện đồng bộ đơn thuốc qua WebSocket và loại bỏ socket ngắt kết nối khỏi alert_clients để tránh gửi lỗi.
             try:
                 await client_ws.send_text(ws_payload)
             except Exception:
@@ -345,6 +350,7 @@ class DoctorPrescriptionsMixin:
         patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=False)
         if not patient_uuid:
             return None
+        # Ép kiểu chuỗi ID đơn thuốc sang UUID trước khi truy vấn cập nhật, trả None ngay nếu sai định dạng.
         try:
             rx_uuid = uuid.UUID(rx_id)
         except (ValueError, TypeError):
@@ -416,8 +422,10 @@ class DoctorPrescriptionsMixin:
                 rx.start_date = obj_in.start_date
             if obj_in.end_date is not None:
                 rx.end_date = obj_in.end_date
+            # Chỉ cập nhật trạng thái đơn thuốc khi payload có truyền trường status nhằm giữ nguyên trạng thái hiện tại nếu bỏ trống.
             if obj_in.status is not None:
                 rx.status = obj_in.status
+            # Chỉ ghi đè cấu hình bật tắt loa nhắc khi có giá trị gửi lên trước khi lưu DB và đồng bộ.
             if obj_in.enable_speaker_reminder is not None:
                 rx.enable_speaker_reminder = obj_in.enable_speaker_reminder
             await db.commit()
@@ -431,9 +439,11 @@ class DoctorPrescriptionsMixin:
                 should_notify = True
                 if is_order_only:
                     redis_dedup_key = f"rx_update_notif:{patient_uuid}:{diag_label}"
+                    # Dùng khóa Redis NX 5 giây chống gửi trùng thông báo sửa đơn thuốc hàng loạt, fallback sang bộ nhớ RAM.
                     try:
                         from app.services.redis import redis_service
                         r = redis or await redis_service._client()
+                        # Kiểm tra kết nối Redis khả dụng để đặt khóa chống spam 5 giây, chủ động ném lỗi để fallback bộ nhớ.
                         if r is not None:
                             acquired = await r.set(redis_dedup_key, "1", ex=5, nx=True)
                             should_notify = bool(acquired)
@@ -482,6 +492,7 @@ class DoctorPrescriptionsMixin:
         patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=False)
         if not patient_uuid:
             return False
+        # Kiểm tra ép kiểu ID đơn thuốc sang UUID trước khi xóa, trả False để chặn lỗi ValueError do ID rác.
         try:
             rx_uuid = uuid.UUID(rx_id)
         except (ValueError, TypeError):
@@ -494,6 +505,7 @@ class DoctorPrescriptionsMixin:
             )
         )
         rx = res.scalar_one_or_none()
+        # Xác nhận đơn thuốc tồn tại và đúng bệnh nhân rồi mới xóa khỏi DB và đồng bộ dọn cache nhắc uống thuốc.
         if rx and rx.patient_id == patient_uuid:
             await db.delete(rx)
             await db.commit()
@@ -510,6 +522,7 @@ class DoctorPrescriptionsMixin:
         patient_uuid = await _resolve_elderly_id(db, elderly_id, create_if_missing=False)
         if not patient_uuid:
             return None
+        # Phân giải chuỗi ID đơn thuốc sang UUID khi bật tắt loa nhắc, trả None nếu chuỗi ID không hợp lệ.
         try:
             rx_uuid = uuid.UUID(rx_id)
         except (ValueError, TypeError):
@@ -522,6 +535,7 @@ class DoctorPrescriptionsMixin:
             )
         )
         rx = res.scalar_one_or_none()
+        # Kiểm tra đúng đơn thuốc của bệnh nhân để đảo trạng thái bật tắt loa nhắc và đồng bộ cache Redis.
         if rx and rx.patient_id == patient_uuid:
             rx.enable_speaker_reminder = not rx.enable_speaker_reminder
             await db.commit()

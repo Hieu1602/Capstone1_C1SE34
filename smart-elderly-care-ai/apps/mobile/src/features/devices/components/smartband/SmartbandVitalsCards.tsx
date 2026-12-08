@@ -1,3 +1,4 @@
+// Hiển thị các thẻ chỉ số nhịp tim PPG, SpO2, phát hiện ngã, pin, bước chân và giấc ngủ.
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

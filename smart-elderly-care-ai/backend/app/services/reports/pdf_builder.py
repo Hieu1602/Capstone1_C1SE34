@@ -58,6 +58,7 @@ def _setup_pdf_fonts() -> Tuple[str, str]:
         reg = os.path.join(d, "arial.ttf")
         bold = os.path.join(d, "arialbd.ttf")
         if os.path.exists(reg) and os.path.exists(bold):
+            # Bắt lỗi đăng ký cặp font Arial tiếng Việt cho ReportLab để tiếp tục thử bộ font DejaVuSans dự phòng.
             try:
                 pdfmetrics.registerFont(TTFont("VNFont", reg))
                 pdfmetrics.registerFont(TTFont("VNFont-Bold", bold))
@@ -72,6 +73,7 @@ def _setup_pdf_fonts() -> Tuple[str, str]:
         reg_dj = os.path.join(d, "DejaVuSans.ttf")
         bold_dj = os.path.join(d, "DejaVuSans-Bold.ttf")
         if os.path.exists(reg_dj) and os.path.exists(bold_dj):
+            # Bắt lỗi đăng ký bộ font DejaVuSans Unicode cho ReportLab để tìm tiếp thư mục khác hoặc dùng Helvetica mặc định.
             try:
                 pdfmetrics.registerFont(TTFont("VNFont", reg_dj))
                 pdfmetrics.registerFont(TTFont("VNFont-Bold", bold_dj))
@@ -94,6 +96,7 @@ class ReportPdfMixin:
     @staticmethod
     def _render_html_to_pdf_bytes(html: str, base_dir: Path) -> Optional[bytes]:
         """Chuyển HTML/SVG sang PDF bằng WeasyPrint hoặc trình duyệt headless (Edge/Chrome)."""
+        # Thử render báo cáo HTML sang PDF bằng WeasyPrint và bỏ qua nếu thiếu thư viện để fallback sang trình duyệt headless.
         try:
             from weasyprint import HTML  # type: ignore
 
@@ -114,6 +117,7 @@ class ReportPdfMixin:
         if not browser_bin:
             return None
 
+        # Bắt lỗi tạo tệp tạm hoặc chạy trình duyệt headless in PDF (quá giờ, lỗi tiến trình), trả None để fallback ReportLab.
         try:
             with tempfile.TemporaryDirectory() as tmp_dir:
                 tmp_path = Path(tmp_dir)
@@ -541,6 +545,7 @@ class ReportPdfMixin:
         template_dir = Path(__file__).resolve().parent
         template_path = template_dir / "health_report_template.html"
         if template_path.exists():
+            # Bắt lỗi dựng ngữ cảnh Jinja2 hoặc render PDF từ mẫu HTML để fallback sang xuất PDF bằng ReportLab thay vì báo lỗi.
             try:
                 ctx = cls._build_html_report_context(
                     device_id=device_id,

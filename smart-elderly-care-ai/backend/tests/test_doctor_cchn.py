@@ -1,3 +1,4 @@
+# Bộ kiểm thử xác minh chứng chỉ hành nghề bác sĩ: chuẩn hóa tên tiếng Việt, kiểm tra trạng thái hoạt động và mã CCHN.
 import pytest
 from app.services.doctor.verification import (
     normalize_vietnamese_name,

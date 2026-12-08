@@ -135,6 +135,7 @@ class PoseDetector:
 
     # Nạp tệp model RKNN và khởi tạo runtime suy luận trên phần cứng.
     def _try_load_rknn(self, model_path: str) -> bool:
+        # Bắt lỗi thiếu thư viện rknnlite hoặc khởi tạo NPU thất bại để fallback sang suy luận bằng ONNX Runtime.
         try:
             from rknnlite.api import RKNNLite  # type: ignore
             rknn = RKNNLite()
@@ -152,6 +153,7 @@ class PoseDetector:
 
     # Cấu hình luồng và khởi tạo phiên suy luận ONNX Runtime cho model tư thế.
     def _try_load_onnx(self, model_path: str) -> bool:
+        # Bắt lỗi cấu hình luồng, nạp file ONNX hoặc provider phần cứng để trả False báo không thể khởi tạo model.
         try:
             import os
             import onnxruntime as ort  # type: ignore
@@ -180,6 +182,7 @@ class PoseDetector:
         now: timestamp của frame (giây); mặc định time.time(). Truyền vào khi đọc video file.
         Trả về PoseResult.
         """
+        # Chặn gọi suy luận khung hình khi model tư thế chưa được nạp, buộc caller phải gọi load_model trước.
         if self.model is None:
             raise RuntimeError("Model chưa được load. Gọi load_model() trước.")
 
@@ -263,6 +266,7 @@ class PoseDetector:
 
     # Chạy suy luận mô hình RKNN với dữ liệu đầu vào và trả về kết quả.
     def _infer_rknn(self, inputs: np.ndarray) -> List:
+        # Kiểm tra model RKNN đã được khởi tạo trước khi đẩy tensor vào NPU để tránh lỗi gọi trên None.
         if self.model is None:
             raise RuntimeError("Model RKNN chưa được load.")
         outputs = self.model.inference(inputs=[inputs])
@@ -270,6 +274,7 @@ class PoseDetector:
 
     # Chuyển trục dữ liệu sang NCHW và chạy suy luận trên phiên ONNX Runtime.
     def _infer_onnx(self, inputs: np.ndarray) -> List:
+        # Chặn chạy suy luận ONNX khi model chưa được nạp và báo lỗi RuntimeError ngay trước khi lấy tensor đầu vào
         if self.model is None:
             raise RuntimeError("Model ONNX chưa được load.")
         input_name = self.model.get_inputs()[0].name

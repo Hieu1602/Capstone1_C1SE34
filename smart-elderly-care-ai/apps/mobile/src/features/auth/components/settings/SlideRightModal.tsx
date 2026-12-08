@@ -48,6 +48,7 @@ export const SlideRightModal: React.FC<SlideRightModalProps> = ({
   const renderedRef = useRef(visible);
   const translateX = useRef(new Animated.Value(visible ? 0 : screenWidth)).current;
 
+  // Điều khiển animation trượt ngang mở đóng modal đồng bộ với prop visible và đợi 2 frame khi mount
   useEffect(() => {
     let raf1: number | null = null;
     let raf2: number | null = null;
@@ -95,6 +96,7 @@ export const SlideRightModal: React.FC<SlideRightModalProps> = ({
     };
   }, [visible, screenWidth, translateX]);
 
+  // Không render cây Modal khi cả cờ rendered và visible đều false nhằm giải phóng tài nguyên hiển thị
   if (!rendered && !visible) {
     return null;
   }

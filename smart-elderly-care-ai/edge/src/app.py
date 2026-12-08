@@ -195,6 +195,7 @@ class EdgeApp:
         interval = float(self.config["ble"].get("poll_interval_sec", 5.0))
         logger.info("[BLE Cloud Sync] Bắt đầu quét dữ liệu đồng hồ mỗi %.1f giây...", interval)
 
+        # Cập nhật chỉ số nhịp tim, SpO2 vào tín hiệu hợp nhất nội bộ và đẩy telemetry lên MQTT broker
         def on_vital(reading: VitalReading) -> None:
             self._signals.heart_rate = reading.heart_rate
             self._signals.spo2       = reading.spo2
@@ -206,6 +207,7 @@ class EdgeApp:
         from scripts.stream_xiaomi_band7 import fetch_xiaomi_cloud_vitals
 
         while not self._shutdown_event.is_set():
+            # Bọc lời gọi đồng bộ Mi Fitness Cloud trong thread riêng và bắt lỗi mạng tránh treo vòng lặp BLE
             try:
                 cloud_vitals = await asyncio.to_thread(fetch_xiaomi_cloud_vitals)
                 if cloud_vitals.get("latest_hr"):

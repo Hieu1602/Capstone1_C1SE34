@@ -309,6 +309,7 @@ class ReportAggregatorMixin:
 
         # 1. Tra cứu theo device_id (Hardware ID hoặc UUID)
         if device_id:
+            # Bắt ValueError hoặc TypeError khi chuỗi device_id không phải UUID hợp lệ để tiếp tục tìm thiết bị theo mã phần cứng.
             try:
                 val_uuid = UUID(device_id)
                 res = await db.execute(
@@ -329,6 +330,7 @@ class ReportAggregatorMixin:
 
         # 2. Tra cứu theo patient_id
         if not device and patient_id:
+            # Bắt ValueError hoặc TypeError nếu patient_id không đúng định dạng UUID, đặt hồ sơ về None thay vì làm sập API báo cáo.
             try:
                 p_uuid = UUID(patient_id)
                 p_res = await db.execute(

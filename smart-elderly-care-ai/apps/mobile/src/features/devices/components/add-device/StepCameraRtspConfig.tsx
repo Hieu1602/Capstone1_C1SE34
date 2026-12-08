@@ -1,3 +1,4 @@
+// Component cấu hình luồng RTSP camera IP theo hãng, dò mạng LAN, kiểm tra kết nối và lưu thiết bị.
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -120,6 +121,7 @@ const cleanCameraName = (rawName?: string, brand?: string) => {
 // Trích xuất IP và tài khoản từ RTSP URL nếu có
 const parseInitialStreamUrl = (url?: string) => {
   if (!url) return { ip: '192.168.1.100', user: '', pass: '' };
+  // Phân tích chuỗi RTSP lấy IP và tài khoản đăng nhập, fallback mặc định nếu URL sai định dạng.
   try {
     const match = url.match(/^(?:[a-z]+:\/\/)?(?:([^:@]+)(?::([^@]+))?@)?([^:/]+)/i);
     if (match) {
@@ -206,8 +208,10 @@ export const StepCameraRtspConfig: React.FC<StepCameraRtspConfigProps> = ({
     setIsTesting(true);
     setTestResult({ status: 'none', message: '' });
 
+    // Gọi API kiểm tra kết nối luồng RTSP camera và bắt lỗi mạng hoặc phản hồi thất bại.
     try {
       const res = await cameraApi.probe(urlToTest);
+      // Hiển thị kết quả kết nối thành công và tự động khớp hãng camera khi probe phản hồi đạt.
       if (res.data?.success) {
         setTestResult({
           status: 'success',
@@ -267,6 +271,7 @@ export const StepCameraRtspConfig: React.FC<StepCameraRtspConfigProps> = ({
     setStreamUrl(newUrl);
   };
 
+  // Cập nhật URL RTSP tùy chỉnh và tự động trích xuất địa chỉ IPv4 để đồng bộ cấu hình.
   const handleCustomUrlChange = (txt: string) => {
     setStreamUrl(txt);
     const match = txt.match(/@?([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})/);
@@ -280,6 +285,7 @@ export const StepCameraRtspConfig: React.FC<StepCameraRtspConfigProps> = ({
     setIsScanningNetwork(true);
     setScanMessage('');
 
+    // Quét tìm camera trong mạng LAN qua API discover và báo lỗi thân thiện khi mất kết nối.
     try {
       const res = await cameraApi.discover();
       const items = res.data?.found || [];
@@ -344,12 +350,14 @@ export const StepCameraRtspConfig: React.FC<StepCameraRtspConfigProps> = ({
   const handleApply = async (isDefault: boolean) => {
     if (applyingType) return;
     const trimmedUrl = streamUrl.trim();
+    // Chặn lưu thiết bị và cảnh báo người dùng nếu đường dẫn RTSP camera đang bị trống.
     if (!trimmedUrl) {
       LocalizedAlert.alert('Lỗi cấu hình', 'Không tìm thấy thông tin camera để lưu.');
       return;
     }
 
     setApplyingType(isDefault ? 'default' : 'apply');
+    // Gửi cấu hình camera lên hàm lưu thiết bị và hiển thị cảnh báo nếu lưu thất bại.
     try {
       await onApplyCamera({
         name: cameraName.trim() || `Camera ${selectedBrand}`,

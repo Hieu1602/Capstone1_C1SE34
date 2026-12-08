@@ -75,6 +75,7 @@ class BLEBandDriver:
 
     async def connect(self) -> bool:
         """Kết nối đến BLE device. Trả về True nếu thành công."""
+        # Bắt lỗi thiếu thư viện bleak hoặc lỗi quét kết nối BLE để ghi log và trả về False an toàn
         try:
             from bleak import BleakClient, BleakScanner  # type: ignore
 
@@ -95,6 +96,7 @@ class BLEBandDriver:
 
             # Xác thực Huami BLE bằng Auth Key nếu có
             if self.auth_key:
+                # Thử xác thực bảo mật Huami Band bằng auth key và bỏ qua nếu thiết bị không yêu cầu xác thực
                 try:
                     from scripts.stream_xiaomi_band7 import authenticate_huami_band
                     await authenticate_huami_band(self._client, self.auth_key)
@@ -145,6 +147,7 @@ class BLEBandDriver:
         self._on_data = on_data
         self._running = True
 
+        # Giải mã gói tin GATT nhịp tim từ vòng đeo tay, lưu bản ghi mới nhất và gọi callback xử lý
         def hr_notification_handler(sender, data: bytearray):
             reading = self._parse_hr_measurement(data)
             logger.debug("[BLE] HR=%s bpm, SpO2=%s%%", reading.heart_rate, reading.spo2)
@@ -152,6 +155,7 @@ class BLEBandDriver:
             if self._on_data:
                 self._on_data(reading)
 
+        # Đăng ký nhận thông báo GATT nhịp tim, giữ vòng lặp tự kết nối lại và bắt lỗi giao tiếp BLE
         try:
             await self._client.start_notify(self.char_uuid, hr_notification_handler)
             logger.info("[BLE] Notifications bắt đầu (GATT 0x2A37).")
@@ -174,6 +178,7 @@ class BLEBandDriver:
                             self.char_uuid, hr_notification_handler
                         )
                 else:
+                    # Gửi lệnh giữ kết nối đo nhịp tim định kỳ tới vòng đeo tay và bỏ qua lỗi ghi GATT tạm thời
                     try:
                         await self._client.write_gatt_char(
                             self.HUAMI_HR_CTRL_UUID, b"\x16", response=False

@@ -1,3 +1,4 @@
+# API tiếp nhận SOS khẩn cấp gửi FCM tới người thân cùng hộ, trả số 115, tổng đài CSKH và giải mã GPS.
 import httpx
 """
 emergency.py - API tiếp nhận yêu cầu SOS khẩn cấp.
@@ -123,6 +124,7 @@ async def trigger_emergency_sos(
         )
     )
 
+    # Chỉ gửi cảnh báo SOS qua FCM khi tìm thấy device token của người thân cùng hộ, đính kèm vị trí nếu có.
     if tokens:
         message = payload.message or "Cần hỗ trợ khẩn cấp"
         place = payload.address
@@ -137,6 +139,7 @@ async def trigger_emergency_sos(
             notification_data["address"] = place
         if payload.latitude is not None:
             notification_data["latitude"] = str(payload.latitude)
+        # Kiểm tra người gửi SOS có truyền kinh độ không để đính kèm tọa độ vào payload thông báo đẩy FCM.
         if payload.longitude is not None:
             notification_data["longitude"] = str(payload.longitude)
         notification_result = await asyncio.to_thread(
@@ -215,6 +218,7 @@ async def reverse_geocode_location(
                 params={"lat": lat, "lon": lon},
                 headers={"User-Agent": "SmartElderlyCare/1.0 (emergency-sos@smartcare.ai)"},
             )
+            # Kiểm tra phản hồi HTTP 200 từ Photon Komoot và trích xuất, khử trùng lặp thành phần địa chỉ chi tiết theo tọa độ.
             if resp.status_code == 200:
                 data = resp.json()
                 features = data.get("features", [])
@@ -256,6 +260,7 @@ async def reverse_geocode_location(
                 params={"format": "jsonv2", "lat": lat, "lon": lon, "accept-language": "vi"},
                 headers={"User-Agent": "SmartElderlyCare/1.0 (emergency-sos@smartcare.ai)"},
             )
+            # Kiểm tra phản hồi HTTP 200 từ Nominatim OpenStreetMap khi Photon lỗi để lấy chuỗi địa chỉ đầy đủ bằng tiếng Việt.
             if resp.status_code == 200:
                 data = resp.json()
                 display_name = data.get("display_name")
@@ -271,6 +276,7 @@ async def reverse_geocode_location(
                 "https://api.bigdatacloud.net/data/reverse-geocode-client",
                 params={"latitude": lat, "longitude": lon, "localityLanguage": "vi"},
             )
+            # Kiểm tra phản hồi HTTP 200 từ BigDataCloud làm phương án dự phòng cuối cùng để ghép địa chỉ hành chính.
             if resp.status_code == 200:
                 data = resp.json()
                 parts = [data.get("locality"), data.get("city") or data.get("principalSubdivision"), data.get("countryName")]

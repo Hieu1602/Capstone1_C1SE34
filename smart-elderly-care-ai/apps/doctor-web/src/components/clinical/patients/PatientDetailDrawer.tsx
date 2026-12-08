@@ -1,3 +1,4 @@
+// Ngăn kéo chi tiết bệnh nhân quản lý tab tổng quan, sinh hiệu, đơn thuốc, lịch khám và mẫu in hồ sơ.
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Edit } from 'lucide-react';
@@ -92,6 +93,7 @@ export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
 
   useBodyScrollLock();
 
+  // Chuyển tab đang xem trong ngăn kéo bệnh nhân và báo về component cha qua callback onTabChange nếu có.
   const handleSelectTab = (tab: DrawerTabKey) => {
     setActiveTab(tab);
     onTabChange?.(tab);

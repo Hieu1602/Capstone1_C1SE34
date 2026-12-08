@@ -539,6 +539,7 @@ async def test_t1_f05_03_chatbot_context_builder_scopes_to_house_and_utc7(
     assert h2_apt.status_code == 201 and h1_apt.status_code == 201
 
     _STATIC_CARE_CACHE.pop(str(e2e_entities.family_user_id), None)
+    # Bảo đảm xóa cache tĩnh _STATIC_CARE_CACHE sau khi gọi ChatbotContextBuilder để tránh rò rỉ ngữ cảnh lịch hẹn sang test khác.
     try:
         async with AsyncSessionFactory() as db:
             ctx = await ChatbotContextBuilder().get_realtime_context(db=db, user_id=e2e_entities.family_user_id)

@@ -67,6 +67,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     route?.params?.patientId || activePatientId || (patientsList && patientsList[0]?.id) || undefined;
   const [selectedPatientId, setSelectedPatientId] = useState<any>(initialPatientId);
 
+  // Đồng bộ toàn bộ dữ liệu với backend và tải danh sách bệnh nhân nếu store hiện tại đang trống khi mở màn hình.
   useEffect(() => {
     syncAllWithBackend?.();
     if (!patientsList || patientsList.length === 0) {
@@ -102,7 +103,9 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     permissions?.is_owner === true || permissions?.role_in_house === 'OWNER';
   const canViewHealth = isOwnerOrAdmin || Boolean(permissions?.can_view_health);
 
+  // Kiểm tra quyền xem chỉ số sức khỏe do chủ hộ cấp và tự động quay lại màn hình trước nếu bị từ chối.
   useEffect(() => {
+    // Chặn truy cập trái phép bằng thông báo mất quyền xem chỉ số sức khỏe rồi điều hướng thoát khỏi màn hình.
     if (!canViewHealth) {
       Alert.alert('Không có quyền truy cập', 'Chủ hộ đã tắt quyền xem chỉ số sức khỏe đối với tài khoản này.');
       navigation.goBack();
@@ -139,9 +142,12 @@ export default function HealthDetailScreen({ navigation, route }: any) {
   // Tải dữ liệu từ Backend khi chọn ngày (1 đồng hồ chỉ kết nối với 1 cụ)
   const loadDateVitals = async (dateStr: string) => {
     setIsLoadingVitals(true);
+    // Bọc luồng tải sinh hiệu theo ngày và xóa danh sách hiển thị cùng tắt spinner loading nếu xảy ra ngoại lệ.
     try {
       let vitals: any[] = [];
+      // Chỉ gọi API lấy lịch sử theo mã vòng tay khi xác định được thiết bị hợp lệ để tránh truy vấn thừa.
       if (effectiveDevId) {
+        // Bắt lỗi gọi vitalsApi.getHistory theo ngày để chuyển sang API dự phòng patientApi.getVitals mà không làm gián đoạn luồng tải.
         try {
           const res = await vitalsApi.getHistory(effectiveDevId, 5000, dateStr);
           if (res.data && Array.isArray(res.data) && res.data.length > 0) vitals = res.data;
@@ -213,6 +219,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
   // Tải dữ liệu lịch sử cho Tuần / Tháng từ Backend sử dụng Daily Summary
   const loadRangeVitals = async (days: number) => {
     setIsLoadingVitals(true);
+    // Bọc luồng tải tổng hợp dữ liệu tuần hoặc tháng và reset mảng rangeVitals về rỗng khi API lỗi hoặc thiếu thiết bị.
     try {
       if (!effectiveDevId) {
         setRangeVitals([]);
@@ -233,15 +240,18 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Kích hoạt tải sinh hiệu realtime từ store một lần duy nhất ngay khi màn hình chi tiết sức khỏe vừa khởi tạo.
   useEffect(() => {
     fetchVitals();
   }, []);
 
+  // Tự động nạp lại dữ liệu theo ngày hoặc theo khoảng 7 và 30 ngày mỗi khi đổi bộ lọc hoặc bệnh nhân.
   useEffect(() => {
     if (selectedRange === 'DAY') loadDateVitals(selectedDate);
     else loadRangeVitals(selectedRange === 'WEEK' ? 7 : 30);
   }, [selectedDate, selectedRange, selectedPatientId, effectiveDevId]);
 
+  // Đồng bộ tab thời gian và làm nổi bật chỉ số sức khỏe tương ứng với tham số điều hướng truyền vào màn hình.
   useEffect(() => {
     if (initialTab) {
       if (initialTab === 'today') setSelectedRange('DAY');
@@ -261,6 +271,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
   const acousticStatus = currentVitals.acoustic_status ?? 'Bình thường';
   const { batteryDisplay, isFallDetected } = computeBandDisplayStatus(assignedBand, currentVitals);
 
+  // Đồng bộ lại backend cùng dữ liệu ngày hoặc tuần tháng hiện tại rồi hiện thông báo làm mới thành công.
   const handleRefresh = async () => {
     await syncAllWithBackend?.();
     await fetchVitals();

@@ -96,11 +96,13 @@ export default function DoctorAppointmentsScreen() {
   const fetchAppointments = useCallback(async () => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
+    // Gọi song song API lịch hẹn và danh sách bệnh nhân qua Promise.allSettled để tránh lỗi một nhánh làm hỏng nhánh còn lại.
     try {
       const [, patRes] = await Promise.allSettled([
         fetchStoreAppointments(),
         doctorApi.getPatients(),
       ]);
+      // Kiểm tra API danh sách bệnh nhân trả về mảng hợp lệ trước khi cập nhật state nhằm tránh ghi đè dữ liệu rỗng.
       if (patRes.status === 'fulfilled' && patRes.value.data && Array.isArray(patRes.value.data)) {
         setPatients(patRes.value.data);
       }
@@ -110,6 +112,7 @@ export default function DoctorAppointmentsScreen() {
     }
   }, [fetchStoreAppointments]);
 
+  // Kết nối WebSocket lắng nghe sự kiện lịch hẹn hoặc sự cố được xử lý để debounce làm mới danh sách lịch khám.
   useEffect(() => {
     alertsWS.connect();
     const unsub = alertsWS.subscribe((event: any) => {
@@ -136,11 +139,13 @@ export default function DoctorAppointmentsScreen() {
     }, [fetchAppointments])
   );
 
+  // Bật trạng thái kéo để làm mới và kích hoạt tải lại toàn bộ danh sách lịch hẹn khám bệnh mới nhất.
   const onRefresh = () => {
     setRefreshing(true);
     fetchAppointments();
   };
 
+  // Lưu thông tin bệnh nhân được chọn và tự động điền địa chỉ khám tại nhà nếu hình thức khám là HOME_VISIT.
   const handleSelectPatient = (pat: any) => {
     setPatientId(String(pat.id));
     setPatientName(pat.name || '');
@@ -153,6 +158,7 @@ export default function DoctorAppointmentsScreen() {
     }
   };
 
+  // Mở modal tạo mới lịch hẹn và điền sẵn thông tin bệnh nhân đầu tiên cùng chế độ khám tại nhà mặc định.
   const handleOpenCreateModal = () => {
     setEditingAptId(null);
     const defaultPat = patients[0];
@@ -180,6 +186,7 @@ export default function DoctorAppointmentsScreen() {
     setModalVisible(true);
   };
 
+  // Mở modal chỉnh sửa lịch hẹn và tách thẻ chuyên khoa cùng hướng dẫn từ ghi chú lâm sàng để điền sẵn vào form.
   const handleOpenEditModal = (apt: AppointmentItem) => {
     setEditingAptId(apt.id);
     setPatientId(apt.patient_id);
@@ -203,7 +210,9 @@ export default function DoctorAppointmentsScreen() {
     setModalVisible(true);
   };
 
+  // Kiểm tra dữ liệu đầu vào, chuẩn hóa mốc thời gian ISO và gửi API tạo mới hoặc cập nhật lịch hẹn khám bệnh.
   const handleSaveAppointment = async () => {
+    // Chặn lưu lịch hẹn khi trường chuyên khoa hoặc mục đích khám còn trống để tránh gửi dữ liệu thiếu lên máy chủ.
     if (!examType.trim()) {
       LocalizedAlert.alert('Thiếu thông tin', 'Vui lòng nhập chuyên khoa hoặc mục đích khám.');
       return;
@@ -223,9 +232,11 @@ export default function DoctorAppointmentsScreen() {
       }
     }
 
+    // Gửi yêu cầu tạo hoặc sửa lịch hẹn, bắt lỗi HTTP 409 trùng khung giờ và các lỗi kết nối để báo người dùng.
     try {
       setIsSubmitting(true);
       const chosenPatientId = patientId || (patients[0]?.id ? String(patients[0].id) : null);
+      // Kiểm tra đã có ID bệnh nhân hợp lệ chưa, nếu thiếu thì cảnh báo bác sĩ chọn bệnh nhân trước khi gọi API.
       if (!chosenPatientId) {
         LocalizedAlert.alert('Chưa chọn bệnh nhân', 'Vui lòng chọn một bệnh nhân từ danh sách để đặt lịch khám.');
         return;
@@ -290,6 +301,7 @@ export default function DoctorAppointmentsScreen() {
             : rawDetail && typeof rawDetail === 'object'
               ? rawDetail.message || JSON.stringify(rawDetail)
               : undefined;
+      // Bắt mã lỗi HTTP 409 hoặc thông báo trùng giờ để cảnh báo bác sĩ chọn khung giờ khám khác thay vì lỗi chung.
       if (status === 409 || (detail && (detail.includes('trùng') || detail.includes('đã có lịch')))) {
         LocalizedAlert.alert(
           'Trùng lịch khám',
@@ -303,6 +315,7 @@ export default function DoctorAppointmentsScreen() {
     }
   };
 
+  // Tìm đúng lịch hẹn theo ID trong danh sách để gán vào state và mở modal xác nhận hoàn tất buổi khám.
   const handleOpenCompleteModal = (aptId: string) => {
     const target = appointments.find((a) => a.id === aptId);
     if (target) {
@@ -311,8 +324,10 @@ export default function DoctorAppointmentsScreen() {
     }
   };
 
+  // Gọi API đánh dấu lịch hẹn đã hoàn thành, cập nhật trạng thái COMPLETED trên store và đóng modal xác nhận.
   const handleConfirmComplete = async () => {
     if (!targetCompleteApt) return;
+    // Gửi yêu cầu hoàn tất buổi khám lên server và bắt lỗi phản hồi API để hiển thị thông báo chi tiết nếu thất bại.
     try {
       setIsCompleting(true);
       await doctorApi.completeAppointment(targetCompleteApt.id);
@@ -326,13 +341,16 @@ export default function DoctorAppointmentsScreen() {
     }
   };
 
+  // Lưu thông tin lịch hẹn cần hủy vào state và mở modal nhập lý do hủy gửi tới gia đình bệnh nhân.
   const handleOpenCancelModal = (apt: AppointmentItem) => {
     setTargetCancelApt(apt);
     setCancelModalVisible(true);
   };
 
+  // Gửi API hủy lịch kèm lý do, chuyển trạng thái lịch sang CANCELLED trên store và thông báo đã hủy nhắc nhở loa Hub.
   const handleConfirmCancel = async (reason: string) => {
     if (!targetCancelApt) return;
+    // Gửi yêu cầu hủy lịch khám lên máy chủ và bắt lỗi phản hồi API để giữ nguyên trạng thái nếu thao tác thất bại.
     try {
       setIsCancelling(true);
       await doctorApi.cancelAppointment(targetCancelApt.id, { cancellation_reason: reason });
@@ -358,11 +376,15 @@ export default function DoctorAppointmentsScreen() {
     }
   };
 
+  // Khởi tạo hàm xóa bản ghi lịch hẹn khám bệnh theo ID và đồng bộ xóa mục đó khỏi store cục bộ.
   const handleDeleteAppointment = (aptId: string, title: string) => {
+    // Thực thi bất đồng bộ lời gọi API xóa lịch hẹn, cập nhật store và thông báo kết quả cho bác sĩ.
     const doDelete = async () => {
+      // Gọi API xóa vĩnh viễn lịch hẹn và bắt lỗi mạng hoặc lỗi server để thông báo không thể xóa bản ghi.
       try {
         await doctorApi.deleteAppointment(aptId);
         removeAppointment(aptId);
+        // Chỉ hiển thị hộp thoại Alert thông báo xóa thành công trên mobile nhằm tránh hộp thoại chặn tương tác trên nền tảng web.
         if (Platform.OS !== 'web') {
           LocalizedAlert.alert('Đã xóa', 'Đã xóa bản ghi lịch hẹn thành công.');
         }
@@ -391,11 +413,14 @@ export default function DoctorAppointmentsScreen() {
     }
   };
 
+  // Gọi API xác nhận lịch hẹn, cập nhật trạng thái CONFIRMED trên store và tải lại danh sách lịch mới nhất.
   const handleConfirmAppointment = async (aptId: string) => {
+    // Gửi xác nhận lịch khám tới gia đình qua API và bắt lỗi phản hồi từ backend nếu chưa thể xác nhận lúc này.
     try {
       await doctorApi.confirmAppointment(aptId);
       updateAppointmentStatus(aptId, 'CONFIRMED');
       fetchAppointments();
+      // Kiểm tra không phải nền tảng web trước khi bật Alert xác nhận thành công để tránh pop-up thừa trên trình duyệt.
       if (Platform.OS !== 'web') {
         LocalizedAlert.alert('Đã xác nhận', 'Đã xác nhận lịch khám và gửi thông báo tới gia đình.');
       }
@@ -404,6 +429,7 @@ export default function DoctorAppointmentsScreen() {
     }
   };
 
+  // Điều hướng bác sĩ sang màn hình chi tiết hồ sơ bệnh nhân dựa theo patientId được chọn từ thẻ lịch hẹn.
   const handleViewPatient = (pId: string) => {
     navigation.navigate('DoctorPatientDetail', { patientId: pId });
   };
@@ -415,8 +441,11 @@ export default function DoctorAppointmentsScreen() {
 
   const filteredAppointments = appointments
     .filter((a) => {
+      // Loại bỏ các lịch hẹn không có trạng thái UPCOMING hoặc CONFIRMED khi bác sĩ đang lọc tab lịch khám sắp tới.
       if (filterTab === 'UPCOMING' && a.status !== 'UPCOMING' && a.status !== 'CONFIRMED') return false;
+      // Loại bỏ các lịch hẹn chưa hoàn thành khi bác sĩ đang xem danh sách lọc ở tab lịch đã khám xong.
       if (filterTab === 'COMPLETED' && a.status !== 'COMPLETED') return false;
+      // Chỉ giữ lại các lịch hẹn mang trạng thái CANCELLED khi người dùng đang lọc ở tab danh sách lịch đã hủy.
       if (filterTab === 'CANCELLED' && a.status !== 'CANCELLED') return false;
 
       if (selectedWeekDate) {

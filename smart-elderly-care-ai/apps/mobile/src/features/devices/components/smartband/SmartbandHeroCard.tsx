@@ -1,3 +1,4 @@
+// Thẻ tổng quan vòng tay BLE hiển thị người đeo, pin, tiếp xúc da, nút đo ngay và tìm vòng tay.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Animated, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

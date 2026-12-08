@@ -1,3 +1,4 @@
+# Module xác thực mobile: đăng ký thành viên/bác sĩ qua OTP và CCHN, đăng nhập 2FA, cấp lại token, quản lý thiết bị.
 import asyncio
 import inspect
 import logging
@@ -90,6 +91,7 @@ class UserRegistration(UserCreate):
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
+        # Kiểm tra độ dài 8–16 ký tự và độ phức tạp mật khẩu cho schema đăng ký thành viên UserRegistration.
         if len(v) < 8 or len(v) > 16:
             raise ValueError("Mật khẩu phải có độ dài từ 8 đến 16 ký tự.")
         if (
@@ -129,6 +131,7 @@ class DoctorRegistration(UserCreate):
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
+        # Kiểm tra độ dài 8–16 ký tự và độ phức tạp mật khẩu cho schema đăng ký bác sĩ DoctorRegistration.
         if len(v) < 8 or len(v) > 16:
             raise ValueError("Mật khẩu phải có độ dài từ 8 đến 16 ký tự.")
         if (
@@ -179,6 +182,7 @@ async def check_phone_endpoint(
     client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
     now = time.monotonic()
     hits = [t for t in _CHECK_PHONE_HITS.get(client_ip, []) if now - t < _CHECK_PHONE_WINDOW_SEC]
+    # Giới hạn tần suất gọi check-phone theo IP, trả 429 Too Many Requests để chống dò quét số điện thoại.
     if len(hits) >= _CHECK_PHONE_MAX_HITS:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -206,6 +210,7 @@ async def check_phone_endpoint(
 def _handle_send_otp_runtime_error(exc: RuntimeError, default_msg: str) -> HTTPException:
     """Chuyển đổi lỗi rate-limit / khóa 10 phút khi gửi OTP thành HTTP 429, lỗi khác thành 500."""
     error_msg = str(exc)
+    # Ánh xạ lỗi khóa hoặc giới hạn tốc độ gửi OTP sang HTTP 429 thay vì 500 Internal Server Error.
     if isinstance(exc, (OTPLockoutError, OTPRateLimitError)) or any(
         kw in error_msg.lower() for kw in ("chờ", "rate", "khóa", "quá")
     ):
@@ -226,6 +231,7 @@ async def _verify_otp_or_raise(
     allow_recent_verified: bool = True,
 ) -> None:
     """Xác thực OTP dùng chung; ném HTTP 429 khi bị khóa 10 phút hoặc HTTP 400 kèm số lần thử còn lại."""
+    # Xác minh mã OTP trong threadpool và chuyển lỗi bị khóa hoặc quá lượt thành 429 Too Many Requests.
     try:
         valid = await run_in_threadpool(verify_otp, phone, otp_code, allow_recent_verified)
     except (OTPLockoutError, OTPRateLimitError, RuntimeError) as exc:
@@ -239,6 +245,7 @@ async def _verify_otp_or_raise(
             detail=f"Lỗi xác thực mã OTP: {str(exc)}",
         ) from exc
 
+    # Báo 400 Bad Request kèm số lượt thử còn lại khi mã OTP sai hoặc hết hạn để cảnh báo khóa tạm.
     if not valid:
         remaining = get_otp_remaining_attempts(phone)
         lock_mins = max(1, math.ceil(getattr(settings, "OTP_LOCK_SECONDS", 600) / 60))
@@ -264,12 +271,14 @@ async def request_otp(
 
     # 1. Kiểm tra số điện thoại đã tồn tại trong hệ thống chưa
     existing_user = await crud_user.get_by_phone(db, phone=phone)
+    # Trả 409 Conflict khi gửi OTP đăng ký cho số điện thoại đã có tài khoản trong hệ thống.
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Số điện thoại này đã được đăng ký tài khoản trong hệ thống. Vui lòng đăng nhập hoặc dùng số khác.",
         )
 
+    # Gửi SMS OTP đăng ký trong threadpool và chuẩn hóa lỗi runtime thành 429 hoặc 500 qua helper.
     try:
         await run_in_threadpool(send_otp, phone, "register")
     except RuntimeError as exc:
@@ -324,11 +333,13 @@ async def request_password_reset_otp(
     """
     phone = normalize_phone(payload.phone)
     user = await crud_user.get_by_phone(db, phone=phone)
+    # Trả 404 Not Found nếu số điện thoại yêu cầu OTP đặt lại mật khẩu chưa từng đăng ký.
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Số điện thoại chưa được đăng ký trong hệ thống.",
         )
+    # Gửi SMS OTP đặt lại mật khẩu trong threadpool và bắt RuntimeError để trả mã lỗi 429 hoặc 500 phù hợp.
     try:
         await run_in_threadpool(send_otp, phone, "reset_password")
     except RuntimeError as exc:
@@ -353,6 +364,7 @@ async def complete_password_reset(
 
     # Tìm user và cập nhật mật khẩu mới
     user = await crud_user.get_by_phone(db, phone=phone)
+    # Trả 404 Not Found khi đặt lại mật khẩu cho số điện thoại không tồn tại trong cơ sở dữ liệu.
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -362,6 +374,7 @@ async def complete_password_reset(
     from app.core.security import hash_password
     user.hashed_password = hash_password(payload.new_password)
     user.failed_login_attempts = 0
+    # Lưu mật khẩu mới vào CSDL, rollback và trả 500 Internal Server Error nếu commit thất bại.
     try:
         await db.commit()
         await db.refresh(user)
@@ -388,6 +401,7 @@ async def check_doctor_cchn(payload: CCHNVerifyRequest):
         cchn_number=payload.cchn_number,
         full_name=payload.full_name,
     )
+    # Trả 400 Bad Request khi kết quả tra cứu Chứng chỉ hành nghề bác sĩ không hợp lệ hoặc bị đình chỉ.
     if not result.get("valid"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -404,6 +418,7 @@ async def register(
     """Đăng ký tài khoản người thân / người chăm sóc."""
     user_in.phone = normalize_phone(user_in.phone)
     existing_phone = await crud_user.get_by_phone(db, phone=user_in.phone)
+    # Chặn đăng ký thành viên bằng 409 Conflict nếu số điện thoại đã tồn tại trước khi kiểm tra OTP.
     if existing_phone:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -413,6 +428,7 @@ async def register(
     # Xác thực OTP qua otp_service (hỗ trợ eSMS / Twilio / Mock)
     # Cho phép đăng ký nếu đã xác thực OTP gần đây (qua /auth/verify-otp) hoặc truyền otp_code hợp lệ
     if not is_recently_verified(user_in.phone):
+        # Xác thực OTP đầu vào khi đăng ký thành viên, báo 400 Bad Request nếu thiếu mã OTP.
         if user_in.otp_code:
             await _verify_otp_or_raise(user_in.phone, user_in.otp_code, allow_recent_verified=True)
         else:
@@ -421,6 +437,7 @@ async def register(
                 detail="Số điện thoại chưa được xác minh mã OTP.",
             )
 
+    # Tạo tài khoản thành viên mới trong CSDL, bắt IntegrityError để rollback và trả 409 Conflict khi trùng dữ liệu.
     try:
         user_in.role = "member"
         user = await crud_user.create(db, obj_in=user_in)
@@ -449,6 +466,7 @@ async def register_doctor(
     """
     doctor_in.phone = normalize_phone(doctor_in.phone)
     existing_phone = await crud_user.get_by_phone(db, phone=doctor_in.phone)
+    # Chặn đăng ký bác sĩ bằng 409 Conflict nếu số điện thoại đã được đăng ký trước đó.
     if existing_phone:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -457,6 +475,7 @@ async def register_doctor(
 
     # 1. Xác thực OTP qua otp_service (hỗ trợ eSMS / Twilio / Mock)
     if not is_recently_verified(doctor_in.phone):
+        # Xác thực OTP đầu vào khi đăng ký bác sĩ, báo 400 Bad Request nếu chưa gửi kèm mã OTP.
         if doctor_in.otp_code:
             await _verify_otp_or_raise(doctor_in.phone, doctor_in.otp_code, allow_recent_verified=True)
         else:
@@ -465,6 +484,7 @@ async def register_doctor(
                 detail="Số điện thoại chưa được xác minh mã OTP.",
             )
 
+    # Trả 400 Bad Request khi hồ sơ đăng ký bác sĩ thiếu số Chứng chỉ hành nghề bắt buộc.
     if not doctor_in.cchn_number:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -476,6 +496,7 @@ async def register_doctor(
         cchn_number=doctor_in.cchn_number,
         full_name=doctor_in.full_name,
     )
+    # Từ chối đăng ký bác sĩ với 400 Bad Request nếu xác thực CCHN thất bại hoặc chứng chỉ bị đình chỉ.
     if not cchn_result.get("valid"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -488,6 +509,7 @@ async def register_doctor(
     if not doctor_in.workplace and cchn_result.get("workplace"):
         doctor_in.workplace = str(cchn_result["workplace"])
 
+    # Lưu tài khoản bác sĩ vào CSDL, rollback và trả 409 Conflict nếu IntegrityError do trùng số điện thoại hoặc CCHN.
     try:
         doctor_user = await crud_user.create(db, obj_in=doctor_in)
     except IntegrityError as exc:
@@ -513,6 +535,7 @@ async def _record_login_background(
 ):
     """Ghi nhận terminal, last_login_at và audit log chạy ngầm, không làm nghẽn quá trình đăng nhập."""
     async with AsyncSessionFactory() as session:
+        # Ghi nhận thiết bị, last_login_at và audit log đăng nhập trong background session, rollback khi lỗi DB để không sập tác vụ nền.
         try:
             await crud_user_terminal.record_login(
                 session,
@@ -587,6 +610,7 @@ async def _record_failed_login_background(
 ):
     """Ghi nhận audit log đăng nhập thất bại chạy ngầm, hỗ trợ gộp log chống flood DB khi bị brute-force."""
     async with AsyncSessionFactory() as session:
+        # Ghi audit log đăng nhập thất bại và gộp log cùng IP trong 3 phút để chống flood bảng log khi bị brute-force.
         try:
             # Lớp 3: Giảm lượng log khi bị tấn công - Gộp log nếu cùng IP gửi yêu cầu thất bại liên tiếp trong 3 phút
             cutoff = datetime.now(timezone.utc) - timedelta(minutes=3)
@@ -722,6 +746,7 @@ def _build_login_success_token(
     # Lấy vị trí client
     client_location = request.headers.get("x-client-location")
     if client_location:
+        # Giải mã URL cho header x-client-location, bỏ qua ngoại lệ để fallback giữ nguyên chuỗi vị trí gốc.
         try:
             from urllib.parse import unquote
             client_location = unquote(client_location).strip()
@@ -733,6 +758,7 @@ def _build_login_success_token(
     raw_dev_name = request.headers.get("x-device-name")
     decoded_dev_name = None
     if raw_dev_name:
+        # Giải mã URL cho header x-device-name, fallback về chuỗi gốc đã trim nếu decode gặp ký tự lỗi.
         try:
             from urllib.parse import unquote
             decoded_dev_name = unquote(raw_dev_name).strip()
@@ -834,6 +860,7 @@ async def login(
 
     client_ip = get_client_ip(request)
 
+    # Truy vấn user và thông tin nhà khi đăng nhập, ghi audit log ngầm và báo 401 nếu sai tài khoản.
     try:
         row = await _fetch_user_and_house_row(db, phone_variants=phone_variants, is_admin_alias=is_admin_alias)
         if not row:
@@ -867,6 +894,7 @@ async def login(
 
         # Kiểm tra tự hết hạn khóa tự động (10 phút)
         if getattr(user, "status", "active") == "locked_auto":
+            # Từ chối đăng nhập bằng HTTP 403 và ghi nhật ký khi tài khoản vẫn đang bị khóa tạm thời
             if user.lock_until and user.lock_until > now:
                 mins_left = max(1, math.ceil((user.lock_until - now).total_seconds() / 60))
                 asyncio.create_task(_record_failed_login_background(
@@ -907,6 +935,7 @@ async def login(
                 detail=f"Tài khoản đã bị khóa. Lý do: {user.lock_reason or 'Vi phạm chính sách'}.",
             )
 
+        # Kiểm tra mật khẩu qua threadpool, tăng bộ đếm sai, khóa 10 phút trả 403 nếu vượt ngưỡng hoặc trả 401.
         if not await run_in_threadpool(verify_password, form_data.password, user.hashed_password):
             # Tăng và lưu số lần nhập sai mật khẩu trực tiếp vào DB
             fail_count = int(getattr(user, "failed_login_attempts", 0) or 0) + 1
@@ -1018,16 +1047,19 @@ async def verify_login_2fa(
     """
     Bước 2 Đăng nhập: Xác thực mã OTP 2FA để hoàn tất đăng nhập sau khi nhập đúng mật khẩu.
     """
+    # Giải mã JWT 2fa_pre_auth ở bước xác thực 2FA, báo 400 nếu token hết hạn hoặc sai cấu trúc.
     try:
         decoded = jwt.decode(
             payload.two_factor_token,
             settings.SECRET_KEY,
             algorithms=["HS256"],
         )
+        # Từ chối token 2FA bằng 400 Bad Request nếu claim type không phải là 2fa_pre_auth.
         if decoded.get("type") != "2fa_pre_auth":
             raise HTTPException(status_code=400, detail="Mã phiên xác thực 2 bước không hợp lệ.")
         uid_str = decoded.get("sub")
         phone_in_token = decoded.get("phone")
+        # Từ chối phiên 2FA bằng 400 Bad Request nếu payload token thiếu user_id hoặc số điện thoại.
         if not uid_str or not phone_in_token:
             raise HTTPException(status_code=400, detail="Phiên xác thực thiếu thông tin tài khoản.")
         user_id = UUID(uid_str)
@@ -1041,10 +1073,12 @@ async def verify_login_2fa(
     await _verify_otp_or_raise(phone_in_token, payload.otp_code, allow_recent_verified=False)
 
     row = await _fetch_user_and_house_row(db, user_id=user_id)
+    # Trả 404 Not Found khi tài khoản tương ứng với phiên xác thực 2FA không còn tồn tại.
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản người dùng.")
 
     user: User = row[0]
+    # Chặn hoàn tất đăng nhập 2FA bằng 403 Forbidden nếu tài khoản đang bị khóa an ninh.
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -1059,15 +1093,18 @@ async def resend_login_2fa_otp(
     payload: Login2FAResendRequest,
 ):
     """Gửi lại mã OTP xác thực 2FA khi đăng nhập."""
+    # Giải mã token 2fa_pre_auth khi gửi lại OTP, báo 400 Bad Request nếu phiên không hợp lệ hoặc hết hạn.
     try:
         decoded = jwt.decode(
             payload.two_factor_token,
             settings.SECRET_KEY,
             algorithms=["HS256"],
         )
+        # Chặn token sai mục đích không phải loại pre-auth 2FA bằng lỗi HTTP 400 khi gửi lại mã OTP
         if decoded.get("type") != "2fa_pre_auth":
             raise HTTPException(status_code=400, detail="Mã phiên không hợp lệ.")
         phone = decoded.get("phone")
+        # Từ chối token phiên 2FA thiếu số điện thoại với HTTP 400 để tránh gửi lại OTP nhầm đích
         if not phone:
             raise HTTPException(status_code=400, detail="Mã phiên không hợp lệ.")
     except (JWTError, ValueError):
@@ -1076,6 +1113,7 @@ async def resend_login_2fa_otp(
             detail="Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại.",
         )
 
+    # Gửi lại SMS OTP 2FA trong threadpool và bắt RuntimeError để trả 429 hoặc 500 khi nghẽn gửi tin.
     try:
         await run_in_threadpool(send_otp, phone, "login_2fa")
     except RuntimeError as exc:
@@ -1095,6 +1133,7 @@ async def refresh_token(
     db: AsyncSession = Depends(get_db),
 ):
     """Làm mới Access Token từ Refresh Token hợp lệ."""
+    # Giải mã refresh_token và từ chối bằng 401 Unauthorized nếu thiếu sub hoặc sai loại refresh.
     try:
         decoded = jwt.decode(
             payload.refresh_token,
@@ -1102,6 +1141,7 @@ async def refresh_token(
             algorithms=["HS256"],
         )
         sub = decoded.get("sub")
+        # Chặn access token hoặc token thiếu định danh người dùng bằng lỗi HTTP 401 khi làm mới phiên
         if not sub or decoded.get("type") != "refresh":
             raise HTTPException(status_code=401, detail="Refresh token không hợp lệ")
         uid = UUID(sub)
@@ -1109,6 +1149,7 @@ async def refresh_token(
         raise HTTPException(status_code=401, detail="Refresh token không hợp lệ hoặc đã hết hạn")
 
     user = await crud_user.get(db, user_id=uid)
+    # Chặn cấp lại access token bằng 401 nếu tài khoản không tồn tại hoặc đã bị khóa.
     if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="Người dùng không tồn tại hoặc đã bị khóa")
 
@@ -1127,6 +1168,7 @@ async def get_current_auth_user(
     """Lấy thông tin người dùng đang đăng nhập kèm phân quyền nhà."""
     from app.crud.crud_house import crud_house
     user_out = UserOut.model_validate(current_user)
+    # Lấy nhà mặc định và phân quyền cho API /me, bắt ngoại lệ để tránh làm lỗi toàn bộ response thông tin user.
     try:
         house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
         if house:
@@ -1176,6 +1218,7 @@ async def get_user_devices(
     user_agent = request.headers.get("user-agent", "")
     client_location = request.headers.get("x-client-location")
     if client_location:
+        # Giải mã URL header vị trí thiết bị và bỏ qua lỗi giải mã để không làm gián đoạn tải danh sách
         try:
             from urllib.parse import unquote
             client_location = unquote(client_location).strip()
@@ -1184,6 +1227,7 @@ async def get_user_devices(
     raw_dev_name = request.headers.get("x-device-name")
     decoded_dev_name = None
     if raw_dev_name:
+        # Giải mã URL tên thiết bị từ header và giữ nguyên chuỗi gốc đã cắt khoảng trắng nếu giải mã lỗi
         try:
             from urllib.parse import unquote
             decoded_dev_name = unquote(raw_dev_name).strip()
@@ -1207,12 +1251,14 @@ async def delete_user_device(
     db: AsyncSession = Depends(get_db),
 ):
     """Xóa / thu hồi thiết bị đầu cuối khỏi tài khoản."""
+    # Ép kiểu UUID cho device_id cần xóa, trả 400 Bad Request nếu chuỗi ID sai định dạng.
     try:
         d_uuid = UUID(device_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="ID thiết bị không hợp lệ")
 
     deleted = await crud_user_terminal.delete_terminal(db, user_id=current_user.id, terminal_id=d_uuid)
+    # Trả 404 Not Found khi thiết bị không tồn tại hoặc không thuộc quyền sở hữu của người dùng hiện tại.
     if not deleted:
         raise HTTPException(status_code=404, detail="Không tìm thấy thiết bị hoặc không thuộc tài khoản của bạn")
 

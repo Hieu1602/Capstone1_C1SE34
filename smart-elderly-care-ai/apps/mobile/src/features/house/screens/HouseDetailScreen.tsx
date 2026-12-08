@@ -111,6 +111,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         )
       ));
 
+  // Hiển thị thông báo toast thành công hoặc lỗi trong 3.2 giây rồi tự động ẩn khỏi giao diện.
   const triggerToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToastInfo({ message: msg, type });
     setCopySuccessToast(msg);
@@ -122,7 +123,9 @@ export default function HouseDetailScreen({ navigation, route }: any) {
 
 
 
+  // Chuẩn hóa tên và địa chỉ nhà, lưu vào context rồi đóng modal chỉnh sửa và hiển thị toast kết quả.
   const executeSaveAddress = async () => {
+    // Bắt lỗi khi cập nhật tên hoặc địa chỉ nhà để báo toast thất bại và tắt spinner đang lưu.
     try {
       setIsSavingAddress(true);
       const cleanName = editHouseNameInput.trim() || 'Nhà của tôi';
@@ -141,6 +144,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Hiển thị hộp thoại xác nhận trước khi thực thi lưu thay đổi tên và địa chỉ căn nhà.
   const handleSaveAddress = () => {
     Alert.alert(
       'Xác nhận lưu thông tin',
@@ -152,10 +156,12 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     );
   };
 
+  // Kiểm tra dữ liệu tên hoặc địa chỉ có thay đổi chưa lưu trước khi đóng modal chỉnh sửa nhà.
   const handleCloseAddressModal = () => {
     const isDirty =
       editAddressInput.trim() !== (house?.address || '').trim() ||
       editHouseNameInput.trim() !== (house?.name || 'Nhà của tôi').trim();
+    // Chặn đóng modal đột ngột khi đã sửa tên hoặc địa chỉ để hỏi người dùng có lưu hay bỏ thay đổi.
     if (isDirty) {
       Alert.alert(
         'Thay đổi chưa lưu',
@@ -198,6 +204,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const loadMembers = useCallback(async () => {
+    // Bắt lỗi API tải danh sách thành viên nhà để fallback về mảng rỗng và luôn tắt trạng thái loading.
     try {
       setIsLoadingMembers(true);
       const targetHId = household_id || (house?.id ? String(house.id) : 'current');
@@ -214,8 +221,10 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }
   }, [household_id, house?.id]);
 
+  // Làm mới song song danh sách thành viên và thông tin ngôi nhà khi người dùng kéo để tải lại.
   const handleRefresh = async () => {
     setIsRefreshing(true);
+    // Đảm bảo tắt trạng thái pull-to-refresh trong khối finally dù một trong các API tải lại dữ liệu thất bại.
     try {
       await Promise.allSettled([
         loadMembers(),
@@ -232,8 +241,10 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }, [loadMembers])
   );
 
+  // Kết nối WebSocket cảnh báo để tự động tải lại danh sách thành viên khi có sự kiện mời hoặc gia nhập nhà.
   useEffect(() => {
     alertsWS.connect();
+    // Lọc sự kiện WebSocket ALERT_NEW liên quan đến thêm thành viên hoặc phản hồi lời mời để reload danh sách.
     const handleWs = (event: any) => {
       if (
         event?.type === 'ALERT_NEW' &&
@@ -253,14 +264,17 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     };
   }, [loadMembers]);
 
+  // Kiểm tra quyền chủ hộ và chặn thao tác trên chính chủ hộ trước khi mở modal xử lý thành viên.
   const handleOpenPermissions = (member: any) => {
     if (!isCurrentUserOwner) return;
     if (member?.is_owner || member?.role_in_house === 'OWNER') return;
     handleRemoveMember(member);
   };
 
+  // Gửi API cập nhật vai trò và các quyền chi tiết của thành viên rồi đồng bộ lại state danh sách.
   const executeSavePermissions = async () => {
     if (!selectedMember) return;
+    // Bắt lỗi API cập nhật phân quyền thành viên để hiển thị detail lỗi từ server và tắt spinner đang lưu.
     try {
       setIsSavingPermissions(true);
       const targetHId = household_id || 'current';
@@ -297,6 +311,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Mở hộp thoại xác nhận với tên thành viên trước khi gửi yêu cầu cập nhật phân quyền lên server.
   const handleSavePermissions = () => {
     if (!selectedMember) return;
     Alert.alert(
@@ -309,6 +324,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     );
   };
 
+  // So sánh trạng thái vai trò và 5 công tắc quyền đang sửa với dữ liệu gốc để phát hiện thay đổi.
   const isPermissionsDirty = () => {
     if (!selectedMember) return false;
     return (
@@ -321,7 +337,9 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     );
   };
 
+  // Kiểm tra thay đổi phân quyền chưa lưu để cảnh báo người dùng trước khi đóng modal thành viên.
   const handleClosePermissionModal = () => {
+    // Ngăn mất dữ liệu phân quyền đang sửa bằng cách hiện hộp thoại hỏi lưu khi phát hiện có thay đổi.
     if (isPermissionsDirty()) {
       Alert.alert(
         'Thay đổi chưa lưu',
@@ -348,17 +366,20 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Gán thành viên được chọn, bật chế độ xác nhận xóa và mở modal chi tiết thành viên.
   const handleRemoveMember = (member: any) => {
     setSelectedMember(member);
     setIsConfirmingDelete(true);
     setPermissionModalVisible(true);
   };
 
+  // Kiểm tra ID thành viên hợp lệ, gọi API xóa khỏi nhà, cập nhật danh sách cục bộ và tải lại dữ liệu.
   const executeDeleteMember = async (member: any) => {
     if (!member) return;
     const targetMemberId = member.id || member.user_id;
     if (!targetMemberId) return;
 
+    // Bắt lỗi API xóa thành viên để hiển thị thông báo lỗi chi tiết từ server và tắt trạng thái đang xóa.
     try {
       setIsDeletingMember(true);
       const targetHId = household_id || 'current';
@@ -384,7 +405,9 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Sinh mã mời 10 phút kèm vai trò rồi mở bảng chia sẻ gốc của hệ điều hành.
   const handleNativeShare = async () => {
+    // Bắt lỗi khi mở Share sheet của thiết bị để hiển thị hộp thoại thông báo không thể chia sẻ.
     try {
       const roleName = selectedInviteRole === 'ADMIN' ? 'Quản trị viên' : 'Thành viên';
       const { code } = generateHouseInviteCode30m(household_id);
@@ -399,12 +422,14 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Tạo liên kết mời kèm mã nhà và vai trò, sao chép vào clipboard rồi hiện toast xác nhận.
   const handleCopyLink = async () => {
     const roleSlug = selectedInviteRole === 'ADMIN' ? 'admin' : 'member';
     const codeSuffix = household_id ? String(household_id).slice(-4).toUpperCase() : '8869';
     const inviteCode = `CARE-${codeSuffix}`;
     const link = `https://smartcare.vn/invite?houseId=${household_id || 'current'}&code=${inviteCode}&role=${roleSlug}`;
 
+    // Bắt lỗi ghi clipboard trên web hoặc native khi sao chép link mời để không làm sập luồng thông báo.
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(link);
@@ -418,18 +443,21 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     triggerToast('Đã sao chép liên kết mời thành viên vào bộ nhớ tạm!');
   };
 
+  // Gọi API tham gia nhà bằng mã mời rồi đồng bộ lại thông tin ngôi nhà và danh sách thành viên.
   const handleJoinHouse = async (inputCode: string) => {
     await householdApi.joinHouse(inputCode);
     await fetchHouseFromBackend?.();
     await loadMembers();
   };
 
+  // Kiểm tra hợp lệ số điện thoại, chống tự mời bản thân và gửi API mời thành viên hoặc bác sĩ vào nhà.
   const executeAddMember = async () => {
     const phoneToSubmit = newMemberPhone.trim();
     if (!phoneToSubmit) {
       triggerToast('Vui lòng nhập số điện thoại người thân hoặc bác sĩ.', 'error');
       return;
     }
+    // Chặn gửi lời mời nếu số điện thoại sai định dạng hoặc trùng với số của chính người dùng hiện tại.
     if (!validatePhoneNumber(phoneToSubmit).isValid) {
       triggerToast('Số điện thoại không đúng.', 'error');
       return;
@@ -440,6 +468,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
       return;
     }
 
+    // Bắt lỗi API mời thành viên mới để báo thông điệp detail từ server qua toast và tắt trạng thái đang gửi.
     try {
       setIsAddingMember(true);
       const targetHId = household_id || 'current';
@@ -474,10 +503,12 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Hàm bọc gọi executeAddMember để thực thi luồng kiểm tra và gửi lời mời thành viên mới.
   const handleAddMember = async () => {
     await executeAddMember();
   };
 
+  // Reset state số điện thoại, họ tên nhập dở và đóng modal mời thành viên qua tài khoản.
   const handleCloseAccountInviteModal = () => {
     setNewMemberPhone('');
     setNewMemberName('');

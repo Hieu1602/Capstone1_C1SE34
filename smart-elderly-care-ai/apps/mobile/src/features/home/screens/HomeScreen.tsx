@@ -75,6 +75,7 @@ export default function HomeScreen({ navigation }: any) {
     isLoadingRef.current = true;
     lastFetchRef.current = now;
 
+    // Chờ đồng bộ song song các dữ liệu trang chủ bằng allSettled để tránh một API lỗi làm treo màn hình.
     try {
       const calls: Promise<any>[] = [
         fetchVitals(), fetchSystemMode(), fetchReminders(), fetchNotifications(),
@@ -87,8 +88,10 @@ export default function HomeScreen({ navigation }: any) {
     }
   }, [fetchVitals, fetchSystemMode, fetchReminders, fetchNotifications, fetchPatientRecord, fetchPatientsList, syncAllWithBackend, fetchMyPermissions]);
 
+  // Xử lý kéo làm mới dữ liệu trang chủ và đảm bảo tắt trạng thái loading khi hoàn tất.
   const handleRefreshData = async () => {
     setIsRefreshing(true);
+    // Đảm bảo luôn tắt cờ đang làm mới kể cả khi quá trình tải lại dữ liệu trang chủ thất bại.
     try {
       await loadDashboardData(true);
     } finally {
@@ -104,6 +107,7 @@ export default function HomeScreen({ navigation }: any) {
   const [isMicSpeaking] = useState(false);
   const [, setNextMedTaken] = useState(false);
 
+  // Tải dữ liệu trang chủ, kết nối WebSocket cảnh báo và lập lịch cập nhật sinh hiệu mỗi 20 giây.
   useEffect(() => {
     loadDashboardData(true);
     alertsWS.connect();
@@ -111,6 +115,7 @@ export default function HomeScreen({ navigation }: any) {
     return () => clearInterval(interval);
   }, [loadDashboardData]);
 
+  // Đăng ký sự kiện focus màn hình để tự động tải lại dữ liệu trang chủ khi quay lại tab.
   useEffect(() => {
     return navigation.addListener('focus', () => { loadDashboardData(false); });
   }, [navigation, loadDashboardData]);
@@ -121,6 +126,7 @@ export default function HomeScreen({ navigation }: any) {
   const [syncAllFamily, setSyncAllFamily] = useState<boolean>(alarmSnooze?.syncAll ?? true);
   const [remainingMinutes, setRemainingMinutes] = useState<number>(0);
 
+  // Đồng bộ thời lượng, kiểu chuông và tùy chọn gia đình từ trạng thái tạm hoãn báo động vào modal.
   useEffect(() => {
     if (alarmSnooze) {
       setSelectedDuration(alarmSnooze.durationMinutes ?? 15);
@@ -129,7 +135,9 @@ export default function HomeScreen({ navigation }: any) {
     }
   }, [alarmSnooze]);
 
+  // Theo dõi và cập nhật bộ đếm ngược thời gian tạm dừng chuông báo động theo thời gian thực.
   useEffect(() => {
+    // Tính số phút tạm hoãn báo động còn lại và tự động hủy chế độ hoãn khi hết thời gian.
     const updateCountdown = () => {
       if (alarmSnooze?.active && alarmSnooze.until) {
         const diff = alarmSnooze.until - Date.now();
@@ -154,6 +162,7 @@ export default function HomeScreen({ navigation }: any) {
   const activeEmergency = criticalIncidents[0];
   const hasEmergency = Boolean(activeEmergency || (currentVitals.fall_detected && criticalIncidents.length > 0));
 
+  // Tự động xóa cờ phát hiện té ngã khi không còn sự cố khẩn cấp nào đang mở.
   useEffect(() => {
     if (criticalIncidents.length === 0 && currentVitals.fall_detected) {
       useVitalStore.getState().setVitals({ fall_detected: false });
@@ -171,14 +180,17 @@ export default function HomeScreen({ navigation }: any) {
     [pendingAppointmentNotice, patientsList, patientRecord, activePatientId]
   );
 
+  // Hiển thị hộp thoại thông báo giới hạn quyền khi tài khoản thành viên thực hiện thao tác quản trị.
   const alertMemberRestricted = (detail: string) =>
     Alert.alert('Quyền truy cập bị giới hạn', `Tài khoản Thành viên chỉ có quyền xem dữ liệu, ${detail}`);
 
+  // Kiểm tra quyền chủ hộ rồi kích hoạt tạm dừng chuông báo động cục bộ và đồng bộ lên máy chủ.
   const handleConfirmSnooze = async () => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không thể thay đổi cài đặt chuông báo động.');
     const until = selectedDuration > 0 ? Date.now() + selectedDuration * 60 * 1000 : null;
     setAlarmSnooze({ active: true, durationMinutes: selectedDuration, until, mode: selectedMode, syncAll: syncAllFamily });
     setSnoozeModalVisible(false);
+    // Bắt lỗi API cập nhật trạng thái tắt chuông để không chặn thông báo xác nhận hoãn báo động trên UI.
     try {
       await systemApi.updateMode({ is_mute_alarm: true, mute_mode: selectedMode, duration_minutes: selectedDuration });
     } catch (e) { console.warn('API updateMode snooze error:', e); }
@@ -189,15 +201,18 @@ export default function HomeScreen({ navigation }: any) {
     );
   };
 
+  // Kiểm tra quyền rồi hủy chế độ tạm hoãn báo động và khôi phục còi hú qua API hệ thống.
   const handleCancelSnooze = async () => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không thể thay đổi cài đặt chuông báo động.');
     cancelAlarmSnooze();
     setSnoozeModalVisible(false);
+    // Bắt lỗi khi gọi API bật lại chuông báo động để vẫn hoàn tất thông báo khôi phục trên giao diện.
     try { await systemApi.updateMode({ is_mute_alarm: false }); }
     catch (e) { console.warn('API updateMode cancel snooze error:', e); }
     Alert.alert('🔔 Đã bật lại chuông báo động', 'Chuông báo động và còi hú Loa Hub đã được kích hoạt lại ở mức bình thường.');
   };
 
+  // Nạp lại cấu hình tạm hoãn báo động hiện tại và mở modal cho người dùng điều chỉnh.
   const handlePressSnoozeButton = () => {
     setSelectedDuration(alarmSnooze?.durationMinutes || 15);
     setSelectedMode(alarmSnooze?.mode || 'VIBRATE');
@@ -205,7 +220,9 @@ export default function HomeScreen({ navigation }: any) {
     setSnoozeModalVisible(true);
   };
 
+  // Điều hướng tới màn hình chi tiết sự cố khẩn cấp kèm thông tin cảnh báo khi đang có báo động.
   const handleNavigateToEmergency = () => {
+    // Đảm bảo chỉ mở màn hình chi tiết sự cố khi tồn tại sự cố khẩn cấp đang hoạt động.
     if (activeEmergency) {
       navigation.navigate('IncidentDetailScreen', {
         incidentId: activeEmergency.id,
@@ -224,6 +241,7 @@ export default function HomeScreen({ navigation }: any) {
     }
   };
 
+  // Mở màn hình chi tiết camera với bảng đàm thoại hai chiều được kích hoạt sẵn.
   const handleMicPress = () => {
     navigation.navigate('CameraDetail', {
       cameraId: effectiveCamera.id,
@@ -234,7 +252,9 @@ export default function HomeScreen({ navigation }: any) {
     });
   };
 
+  // Kiểm tra quyền xem camera của tài khoản trước khi mở màn hình xem nhiều camera cùng lúc.
   const handleMultiView = () => {
+    // Chặn điều hướng sang chế độ xem nhiều camera và báo lỗi nếu chủ hộ khóa quyền xem camera.
     if (!canViewCamera) {
       Alert.alert('Không có quyền truy cập', 'Chủ hộ đã tắt quyền xem trực tiếp camera đối với tài khoản này.');
       return;
@@ -245,18 +265,21 @@ export default function HomeScreen({ navigation }: any) {
   const [modeToast, setModeToast] = useState<ModeToastState | null>(null);
   const modeToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Hiển thị thông báo toast đổi chế độ trong 2.2 giây và hủy timer cũ để tránh chồng chéo.
   const showModeToast = (toast: ModeToastState) => {
     if (modeToastTimerRef.current) clearTimeout(modeToastTimerRef.current);
     setModeToast(toast);
     modeToastTimerRef.current = setTimeout(() => { setModeToast(null); }, 2200);
   };
 
+  // Dọn dẹp timer ẩn thông báo toast khi màn hình trang chủ bị hủy để tránh rò rỉ bộ nhớ.
   useEffect(() => {
     return () => {
       if (modeToastTimerRef.current) clearTimeout(modeToastTimerRef.current);
     };
   }, []);
 
+  // Kiểm tra quyền chủ hộ, bỏ qua nếu trùng chế độ hiện tại rồi cập nhật UI và toast ngay lập tức.
   const handleSelectHouseMode = (mode: 'AWAY' | 'HOME' | 'DISARM') => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không được phép thay đổi chế độ an ninh của ngôi nhà.');
     if (house.currentMode === mode) return;
@@ -278,11 +301,13 @@ export default function HomeScreen({ navigation }: any) {
     });
   };
 
+  // Bật hoặc tắt chế độ riêng tư camera theo kiểu cập nhật lạc quan rồi đồng bộ lên máy chủ.
   const handleTogglePrivacyMode = async () => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không thể bật/tắt chế độ riêng tư của camera.');
     const cameraId = effectiveCamera.id;
     const next = !effectiveCamera.isSleep;
     useDeviceStore.getState().setCameraStatus(cameraId, { isSleep: next });
+    // Bắt lỗi khi đổi chế độ riêng tư camera để hoàn tác trạng thái cũ trên UI và báo người dùng.
     try {
       await cameraApi.setPrivacy(next, cameraId);
       await devicesApi.updateDeviceConfig(cameraId, { is_sleep: next });
@@ -300,11 +325,13 @@ export default function HomeScreen({ navigation }: any) {
     );
   };
 
+  // Bật hoặc tắt giám sát bảo vệ AI của camera tức thì trên UI rồi gửi cấu hình lên server.
   const handleToggleAIProtect = async () => {
     if (!isOwnerOrAdmin) return alertMemberRestricted('không thể thay đổi cài đặt giám sát AI.');
     const cameraId = effectiveCamera.id;
     const next = !effectiveCamera.isAIProtect;
     useDeviceStore.getState().setCameraStatus(cameraId, { isAIProtect: next });
+    // Bắt lỗi khi cập nhật cấu hình bảo vệ AI để hoàn tác trạng thái nút gạt và thông báo thử lại.
     try {
       await cameraApi.setFallDetection(next, cameraId);
       await devicesApi.updateDeviceConfig(cameraId, { is_ai_protect: next });
@@ -342,6 +369,7 @@ export default function HomeScreen({ navigation }: any) {
     const d = new Date();
     return d.getHours() * 60 + d.getMinutes();
   });
+  // Cập nhật số phút hiện tại trong ngày mỗi 30 giây để tính toán hiển thị lịch trình theo giờ.
   useEffect(() => {
     const timer = setInterval(() => {
       const d = new Date();

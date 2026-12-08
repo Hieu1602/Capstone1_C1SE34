@@ -17,6 +17,7 @@ export const MainLayout: React.FC = () => {
     time?: string;
   } | null>(null);
 
+  // Kết nối WebSocket quản trị, lắng nghe cảnh báo hệ thống để hiện banner tức thì và hủy đăng ký khi rời trang.
   useEffect(() => {
     adminWebSocket.connect();
     const unsubscribe = adminWebSocket.subscribe((event) => {

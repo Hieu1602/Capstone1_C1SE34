@@ -381,6 +381,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
   const [isSavingGroupMeta, setIsSavingGroupMeta] = useState(false);
   const handleAdd = onOpenCreatePrescription || onOpenAddModal || (() => {});
   const handleEdit = onOpenEditPrescription || onOpenEditModal || (() => {});
+  // Chuyển trạng thái nhắc nhở qua loa cho thuốc bằng callback ưu tiên theo ID hoặc theo đối tượng thuốc.
   const handleToggle = (item: PrescriptionItem) => {
     if (onToggleSpeakerReminder) onToggleSpeakerReminder(item.id);
     else if (onToggleSpeaker) onToggleSpeaker(item);
@@ -389,6 +390,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
   const selectedGroup = groupedPrescriptions.find((g) => g.key === selectedGroupKey) || null;
   const editPickerGroup = groupedPrescriptions.find((g) => g.key === editPickerGroupKey) || null;
 
+  // Nạp sẵn tên đơn thuốc, ghi chú và ngày bắt đầu kết thúc vào form khi mở popup sửa nhóm đơn.
   useEffect(() => {
     if (!editPickerGroup) return;
     setEditTitle(editPickerGroup.title || '');
@@ -397,6 +399,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
     setEditEndDateText(formatShortDate(editPickerGroup.endDate) || '');
   }, [editPickerGroupKey]);
 
+  // Chuyển chuỗi ngày dd/mm/yyyy thành chuỗi ISO lúc 08:00 hoặc dùng ngày dự phòng nếu sai định dạng.
   const parseDmyToIso = (dmy: string, fallbackIso?: string | null): string => {
     const m = dmy.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (m) {
@@ -409,12 +412,15 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
     return fallbackIso || new Date().toISOString();
   };
 
+  // Kiểm tra tên đơn hợp lệ rồi lưu tiêu đề, ghi chú và thời hạn mới cho cả nhóm đơn thuốc.
   const handleSaveGroupMeta = async () => {
     if (!editPickerGroup || !onUpdatePrescriptionGroup) return;
+    // Chặn lưu chỉnh sửa nhóm đơn thuốc và hiện cảnh báo nếu bác sĩ để trống tên đơn hoặc chẩn đoán.
     if (!editTitle.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên đơn / chẩn đoán.');
       return;
     }
+    // Bắt lỗi khi cập nhật siêu dữ liệu nhóm đơn thuốc lên server và quản lý trạng thái đang lưu.
     try {
       setIsSavingGroupMeta(true);
       const startIso = parseDmyToIso(editStartDateText, editPickerGroup.startDate || editPickerGroup.createdAt);
@@ -557,11 +563,13 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
               const rxCode = formatPrescriptionCode(selectedGroup.items[0]?.id);
               const allSpeakerOn = selectedGroup.items.every((it) => it.enable_speaker_reminder);
 
+              // Đóng modal xem chi tiết nhóm đơn và mở modal chỉnh sửa thông tin chung của nhóm thuốc đó.
               const handleEditGroup = () => {
                 setSelectedGroupKey(null);
                 setEditPickerGroupKey(selectedGroup.key);
               };
 
+              // Đóng modal chi tiết và kích hoạt xác nhận xóa toàn bộ danh sách thuốc thuộc nhóm đơn đang chọn.
               const handleDeleteGroup = () => {
                 setSelectedGroupKey(null);
                 if (onDeletePrescriptionGroup && selectedGroup.items.length > 1) {
@@ -574,6 +582,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
                 onDeletePrescription(selectedGroup.items[0].id, selectedGroup.items[0].medication_name);
               };
 
+              // Đồng loạt bật hoặc tắt nhắc uống thuốc qua loa cho mọi thuốc đang lệch trạng thái trong nhóm đơn.
               const handleToggleGroupSpeaker = () => {
                 for (const med of selectedGroup.items) {
                   if (Boolean(med.enable_speaker_reminder) === allSpeakerOn) {
@@ -975,6 +984,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
                     activeOpacity={0.75}
                     onPress={() => {
                       setEditPickerGroupKey(null);
+                      // Mở form chỉnh sửa chi tiết cho từng thuốc khi người dùng bấm trực tiếp vào dòng thuốc trong nhóm.
                       handleEdit(med);
                     }}
                   >
@@ -990,6 +1000,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
                     <TouchableOpacity
                       onPress={() => {
                         setEditPickerGroupKey(null);
+                        // Mở form chỉnh sửa thông tin thuốc khi người dùng nhấn nút biểu tượng bút trên dòng thuốc.
                         handleEdit(med);
                       }}
                       style={[tabStyles.rxEditBtn, { paddingHorizontal: 8, paddingVertical: 6 }]}

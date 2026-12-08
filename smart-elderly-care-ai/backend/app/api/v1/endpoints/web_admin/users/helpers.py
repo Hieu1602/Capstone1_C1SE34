@@ -39,6 +39,7 @@ def get_avatar_dir() -> Path:
 
     avatar_dir = backend_dir / "static" / "avatars"
 
+    # Bắt lỗi tạo thư mục lưu avatar chính để chuyển sang thư mục dự phòng static/avatars khi thiếu quyền.
     try:
         avatar_dir.mkdir(parents=True, exist_ok=True)
 
@@ -205,6 +206,7 @@ async def check_user_locking_guards(db: AsyncSession, target_user: User, current
 
 async def _broadcast_user_profile_update(user: User) -> None:
     """Phát sự kiện đồng bộ avatar/tên người dùng real-time tới các tab Web/App."""
+    # Bọc toàn bộ luồng phát WebSocket cập nhật hồ sơ để lỗi broadcast không làm thất bại API lưu ảnh.
     try:
         import json as _json
         from app.api.websockets.vitals_ws import alert_clients
@@ -217,6 +219,7 @@ async def _broadcast_user_profile_update(user: User) -> None:
             "full_name": user.full_name,
         }, ensure_ascii=False)
         for c_ws in list(alert_clients):
+            # Bắt lỗi gửi WebSocket cập nhật profile tới từng client và loại bỏ kết nối chết khỏi alert_clients.
             try:
                 await c_ws.send_text(payload)
             except Exception:
@@ -232,6 +235,7 @@ async def _process_and_save_avatar(
     current_user: User,
     db: AsyncSession,
 ) -> User:
+    # Chặn xử lý ảnh đại diện bị rỗng ngay đầu vào bằng lỗi HTTP 400.
     if not img_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -246,6 +250,7 @@ async def _process_and_save_avatar(
         old_path = avatar_dir / old_filename
 
         if old_path.exists():
+            # Bỏ qua lỗi xóa tệp avatar cũ trên đĩa để quá trình lưu ảnh mới không bị gián đoạn.
             try:
                 old_path.unlink()
             except Exception:
@@ -259,6 +264,7 @@ async def _process_and_save_avatar(
     base64_data_uri = None
     optimized_bytes = img_bytes
 
+    # Bắt lỗi giải mã hoặc nén ảnh qua PIL để tránh crash khi ảnh lỗi định dạng.
     try:
         from PIL import Image
         Image.MAX_IMAGE_PIXELS = None

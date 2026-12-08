@@ -70,11 +70,13 @@ async def main() -> None:
     # Graceful shutdown (Unix: SIGINT/SIGTERM | Windows: KeyboardInterrupt)
     loop = asyncio.get_event_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
+        # Đăng ký xử lý tín hiệu dừng hệ thống và bỏ qua NotImplementedError trên nền tảng Windows không hỗ trợ
         try:
             loop.add_signal_handler(sig, lambda: asyncio.ensure_future(app.stop()))
         except (NotImplementedError, AttributeError):
             pass
 
+    # Chạy vòng đời Edge Gateway bất đồng bộ và bắt KeyboardInterrupt để thực hiện tắt sạch các dịch vụ
     try:
         await app.start()
     except KeyboardInterrupt:

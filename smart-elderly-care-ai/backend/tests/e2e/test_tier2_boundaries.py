@@ -383,6 +383,7 @@ async def test_t2_f04_04_dead_ws_client_pruned_without_failing_live_clients(
 ):
     dead_ws = RecorderWS(fail_on_send=True)
     alert_clients.append(dead_ws)
+    # Chạy kịch bản tạo và xóa lịch hẹn kèm WebSocket lỗi và luôn gỡ dead_ws ở finally để tránh làm bẩn alert_clients.
     try:
         r1 = await _create_apt(client, e2e_entities.doctor_headers, e2e_entities.patient_id, _future_utc(5, 16, 0))
         assert r1.status_code == 201
@@ -467,6 +468,7 @@ async def test_t2_f05_02_chatbot_context_ignores_past_upcoming_and_cancelled(
         await db.commit()
 
     _STATIC_CARE_CACHE.pop(str(e2e_entities.family_user_id), None)
+    # Truy vấn ngữ cảnh chatbot và luôn xóa _STATIC_CARE_CACHE ở finally khi kiểm thử bỏ qua lịch quá khứ hoặc đã hủy.
     try:
         async with AsyncSessionFactory() as db:
             ctx = await ChatbotContextBuilder().get_realtime_context(db=db, user_id=e2e_entities.family_user_id)
@@ -489,6 +491,7 @@ async def test_t2_f05_03_chatbot_context_isolates_across_houses(
     assert h2_apt.status_code == 201
 
     _STATIC_CARE_CACHE.pop(str(e2e_entities.family_user_id), None)
+    # Truy vấn ngữ cảnh chatbot và luôn dọn _STATIC_CARE_CACHE ở finally khi xác minh cô lập lịch hẹn giữa hai nhà.
     try:
         async with AsyncSessionFactory() as db:
             ctx = await ChatbotContextBuilder().get_realtime_context(db=db, user_id=e2e_entities.family_user_id)

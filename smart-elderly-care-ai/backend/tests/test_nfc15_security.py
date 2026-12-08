@@ -111,6 +111,7 @@ async def test_tc_nfc15_04_idor_checks_on_incidents_houses_and_patients():
 
     fake_db = AsyncMock()
     app.dependency_overrides[get_db] = lambda: fake_db
+    # Thực thi kiểm thử chống IDOR trả về 401 và 403 rồi dọn sạch dependency overrides khi kết thúc.
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -171,6 +172,7 @@ async def test_tc_nfc15_05_jwt_and_session_vulnerabilities():
 
     fake_db = AsyncMock()
     app.dependency_overrides[get_db] = lambda: fake_db
+    # Kiểm thử từ chối token JWT giả mạo, hết hạn hoặc sai loại với mã 401 và khôi phục dependency.
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -220,6 +222,7 @@ async def test_tc_nfc15_07_check_phone_has_no_global_rate_limit():
     auth_ep._CHECK_PHONE_HITS.clear()
     fake_db = AsyncMock()
     app.dependency_overrides[get_db] = lambda: fake_db
+    # Bắn 15 request liên tiếp kiểm tra giới hạn tần suất HTTP 429 và luôn dọn dependency overrides sau kiểm thử.
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

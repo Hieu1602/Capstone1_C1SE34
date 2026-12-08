@@ -48,8 +48,10 @@ def _client() -> Client:
         or not settings.TWILIO_AUTH_TOKEN
     ):
         raise RuntimeError("TWILIO_ACCOUNT_SID hoặc TWILIO_AUTH_TOKEN không hợp lệ.")
+    # Chặn khởi tạo Twilio client nếu Auth Token chứa ký tự không hợp lệ ngoài chuẩn ASCII
     if not settings.TWILIO_AUTH_TOKEN.isascii():
         raise RuntimeError("TWILIO_AUTH_TOKEN chứa ký tự không hợp lệ. Hãy kiểm tra lại cấu hình Twilio.")
+    # Kiểm tra định dạng SID dịch vụ Twilio Verify bắt đầu bằng VA trước khi tạo client
     if not _is_sid(settings.TWILIO_VERIFY_SERVICE_SID, "VA"):
         raise RuntimeError("TWILIO_VERIFY_SERVICE_SID chưa được cấu hình.")
     return Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
@@ -63,6 +65,7 @@ def send_otp(phone: str) -> None:
         logger.info("[OTP MOCK] phone=%s code=%s (mã kiểm thử mặc định: 123456)", masked_phone, code)
         return
 
+    # Gọi API Twilio Verify gửi SMS OTP và chuyển TwilioRestException thành RuntimeError thân thiện hơn
     try:
         verification = (
             _client()
@@ -72,6 +75,7 @@ def send_otp(phone: str) -> None:
     except TwilioRestException as exc:
         raise RuntimeError(exc.msg or "Twilio could not send the verification code.") from exc
 
+    # Báo lỗi nếu Twilio không chấp nhận yêu cầu gửi mã xác thực với trạng thái hợp lệ
     if verification.status not in {"pending", "approved"}:
         raise RuntimeError("Twilio did not accept the verification request.")
 
@@ -90,6 +94,7 @@ def verify_otp(phone: str, code: str) -> bool:
     if cached and hmac.compare_digest(cached[0], code) and (now - cached[1]) <= _VERIFIED_TTL_SECONDS:
         return True
 
+    # Gửi yêu cầu kiểm tra mã OTP tới Twilio Verify và trả về False nếu gặp lỗi API
     try:
         check = (
             _client()

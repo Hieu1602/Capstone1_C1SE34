@@ -1,3 +1,4 @@
+// Chứa hằng số bộ lọc ngày, chỉ số sinh hiệu và hàm chuẩn hóa dữ liệu bệnh nhân cho màn hình phân tích.
 import { BASE_URL } from '../../../services/api';
 import { PatientOption } from '../components';
 
@@ -35,6 +36,7 @@ export function mapDoctorPatientItem(item: any, fallbackId?: string): PatientOpt
 
 /** Chuẩn hóa đường dẫn ảnh đại diện bệnh nhân từ tương đối sang URL đầy đủ. */
 export function resolvePatientAvatarUrl(rawAvatar?: string | null): string | null {
+  // Trả về null khi đường dẫn ảnh đại diện trống hoặc chỉ chứa khoảng trắng để tránh ghép URL lỗi.
   if (!rawAvatar || !rawAvatar.trim()) return null;
   if (rawAvatar.startsWith('http') || rawAvatar.startsWith('data:')) {
     return rawAvatar.trim();

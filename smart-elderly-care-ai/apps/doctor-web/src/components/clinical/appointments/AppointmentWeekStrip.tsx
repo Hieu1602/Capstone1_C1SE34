@@ -20,7 +20,9 @@ function getMonday(d: Date): Date {
 function getDayAppointmentFlags(appointments: AppointmentItem[], targetDate: Date) {
   const targetStr = toLocalYMD(targetDate);
   const dayApts = appointments.filter((apt) => {
+    // Loại bỏ các lịch hẹn đã bị hủy khỏi phép đếm lịch khám hiển thị trên thanh chọn tuần.
     if (apt.status === 'CANCELLED') return false;
+    // Phân tích chuỗi thời gian hẹn khám theo ngày địa phương và trả về false nếu định dạng ngày lỗi.
     try {
       const dt = new Date(apt.scheduled_at);
       return !isNaN(dt.getTime()) && toLocalYMD(dt) === targetStr;
@@ -55,8 +57,10 @@ export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
   });
   const monthPickerRef = useRef<HTMLDivElement | null>(null);
 
+  // Đăng ký lắng nghe click chuột ngoài vùng popup chọn tháng để tự động đóng lịch khi mở.
   useEffect(() => {
     if (!showMonthPicker) return;
+    // Kiểm tra điểm click nằm ngoài khung lịch tháng để đóng popover và dọn sự kiện khi unmount.
     const handleClickOutside = (e: MouseEvent) => {
       if (monthPickerRef.current && !monthPickerRef.current.contains(e.target as Node)) {
         setShowMonthPicker(false);
@@ -66,6 +70,7 @@ export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showMonthPicker]);
 
+  // Đồng bộ độ lệch tuần và tháng hiển thị trên thanh lịch mỗi khi ngày được chọn thay đổi.
   useEffect(() => {
     if (!selectedDateStr) return;
     const parts = selectedDateStr.split('-').map(Number);
@@ -79,6 +84,7 @@ export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
     }
   }, [selectedDateStr]);
 
+  // Tính lại độ lệch tuần khi chọn ngày từ lịch tháng, cập nhật ngày chọn và đóng popup.
   const handlePickCalendarDate = (targetDate: Date, isoDate: string) => {
     const diffWeeks = Math.round(
       (getMonday(targetDate).getTime() - getMonday(new Date()).getTime()) / (7 * 24 * 60 * 60 * 1000)

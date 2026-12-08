@@ -1,3 +1,4 @@
+# Kiểm thử đơn vị XiaomiSession cho việc sinh mã thiết bị, phân tích JSON tiền tố và xác thực.
 from unittest.mock import MagicMock, patch
 
 import pytest

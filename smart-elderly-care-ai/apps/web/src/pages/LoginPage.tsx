@@ -25,8 +25,10 @@ export const LoginPage: React.FC = () => {
   const [loading,  setLoading]  = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Xử lý submit form đăng nhập quản trị viên, xác thực tài khoản và điều hướng về trang chủ khi hợp lệ.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Chặn gửi biểu mẫu đăng nhập khi thiếu tên tài khoản hoặc mật khẩu để tránh gọi API vô ích.
     if (!username.trim() || !password) {
       setErrorMsg('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
       return;
@@ -35,16 +37,19 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     setErrorMsg(null);
 
+    // Thực thi đăng nhập lấy JWT và hồ sơ người dùng, xóa token tạm và báo lỗi nếu xác thực thất bại.
     try {
       const res   = await authApi.login(username.trim(), password);
       const token = res.data?.access_token;
 
+      // Kiểm tra máy chủ có trả về access_token hợp lệ không trước khi lưu localStorage và lấy hồ sơ người dùng.
       if (!token) throw new Error('Không nhận được token xác thực.');
 
       localStorage.setItem('seca_admin_token', token);
       const meRes      = await authApi.getMe();
       const userProfile = meRes.data;
 
+      // Chặn tài khoản không có vai trò admin truy cập cổng quản trị, lập tức xóa token khỏi localStorage.
       if (userProfile.role !== 'admin') {
         localStorage.removeItem('seca_admin_token');
         localStorage.removeItem('seca_admin_user');
@@ -64,6 +69,7 @@ export const LoginPage: React.FC = () => {
       const detail = axiosErr.response?.data?.detail;
       const msg = axiosErr.message || '';
 
+      // Phân loại lỗi mất kết nối Backend hoặc timeout để hiển thị hướng dẫn khắc phục cụ thể cho người dùng.
       if (msg.includes('Network Error')) {
         setErrorMsg(
           'Không thể kết nối đến máy chủ Backend (Port 8000). Vui lòng kiểm tra xem Backend FastAPI đang chạy và thử lại.'

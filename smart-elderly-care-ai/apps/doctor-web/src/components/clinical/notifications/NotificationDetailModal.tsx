@@ -72,7 +72,9 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
 }) => {
   // Giờ đọc được server trả về sau khi mở -> lắng nghe sự kiện đồng bộ để hiển thị ngay
   const [, setReadTick] = useState(0);
+  // Lắng nghe sự kiện đồng bộ thông báo toàn cục để tăng biến đếm và cập nhật trạng thái đã đọc.
   useEffect(() => {
+    // Tăng giá trị readTick mỗi khi nhận sự kiện đồng bộ thông báo nhằm ép giao diện modal render lại.
     const onSync = () => setReadTick((t) => t + 1);
     window.addEventListener(NOTIFS_SYNC_EVENT, onSync);
     return () => window.removeEventListener(NOTIFS_SYNC_EVENT, onSync);
@@ -84,6 +86,7 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
   // Hỗ trợ phím Escape đóng modal
   React.useEffect(() => {
     if (!isOpen) return;
+    // Lắng nghe phím Escape trên cửa sổ để đóng nhanh modal chi tiết thông báo khi người dùng bấm.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -93,6 +96,7 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
 
   useBodyScrollLock(isOpen);
 
+  // Ngừng render hộp thoại chi tiết thông báo khi trạng thái đang đóng hoặc thiếu dữ liệu thông báo.
   if (!isOpen || !notif) return null;
 
   const isCritical =
@@ -118,9 +122,11 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
     notif.badgeLabel === 'Đã khám' ||
     notif.badgeLabel === 'Đã hủy';
 
+  // Đánh dấu đã xác nhận thông báo nếu chưa xử lý trước đó và khóa nút bấm trong lúc gọi API.
   const handleAcknowledgeClick = async () => {
     if (!onAcknowledge || isAlreadyHandled) return;
     setProcessing(true);
+    // Gọi callback xác nhận thông báo, ghi cảnh báo console nếu lỗi xảy ra và mở khóa nút sau khi xong.
     try {
       await onAcknowledge(notif);
       setHandled(true);
@@ -131,6 +137,7 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
     }
   };
 
+  // Đóng modal hiện tại và điều hướng tới đường dẫn chi tiết của thông báo nếu có callback onNavigate.
   const handleJumpToDetails = () => {
     onClose();
     if (onNavigate && notif.targetUrl) {
@@ -138,9 +145,11 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
     }
   };
 
+  // Gửi phản hồi chấp nhận hoặc từ chối lời mời chăm sóc bệnh nhân và khóa nút trong lúc chờ.
   const handleInviteAction = async (action: 'accept' | 'reject') => {
     if (!notif.rawIncident || !onRespondInvite) return;
     setProcessing(true);
+    // Thực thi callback phản hồi lời mời, log cảnh báo khi lỗi mạng hoặc server và tắt cờ đang xử lý.
     try {
       await onRespondInvite(notif.rawIncident, action);
       setHandled(true);

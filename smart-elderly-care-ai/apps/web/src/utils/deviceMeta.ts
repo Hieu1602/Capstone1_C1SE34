@@ -1,3 +1,4 @@
+// Định nghĩa kiểu cấu hình hiệu chuẩn thiết bị, giá trị mặc định và metadata icon hiển thị theo từng loại phần cứng.
 import React from 'react';
 import { Video, Activity, Cpu, Zap } from 'lucide-react';
 

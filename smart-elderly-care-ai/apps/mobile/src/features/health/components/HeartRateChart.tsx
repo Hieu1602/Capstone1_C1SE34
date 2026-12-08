@@ -72,6 +72,7 @@ export default function HeartRateChart() {
       return;
     }
 
+    // Gọi API lấy 50 bản ghi nhịp tim, lọc giá trị hợp lệ theo thời gian và fallback mảng rỗng khi lỗi.
     try {
       const res = await vitalsApi.getHistory(devId, 50);
       if (res.data && Array.isArray(res.data)) {

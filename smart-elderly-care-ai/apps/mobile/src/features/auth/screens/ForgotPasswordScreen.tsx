@@ -81,6 +81,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
 
     setIsLoading(true);
     setFeedback(null);
+    // Gửi yêu cầu cấp OTP đặt lại mật khẩu, chuyển sang bước xác minh hoặc hiển thị lỗi chi tiết từ API
     try {
       await authApi.requestPasswordResetOtp(normalizedPhone);
       setStep('verify');
@@ -104,6 +105,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
     setIsLoading(true);
     setFeedback(null);
 
+    // Xác thực OTP khôi phục mật khẩu với server để cho phép đặt mật khẩu mới hoặc báo mã sai/hết hạn
     try {
       const res = await authApi.verifyOtp(normalizedPhone, otp);
       if (res?.data?.verified !== false) {
@@ -125,6 +127,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
     const normalizedPhone = phone.replace(/\s+/g, '');
     setIsLoading(true);
     setFeedback(null);
+    // Gửi lại mã OTP đặt lại mật khẩu qua API, báo trạng thái và tắt cờ loading trong mọi trường hợp
     try {
       await authApi.requestPasswordResetOtp(normalizedPhone);
       setFeedback({ type: 'info', message: `Đã gửi lại mã xác minh tới ${phone}.` });
@@ -155,6 +158,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
 
     setIsLoading(true);
     setFeedback(null);
+    // Gửi mật khẩu mới kèm OTP lên server để hoàn tất khôi phục tài khoản và hiển thị thông báo kết quả
     try {
       await authApi.completePasswordReset({
         phone: phone.replace(/\s+/g, ''),
@@ -202,6 +206,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
                   setFeedback(null);
                   return;
                 }
+                // Quay lại màn hình trước nếu có lịch sử điều hướng, ngược lại chuyển về màn hình Đăng nhập khi chưa đăng nhập
                 if (navigation.canGoBack?.()) {
                   navigation.goBack();
                 } else if (!isAuthenticated) {

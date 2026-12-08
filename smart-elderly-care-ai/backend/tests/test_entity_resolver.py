@@ -2,6 +2,7 @@
 import sys
 from pathlib import Path
 
+# Bắt ImportError khi chạy script test độc lập để bổ sung đường dẫn tới thư mục chatbot và nhập Resolver dự phòng.
 try:
     from app.services.chatbot.entity_resolver import Resolver, norm
 except ImportError:

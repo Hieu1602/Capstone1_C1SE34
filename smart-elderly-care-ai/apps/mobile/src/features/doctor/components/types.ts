@@ -1,3 +1,4 @@
+// Khai báo kiểu dữ liệu dùng chung cho phân hệ bác sĩ và hàm chuẩn hóa danh sách, ảnh đại diện bệnh nhân.
 import type { AppointmentEventItem } from './AppointmentHistoryLine';
 import { BASE_URL } from '../../../services/api';
 import { formatGenderVN } from '../../../utils/formatters';
@@ -191,6 +192,7 @@ export const STANDARD_PATIENT_NAMES: string[] = [];
 // Helper trích xuất mảng bệnh nhân từ các format API phổ biến (data, data.items, data.data, data.patients, data.results)
 export const extractPatientsArray = (payload: any): any[] | null => {
   if (Array.isArray(payload)) return payload;
+  // Chặn dữ liệu API rỗng hoặc sai kiểu object trước khi trích xuất mảng bệnh nhân từ các khóa phổ biến.
   if (!payload || typeof payload !== 'object') return null;
   if (Array.isArray(payload.items)) return payload.items;
   if (Array.isArray(payload.data)) return payload.data;
@@ -250,6 +252,7 @@ export const normalizePatientsList = (rawPayload: any): PatientCardData[] => {
 
 // Helper lấy URL ảnh đại diện chuẩn hóa cho người cao tuổi / bệnh nhân
 export const getPatientAvatarUrl = (avatarUrl?: string | null): string | null => {
+  // Loại bỏ đường dẫn ảnh đại diện rỗng hoặc sai kiểu chuỗi trước khi ghép nối thành URL hoàn chỉnh.
   if (!avatarUrl || typeof avatarUrl !== 'string' || avatarUrl.trim() === '') return null;
   const clean = avatarUrl.trim();
   if (

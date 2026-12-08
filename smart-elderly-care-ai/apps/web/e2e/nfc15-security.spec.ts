@@ -1,3 +1,4 @@
+// Bộ kiểm thử xâm nhập bảo mật NFC15 gồm kiểm tra XSS giao diện Web Admin, dò API EC2 và pytest IDOR/JWT
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,6 +53,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Bắt lỗi đọc hoặc parse tệp JSON kết quả NFC15 bị lỗi để fallback về mảng rỗng trước khi cập nhật
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -102,6 +104,7 @@ async function loginWebAdmin(page: Page) {
 
 test.use({ locale: 'vi-VN' });
 
+// Nhóm kiểm thử bảo mật NFC15 khởi tạo đăng nhập tài khoản quản trị để lấy token phục vụ các ca kiểm tra
 test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
   test.beforeAll(async ({ request }) => {
     const aRes = await request.post(`${API_BASE}/auth/login`, {
@@ -117,6 +120,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     userToken = (await uRes.json()).access_token;
   });
 
+  // Kiểm tra công cụ quét OWASP ZAP cài đặt sẵn và thăm dò bị động điểm cuối OpenAPI của API
   test('TC-NFC15-01: OWASP ZAP baseline scan availability & passive baseline check', async ({ page, request }, testInfo) => {
     const zapInstalled = fs.existsSync('C:\\Program Files\\ZAP\\Zed Attack Proxy\\zap.bat');
     const apiRoot = API_BASE.replace(/\/api\/v1$/, '');
@@ -145,6 +149,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     });
   });
 
+  // Kiểm tra phân quyền vai trò Web Admin và rà quét các API quản trị khi truy cập bằng tài khoản thường
   test('TC-NFC15-02: Authenticated active scan & Web Admin role enforcement', async ({ page, request }, testInfo) => {
     const probes = [
       '/system/services-health',
@@ -181,6 +186,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     });
   });
 
+  // Kiểm thử xác thực đầu vào, tham số hóa SQL và chống thực thi XSS qua sự kiện dialog trên Web Admin
   test('TC-NFC15-03: Input validation, SQL parameterization & Web Admin XSS resistance', async ({ page, request }, testInfo) => {
     test.setTimeout(60_000);
     let dialogTriggered = false;
@@ -230,6 +236,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     expect(passed).toBe(true);
   });
 
+  // Kiểm thử lỗ hổng phân quyền IDOR trên API sự cố, nhà ở, hồ sơ bệnh án và chính sách bảo mật
   test('TC-NFC15-04: Broken access control (IDOR) across incidents, houses & medical records', async ({ page, request }, testInfo) => {
     // 1. Live non-admin probe on admin security policies endpoint
     const polRes = await request.get(`${API_BASE}/security/policies`, {
@@ -268,6 +275,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     });
   });
 
+  // Kiểm thử từ chối token JWT bị chỉnh sửa chữ ký, thuật toán alg=none, token hết hạn và token giả lập
   test('TC-NFC15-05: JWT tampering, alg=none, expired token & demo-token bypass', async ({ page, request }, testInfo) => {
     const tampered = adminToken.slice(0, -4) + (adminToken.endsWith('aaaa') ? 'bbbb' : 'aaaa');
     const hdr = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
@@ -311,6 +319,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     expect(rUnsigned.status()).toBe(401);
   });
 
+  // Kiểm tra HTTP security header, phản hồi lỗi CORS với Origin lạ và cấu hình mã hóa TLS trên máy chủ
   test('TC-NFC15-06: HTTP security headers, CORS error reflection & TLS check', async ({ page, request }, testInfo) => {
     const ec2Res = await request.get(`${API_BASE}/system/services-health`, {
       headers: { Authorization: `Bearer ${adminToken}`, Origin: 'https://untrusted.example' },
@@ -355,6 +364,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     });
   });
 
+  // Chạy pytest kiểm chứng cơ chế giới hạn tần suất và khóa tài khoản chống tấn công brute-force đăng nhập
   test('TC-NFC15-07: Rate limiting & brute-force lockout protection', async ({ page }, testInfo) => {
     const pyOut = execFileSync(
       BACKEND_PYTHON,
@@ -394,6 +404,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     });
   });
 
+  // Tổng hợp và dựng báo cáo trạng thái kiểm tra lại các lỗ hổng bảo mật mức cao sau khi khắc phục
   test('TC-NFC15-08: Re-scan verification after fixing findings', async ({ page }, testInfo) => {
     const html = `<div style="font-family:Consolas,monospace;padding:18px;background:#0f172a;color:#e2e8f0;font-size:13px">
       <h3 style="color:#f87171;margin:0 0 8px 0">TC-NFC15-08: Post-Fix Security Re-Scan Status</h3>
@@ -415,6 +426,7 @@ test.describe('NFC15 - Security Penetration & Vulnerability Resistance', () => {
     });
   });
 
+  // Đọc kết quả JSON của bộ kiểm thử NFC15 để dựng bảng tổng hợp HTML và chụp ảnh báo cáo
   test('Render NFC15 summary table screenshot', async ({ page }) => {
     const list: SummarySheetRow[] = fs.existsSync(RESULTS_JSON)
       ? JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'))

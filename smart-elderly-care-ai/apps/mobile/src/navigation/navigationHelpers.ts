@@ -30,7 +30,9 @@ export function handleHeaderBack(
       }
     }
 
+    // Xử lý quay lại riêng cho màn hình lồng trong Main nhằm pop stack hoặc chuyển đúng tab nguồn trước đó.
     if (isNestedMainScreen) {
+      // Quay lại màn hình trước nếu stack còn lịch sử hoặc điều hướng về tab nguồn trong Main để tránh lỗi back.
       if (navigation?.canGoBack?.()) {
         navigation.goBack();
       } else {
@@ -43,6 +45,7 @@ export function handleHeaderBack(
     return;
   }
 
+  // Ưu tiên pop trang trước, nếu hết lịch sử thì điều hướng về màn hình dự phòng trong Main hoặc root navigator.
   if (navigation?.canGoBack?.()) {
     navigation.goBack();
   } else if (isNestedMainScreen) {

@@ -87,6 +87,7 @@ class Base(DeclarativeBase):
 async def init_db() -> None:
     """Tạo tất cả tables nếu chưa tồn tại (dev only, prod dùng Alembic)."""
     from sqlalchemy import text
+    # Khởi tạo bảng cơ sở dữ liệu và nâng cấp schema lúc khởi động, bắt lỗi DB để ghi log cảnh báo
     try:
         import app.models  # noqa: F401
         
@@ -388,9 +389,12 @@ async def close_db() -> None:
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency – yield AsyncSession."""
     async with AsyncSessionFactory() as session:
+        # Quản lý vòng đời AsyncSession cho dependency get_db, tự động commit cuối request và rollback khi có lỗi
         try:
             yield session
+            # Kiểm tra session còn hoạt động trước khi tự động commit hoặc rollback để tránh lỗi thao tác trên session đã đóng
             if session.is_active:
+                # Tự động commit thay đổi cuối request và rollback an toàn nếu commit phát sinh ngoại lệ trong session
                 try:
                     await session.commit()
                 except Exception as commit_err:

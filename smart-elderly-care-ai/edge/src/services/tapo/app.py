@@ -47,11 +47,13 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     """
     username = os.environ["CAMERA_HTTP_USERNAME"]
     password = os.environ["CAMERA_HTTP_PASSWORD"]
+    # Chặn khởi tạo ứng dụng ngay bằng ValueError nếu thiếu HTTP username hoặc password để tránh lộ API camera không xác thực.
     if not username or not password:
         raise ValueError("Phải cấu hình HTTP username/password")
     camera = camera or CameraDriver({})
     camera_pool: dict[str, CameraDriver] = {}
 
+    # Lấy hoặc tạo CameraDriver theo URL nguồn, ưu tiên dùng lại driver cùng IP để tránh vượt giới hạn phiên RTSP.
     def get_camera_driver(src: str | None = None) -> CameraDriver:
         if not src:
             for active_driver in list(camera_pool.values()):
@@ -70,6 +72,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             camera_pool[src] = driver
         return camera_pool[src]
 
+    # Tìm driver camera đang kết nối trong pool cho AI và stream, fallback về driver mặc định nếu chưa có nguồn nào active.
     def get_active_driver() -> CameraDriver:
         for d in list(camera_pool.values()):
             if d.is_connected():
@@ -79,10 +82,12 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     control = control or TapoControl()
     control_pool: dict[str, TapoControl] = {}
 
+    # Trả về TapoControl ứng với host/user trong URL src để điều khiển đa camera hoặc fallback về control mặc định khi URL nội bộ.
     def get_tapo_control(src: str | None = None) -> TapoControl:
         if not src:
             return control
         from urllib.parse import urlparse, unquote
+        # Phân tích URL src để tạo hoặc dùng lại TapoControl theo từng camera IP, fallback về control mặc định nếu URL sai định dạng.
         try:
             u = urlparse(src)
             host = u.hostname
@@ -97,6 +102,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         except Exception:
             return control
 
+    # Lấy RTSP URL mặc định cho Recorder qua rtsp_url() và fallback sang biến môi trường CAMERA_SOURCE nếu thiếu thông số Tapo.
     try:
         rec_url = rtsp_url()
     except Exception:
@@ -106,6 +112,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     fall_detector.get_active_driver_fn = get_active_driver
     alarm_state = {"enabled": False, "task": None, "volume": 80}
 
+    # Tổng hợp sẵn clip MP3 còi hú hai tông 960Hz/720Hz dài 14.4s bằng FFmpeg để phát qua go2rtc không bị khựng giữa chừng.
     async def _synthesize_siren_mp3() -> bytes:
         # Ghép sẵn 14.4s (18 cặp 960Hz/720Hz) trong 1 clip để không bị khựng giữa các nhịp gọi go2rtc
         filter_graph = "[0:a][1:a]" * 18 + "concat=n=36:v=0:a=1"
@@ -121,7 +128,9 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         audio_bytes, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
         return audio_bytes if proc.returncode == 0 else b""
 
+    # Tổng hợp âm thanh còi báo động và phát ra loa đàm thoại camera, bỏ qua hủy tác vụ và ghi log nếu loa lỗi.
     async def _siren_speaker_loop():
+        # Tổng hợp và gửi âm thanh còi hú ra loa camera, bắt CancelledError khi tắt còi hoặc log cảnh báo nếu phát lỗi.
         try:
             siren_bytes = await _synthesize_siren_mp3()
             if not siren_bytes or not alarm_state["enabled"]:
@@ -136,17 +145,20 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         except Exception as err:
             LOG.warning("[Alarm] Lỗi phát còi qua loa camera: %s", err)
 
+    # Hủy tác vụ phát còi loa đang chạy và gửi lệnh stopManualAlarm tới camera Tapo, bỏ qua lỗi nếu firmware không hỗ trợ.
     async def _stop_camera_siren_async(src: str | None = None):
         t = alarm_state.get("task")
         if t and not t.done():
             t.cancel()
             await asyncio.gather(t, return_exceptions=True)
             alarm_state["task"] = None
+        # Gửi lệnh stopManualAlarm tới camera trong thread riêng và bỏ qua ngoại lệ nếu thiết bị ngắt kết nối hoặc không hỗ trợ.
         try:
             await asyncio.to_thread(get_tapo_control(src).call, "stopManualAlarm")
         except Exception:
             pass
 
+    # Kích hoạt còi báo động phần cứng trên camera khi phát hiện té ngã và fallback sang loa ngoài nếu lệnh Tapo thất bại.
     async def _play_camera_siren_async(src: str | None = None):
         if not alarm_state["enabled"]:
             return
@@ -157,6 +169,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             alarm_state["task"] = None
 
         target_ctrl = get_tapo_control(src)
+        # Thử bật còi phần cứng bằng startManualAlarm trên camera và fallback sang phát âm thanh qua loa nếu lệnh phần cứng thất bại.
         try:
             await asyncio.to_thread(target_ctrl.call, "startManualAlarm")
             return
@@ -167,10 +180,12 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
     main_loop: asyncio.AbstractEventLoop | None = None
 
+    # Callback nhận sự kiện té ngã từ luồng AI để đẩy coroutine bật còi báo động vào event loop chính an toàn luồng.
     def _trigger_siren_on_fall():
         LOG.info("[Alarm] Nhận sự kiện té ngã (enabled=%s, loop_running=%s)", alarm_state["enabled"], bool(main_loop and main_loop.is_running()))
         if not alarm_state["enabled"]:
             return
+        # Đẩy coroutine phát còi vào main_loop từ luồng AI và bắt ngoại lệ nếu loop đóng để không làm gián đoạn detector.
         try:
             if main_loop and main_loop.is_running():
                 asyncio.run_coroutine_threadsafe(_play_camera_siren_async(), main_loop)
@@ -196,18 +211,21 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         """
         if request.path == "/healthz" or request.path.startswith("/speaker/clip/"):
             return await handler(request)
+        # Giải mã BasicAuth và so sánh an toàn thời gian hằng để xác thực người dùng, gán valid=False nếu header sai định dạng.
         try:
             auth = BasicAuth.decode(request.headers.get("Authorization", ""))
             valid = hmac.compare_digest(auth.login.encode(), username.encode())
             valid &= hmac.compare_digest(auth.password.encode(), password.encode())
         except ValueError:
             valid = False
+        # Trả về HTTP 401 kèm WWW-Authenticate khi xác thực Basic Auth thất bại nhằm chặn truy cập trái phép vào API điều khiển camera.
         if not valid:
             return web.json_response({"error": "Cần đăng nhập"}, status=401,
                                      headers={"WWW-Authenticate": 'Basic realm="Camera"'})
         # Các lệnh thay đổi trạng thái yêu cầu JSON (ngăn form POST từ site khác).
         if request.method == "POST" and not request.path.startswith("/api/") and request.content_type != "application/json":
             return web.json_response({"error": "Cần Content-Type application/json"}, status=415)
+        # Thực thi handler với header no-store và chuẩn hóa HTTPException, lỗi tham số 400 hoặc lỗi điều khiển camera thành JSON 502.
         try:
             response = await handler(request)
             response.headers["Cache-Control"] = "no-store"
@@ -229,6 +247,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             Dictionary request; báo lỗi HTTP nếu dữ liệu không hợp lệ.
         """
         data = await request.json()
+        # Kiểm tra payload JSON phải là dictionary và ném ValueError để trả lỗi 400 nếu client gửi mảng hoặc kiểu nguyên thủy.
         if not isinstance(data, dict):
             raise ValueError("expected object")
         return data
@@ -239,12 +258,15 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         Returns:
             Byte JPEG; báo 503 khi chưa có frame.
         """
+        # Lấy frame mới nhất từ driver đang hoạt động nếu hàm jpeg chưa được truyền trực tiếp frame để đảm bảo có ảnh đầu vào.
         if frame is None:
             target_cam = cam_driver or get_active_driver()
             frame = target_cam.get_latest_frame()
+        # Trả về HTTP 503 Service Unavailable khi camera chưa có frame hoặc mất kết nối thay vì mã hóa dữ liệu rỗng gây lỗi.
         if frame is None:
             raise web.HTTPServiceUnavailable(text="Camera chưa có frame hoặc đã mất kết nối")
         if overlay and fall_detector:
+            # Vẽ skeleton và hộp giới hạn nhận diện té ngã đè lên frame trước khi nén JPEG, ghi log bỏ qua nếu lỗi.
             try:
                 r = getattr(fall_detector, "latest_result", None)
                 if r:
@@ -263,6 +285,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             width = max(1, round(frame.shape[1] * height / frame.shape[0]))
             frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
         ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        # Kiểm tra kết quả cv2.imencode và ném RuntimeError nếu nén frame sang JPEG thất bại để tránh trả dữ liệu ảnh hỏng.
         if not ok:
             raise RuntimeError("JPEG encoding failed")
         return encoded.tobytes()
@@ -359,8 +382,10 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         cam = get_camera_driver(request.query.get("src"))
         overlay = request.query.get("overlay", "0").lower() in ("1", "true", "yes")
         preset = request.query.get("quality", "auto")
+        # Xác thực tham số chất lượng video live thuộc 1080p, 720p hoặc auto để chặn giá trị sai và trả lỗi 400 cho client.
         if preset not in ("1080p", "720p", "auto"):
             raise ValueError("invalid video quality")
+        # Ép kiểu query fps trong khoảng 1 đến 25 và fallback về 25 fps nếu người dùng truyền chuỗi không phải số nguyên.
         try:
             target_fps = max(1, min(25, int(request.query.get("fps", "25"))))
         except ValueError:
@@ -368,6 +393,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         frame_interval = 1.0 / target_fps
         height = 1080 if preset == "1080p" else 720
         encoding_quality = 85 if preset == "1080p" else (75 if preset == "720p" else 65)
+        # Lấy cặp frame mới nhất kèm frame_id từ camera nếu driver hỗ trợ để tránh mã hóa và gửi trùng cùng một khung hình.
         def next_frame_with_id(prev_id):
             getter = getattr(cam, "get_latest_frame_with_id", None)
             if callable(getter):
@@ -387,6 +413,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         response = web.StreamResponse(headers={
             "Content-Type": "multipart/x-mixed-replace; boundary=frame", "Cache-Control": "no-store"})
         await response.prepare(request)
+        # Vòng lặp ghi frame MJPEG xuống client với timeout 5 giây, tự hạ chất lượng khi chậm và ngắt êm khi mất kết nối.
         try:
             while True:
                 started = time.monotonic()
@@ -428,11 +455,14 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         # Không chặn event loop bằng I/O đồng bộ của pytapo.
         """Chạy lệnh pytapo đồng bộ ngoài event loop; fallback an toàn khi chỉ có Camera Account RTSP."""
         target_ctrl = get_tapo_control(request.query.get("src") if hasattr(request, "query") else None)
+        # Chạy lệnh pytapo ngoài event loop, fallback mặc định cho getPrivacyMode/getMotionDetection hoặc trả 502 nếu thiếu quyền TP-Link ID.
         try:
             result = await asyncio.to_thread(target_ctrl.call, method, *args)
         except Exception:
+            # Fallback trả về trạng thái tắt chế độ riêng tư khi lệnh pytapo getPrivacyMode lỗi trên camera chỉ có tài khoản RTSP.
             if method == "getPrivacyMode":
                 return web.json_response({"result": {"enabled": "off"}})
+            # Fallback trả về trạng thái tắt phát hiện chuyển động mức normal khi lệnh pytapo getMotionDetection không được camera hỗ trợ.
             if method == "getMotionDetection":
                 return web.json_response({"result": {"enabled": "off", "sensitivity": "normal"}})
             raise web.HTTPBadGateway(text="Camera cần tài khoản TP-Link ID (email/mật khẩu App Tapo) để điều khiển PTZ/cài đặt trên firmware mới.") from None
@@ -446,6 +476,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         """Kiểm tra bước quay trong giới hạn trước khi gửi lệnh."""
         data = await body(request)
         x, y = data.get("x", 0), data.get("y", 0)
+        # Kiểm tra bước xoay PTZ x và y phải là số nguyên trong đoạn -30 đến 30 nhằm ngăn gửi tham số quá giới hạn mô-tơ.
         if any(type(v) is not int or not -30 <= v <= 30 for v in (x, y)):
             raise ValueError("PTZ step must be -30..30")
         return await command(request, "moveMotor", x, y)
@@ -454,6 +485,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         """Đọc hoặc bật/tắt Auto-Tracking phần cứng Tapo (fallback sang AI PTZ nếu firmware không hỗ trợ)."""
         target_ctrl = get_tapo_control(request.query.get("src") if hasattr(request, "query") else None)
         if request.method == "GET":
+            # Gọi lệnh pytapo đọc trạng thái theo dõi tự động phần cứng camera, bỏ qua lỗi để fallback sang trạng thái AI PTZ.
             try:
                 res = await asyncio.to_thread(target_ctrl.call, "getAutoTrackTarget")
                 if isinstance(res, dict):
@@ -468,9 +500,11 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             })
         data = await body(request)
         sensitivity = data.get("sensitivity", "normal")
+        # Xác thực enabled là boolean và sensitivity thuộc low/normal/high trước khi cấu hình theo dõi chuyển động, tránh lỗi kiểu dữ liệu.
         if type(data.get("enabled")) is not bool or sensitivity not in ("low", "normal", "high"):
             raise ValueError("invalid motion settings")
         enabled = data["enabled"]
+        # Thử bật/tắt Auto-Tracking phần cứng qua Tapo và tự động fallback sang AI PTZ tracking nếu firmware không hỗ trợ lệnh.
         try:
             await asyncio.to_thread(target_ctrl.call, "setAutoTrackTarget", enabled)
             fall_detector.auto_tracking_enabled = False
@@ -481,9 +515,11 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
     async def privacy(request):
         """Đọc hoặc cập nhật chế độ riêng tư tùy HTTP method."""
+        # Phân nhánh xử lý HTTP GET để đọc trạng thái riêng tư hiện tại thay vì đọc body JSON như phương thức POST cập nhật.
         if request.method == "GET":
             return await command(request, "getPrivacyMode")
         data = await body(request)
+        # Kiểm tra chặt trường enabled trong body POST phải là bool trước khi gửi lệnh bật/tắt Privacy Mode cho camera.
         if type(data.get("enabled")) is not bool:
             raise ValueError("enabled must be boolean")
         return await command(request, "setPrivacyMode", data["enabled"])
@@ -493,14 +529,18 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         if request.method == "GET":
             return web.json_response({"enabled": alarm_state["enabled"], "volume": alarm_state["volume"]})
         data = await body(request)
+        # Kiểm tra và giới hạn volume còi báo động trong khoảng 0 đến 100, ném ValueError (400) nếu sai kiểu hoặc ngoài phạm vi.
         if "volume" in data and data["volume"] is not None:
+            # Chuyển đổi và giới hạn âm lượng còi báo động trong khoảng 0-100, ném ValueError để trả HTTP 400 nếu sai định dạng.
             try:
                 alarm_state["volume"] = max(0, min(100, int(data["volume"])))
             except (TypeError, ValueError):
                 raise ValueError("volume must be 0..100") from None
         src = request.query.get("src") if hasattr(request, "query") else None
+        # Cập nhật trạng thái bật/tắt còi báo động dạng boolean, dừng còi khi tắt hoặc phát còi nếu trigger kích hoạt.
         if "enabled" in data:
             enabled = data.get("enabled")
+            # Kiểm tra nghiêm ngặt giá trị enabled phải đúng kiểu boolean để tránh nhập nhằng kiểu int, ném ValueError nếu không hợp lệ.
             if type(enabled) is not bool:
                 raise ValueError("enabled must be boolean")
             alarm_state["enabled"] = enabled
@@ -513,10 +553,13 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     async def video_mode(request):
         """Đọc/ghi Day/Night bằng pytapo; off là ngày, on là hồng ngoại ban đêm."""
         mapping = {"day": "off", "night": "on", "auto": "auto"}
+        # Gọi pytapo đổi hoặc đọc chế độ ngày đêm của camera, giữ ValueError nếu sai tham số và fallback auto khi lỗi.
         try:
             target_ctrl = get_tapo_control(request.query.get("src") if hasattr(request, "query") else None)
+            # Xác thực chế độ day/night/auto hợp lệ và gọi pytapo đổi chế độ ngày đêm của camera khi nhận yêu cầu POST.
             if request.method == "POST":
                 mode = (await body(request)).get("mode")
+                # Kiểm tra chế độ video hợp lệ (day, night hoặc auto) trước khi gọi pytapo thiết lập chế độ ngày/đêm cho camera.
                 if not isinstance(mode, str) or mode not in mapping:
                     raise ValueError("invalid video mode")
                 await asyncio.to_thread(target_ctrl.call, "setDayNightMode", mapping[mode])
@@ -538,11 +581,15 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
     async def sync_sd_recordings(client=None):
         """Đồng bộ nhẹ các đoạn video gần nhất từ thẻ nhớ SD khi không có phiên xem lại đang hoạt động."""
+        # Tạm dừng đồng bộ nền thẻ SD nếu thiếu client hoặc đang trong phiên xem lại để tránh tranh chấp băng thông.
         if not client or time.monotonic() < _sd_active_until:
             return
+        # Thử chiếm khóa không chờ để đảm bảo chỉ một tác vụ đồng bộ thẻ SD chạy đồng thời, bỏ qua nếu đang bận.
         if not _sd_dl_lock.acquire(blocking=False):
             return
+        # Chạy luồng phụ tải đoạn video mới nhất từ thẻ SD, ghi nhận lỗi nhẹ và luôn giải phóng khóa tải về.
         try:
+            # Kết nối thẻ SD lấy danh sách ngày hiện tại và tải về một đoạn video hoàn chỉnh mới nhất chưa có cục bộ.
             def _sync_one():
                 client.getUserID()
                 time_corr = client.getTimeCorrection()
@@ -566,6 +613,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     if fp.is_file() and fp.stat().st_size > 1024:
                         continue
                     dl = Downloader(client, st, et, time_corr, outputDirectory=str(recorder.directory) + "/", fileName=fn, output="mp4")
+                    # Thực thi bộ tải bất đồng bộ đoạn video thẻ nhớ SD mới nhất bên trong luồng nền để tránh nghẽn băng thông.
                     async def _run():
                         async for _ in dl.download():
                             pass
@@ -586,8 +634,10 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         Returns:
             JSON thư viện/trạng thái ghi. Tác động: POST tạo tác vụ ghi hình.
         """
+        # Kiểm tra thời lượng ghi hình 1-3600 giây và khởi chạy recorder theo nguồn camera đang hoạt động khi nhận yêu cầu POST.
         if request.method == "POST":
             seconds = (await body(request)).get("seconds", 30)
+            # Kiểm tra thời lượng ghi hình yêu cầu phải là số nguyên từ 1 đến 3600 giây để tránh ghi vô hạn hoặc lỗi.
             if type(seconds) is not int or not 1 <= seconds <= 3600:
                 raise ValueError("seconds must be 1..3600")
             # Không có src thì ghi theo nguồn driver đang chạy (đã tự dò IP mới nếu DHCP đổi), không theo TAPO_HOST cũ.
@@ -596,11 +646,14 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             return web.json_response({"file": recorder.start(seconds, src), "status": "recording"}, status=202)
 
         ctrl = get_tapo_control(request.query.get("src"))
+        # Tạo tác vụ nền đồng bộ video thẻ SD và bỏ qua lỗi kết nối để không chặn trả về danh sách file.
         try:
             cl = ctrl.get_client()
             if cl and not getattr(recorder, "_sd_syncing", False):
                 recorder._sd_syncing = True
+                # Chạy nền đồng bộ video từ thẻ nhớ SD và luôn mở lại cờ _sd_syncing khi kết thúc để tránh kẹt trạng thái.
                 async def _bg():
+                    # Đảm bảo cờ _sd_syncing luôn được giải phóng trong khối finally kể cả khi tác vụ đồng bộ thẻ SD gặp ngoại lệ.
                     try:
                         await sync_sd_recordings(cl)
                     finally:
@@ -630,9 +683,11 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             FileResponse dạng tải xuống hoặc lỗi nếu tệp không tồn tại.
         """
         name = request.match_info["name"]
+        # Chặn tên file sai định dạng mp4/jpg hoặc chứa .. để phòng ngừa path traversal và trả về lỗi HTTP 404.
         if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg)", name) or ".." in name:
             raise web.HTTPNotFound()
         path = recorder.directory / name
+        # Kiểm tra tệp bản ghi có tồn tại thực tế trên đĩa trước khi phục vụ tải xuống, trả HTTP 404 nếu không thấy.
         if not path.is_file():
             raise web.HTTPNotFound()
         headers = {"Content-Disposition": f'inline; filename="{name}"', "Accept-Ranges": "bytes"}
@@ -641,11 +696,14 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     async def delete_recording(request):
         """Xóa một tệp bản ghi hoặc ảnh/video bằng chứng cục bộ."""
         name = request.match_info["name"]
+        # Xác thực tên file mp4/jpg trước khi xóa và chặn chuỗi .. để chống path traversal, trả HTTP 404 nếu sai.
         if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg)", name) or ".." in name:
             raise web.HTTPNotFound()
+        # Chặn xóa tệp video đang được ghi hình bằng cách đối chiếu recorder.active và trả về lỗi HTTP 409 Conflict.
         if name == recorder.active:
             raise web.HTTPConflict(text="Không thể xóa bản ghi đang quay")
         path = recorder.directory / name
+        # Kiểm tra tệp cần xóa có tồn tại trên đĩa trước khi gọi unlink và trả về HTTP 404 nếu không tìm thấy.
         if not path.is_file():
             raise web.HTTPNotFound()
         path.unlink()
@@ -656,6 +714,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         deleted = 0
         for p in list(recorder.directory.iterdir()):
             if p.is_file() and p.suffix in (".mp4", ".jpg") and p.name != recorder.active:
+                # Bắt lỗi OSError khi xóa từng tệp bản ghi cục bộ để một tệp bận không làm hỏng cả lượt dọn dẹp.
                 try:
                     p.unlink()
                     deleted += 1
@@ -663,6 +722,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     pass
         return web.json_response({"deleted_count": deleted})
 
+    # Tạo hoặc tái sử dụng client pytapo đọc thẻ SD có khóa luồng, tự làm mới khi đổi thông số hoặc refresh.
     def get_sd_client(refresh=False):
         pwd = os.environ.get("TAPO_CONTROL_PASSWORD") or os.environ.get("TAPO_PASSWORD", "")
         user = os.environ.get("TAPO_CONTROL_USERNAME") or os.environ.get("TAPO_USERNAME", "")
@@ -678,8 +738,10 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             _sd_client_state["time_corr"] = None
             return cl
 
+    # Lấy và cache độ lệch giờ của camera cho client SD hiện tại nhằm giảm RPC lặp khi tính mốc tua.
     def _get_time_corr(cl):
         with _sd_client_lock:
+            # Trả về giá trị bù lệch đồng hồ thẻ SD đã lưu cache nếu cùng phiên client nhằm giảm bớt RPC tới camera.
             if _sd_client_state["time_corr"] is not None and _sd_client_state["client"] is cl:
                 return _sd_client_state["time_corr"]
         tc = cl.getTimeCorrection()
@@ -688,6 +750,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 _sd_client_state["time_corr"] = tc
         return tc
 
+    # Lấy danh sách ngày có video trên thẻ SD kèm cache 30 giây (hoặc ép làm mới) để tránh spam RPC vào camera.
     def _get_recordings_list_cached(cl, force=False):
         now = time.monotonic()
         if not force and _sd_list_cache["data"] is not None and now - _sd_list_cache["at"] < 30.0:
@@ -697,6 +760,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         _sd_list_cache["at"] = now
         return rl
 
+    # Lấy danh sách bản ghi theo ngày trên thẻ SD có cache 20 giây cho hôm nay và 600 giây cho ngày cũ.
     def _get_day_recordings_cached(cl, day_str: str):
         now = time.monotonic()
         today_str = time.strftime("%Y%m%d")
@@ -708,7 +772,9 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         _sd_recs_cache[day_str] = (now, recs)
         return recs
 
+    # Kiểm tra ngày YYYYMMDD có giao với khoảng timestamp yêu cầu (biên +-1 ngày chống lệch múi giờ) để lọc ngày cần quét.
     def _date_in_range(day_str: str, start_ts: int, end_ts: int) -> bool:
+        # Kiểm tra ngày YYYYMMDD nằm trong khoảng truy vấn kèm biên bù lệch múi giờ, trả về True nếu lỗi parse ngày.
         try:
             day_dt = datetime.strptime(day_str, "%Y%m%d").replace(tzinfo=timezone.utc)
             day_start = int(day_dt.timestamp())
@@ -724,18 +790,22 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         start_ts = 0
         end_ts = 2147483647
         if start_str:
+            # Phân tích chuỗi thời gian bắt đầu start sang timestamp Unix khi truy vấn lịch sử thẻ SD, bỏ qua nếu tham số lỗi.
             try:
                 start_ts = int(datetime.fromisoformat(start_str.replace("Z", "+00:00")).timestamp())
             except Exception:
                 pass
         if end_str:
+            # Phân tích chuỗi thời gian kết thúc end sang timestamp Unix khi truy vấn lịch sử thẻ SD, bỏ qua nếu sai định dạng.
             try:
                 end_ts = int(datetime.fromisoformat(end_str.replace("Z", "+00:00")).timestamp())
             except Exception:
                 pass
 
+        # Truy vấn và gộp các dải thời gian có video trên thẻ SD trong khoảng start-end, tự thử lại một lần nếu lỗi.
         def _fetch():
             for attempt in range(2):
+                # Bắt lỗi đọc dải giờ ghi hình thẻ nhớ SD để tự làm mới kết nối Tapo ở lần thử thứ hai.
                 try:
                     cl = get_sd_client(refresh=(attempt > 0))
                     rl = _get_recordings_list_cached(cl, force=(attempt > 0))
@@ -743,6 +813,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     filtered_dates = [d for d in available_dates if _date_in_range(d, start_ts, end_ts)]
                     raw_ranges = []
                     for d in filtered_dates:
+                        # Bắt lỗi lấy danh sách bản ghi thẻ SD của từng ngày để các ngày hợp lệ khác vẫn được trả về.
                         try:
                             recs = _get_day_recordings_cached(cl, d)
                             for r in recs:
@@ -784,6 +855,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             name = p.name
             m2 = re.match(r"^SD_c_(\d+)_(\d+)s\.mp4$", name)
             if m2:
+                # Bắt lỗi phân tích mốc thời gian hoặc kích thước chunk SD_c_* trên đĩa để bỏ qua tệp hỏng khi tìm video.
                 try:
                     st = int(m2.group(1))
                     dur = int(m2.group(2))
@@ -794,6 +866,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 continue
             m1 = re.match(r"^SD_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(\d+)s\.mp4$", name)
             if m1:
+                # Bắt lỗi phân tích ngày giờ tệp SD_* trên đĩa và loại bỏ tệp trên 120 giây thiếu faststart để tránh nghẽn tua.
                 try:
                     dur = int(m1.group(2))
                     # Bỏ qua file đồng bộ lớn (>120s) chưa có faststart để tránh nghẽn tua.
@@ -810,6 +883,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             return st, dur, name
         return None
 
+    # Tải đồng bộ đoạn video thẻ SD qua pytapo có khóa luồng và remux bằng FFmpeg với faststart để phát tua mượt mà.
     def _download_sd_chunk_sync(chunk_st: int, chunk_et: int, file_name: str, refresh_client: bool = False):
         file_path = recorder.directory / file_name
         with _sd_dl_lock:
@@ -821,8 +895,10 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             raw_name = f".raw_{uuid.uuid4().hex}_{file_name}"
             raw_path = recorder.directory / raw_name
             fast_path = recorder.directory / f".fast_{uuid.uuid4().hex}_{file_name}"
+            # Tải đoạn video thẻ SD qua pytapo, chạy ffmpeg faststart để tua nhanh và luôn xóa file tạm trong khối finally.
             try:
                 dl = Downloader(cl, chunk_st, chunk_et, tc, outputDirectory=str(recorder.directory) + "/", fileName=raw_name, output="mp4")
+                # Chạy vòng lặp bất đồng bộ tải trọn vẹn từng mảnh video từ thẻ nhớ SD xuống tệp tạm trước khi gắn faststart.
                 async def _run():
                     async for _ in dl.download():
                         pass
@@ -842,6 +918,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 raw_path.unlink(missing_ok=True)
                 fast_path.unlink(missing_ok=True)
 
+    # Tải trước bất đồng bộ chunk video thẻ SD vào đĩa, chống tải trùng lặp bằng tập inflight khi người dùng tua xem lại.
     async def _prefetch_sd_chunk(chunk_st: int, chunk_et: int):
         dur = chunk_et - chunk_st
         if dur <= 0:
@@ -853,6 +930,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         if file_name in _sd_prefetch_inflight:
             return
         _sd_prefetch_inflight.add(file_name)
+        # Tải trước đoạn video SD kế tiếp trên luồng phụ, bỏ qua lỗi và luôn xóa file khỏi hàng đợi đang tải.
         try:
             await asyncio.to_thread(_download_sd_chunk_sync, chunk_st, chunk_et, file_name)
         except Exception:
@@ -864,8 +942,10 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         """Tìm và chuẩn bị đoạn video từ thẻ nhớ SD cho dải thời gian yêu cầu."""
         nonlocal _sd_active_until
         start_str = request.query.get("start")
+        # Kiểm tra sự tồn tại của tham số start khi mở phiên xem lại và trả về lỗi HTTP 400 nếu thiếu.
         if not start_str:
             raise web.HTTPBadRequest(text="Thiếu tham số start")
+        # Chuyển đổi chuỗi thời gian ISO start sang timestamp Unix và trả lỗi HTTP 400 Bad Request nếu sai định dạng thời gian.
         try:
             target_ts = int(datetime.fromisoformat(start_str.replace("Z", "+00:00")).timestamp())
         except Exception:
@@ -883,8 +963,10 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 "duration": loc_dur,
             })
 
+        # Quét danh sách video thẻ SD ưu tiên ngày quanh target_ts để tìm đoạn khớp hoặc gần nhất, thử lại nếu lỗi.
         def _prepare_session():
             for attempt in range(2):
+                # Bắt lỗi truy vấn mốc video trên thẻ SD để làm mới phiên Tapo và thử lại một lần trước khi bỏ cuộc.
                 try:
                     cl = get_sd_client(refresh=(attempt > 0))
                     rl = _get_recordings_list_cached(cl, force=(attempt > 0))
@@ -895,6 +977,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     matched = None
                     closest = None
                     for d in scan_order:
+                        # Bắt lỗi truy vấn bản ghi thẻ SD theo từng ngày để tiếp tục quét ngày khác tìm đoạn khớp mốc target_ts.
                         try:
                             recs = _get_day_recordings_cached(cl, d)
                             for r in recs:
@@ -918,6 +1001,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     return None
 
         matched = await asyncio.to_thread(_prepare_session)
+        # Kiểm tra kết quả tìm kiếm bản ghi thẻ SD và trả về lỗi HTTP 404 nếu không tìm thấy đoạn video nào.
         if not matched:
             raise web.HTTPNotFound(text="Không có bản ghi tại thời điểm này")
 
@@ -956,6 +1040,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 ):
                     chunk_st, chunk_et, dur, file_name, file_path = prev_st, prev_et, prev_dur, prev_name, prev_path
                     ok = True
+            # Trả về lỗi HTTP 503 nếu việc tải phân đoạn video từ thẻ nhớ SD thất bại sau các lượt thử lại.
             if not ok:
                 raise web.HTTPServiceUnavailable(text="Không thể tải đoạn video từ thẻ nhớ camera")
 
@@ -996,6 +1081,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     async def set_fall(request):
         """Bật hoặc tắt tính năng nhận diện té ngã AI."""
         data = await body(request)
+        # Xác thực trường enabled phải tồn tại và đúng kiểu boolean trước khi bật hoặc tắt bộ nhận diện té ngã AI.
         if "enabled" not in data or not isinstance(data["enabled"], bool):
             raise ValueError("enabled must be boolean")
         fall_detector.enabled = data["enabled"]
@@ -1017,6 +1103,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     async def set_audio(request):
         """Bật hoặc tắt tính năng phân tích âm thanh AI (YAMNet)."""
         data = await body(request)
+        # Xác thực trường enabled phải tồn tại và đúng kiểu boolean trước khi bật hoặc tắt bộ phân tích âm thanh YAMNet.
         if "enabled" not in data or not isinstance(data["enabled"], bool):
             raise ValueError("enabled must be boolean")
         audio_detector.enabled = data["enabled"]
@@ -1058,9 +1145,11 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         path = parsed.path or "/stream1"
         if not path.startswith("/"):
             path = "/" + path
+        # Gửi yêu cầu RTSP DESCRIBE để kiểm tra khả năng kết nối và xác thực camera, bắt lỗi mạng trả thông báo JSON.
         try:
             reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=2.0)
             auth_header = ""
+            # Mã hóa thông tin đăng nhập thành header Basic Authorization để đính kèm vào gói tin RTSP DESCRIBE khi kiểm tra kết nối.
             if username or password:
                 token = base64.b64encode(f"{username}:{password}".encode()).decode()
                 auth_header = f"Authorization: Basic {token}\r\n"
@@ -1072,6 +1161,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             await writer.wait_closed()
             resp_str = raw.decode("utf-8", errors="ignore").lower()
             brand = "TP-Link Tapo" if "tp-link" in resp_str or "tapo" in resp_str else "Camera IP"
+            # Phân tích phản hồi RTSP DESCRIBE để xác nhận kết nối thành công khi gặp 200 OK hoặc báo sai mật khẩu khi 401.
             if "200 ok" in resp_str:
                 return web.json_response({"success": True, "reachable": True, "message": f"Kết nối và xác thực thành công ({brand})!", "brand": brand})
             elif "401 unauthorized" in resp_str:
@@ -1091,6 +1181,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         for k in [k for k, (exp, _) in speaker_clips.items() if exp < now]:
             speaker_clips.pop(k, None)
         entry = speaker_clips.get(clip_id)
+        # Từ chối phục vụ audio clip tạm bằng lỗi HTTP 404 nếu không tìm thấy ID hoặc clip đã quá hạn sử dụng.
         if not entry or entry[0] < now:
             raise web.HTTPNotFound(text="Audio clip không tồn tại hoặc đã hết hạn")
         return web.Response(body=entry[1], content_type="audio/mpeg")
@@ -1110,6 +1201,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             return web.json_response({"ok": True, "skipped": True, "dst": dst, "volume": 0})
 
         if volume != 100:
+            # Chạy ffmpeg điều chỉnh âm lượng MP3 qua pipe trước khi phát ra loa, ghi log và giữ nguyên âm gốc nếu lỗi.
             try:
                 proc = await asyncio.create_subprocess_exec(
                     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
@@ -1142,21 +1234,25 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 if isinstance(tapo_src, str) and tapo_src.startswith("tapo://"):
                     await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": tapo_src})
 
+                # Gửi lệnh POST tới go2rtc để phát luồng âm thanh ra loa camera và báo lỗi 502 khi go2rtc thất bại.
                 async def _post_go2rtc(target_dst: str):
                     async with session.post(
                         "http://tapo-audio:1984/api/streams",
                         params={"dst": target_dst, "src": src_expr},
                     ) as resp:
+                        # Kiểm tra HTTP status >= 400 từ go2rtc để ném lỗi 502 và kích hoạt luồng tự đồng bộ lại IP camera.
                         if resp.status >= 400:
                             err = await resp.text()
                             raise web.HTTPBadGateway(text=f"go2rtc lỗi {resp.status}: {err[:200]}")
 
                 dispatched_host = None
+                # Bắt lỗi phát loa go2rtc lần đầu để tự đồng bộ IP camera mới nhất và thử phát lại sang kênh dự phòng.
                 try:
                     await _post_go2rtc(dst)
                 except Exception as first_err:
                     LOG.warning("[Speaker] %s lỗi (%s); tự động đồng bộ IP camera mới...", dst, first_err)
                     live_host = None
+                    # Bắt lỗi trích xuất hostname từ thuộc tính camera.source để chuyển sang bước dò tìm IP Tapo trên mạng nội bộ.
                     try:
                         src_val = getattr(camera, "source", None)
                         if isinstance(src_val, str) and "://" in src_val:
@@ -1164,6 +1260,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     except Exception:
                         pass
                     if not live_host:
+                        # Bắt lỗi khi quét mạng nội bộ tìm lại IP camera Tapo để đặt live_host về None và tiếp tục fallback.
                         try:
                             from src.drivers.tapo import discover_tapo_host
                             live_host = await asyncio.to_thread(discover_tapo_host)
@@ -1208,20 +1305,25 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
         payload = await request.json()
         siren_task = alarm_state.get("task")
+        # Chặn phát âm thanh thông thường khi còi báo động khẩn cấp đang hú trừ khi có cờ force ghi đè ưu tiên.
         if siren_task and not siren_task.done() and not payload.get("force"):
             return web.json_response({"ok": False, "skipped": True, "reason": "Camera đang phát còi báo động khẩn cấp"})
         audio_b64 = payload.get("audio_b64")
+        # Kiểm tra trường audio_b64 phải là chuỗi không rỗng trước khi giải mã, trả về lỗi HTTP 400 Bad Request nếu thiếu.
         if not isinstance(audio_b64, str) or not audio_b64:
             raise web.HTTPBadRequest(text="Thiếu audio_b64")
+        # Giải mã chuỗi audio_b64 ở chế độ validate nghiêm ngặt và trả về lỗi HTTP 400 nếu dữ liệu base64 không hợp lệ.
         try:
             audio_bytes = base64.b64decode(audio_b64, validate=True)
         except Exception:
             raise web.HTTPBadRequest(text="audio_b64 không hợp lệ") from None
+        # Chặn tệp âm thanh giải mã vượt quá 5MB bằng lỗi HTTP 400 để tránh quá tải bộ nhớ và băng thông loa.
         if len(audio_bytes) > 5 * 1024 * 1024:
             raise web.HTTPBadRequest(text="Audio quá lớn (tối đa 5MB)")
 
         dst = str(payload.get("dst") or "tapo_intercom").strip()
         tapo_src = payload.get("tapo_src")
+        # Ép kiểu và giới hạn tham số âm lượng trong khoảng 0-100, fallback về mặc định 100 nếu dữ liệu không phải số nguyên.
         try:
             volume = max(0, min(100, int(payload.get("volume", 100))))
         except (TypeError, ValueError):
@@ -1230,10 +1332,12 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
     async def speaker_test(request):
         """Tạo âm chuông MP3 bằng ffmpeg và phát thử ra loa camera."""
+        # Đọc body JSON tùy chọn chứa cấu hình âm lượng test loa và fallback về dict rỗng nếu request không gửi JSON.
         try:
             payload = await request.json()
         except Exception:
             payload = {}
+        # Chuẩn hóa âm lượng chuông test trong ngưỡng an toàn 10-100 và fallback về 80 khi tham số đầu vào bị sai kiểu.
         try:
             volume = max(10, min(100, int(payload.get("volume", 80))))
         except (TypeError, ValueError):
@@ -1248,6 +1352,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             stderr=asyncio.subprocess.PIPE,
         )
         audio_bytes, err_bytes = await asyncio.wait_for(proc.communicate(), timeout=10)
+        # Kiểm tra tiến trình ffmpeg tạo chuông test có thoát thành công và sinh dữ liệu hay không, trả HTTP 500 nếu lỗi.
         if proc.returncode != 0 or not audio_bytes:
             raise web.HTTPInternalServerError(text=f"Không tạo được âm thanh test: {err_bytes.decode(errors='ignore')[:120]}")
         return await _dispatch_speaker_audio(audio_bytes, dst="tapo_intercom", volume=volume)
@@ -1255,6 +1360,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     async def proxy_audio(request):
         """Chuyển tiếp yêu cầu signaling WebRTC/streams tới dịch vụ go2rtc (tapo-audio:1984)."""
         target_url = f"http://tapo-audio:1984{request.rel_url}"
+        # Proxy signaling WebRTC sang go2rtc, làm mới stream khi lỗi 5xx và trả HTTP 502 khi timeout hoặc 503 nếu lỗi.
         try:
             import aiohttp
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
@@ -1267,10 +1373,12 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                         listen_url = src_val.replace("/stream1", "/stream2")
                         await session.put("http://tapo-audio:1984/api/streams", params={"name": "tapo_listen", "src": listen_url})
 
+                # Chuyển tiếp yêu cầu WebRTC sang dịch vụ tapo-audio và lấy lại mã trạng thái, content-type cùng nội dung phản hồi.
                 async def _send():
                     async with session.request(request.method, target_url, headers=req_headers, data=data) as resp:
                         return resp.status, resp.content_type, await resp.read()
 
+                # Bắt lỗi kết nối khi gọi go2rtc để quy đổi thành mã 504, kích hoạt thử làm mới phiên tapo:// bị treo.
                 try:
                     status, ctype, resp_body = await _send()
                 except Exception:
@@ -1280,6 +1388,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 if status >= 500 and request.path == "/api/webrtc":
                     src_name = request.query.get("src") or "tapo_intercom"
                     live_host = None
+                    # Bắt lỗi phân tích URL nguồn camera khi lấy hostname để dựng lại luồng tapo:// mới cho WebRTC.
                     try:
                         src_val = getattr(camera, "source", None)
                         if isinstance(src_val, str) and "://" in src_val:
@@ -1293,11 +1402,13 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                         await session.put("http://tapo-audio:1984/api/streams", params={"name": src_name, "src": f"tapo://admin:{ph}@{live_host}"})
                         status, ctype, resp_body = await _send()
 
+                # Kiểm tra trạng thái 504 sau khi thử lại để ném TimeoutError khi kênh đàm thoại go2rtc vẫn bị treo.
                 if status == 504:
                     raise TimeoutError("go2rtc WebRTC timeout")
                 return web.Response(body=resp_body, status=status, content_type=ctype)
         except Exception as e:
             LOG.warning("Lỗi chuyển tiếp tới tapo-audio: %s (%s)", type(e).__name__, e)
+            # Phân loại TimeoutError thành lỗi 502 hướng dẫn dùng RTSP thay vì trả 503 khi dịch vụ go2rtc chưa khởi động.
             if isinstance(e, TimeoutError):
                 raise web.HTTPBadGateway(text="Camera Tapo đóng/treo kênh đàm thoại 2 chiều (tapo://); hãy thử 'Nghe loa' qua RTSP.") from None
             raise web.HTTPServiceUnavailable(text="Dịch vụ âm thanh go2rtc chưa sẵn sàng") from None
@@ -1311,6 +1422,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         fall_detector.start()
         audio_detector.start()
         recorder.start_cleanup()
+        # Duy trì vòng đời ứng dụng khi yield và đảm bảo đóng sạch bộ AI, recorder cùng toàn bộ driver camera khi shutdown.
         try:
             yield
         finally:

@@ -37,9 +37,11 @@ class AppleWatchService {
       return false;
     }
 
+    // Yêu cầu quyền đọc Apple HealthKit và bắt lỗi khởi tạo native để tránh văng ứng dụng trên môi trường không hỗ trợ.
     try {
       // Thử nạp module native react-native-health nếu đã link
       let HealthKitModule: any = null;
+      // Thử nạp module native react-native-health và bắt lỗi thiếu thư viện khi chạy trên Expo Go hoặc trình giả lập.
       try {
         HealthKitModule = require('react-native-health');
       } catch {
@@ -58,6 +60,7 @@ class AppleWatchService {
               write: [],
             },
           };
+          // Khởi tạo kết nối Apple HealthKit với quyền đọc nhịp tim, SpO2, bước chân và trả kết quả cấp quyền.
           HealthKitModule.default.initHealthKit(permissions, (error: string) => {
             if (error) {
               console.warn('[AppleWatch] HealthKit init error:', error);
@@ -83,8 +86,10 @@ class AppleWatchService {
    * Đọc dữ liệu sinh hiệu mới nhất từ Apple Watch Series 6.
    */
   async getLatestVitals(): Promise<AppleWatchVitals> {
+    // Đọc nhịp tim và SpO2 từ Apple HealthKit, bắt lỗi cảm biến để trả về giá trị mặc định an toàn.
     try {
       let HealthKitModule: any = null;
+      // Thử nạp module native react-native-health để lấy mẫu sinh hiệu thực và fallback về dữ liệu mô phỏng nếu thiếu.
       try {
         HealthKitModule = require('react-native-health');
       } catch {
@@ -159,6 +164,7 @@ class AppleWatchService {
    * Đồng bộ 1 lần dữ liệu sinh hiệu lên server.
    */
   async syncOnce(): Promise<void> {
+    // Đồng bộ sinh hiệu mới nhất lên UI store và backend PostgreSQL, ghi log cảnh báo nếu mất mạng hoặc lỗi API.
     try {
       const data = await this.getLatestVitals();
 

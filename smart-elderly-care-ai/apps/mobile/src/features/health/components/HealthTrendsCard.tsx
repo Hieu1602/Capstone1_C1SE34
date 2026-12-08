@@ -48,6 +48,7 @@ export function HealthTrendsCard({
   const algoSettings = useHealthStore((s) => s.algoSettings);
   const fetchThresholds = useHealthStore((s) => s.fetchThresholds);
   const thresholdDevId = patientDevice ? patientDevice.id || patientDevice.deviceId : null;
+  // Tự động tải ngưỡng cảnh báo sinh hiệu theo thiết bị mỗi khi mã thiết bị cần theo dõi thay đổi.
   useEffect(() => {
     if (thresholdDevId) fetchThresholds(thresholdDevId);
   }, [thresholdDevId, fetchThresholds]);

@@ -25,7 +25,7 @@ Snapshot và clip sự kiện xuất hiện cùng timeline. API cũng lọc đư
    của user `camera` (`/home/camera/.aws`). Hoặc inject credentials tạm thời bằng
    secret manager: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`.
    Không đưa chúng vào source, mobile hoặc URL. Không ghi đè credentials bằng
-   MINIO_ACCESS_KEY/MINIO_SECRET_KEY; kho MinIO cũ vẫn độc lập.
+   Không dùng các biến cấu hình lưu trữ cũ; chỉ dùng biến AWS S3 chính thức.
 5. Sao chép các biến `VIDEO_*` từ [mẫu cấu hình](../.env.camera.example).
     - Capture: `VIDEO_ARCHIVE_ENABLED=true`, `CAMERA_DEVICE_ID` là UUID của thiết bị
       CAMERA đã gắn nhà, `VIDEO_METADATA_URL` là HTTPS backend + `/api/v1/camera/archive`.

@@ -107,6 +107,7 @@ class Prescription(Base):
     def schedule_times(self) -> List[str]:
         if not self.schedule_times_json:
             return ["08:00"]
+        # Bắt lỗi giải mã JSON giờ uống thuốc bị hỏng và trả về mốc mặc định 08:00 tránh crash model.
         try:
             val = json.loads(self.schedule_times_json)
             return val if isinstance(val, list) else [str(val)]

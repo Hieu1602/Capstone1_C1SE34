@@ -47,11 +47,13 @@ def is_name_matched(name_a: str, name_b: str) -> bool:
     if not norm_a or not norm_b:
         return False
 
+    # Xác nhận hai họ tên khớp hoàn toàn ngay lập tức sau bước chuẩn hóa để bỏ qua so khớp tập từ.
     if norm_a == norm_b:
         return True
 
     tokens_a = set(norm_a.split())
     tokens_b = set(norm_b.split())
+    # Khớp hai họ tên khi cùng tập từ thành phần dù khác thứ tự như họ trước hay tên trước.
     if tokens_a == tokens_b:
         return True
 
@@ -109,6 +111,7 @@ async def verify_doctor_cchn(cchn_number: str, full_name: str = "") -> Dict[str,
         "Referer": "https://tracuu.medinet.org.vn/",
     }
 
+    # Gửi yêu cầu HTTP tra cứu CCHN bác sĩ trên cổng Sở Y tế và bắt lỗi mạng khi kết nối thất bại.
     try:
         async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
             search_keywords = [clean_cchn]
@@ -124,6 +127,7 @@ async def verify_doctor_cchn(cchn_number: str, full_name: str = "") -> Dict[str,
                     "results_per_page": 15,
                 }
                 response = await client.post(medinet_url, json=payload, headers=headers)
+                # Bỏ qua từ khóa tra cứu hiện tại nếu cổng Sở Y tế trả mã HTTP khác 200 để thử mã rút gọn.
                 if response.status_code != 200:
                     continue
 

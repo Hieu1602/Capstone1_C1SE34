@@ -1,3 +1,4 @@
+// Modal cho phép nhập hoặc dán mã mời từ bộ nhớ tạm để tham gia vào một ngôi nhà.
 import React, { useState } from 'react';
 import {
   View,
@@ -42,7 +43,9 @@ export const HouseJoinCodeModal: React.FC<HouseJoinCodeModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Đọc mã mời từ clipboard trên web hoặc thiết bị di động rồi điền vào ô nhập và xóa lỗi.
   const handlePaste = async () => {
+    // Bắt lỗi quyền truy cập clipboard trên trình duyệt hoặc thiết bị để tránh crash khi dán mã mời.
     try {
       let text = '';
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
@@ -50,6 +53,7 @@ export const HouseJoinCodeModal: React.FC<HouseJoinCodeModalProps> = ({
       } else {
         text = await Clipboard.getStringAsync();
       }
+      // Kiểm tra clipboard có chuỗi khác rỗng thì mới gán mã đã cắt khoảng trắng và xóa thông báo lỗi cũ.
       if (text && text.trim()) {
         setCode(text.trim());
         setErrorMsg(null);
@@ -59,14 +63,17 @@ export const HouseJoinCodeModal: React.FC<HouseJoinCodeModalProps> = ({
     }
   };
 
+  // Xác thực mã mời đầu vào và gọi callback tham gia nhà, cập nhật trạng thái tải và báo lỗi nếu thất bại.
   const handleJoin = async () => {
     const cleanCode = code.trim();
+    // Chặn gửi yêu cầu tham gia nhà khi mã mời rỗng và hiển thị thông báo nhắc nhập hoặc dán liên kết.
     if (!cleanCode) {
       setErrorMsg('Vui lòng nhập mã mời hoặc dán liên kết.');
       return;
     }
     setErrorMsg(null);
     setIsSubmitting(true);
+    // Bắt lỗi API khi tham gia nhà theo mã mời để hiển thị thông điệp detail từ server thay vì sập UI.
     try {
       await onJoin(cleanCode);
       setCode('');
@@ -145,6 +152,7 @@ export const HouseJoinCodeModal: React.FC<HouseJoinCodeModalProps> = ({
               value={code}
               onChangeText={(t) => {
                 setCode(t);
+                // Xóa ngay thông báo lỗi cũ khi người dùng gõ lại mã mời để tránh hiển thị cảnh báo lỗi đã lỗi thời.
                 if (errorMsg) setErrorMsg(null);
               }}
               autoCapitalize="none"

@@ -12,6 +12,7 @@ export const AppointmentHistory: React.FC<{ apt: AppointmentItem }> = ({ apt }) 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
+  // Đảo trạng thái đóng mở lịch sử cuộc hẹn và tải lại danh sách thao tác mới nhất khi mở.
   const toggle = async () => {
     const next = !open;
     setOpen(next);
@@ -19,6 +20,7 @@ export const AppointmentHistory: React.FC<{ apt: AppointmentItem }> = ({ apt }) 
     // Luôn tải lại khi mở để thấy thao tác mới nhất
     setLoading(true);
     setError(false);
+    // Gọi API tải lịch sử cuộc hẹn và bật cờ lỗi nếu kết nối thất bại để hiển thị thông báo.
     try {
       setEvents(await doctorApi.getAppointmentHistory(apt.id));
     } catch {

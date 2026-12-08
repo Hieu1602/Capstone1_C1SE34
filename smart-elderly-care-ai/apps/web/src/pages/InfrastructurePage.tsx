@@ -33,8 +33,10 @@ export const InfrastructurePage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  // Tải song song trạng thái dịch vụ, Redis, cơ sở dữ liệu, bản sao lưu và lịch backup cho bảng hạ tầng.
   const fetchInfrastructureData = async () => {
     setLoading(true);
+    // Bắt lỗi khi lấy dữ liệu tổng hợp hạ tầng để thông báo mất kết nối giám sát và tắt loading.
     try {
       const [servicesData, redisData, dbData, backupsData, scheduleData] = await Promise.all([
         systemApi.getServicesHealth().catch(() => []),
@@ -55,6 +57,7 @@ export const InfrastructurePage: React.FC = () => {
     }
   };
 
+  // Nạp toàn bộ dữ liệu chẩn đoán hạ tầng và lịch sao lưu một lần khi trang được gắn vào DOM.
   useEffect(() => {
     fetchInfrastructureData();
   }, []);
@@ -66,11 +69,13 @@ export const InfrastructurePage: React.FC = () => {
   const [confirmKeyword, setConfirmKeyword] = useState('');
   const [isPurging, setIsPurging] = useState(false);
 
+  // Hiển thị thông báo trạng thái thao tác hạ tầng trên giao diện và tự động đóng sau 3,5 giây.
   const showNotice = (type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
   };
 
+  // Kiểm tra từ khóa xác nhận xóa session, bắt buộc lý do Audit Log rồi gọi API dọn dẹp Redis.
   const handleExecutePurge = async () => {
     if (purgeNamespace === 'session:*' && confirmKeyword !== 'CONFIRM_PURGE_ALL') {
       showNotice('error', 'Vui lòng nhập chính xác từ khóa xác nhận để xóa toàn bộ session!');
@@ -82,6 +87,7 @@ export const InfrastructurePage: React.FC = () => {
     }
 
     setIsPurging(true);
+    // Bắt lỗi khi dọn dẹp vùng nhớ Redis theo namespace để báo thất bại và giữ nguyên trạng thái modal.
     try {
       await systemApi.flushRedis();
       showNotice(
@@ -99,8 +105,10 @@ export const InfrastructurePage: React.FC = () => {
     }
   };
 
+  // Kích hoạt sao lưu cơ sở dữ liệu lên AWS S3 thủ công, làm mới dữ liệu hạ tầng hoặc báo lỗi.
   const handleTriggerBackup = async () => {
     showNotice('success', 'Đang sao lưu CSDL lên AWS S3...');
+    // Gọi API sao lưu CSDL lên AWS S3, làm mới dữ liệu hạ tầng và báo lỗi nếu thất bại.
     try {
       const res = await systemApi.triggerBackup();
       showNotice('success', res.data?.message || 'Đã sao lưu CSDL lên AWS S3 (AES-256) thành công!');
@@ -110,7 +118,9 @@ export const InfrastructurePage: React.FC = () => {
     }
   };
 
+  // Cập nhật cấu hình bật tắt hoặc chu kỳ giờ sao lưu tự động lên AWS S3 và thông báo kết quả.
   const handleUpdateSchedule = async (patch: { enabled?: boolean; interval_hours?: number }) => {
+    // Bắt lỗi API khi cập nhật lịch sao lưu tự động AWS S3 và hiện thông báo lỗi cho quản trị viên.
     try {
       const updated = await systemApi.updateBackupSchedule(patch);
       setBackupSchedule(updated);

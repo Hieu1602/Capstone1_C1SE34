@@ -175,6 +175,7 @@ DEFAULT_BACKEND_URL = os.environ.get("BACKEND_VITALS_URL", "http://localhost:800
 def load_config() -> Dict[str, Any]:
     """Nạp cấu hình từ file config.yaml."""
     if os.path.exists(CONFIG_PATH):
+        # Bắt lỗi đọc hoặc phân tích config.yaml để trả về cấu hình rỗng tránh sập script.
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 return yaml.safe_load(f) or {}
@@ -194,6 +195,7 @@ def save_auth_key_to_config(auth_key: str, mac: Optional[str] = None):
     config["ble"]["auth_key"] = auth_key.strip()
     if mac and mac.strip():
         config["ble"]["device_mac"] = mac.strip()
+    # Lưu Auth Key và địa chỉ MAC vào config.yaml và ghi log lỗi nếu không có quyền hoặc hỏng ghi file.
     try:
         with open(CONFIG_PATH, "w", encoding="utf-8") as f:
             yaml.dump(config, f, allow_unicode=True, default_flow_style=False)
@@ -207,9 +209,11 @@ def encrypt_huami_challenge(auth_key_hex: str, challenge_bytes: bytes) -> bytes:
     from Crypto.Cipher import AES
 
     clean_key = auth_key_hex.strip().lower()
+    # Loại bỏ tiền tố 0x ở đầu chuỗi Auth Key hex trước khi giải mã sang mảng byte phục vụ AES.
     if clean_key.startswith("0x"):
         clean_key = clean_key[2:]
     key_bytes = bytes.fromhex(clean_key)
+    # Kiểm tra Auth Key phải đúng 16 byte trước khi mã hóa thử thách bằng AES-128 để tránh lỗi kích thước khóa.
     if len(key_bytes) != 16:
         raise ValueError(f"Auth key phải có độ dài 16 bytes (32 ký tự hex), nhận được: {len(key_bytes)} bytes")
 
@@ -269,6 +273,7 @@ def _get_cached_xiaomi_client(region: str = "sg", force_refresh: bool = False):
         ".xiaomi_lp_cache.json",
     ]
     cache_file = next((p for p in cache_paths if os.path.exists(p)), None)
+    # Báo lỗi thiếu tệp cache phiên đăng nhập Xiaomi và yêu cầu chạy đăng nhập QR trước khi đồng bộ.
     if not cache_file:
         raise FileNotFoundError("Chưa có bộ nhớ đệm phiên Xiaomi (.xiaomi_lp_cache.json). Hãy chạy --qr trước.")
 
@@ -305,6 +310,7 @@ def _get_cached_xiaomi_client(region: str = "sg", force_refresh: bool = False):
             url = d1["location"] + "&clientSign=" + urllib.parse.quote(client_sign)
             r_sts = requests.get(url, headers=headers, allow_redirects=False, timeout=8)
             stoken = r_sts.cookies.get("serviceToken")
+            # Cập nhật ssecurity và serviceToken mới vào file cache JSON ngay sau khi làm mới phiên Xiaomi thành công.
             if stoken:
                 cache["ssecurity"] = ssec
                 cache["serviceToken"] = stoken
@@ -331,6 +337,7 @@ def fetch_xiaomi_cloud_vitals(region: str = "sg") -> Dict[str, Any]:
 
     for key in ("heart_rate", "single_heart_rate", "single_spo2"):
         payload = {"start_time": 1700000000, "end_time": now + 86400, "key": key}
+        # Thử gọi API Mi Fitness và tự làm mới serviceToken nếu phiên cũ hết hạn hoặc lỗi.
         try:
             res = xc.request("POST", url, params={"data": json.dumps(payload, separators=(",", ":"))})
         except Exception:
@@ -367,6 +374,7 @@ def fetch_xiaomi_cloud_vitals(region: str = "sg") -> Dict[str, Any]:
 def fetch_huami_tokens(method: str, email: str = "", password: str = "", use_qr: bool = False) -> List[Dict[str, str]]:
     """Truy vấn máy chủ Xiaomi / Zepp để lấy danh sách thiết bị và Auth Key tương ứng."""
     results = []
+    # Phân nhánh luồng đăng nhập Xiaomi Mi Fitness (hỗ trợ QR) hoặc Zepp để lấy Auth Key của vòng đeo tay.
     if method == "xiaomi":
         from huami_token.xiaomi import XiaomiClient, XiaomiSession
 
@@ -384,6 +392,7 @@ def fetch_huami_tokens(method: str, email: str = "", password: str = "", use_qr:
             host = f"https://{reg}.hlth.io.mi.com" if reg else "https://hlth.io.mi.com"
             url = f"{host}/app/v1/source/get_source_list"
             for st in (1, 2):
+                # Bỏ qua vùng máy chủ Xiaomi không phản hồi hoặc lỗi JSON để tiếp tục quét tìm thiết bị ở vùng khác.
                 try:
                     data_str = json.dumps({"page_size": 50, "status": st}, separators=(",", ":"))
                     source_data = client.request("POST", url, params={"data": data_str}, path_prefix="")
@@ -393,6 +402,7 @@ def fetch_huami_tokens(method: str, email: str = "", password: str = "", use_qr:
                         name = src.get("name", "Xiaomi Wearable").strip()
                         detail = src.get("detail", {})
                         if isinstance(detail, str):
+                            # Phòng lỗi JSON hỏng ở trường detail thiết bị Xiaomi bằng cách fallback về dict rỗng tránh sập vòng lặp.
                             try:
                                 detail = json.loads(detail)
                             except Exception:
@@ -444,6 +454,7 @@ async def authenticate_huami_band(client, auth_key_hex: str) -> bool:
     auth_success_event = asyncio.Event()
     challenge_received: bytearray = bytearray()
 
+    # Xử lý gói phản hồi xác thực BLE Huami để lấy challenge, xác nhận thành công hoặc báo mã lỗi thất bại.
     def auth_notification_handler(sender, data: bytearray):
         nonlocal challenge_received
         if len(data) >= 3 and data[0] == 0x10 and data[1] == 0x02 and data[2] == 0x01:
@@ -455,6 +466,7 @@ async def authenticate_huami_band(client, auth_key_hex: str) -> bool:
         elif len(data) >= 3 and data[0] == 0x10 and data[2] != 0x01:
             logger.error("❌ Xác thực thất bại (mã phản hồi: %s)", list(data))
 
+    # Thực hiện bắt tay xác thực AES Huami BLE và hạ về quyền cơ bản nếu quá thời gian hoặc lỗi kết nối.
     try:
         await client.start_notify(auth_char.uuid, auth_notification_handler)
 
@@ -463,6 +475,7 @@ async def authenticate_huami_band(client, auth_key_hex: str) -> bool:
         logger.info("Gửi lệnh yêu cầu challenge (0x02 0x00)...")
         await client.write_gatt_char(auth_char.uuid, b"\x02\x00", response=False)
 
+        # Chờ phản hồi challenge quá 5 giây thì đổi sang cờ 0x08 để bắt tay xác thực lại.
         try:
             await asyncio.wait_for(challenge_event.wait(), timeout=5.0)
         except asyncio.TimeoutError:
@@ -518,6 +531,7 @@ def send_vitals_to_backend(
     target_urls = [ec2_url, backend_url] if (ec2_url != backend_url and "localhost" in backend_url) else [backend_url]
 
     for url in target_urls:
+        # Bắt lỗi mạng hoặc timeout 8 giây khi POST sinh hiệu lên backend để không làm đứt luồng đo.
         try:
             req = urllib.request.Request(
                 url,
@@ -549,6 +563,7 @@ def send_device_status_to_backend(
     target_urls = [ec2_url, backend_url] if (ec2_url != backend_url and "localhost" in backend_url) else [backend_url]
 
     for url in target_urls:
+        # Bắt lỗi mạng hoặc timeout 5 giây khi gửi trạng thái kết nối thiết bị lên backend.
         try:
             req = urllib.request.Request(
                 url,
@@ -779,6 +794,7 @@ async def run_stream(
     readings = 0
     last_emit_ts = 0.0
 
+    # Điều tiết tần suất đẩy sinh hiệu lên backend theo chu kỳ interval, ưu tiên gửi ngay khi phát hiện té ngã.
     def _emit_telemetry(trigger_source: str = "HR", force: bool = False):
         nonlocal readings, last_emit_ts
         hr = int(telemetry.get("heart_rate") or 0)
@@ -827,6 +843,7 @@ async def run_stream(
         if telemetry.get("fall_detected"):
             telemetry["fall_detected"] = False
 
+    # Giải mã gói nhịp tim BLE 0x2A37 cùng trạng thái tiếp xúc cổ tay để cập nhật và phát sinh hiệu.
     def hr_callback(sender, data: bytearray):
         if len(data) < 2:
             return
@@ -843,6 +860,7 @@ async def run_stream(
     last_steps_val = None
     last_steps_ts = 0.0
 
+    # Tính độ chênh lệch bước chân theo thời gian để suy ra trạng thái đi bộ, chạy hoặc nghỉ ngơi.
     def _update_steps_and_cadence(parsed: Dict[str, int]):
         nonlocal last_steps_val, last_steps_ts
         if not parsed:
@@ -861,14 +879,17 @@ async def run_stream(
                 last_steps_ts = now_t
         telemetry.update(parsed)
 
+    # Nhận thông báo BLE 0x0007 để giải mã bước chân, quãng đường, calo và cập nhật trạng thái vận động.
     def steps_callback(sender, data: bytearray):
         _update_steps_and_cadence(parse_realtime_steps_payload(bytes(data)))
 
+    # Giải mã gói thông báo pin Huami BLE để cập nhật phần trăm pin và trạng thái sạc vào telemetry.
     def battery_callback(sender, data: bytearray):
         parsed = parse_huami_battery_info(bytes(data))
         if parsed:
             telemetry.update(parsed)
 
+    # Giải mã gia tốc ba trục từ cảm biến thô để cập nhật vận động và báo ngay khi phát hiện té ngã.
     def raw_sensor_callback(sender, data: bytearray):
         parsed = parse_raw_sensor_accel(bytes(data))
         if parsed:
@@ -883,6 +904,7 @@ async def run_stream(
                 _emit_telemetry("FALL")
 
     while True:
+        # Quét BLE, kết nối vòng tay và tự báo ngoại tuyến rồi thử lại sau 5 giây khi lỗi.
         try:
             target_mac = mac_address
             if not target_mac:
@@ -918,6 +940,7 @@ async def run_stream(
                     (GATT_MANUFACTURER_UUID, "manufacturer"),
                 ):
                     if uuid_key in char_uuids:
+                        # Bỏ qua lỗi đọc từng characteristic thông tin thiết bị 0x180A như serial, firmware hay phần cứng bị thiếu.
                         try:
                             val = (await client.read_gatt_char(uuid_key)).decode("utf-8", errors="ignore").strip("\x00 ")
                             if val:
@@ -929,12 +952,14 @@ async def run_stream(
 
                 # 2. Đọc thông tin Pin chi tiết (0x0006 Huami Battery Info + 0x2A19 chuẩn GATT)
                 if HUAMI_BATTERY_UUID in char_uuids:
+                    # Bỏ qua lỗi đọc characteristic pin mở rộng Huami 0x0006 để fallback sang đọc pin chuẩn GATT.
                     try:
                         raw_bat6 = bytes(await client.read_gatt_char(HUAMI_BATTERY_UUID))
                         telemetry.update(parse_huami_battery_info(raw_bat6))
                     except Exception:
                         pass
                 if BATTERY_LEVEL_UUID in char_uuids and telemetry.get("battery_level") is None:
+                    # Bỏ qua lỗi đọc mức pin chuẩn GATT 0x2A19 khi vòng tay không hỗ trợ hoặc từ chối truy cập.
                     try:
                         raw_bat = await client.read_gatt_char(BATTERY_LEVEL_UUID)
                         if len(raw_bat) > 0:
@@ -944,17 +969,20 @@ async def run_stream(
 
                 # 3. Đọc & đăng ký nhận Bước chân + Quãng đường + Calo thời gian thực (0x0007)
                 if HUAMI_REALTIME_STEPS_UUID in char_uuids:
+                    # Bỏ qua lỗi đọc gói bước chân, quãng đường và calo ban đầu từ characteristic 0x0007.
                     try:
                         raw_steps = bytes(await client.read_gatt_char(HUAMI_REALTIME_STEPS_UUID))
                         telemetry.update(parse_realtime_steps_payload(raw_steps))
                     except Exception:
                         pass
+                    # Bỏ qua lỗi đăng ký nhận thông báo bước chân thời gian thực qua GATT 0x0007 để tiếp tục kết nối.
                     try:
                         await client.start_notify(HUAMI_REALTIME_STEPS_UUID, steps_callback)
                     except Exception:
                         pass
 
                 if HUAMI_BATTERY_UUID in char_uuids:
+                    # Bỏ qua lỗi đăng ký thông báo thay đổi pin từ characteristic 0x0006 khi thiết bị không hỗ trợ.
                     try:
                         await client.start_notify(HUAMI_BATTERY_UUID, battery_callback)
                     except Exception:
@@ -995,6 +1023,7 @@ async def run_stream(
                     }
                     auth_done = asyncio.Event()
 
+                    # Xử lý payload sau ghép mảnh Zepp OS gồm xác thực ECDH, danh sách dịch vụ, bước chân và pin.
                     async def _on_payload(ep: int, raw: bytes):
                         if ep == 0x0082 and len(raw) >= 3 and raw[0] == 0x10:
                             if raw[1] == 0x04 and raw[2] == 0x01 and len(raw) >= 67:
@@ -1043,6 +1072,7 @@ async def run_stream(
                                 telemetry.get("last_charge_level") or "--",
                             )
 
+                    # Ghép các mảnh gói tin BLE 0x03 của Zepp OS, gửi ACK, giải mã AES rồi chuyển tới bộ xử lý.
                     def _on_chunk(sender, data: bytearray):
                         if not data or data[0] != 0x03:
                             return
@@ -1064,6 +1094,7 @@ async def run_stream(
                         if flags & 0x02:
                             payload_bytes = bytes(state["buf"])
                             if state.get("enc") and state.get("sk") and len(payload_bytes) % 16 == 0:
+                                # Bỏ qua lỗi giải mã AES-128-ECB gói tin phân mảnh Zepp OS để tránh sập luồng nhận thông báo BLE.
                                 try:
                                     msg_key = bytes(state["sk"][j] ^ handle for j in range(16))
                                     dec = AES.new(msg_key, AES.MODE_ECB).decrypt(payload_bytes)
@@ -1095,7 +1126,9 @@ async def run_stream(
 
                     # 5d. Lắng nghe sự kiện thiết bị trực tiếp trên 0x0010 (DeviceEvent: đeo/tháo, ngủ/thức, mục tiêu bước chân)
                     if HUAMI_DEVICEEVENT_UUID in char_uuids:
+                        # Bỏ qua lỗi khi đăng ký lắng nghe sự kiện thiết bị như đeo tháo vòng trên GATT 0x0010.
                         try:
+                            # Lưu mã hex sự kiện thiết bị mới nhất từ characteristic 0x0010 vào từ điển telemetry.
                             def _dev_evt_cb(sender, data: bytearray):
                                 telemetry["last_device_event_hex"] = bytes(data).hex()
                             await client.start_notify(HUAMI_DEVICEEVENT_UUID, _dev_evt_cb)
@@ -1106,6 +1139,7 @@ async def run_stream(
                     state["wh"], state["seq"] = await _zeppos_send_chunked(client, state["wh"], 0x001D, bytes([0x04, 0x01]), mtu)
                     if HUAMI_HR_CTRL_UUID in char_uuids:
                         for cmd in (b"\x15\x02\x00", b"\x15\x01\x01"):
+                            # Bỏ qua lỗi ghi lệnh kích hoạt đo nhịp tim liên tục vào characteristic 0x2A39 khi thiết bị không nhận.
                             try:
                                 await client.write_gatt_char(HUAMI_HR_CTRL_UUID, cmd, response=True)
                             except Exception:
@@ -1125,6 +1159,7 @@ async def run_stream(
                         # Duy trì đo nhịp tim thực mỗi chu kỳ (mặc định: 5.0s / 1 lần)
                         state["wh"], state["seq"] = await _zeppos_send_chunked(client, state["wh"], 0x001D, bytes([0x04, 0x02]), mtu)
                         if tick % 2 == 0 and HUAMI_HR_CTRL_UUID in char_uuids:
+                            # Bỏ qua lỗi gửi lệnh giữ nhịp 0x16 tới characteristic 0x2A39 trong vòng lặp duy trì kết nối.
                             try:
                                 await client.write_gatt_char(HUAMI_HR_CTRL_UUID, b"\x16", response=True)
                             except Exception:
@@ -1150,6 +1185,7 @@ async def run_stream(
                                 client, state["wh"], 0x0029, bytes([0x03]), mtu, encrypt=True, session_key=state["sk"], seq_nr=state["seq"]
                             )
                             if BATTERY_LEVEL_UUID in char_uuids:
+                                # Bỏ qua lỗi đọc lại phần trăm pin định kỳ qua GATT 0x2A19 trong vòng lặp giữ kết nối.
                                 try:
                                     raw_b = await client.read_gatt_char(BATTERY_LEVEL_UUID)
                                     if len(raw_b) > 0:
@@ -1204,6 +1240,7 @@ async def run_cloud_sync(
     cycle = 0
     while True:
         cycle += 1
+        # Bắt lỗi truy vấn đám mây Mi Fitness để ghi log và tiếp tục vòng lặp đồng bộ sinh hiệu.
         try:
             data = fetch_xiaomi_cloud_vitals(region="sg")
             hr_list = data.get("hr_records", [])
@@ -1259,10 +1296,12 @@ async def run_hybrid_stream(
     logger.info("🔄 Khởi động Chế độ Giám sát Kép (Dual-Mode Adaptive Vitals Tracking) cho %s...", device_name)
     seen_cloud_ts = set()
 
+    # Tác vụ nền lấy nhịp tim và SpO2 mới từ Mi Fitness Cloud bù dữ liệu khi vòng ra xa tầm BLE.
     async def _cloud_fallback_monitor():
         nonlocal seen_cloud_ts
         while True:
             await asyncio.sleep(max(10.0, interval * 2))
+            # Âm thầm bỏ qua lỗi mạng khi lấy sinh hiệu dự phòng từ Mi Fitness Cloud mỗi chu kỳ chờ.
             try:
                 cdata = fetch_xiaomi_cloud_vitals(region="sg")
                 if cdata.get("latest_hr") and cdata.get("latest_time"):
@@ -1296,6 +1335,7 @@ async def run_simulation(backend_url: str, device_name: str = "Xiaomi-Band-7-Sim
     hr = 72
     battery = 100
 
+    # Vòng lặp sinh nhịp tim và SpO2 giả lập mỗi 2 giây gửi lên backend và bắt Ctrl+C để dừng mô phỏng.
     try:
         while True:
             readings += 1
@@ -1333,9 +1373,11 @@ def handle_get_token(args):
     if not use_qr:
         if not email:
             email = input("Nhập email hoặc số điện thoại tài khoản (Mi Fitness/Zepp): ").strip()
+        # Yêu cầu nhập mật khẩu ẩn trên terminal khi người dùng không truyền tham số mật khẩu lúc lấy token.
         if not password:
             password = getpass.getpass("Nhập mật khẩu tài khoản: ")
 
+    # Truy vấn Auth Key từ đám mây Xiaomi/Zepp, lưu thiết bị phù hợp vào config và báo gợi ý nếu lỗi.
     try:
         devices = fetch_huami_tokens(method=method, email=email, password=password, use_qr=use_qr)
         if not devices:
@@ -1396,6 +1438,7 @@ def main():
 
     if args.oauth_url:
         print("\n🔍 Đang trích xuất Auth Key từ link redirect OAuth...")
+        # Bắt lỗi trích xuất Auth Key từ link OAuth hoặc lưu cấu hình để báo lỗi rõ cho người dùng.
         try:
             devs = extract_key_from_oauth_url(args.oauth_url)
             print(f"🎉 Tìm thấy {len(devs)} thiết bị:")
@@ -1414,6 +1457,7 @@ def main():
             print(f"❌ Lỗi: {e}")
         return
 
+    # Rẽ nhánh chạy lấy Auth Key hoặc mô phỏng dữ liệu thay vì kết nối vòng tay BLE thật.
     if args.get_token or args.qr:
         handle_get_token(args)
         return

@@ -70,6 +70,7 @@ export function HealthPatientChips({
   onSelectPatient,
   isDarkMode,
 }: HealthPatientChipsProps) {
+  // Ẩn thanh chọn nhanh bệnh nhân khi gia đình chỉ có một hoặc chưa có hồ sơ người cao tuổi nào.
   if (!patientsList || patientsList.length <= 1) return null;
 
   return (

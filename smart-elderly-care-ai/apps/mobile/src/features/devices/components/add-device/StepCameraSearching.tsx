@@ -1,3 +1,4 @@
+// Màn hình hiệu ứng sóng radar toàn màn hình khi đang tìm kiếm thiết bị camera xung quanh.
 import React from 'react';
 import { View, TouchableOpacity, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

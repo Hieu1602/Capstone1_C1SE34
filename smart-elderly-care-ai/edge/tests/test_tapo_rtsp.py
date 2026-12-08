@@ -21,6 +21,7 @@ class RTSPIntegration(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"TAPO_HOST": ""}):
             camera = CameraDriver({"source": url})
         camera.start()
+        # Chờ camera RTSP kết nối tối đa 10 giây, kiểm tra khung hình, ghi thử MP4 và luôn dừng camera ở finally.
         try:
             for _ in range(100):
                 if camera.is_connected():
@@ -34,6 +35,7 @@ class RTSPIntegration(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(recorder.task, 25)
                 self.assertIsNone(recorder.error)
                 capture = cv2.VideoCapture(str(Path(directory) / name))
+                # Mở tệp MP4 vừa ghi bằng OpenCV để xác nhận kích thước khung hình, số khung và luôn giải phóng capture ở finally.
                 try:
                     ok, frame = capture.read()
                     self.assertTrue(ok)

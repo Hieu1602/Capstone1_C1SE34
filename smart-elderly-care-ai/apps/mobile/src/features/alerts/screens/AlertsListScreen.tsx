@@ -102,6 +102,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
   const [selectedPrescriptionIncident, setSelectedPrescriptionIncident] = useState<any>(null);
   const [isResponding, setIsResponding] = useState(false);
 
+  // Đồng bộ bộ lọc loại cảnh báo theo tham số route khi điều hướng từ màn hình khác sang với bộ lọc cụ thể
   useEffect(() => {
     const nextFilter = parseFilterParam(route?.params?.initialFilter || route?.params?.filter);
     if (nextFilter) setFilterType(nextFilter);
@@ -114,6 +115,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
       if (isFetchingRef.current) return;
       isFetchingRef.current = true;
       if (isInitial && incidents.length === 0) setLoading(true);
+      // Tải song song thông báo, nhắc thuốc và dữ liệu nhà bằng Promise.allSettled rồi mở khóa cờ tải trong finally
       try {
         const tasks: Array<Promise<any>> = [fetchNotifications(), fetchReminders()];
         if (isInitial) {
@@ -139,6 +141,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
     ]
   );
 
+  // Tải đầy đủ dữ liệu lúc mới mở màn hình và gắn listener focus để làm mới cảnh báo mỗi khi quay lại
   useEffect(() => {
     loadData(true);
     const unsub = navigation?.addListener?.('focus', () => {
@@ -147,8 +150,10 @@ export default function AlertsListScreen({ navigation, route }: any) {
     return unsub;
   }, [navigation, loadData]);
 
+  // Xử lý kéo để làm mới đồng thời toàn bộ cảnh báo, lịch thuốc, bệnh nhân và thiết bị rồi tắt trạng thái tải
   const handleRefresh = async () => {
     setRefreshing(true);
+    // Tải đồng thời thông báo, lịch nhắc, bệnh nhân, quyền và thiết bị bằng Promise.allSettled để tránh lỗi chéo khi làm mới.
     try {
       await Promise.allSettled([
         fetchNotifications(),
@@ -204,10 +209,12 @@ export default function AlertsListScreen({ navigation, route }: any) {
     return filteredIncidents.map((inc) => ({ itemType: 'INCIDENT', id: `inc-${inc.id}`, data: inc }));
   }, [filteredIncidents]);
 
+  // Xác nhận đã uống toàn bộ thuốc trong cữ hiện tại kèm giờ uống và đồng bộ lên máy chủ theo bệnh nhân.
   const handleConfirmMedication = async (slot: DoseSlotGroup<ReminderItem>) => {
     const d = new Date();
     const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     const targetPatientId = activePatientId || patientsList?.[0]?.id || patientsList?.[0]?.elderly_id || undefined;
+    // Gửi API đánh dấu từng thuốc trong cữ đã uống và hiển thị thông báo lỗi đồng bộ nếu máy chủ thất bại.
     try {
       await Promise.all(
         slot.items.map((med) => markMedicationTaken(med.id, true, timeStr, targetPatientId))
@@ -221,11 +228,13 @@ export default function AlertsListScreen({ navigation, route }: any) {
     }
   };
 
+  // Hoãn nhắc uống thuốc cho cả cữ thêm 15 phút trước khi hệ thống phát loa Hub nhắc lại.
   const handleSnoozeMedication = (slot: DoseSlotGroup<ReminderItem>) => {
     slot.items.forEach((med) => snoozeMedication(med.id, 15));
     Alert.alert('Đã hoãn nhắc nhở', `Hệ thống sẽ phát loa Hub và nhắc lại cữ ${slot.time} sau 15 phút nữa.`);
   };
 
+  // Tổng hợp tên và liều các thuốc trong cữ để mô phỏng phát lại lời nhắc qua loa Hub.
   const handleReplaySpeakerMedication = (slot: DoseSlotGroup<ReminderItem>) => {
     const summary = slot.items.map((m) => `${m.name} (${m.dose})`).join(', ');
     Alert.alert(
@@ -234,6 +243,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
     );
   };
 
+  // Cập nhật tức thì trạng thái đã xác nhận và người xử lý trong danh sách sự cố trước khi đồng bộ.
   const applyOptimisticAck = (itemId: string, handler: string, notes?: string) => {
     const nowIso = new Date().toISOString();
     const updated = incidents.map((i) =>
@@ -252,8 +262,10 @@ export default function AlertsListScreen({ navigation, route }: any) {
     return updated;
   };
 
+  // Tắt còi khẩn cấp, kiểm tra còn sự kiện chưa đọc và cập nhật toàn bộ thông báo thành đã đọc.
   const handleMarkAllAsRead = async () => {
     notificationService.stopEmergencyAlarm();
+    // Chặn gọi API đánh dấu tất cả khi không còn sự kiện chưa đọc để tránh thao tác thừa.
     if (unreadIncidentsCount === 0) {
       Alert.alert('Thông báo', 'Tất cả sự kiện đều đã được đánh dấu đọc.');
       return;
@@ -270,6 +282,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
       }))
     );
 
+    // Gọi API xác nhận đã đọc toàn bộ thông báo rồi tải lại danh sách, bỏ qua lỗi mạng tạm thời.
     try {
       await acknowledgeAll();
       fetchNotifications();
@@ -278,6 +291,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
     Alert.alert('Thành công', 'Đã đánh dấu đã đọc tất cả thông báo.');
   };
 
+  // Xác nhận nhanh sự cố từ danh sách, tắt còi báo động và xóa cảnh báo sinh hiệu nếu hết nguy kịch.
   const handleQuickAcknowledge = async (item: any, e?: any) => {
     e?.stopPropagation?.();
     notificationService.stopEmergencyAlarm();
@@ -289,15 +303,19 @@ export default function AlertsListScreen({ navigation, route }: any) {
     const remainingCritical = updated.some(
       (i) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || (!i.alert_level && i.alert_type === 'FALL_DETECTED'))
     );
+    // Kiểm tra không còn sự cố nguy kịch hoặc té ngã chưa xử lý để đặt lại trạng thái sinh hiệu bình thường.
     if (!remainingCritical) {
+      // Đặt lại trạng thái té ngã và âm thanh về bình thường trong store sinh hiệu, bỏ qua lỗi đồng bộ cục bộ.
       try {
         useVitalStore.getState().setVitals({ fall_detected: false, acoustic_status: 'Bình thường' });
       } catch {}
     }
   };
 
+  // Xử lý phản hồi chấp nhận hoặc từ chối lời mời vào nhà từ thông báo và đóng modal khi xong.
   const handleRespondInvite = async (item: any, action: 'accept' | 'reject') => {
     if (!item) return;
+    // Gọi luồng phản hồi lời mời vào nhà, báo lỗi chi tiết từ server nếu thất bại và luôn tắt trạng thái chờ.
     try {
       setIsResponding(true);
       await executeRespondInvite(item, action, {
@@ -315,8 +333,10 @@ export default function AlertsListScreen({ navigation, route }: any) {
     }
   };
 
+  // Xử lý duyệt hoặc từ chối yêu cầu xin gia nhập nhà và tải lại danh sách thông báo.
   const handleRespondJoinRequest = async (item: any, action: 'accept' | 'reject') => {
     if (!item) return;
+    // Thực thi yêu cầu duyệt hoặc từ chối thành viên, hiển thị lỗi backend khi thất bại và reset cờ đang xử lý.
     try {
       setIsResponding(true);
       await executeRespondJoinRequest(item, action, {
@@ -333,9 +353,11 @@ export default function AlertsListScreen({ navigation, route }: any) {
     }
   };
 
+  // Xác nhận xử lý sự cố từ modal chi tiết và cập nhật đồng bộ người xử lý cùng thời gian lên UI.
   const handleConfirmAlertAction = async (item: any) => {
     if (!item) return;
     setIsResponding(true);
+    // Gọi xác nhận nhanh sự cố và cập nhật modal chi tiết, báo lỗi nếu không thể xử lý lúc này.
     try {
       await handleQuickAcknowledge(item);
       const handler = userName || 'Người chăm sóc';
@@ -358,6 +380,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
     }
   };
 
+  // Điều hướng hoặc mở modal tương ứng theo từng loại thông báo như lời mời nhà, lịch hẹn, đơn thuốc, uống thuốc.
   const handlePressCard = async (item: any) => {
     if (item.alert_type === 'HOUSE_INVITE_PENDING') {
       if (!item.is_acknowledged) setHouseActionModal({ item, mode: 'invite' });
@@ -367,6 +390,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
       if (!item.is_acknowledged) setHouseActionModal({ item, mode: 'join_request' });
       return;
     }
+    // Điều hướng thẳng tới màn hình chi tiết ngôi nhà khi nhấn vào thông báo có thành viên mới được thêm.
     if (item.alert_type === 'HOUSE_MEMBER_ADDED' || item.alert_type === 'MEMBER_ADDED') {
       navigation.navigate('HouseDetail');
       return;
@@ -426,6 +450,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
       const targetTime = timeFromNote || timeFromMsg || '';
       const matchedSlot =
         (targetTime && medDoseSlots.find((s) => s.time === targetTime)) || medDoseSlots[0] || null;
+      // Mở modal chi tiết cữ thuốc khớp giờ nhắc, hoặc chuyển sang màn hình lịch uống thuốc nếu không tìm thấy cữ.
       if (matchedSlot) {
         setSelectedDoseSlot(matchedSlot);
       } else {
@@ -436,7 +461,9 @@ export default function AlertsListScreen({ navigation, route }: any) {
     setSelectedAlertDetailItem(item);
   };
 
+  // Kiểm tra tài khoản đã thuộc nhà và có quyền xem camera hay chưa trước khi mở màn hình xem trực tiếp.
   const handlePressCamera = () => {
+    // Chặn mở camera và nhắc người dùng liên hệ chủ hộ khi tài khoản chưa được gán vào nhà nào.
     if (isUnassignedAccount) {
       Alert.alert(
         'Chưa liên kết ngôi nhà',
@@ -444,6 +471,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
       );
       return;
     }
+    // Chặn điều hướng sang màn hình camera khi tài khoản chưa được chủ hộ cấp quyền xem camera an ninh.
     if (!canViewCamera) {
       Alert.alert(
         'Chưa có quyền xem camera',

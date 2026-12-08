@@ -78,8 +78,10 @@ export const SystemMonitoringPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  // Tải song song thiết bị, trạng thái dịch vụ, sự cố và chỉ số hệ thống, bỏ qua spinner khi polling.
   const fetchMonitoringData = async (isPoll = false) => {
     if (!isPoll) setLoading(true);
+    // Gom dữ liệu giám sát từ bốn API với fallback an toàn từng nhánh để tránh sập toàn trang khi một API lỗi.
     try {
       const [devs, srvs, incs, mtr] = await Promise.all([
         devicesApi.list().catch(() => []),
@@ -136,6 +138,7 @@ export const SystemMonitoringPage: React.FC = () => {
     }
   };
 
+  // Tải dữ liệu giám sát ban đầu và thiết lập polling tự động mỗi 10 giây, hủy interval khi unmount.
   useEffect(() => {
     fetchMonitoringData(false);
     const interval = setInterval(() => {
@@ -144,13 +147,16 @@ export const SystemMonitoringPage: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
+  // Hiển thị thông báo trạng thái thành công hoặc lỗi trên trang giám sát và tự ẩn sau 3,5 giây.
   const showNotice = (type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
   };
 
+  // Xác nhận và gọi API kiểm tra, làm mới trạng thái sức khỏe dịch vụ hệ thống theo yêu cầu quản trị.
   const handleRestartService = async (service: ServiceHealth) => {
     if (confirm(`Bạn có muốn gửi lệnh làm mới và kiểm tra trạng thái dịch vụ [${service.name}]?`)) {
+      // Gọi API lấy lại trạng thái dịch vụ mới nhất và giữ thông báo làm mới nếu API chưa phản hồi.
       try {
         const freshServices = await systemApi.getServicesHealth();
         if (freshServices) setServices(freshServices);
@@ -161,10 +167,12 @@ export const SystemMonitoringPage: React.FC = () => {
     }
   };
 
+  // Đánh dấu sự cố đã xử lý ngay trên giao diện rồi gửi xác nhận hoàn tất lên API hệ thống.
   const handleResolveIncident = async (id: string) => {
     setIncidents((prev) =>
       prev.map((inc) => (inc.id === id ? { ...inc, resolved: true } : inc))
     );
+    // Gửi API đánh dấu xử lý sự cố và giữ nguyên trạng thái đã xử lý lạc quan nếu gặp lỗi mạng.
     try {
       await systemApi.resolveIncident(id);
       showNotice('success', 'Đã đánh dấu xử lý sự cố thành công!');

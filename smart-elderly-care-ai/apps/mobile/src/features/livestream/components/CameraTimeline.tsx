@@ -1,3 +1,4 @@
+// Component dòng thời gian camera tải vùng phủ bản ghi, tua xem lại HLS và lưu đoạn video.
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -110,6 +111,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         setCoverage([]);
         setBusy(true);
         setError("");
+        // Gọi API lấy danh sách vùng phủ bản ghi theo ngày, tránh race condition và xử lý lỗi tải.
         try {
             const { data } = await cameraApi.coverage(
                 dayRange.start,
@@ -129,9 +131,11 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                     scrollTo(target);
                     await seek(target);
                 }
+                // Hiển thị thông báo chưa có bản ghi khi API trả về danh sách vùng phủ rỗng trong ngày.
                 if (!latest) setError("Chưa có bản ghi trong ngày này.");
             }
         } catch {
+            // Chỉ cập nhật lỗi và tắt loading cho request tải vùng phủ mới nhất, bỏ qua kết quả cũ.
             if (current === coverageRequest.current)
                 setError("Không tải được dữ liệu ghi hình. Vui lòng thử lại.");
         } finally {
@@ -157,6 +161,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
             value.getTime() < new Date(last.started_at).getTime() + last.duration * 1000
         );
 
+        // Nạp phiên phát HLS mới nếu ngoài vùng đệm hiện tại, tính vị trí tua và đồng bộ thanh thời gian.
         try {
             if (!isCurrentChunk || !loaded) {
                 setBusy(true);
@@ -182,6 +187,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
             if (!position && loaded.items.length > 0) {
                 position = { item: loaded.items[0], seconds: 0 };
             }
+            // Ném lỗi thiếu đoạn phát khi không tìm thấy vị trí video hợp lệ trong phiên HLS vừa tải.
             if (!position) throw new Error("missing");
             if (current === playbackRequest.current) {
                 preSeekSecRef.current = lastReportedSecRef.current;
@@ -200,6 +206,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                 scrollTo(actual);
             }
         } catch {
+            // Chỉ xóa lựa chọn và báo lỗi tải video cho yêu cầu tua mới nhất để tránh ghi đè UI.
             if (current === playbackRequest.current) {
                 setSelected(undefined);
                 setUri("");
@@ -249,6 +256,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         if (!selected || downloading) return;
         setDownloading(true);
         const request = playbackRequest.current;
+        // Gọi API lưu đoạn video đang chọn theo UUID hoặc tên tệp và báo lỗi nếu lưu thất bại.
         try {
             const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected.id);
             const saveRes = await cameraApi.saveClip?.(
@@ -262,6 +270,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                 LocalizedAlert?.alert?.("Đã lưu", "Đã lưu đoạn video vào mục Download.");
             }
         } catch {
+            // Chỉ báo lỗi lưu video và tắt cờ tải xuống nếu yêu cầu vẫn là lượt thao tác mới nhất.
             if (request === playbackRequest.current)
                 setError("Không lưu được video. Vui lòng thử lại.");
         } finally {
@@ -269,6 +278,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         }
     }
 
+    // Tải dữ liệu bản ghi khi đổi camera hoặc ngày, đồng thời hủy các timer và request cũ khi unmount.
     useEffect(() => {
         void loadCoverage();
         return () => {
@@ -278,10 +288,12 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         };
     }, [cameraId, day.getTime()]);
 
+    // Cuộn thanh dòng thời gian về đúng vị trí playhead khi kích thước khung, ngày hoặc mức thu phóng thay đổi.
     useEffect(() => {
         if (viewport) requestAnimationFrame(() => scrollTo(playhead));
     }, [viewport, day.getTime(), zoomIndex]);
 
+    // Đặt timer tự động làm mới phiên phát HLS trước khi URL hết hạn 60 giây để tránh gián đoạn xem.
     useEffect(() => {
         if (!session) return;
         const timer = setTimeout(

@@ -78,6 +78,7 @@ export const createEmptyMed = (): MedicationDraft => ({
 
 // Hàm cộng thêm số ngày vào chuỗi ngày YYYY-MM-DD và trả về định dạng tương ứng.
 export const addDays = (baseDateStr: string, days: number): string => {
+  // Cộng thêm số ngày từ chuỗi ngày gốc và dự phòng tính từ ngày hiện tại nếu parse chuỗi ngày bị lỗi.
   try {
     const d = parseYMD(baseDateStr);
     d.setDate(d.getDate() + days);
@@ -160,6 +161,7 @@ export function formatSessionTimeLabel(hhmm: string): string {
 
 // Kiểm tra đơn thuốc còn hiệu lực dựa trên trạng thái ACTIVE và ngày kết thúc.
 export function isPrescriptionActive(status?: string | null, endDate?: string | null): boolean {
+  // Loại ngay đơn thuốc không còn trạng thái ACTIVE trước khi kiểm tra tiếp hạn ngày kết thúc điều trị.
   if (status && status.toUpperCase() !== 'ACTIVE') return false;
   if (endDate) {
     const end = new Date(endDate);

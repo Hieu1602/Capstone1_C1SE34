@@ -42,6 +42,7 @@ async def place_cloud_emergency_call(
     has_credentials = bool(settings.TWILIO_ACCOUNT_SID and settings.TWILIO_AUTH_TOKEN and getattr(settings, "TWILIO_PHONE_NUMBER", None))
 
     if has_credentials:
+        # Gọi Twilio Voice API phát cảnh báo khẩn cấp tiếng Việt, bắt lỗi để chuyển sang chế độ Mock Gateway dự phòng.
         try:
             from twilio.rest import Client
             client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)

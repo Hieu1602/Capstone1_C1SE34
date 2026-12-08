@@ -1,3 +1,4 @@
+// Modal xem chi tiết đơn thuốc, lịch uống hằng ngày, tô nổi bật thay đổi từ bác sĩ và xác nhận đã xem
 import React from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -218,6 +219,7 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                     {group.items.map((rx: any, idx: number) => {
                       const sessionCount = rx.schedule_times?.length || 1;
                       const isMedHighlighted = Boolean(highlightRxId) && String(rx.id) === String(highlightRxId);
+                      // Kiểm tra một trường thông tin của thuốc đang chọn có nằm trong danh sách bác sĩ vừa chỉnh sửa để tô nổi bật
                       const isFieldHl = (f: string) => isMedHighlighted && hlSet.has(f);
                       return (
                         <View

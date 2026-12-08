@@ -49,6 +49,7 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
   const [isLoadingElderly, setIsLoadingElderly] = useState(false);
   const [isAssigning, setIsAssigning] = useState(false);
 
+  // Đồng bộ state thiết bị và ID người cao tuổi đang đeo mỗi khi tham số deviceParam truyền từ màn hình trước thay đổi.
   useEffect(() => {
     if (deviceParam) {
       setDevice(deviceParam);
@@ -58,8 +59,10 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
     }
   }, [deviceParam]);
 
+  // Tải danh sách người cao tuổi từ API, dự phòng lấy từ store bệnh nhân hoặc dữ liệu mẫu khi gọi API thất bại.
   const loadElderlyList = async () => {
     setIsLoadingElderly(true);
+    // Bắt lỗi gọi API danh sách người cao tuổi để rơi về hồ sơ mặc định trong store, tránh treo màn hình chọn người đeo.
     try {
       const res = await patientApi.list();
       let list = Array.isArray(res.data) ? res.data : [];
@@ -110,12 +113,15 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Mở modal gán người đeo vòng tay và kích hoạt tải mới danh sách người cao tuổi từ backend.
   const handleOpenAssignModal = () => {
     setAssignModalVisible(true);
     loadElderlyList();
   };
 
+  // Gán vòng đeo tay cho người cao tuổi đã chọn, gọi API cập nhật và đồng bộ quy tắc một người một đồng hồ trong store.
   const handleConfirmAssign = async () => {
+    // Chặn xác nhận gán thiết bị và nhắc chọn người cao tuổi nếu người dùng chưa chọn đối tượng nào trong danh sách.
     if (!selectedElderlyId) {
       Alert.alert('Thông báo', 'Vui lòng chọn một người cao tuổi.');
       return;
@@ -126,6 +132,7 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
     setIsAssigning(true);
     const devId = device.id || device.device_id || deviceParam?.id || deviceParam?.device_id || 'BLE_BAND_01';
 
+    // Gọi API cập nhật elderly_id cho thiết bị, ghi cảnh báo nếu lỗi mạng để vẫn tiếp tục cập nhật state cục bộ.
     try {
       await devicesApi.updateDevice(devId, {
         elderly_id: selectedElderly.id,
@@ -161,6 +168,7 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
 
     const title = 'Gán Thiết Bị Thành Công';
     const msg = `Thiết bị ${device.name || 'Smartband'} đã được liên kết với ${selectedElderly.full_name || selectedElderly.name}.`;
+    // Chọn dùng window.alert trên trình duyệt web hoặc Alert.alert trên thiết bị di động để báo gán vòng tay thành công.
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.alert(`${title}\n${msg}`);
     } else {
@@ -168,10 +176,12 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Gỡ liên kết người đeo khỏi vòng tay hiện tại trên API, xóa thông tin người đeo ở state cục bộ và store.
   const handleUnassignWearer = async () => {
     setIsAssigning(true);
     const devId = device.id || device.device_id || deviceParam?.id || deviceParam?.device_id || 'BLE_BAND_01';
 
+    // Gọi API đặt elderly_id về null để hủy gán người đeo, nuốt lỗi mạng nhằm vẫn đồng bộ được trạng thái giao diện.
     try {
       await devicesApi.updateDevice(devId, {
         elderly_id: null,
@@ -188,6 +198,7 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
     setDevice(updated);
     setSelectedElderlyId('');
 
+    // Cập nhật store useDeviceStore xóa elderly_id và wearer_name của thiết bị, tránh crash nếu thao tác state gặp ngoại lệ.
     try {
       const storeDevices = useDeviceStore.getState().iotDevices;
       const updatedStoreDevices = storeDevices.map((d) =>
@@ -203,6 +214,7 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
 
     const title = 'Đã hủy gán người đeo';
     const msg = `Thiết bị ${device.name || 'Smartband'} đã được chuyển về trạng thái chưa gán người đeo.`;
+    // Hiển thị thông báo hủy gán người đeo tương thích đa nền tảng qua window.alert trên web hoặc Alert.alert trên mobile.
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.alert(`${title}\n${msg}`);
     } else {
@@ -213,6 +225,7 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
   // Pulse animation cho hiệu ứng nhịp tim / kết nối
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
+  // Chạy chuỗi animation phóng to rồi thu nhỏ nhịp tim khi đồng bộ dữ liệu đo từ vòng đeo tay.
   const triggerPulse = () => {
     Animated.sequence([
       Animated.timing(pulseAnim, {

@@ -1,3 +1,4 @@
+// Hộp thoại cấu hình ngưỡng nhịp tim, SpO2, gia tốc té ngã và gắn hồ sơ người cao tuổi, bác sĩ cho thiết bị IoT.
 import React from 'react';
 import { Activity, Info, Sliders, X } from 'lucide-react';
 import { Device } from '../../types';
@@ -60,6 +61,7 @@ export const DeviceConfigModal: React.FC<DeviceConfigModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  // Không render hộp thoại cấu hình thiết bị khi modal đang đóng hoặc chưa chọn thiết bị mục tiêu để tránh lỗi null.
   if (!isOpen || !device) return null;
 
   return (

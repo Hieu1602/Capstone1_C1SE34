@@ -53,6 +53,7 @@ export default function WelcomeScreen({ navigation }: any) {
 
   /** Kiểm tra người dùng đã đồng ý điều khoản chưa trước khi chuyển sang Register hoặc Login. */
   const handleNavigate = (screen: 'Register' | 'Login') => {
+    // Chặn điều hướng đăng nhập hoặc đăng ký nếu người dùng chưa tích đồng ý điều khoản.
     if (!isAgreed) {
       Alert.alert(
         'Thông báo',

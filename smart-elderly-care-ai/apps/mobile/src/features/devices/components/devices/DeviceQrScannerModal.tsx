@@ -1,3 +1,4 @@
+// Modal mở camera quét mã QR hoặc mã vạch S/N thiết bị kèm kiểm tra khung ngắm và nhập tay.
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -21,6 +22,7 @@ import { parseDeviceQr, ScannedDevice } from '../../utils/deviceQr';
 let CameraView: any = View;
 // Khởi tạo hook xin quyền camera từ expo-camera kèm fallback an toàn khi lỗi.
 let useCameraPermissions: any = () => [null, () => { }];
+// Nạp động thư viện expo-camera an toàn, tránh sập ứng dụng khi thiếu module native hoặc chạy web.
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const cam = require('expo-camera');
@@ -73,6 +75,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     height: number;
   } | null>(null);
 
+  // Đo tọa độ và kích thước khung ngắm trên màn hình để giới hạn vùng nhận diện mã vạch.
   const onMeasureViewfinder = () => {
     requestAnimationFrame(() => {
       viewfinderRef.current?.measureInWindow?.((x: number, y: number, width: number, height: number) => {
@@ -83,6 +86,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     });
   };
 
+  // Reset trạng thái quét, nhập tay và chạy vòng lặp tia laser khi mở hoặc đóng modal quét mã.
   useEffect(() => {
     if (visible) {
       setScanned(false);
@@ -111,12 +115,14 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     }
   }, [laserAnim, visible]);
 
+  // Tự động xin quyền truy cập camera khi mở modal quét mã nếu chưa được cấp và còn hỏi lại được.
   useEffect(() => {
     if (visible && (!permission || (!permission.granted && permission.canAskAgain))) {
       requestPermission();
     }
   }, [visible, permission]);
 
+  // Kiểm tra mã vạch nằm trong khung ngắm, lọc bỏ mã MAC hoặc mã rác trước khi trả kết quả quét.
   const handleBarcodeScanned = (result: BarcodeScanningResult) => {
     const { data, type, bounds, cornerPoints } = result;
 
@@ -163,8 +169,10 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     onScan(device.type, device.deviceId, device);
   };
 
+  // Xác thực mã S/N nhập thủ công, chặn mã trống hoặc mã MAC trước khi thêm thiết bị.
   const handleManualSubmit = () => {
     const trimmed = manualCode.trim();
+    // Chặn gửi form và hiện cảnh báo nếu người dùng chưa nhập mã vạch S/N ở đáy camera.
     if (!trimmed) {
       const msg = 'Vui lòng nhập mã vạch S/N ở đáy camera.';
       setManualError(msg);
@@ -173,6 +181,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
     }
 
     const clean = trimmed.toUpperCase().replace(/^(S\/N|SN|MAC)[:\s-]+/, '').replace(/[:-]/g, '');
+    // Nhận diện nhầm mã MAC 12 ký tự hex để nhắc người dùng nhập đúng mã vạch S/N.
     if (/^[0-9A-F]{12}$/.test(clean)) {
       const msg = 'Đây là mã MAC. Vui lòng nhập mã vạch S/N (Serial Number) ở đáy camera.';
       setManualError(msg);

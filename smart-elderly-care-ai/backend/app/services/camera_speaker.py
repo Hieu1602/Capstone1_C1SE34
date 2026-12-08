@@ -77,6 +77,7 @@ def _split_tts_chunks(text: str, max_len: int = 180) -> list[str]:
 
 def format_vn_time_spoken(hhmm: str) -> str:
     """Chuyển '08:00' -> '8 giờ', '10:30' -> '10 giờ 30 phút'."""
+    # Bắt lỗi tách hoặc ép kiểu giờ phút khi định dạng giờ đọc, giữ nguyên chuỗi gốc nếu sai mẫu.
     try:
         h_str, m_str = hhmm.strip().split(":", 1)
         h, m = int(h_str), int(m_str)
@@ -194,6 +195,7 @@ def build_appointment_reminder_text(
 async def synthesize_vietnamese_tts(text: str) -> bytes:
     """Tổng hợp giọng nói tiếng Việt (MP3) qua Google Translate TTS."""
     chunks = _split_tts_chunks(text)
+    # Báo lỗi ValueError sớm nếu văn bản nhắc nhở rỗng để tránh gọi Google TTS và lưu cache rác.
     if not chunks:
         raise ValueError("Nội dung nhắc nhở trống")
 
@@ -212,6 +214,7 @@ async def synthesize_vietnamese_tts(text: str) -> bytes:
             content = b""
             last_exc: Optional[Exception] = None
             for tts_client in ("tw-ob", "gtx"):
+                # Bắt lỗi HTTP hoặc mạng khi gọi Google Translate TTS để thử tiếp client dự phòng gtx.
                 try:
                     resp = await client.get(
                         "https://translate.google.com/translate_tts",
@@ -223,7 +226,9 @@ async def synthesize_vietnamese_tts(text: str) -> bytes:
                         break
                 except Exception as exc:
                     last_exc = exc
+            # Ném ngoại lệ nếu cả hai client TTS đều trả về audio rỗng, tránh ghép file MP3 lỗi vào cache.
             if not content:
+                # Ưu tiên ném lại lỗi ngoại lệ cuối cùng từ Google TTS nếu có thay vì báo lỗi chung chung.
                 if last_exc:
                     raise last_exc
                 raise RuntimeError("TTS trả về audio rỗng")
@@ -243,6 +248,7 @@ async def synthesize_vietnamese_tts(text: str) -> bytes:
 def _resolve_camera_upstream(device: Optional[Device]) -> tuple[str, str, str, Optional[str], str]:
     """Trả về (camera_service_url, username, password, tapo_src, dst_stream)."""
     extra_sources_raw = os.getenv("CAMERA_EXTRA_SOURCES", "{}")
+    # Bắt lỗi JSON hỏng từ biến môi trường CAMERA_EXTRA_SOURCES và fallback về dict rỗng để không gián đoạn loa.
     try:
         sources = json.loads(extra_sources_raw) if extra_sources_raw else {}
     except Exception:
@@ -305,6 +311,7 @@ async def find_camera_for_patient(
 
     default_cam_id = os.getenv("CAMERA_DEVICE_ID", "").strip()
     if default_cam_id:
+        # Bỏ qua lỗi UUID không hợp lệ hoặc lỗi DB khi tìm camera mặc định theo biến CAMERA_DEVICE_ID.
         try:
             dev = await db.get(Device, uuid.UUID(default_cam_id))
             if dev and dev.device_type == DeviceType.CAMERA:
@@ -357,8 +364,10 @@ async def speak_to_camera(
     ) as client:
         # Kiểm tra chế độ riêng tư trực tiếp trên camera nếu có thể
         if not force:
+            # Bắt lỗi kết nối khi hỏi endpoint /privacy của camera để vẫn tiếp tục phát nhắc nhở nếu endpoint vắng.
             try:
                 priv = await client.get("/privacy")
+                # Bỏ qua phát loa và trả về skipped nếu camera báo đang bật chế độ riêng tư qua /privacy.
                 if priv.status_code == 200 and priv.json().get("result", {}).get("enabled") == "on":
                     return {"ok": False, "skipped": True, "reason": "Camera đang bật chế độ riêng tư"}
             except Exception:

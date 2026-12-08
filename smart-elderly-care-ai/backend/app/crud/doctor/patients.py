@@ -60,6 +60,7 @@ class DoctorPatientsMixin:
 
         # 0. Ưu tiên lấy nhanh từ Redis Cache (< 1ms)
         cached_cards_data = None
+        # Bắt lỗi đọc danh sách thẻ bệnh nhân bác sĩ từ Redis cache để fallback sang truy vấn PostgreSQL
         try:
             cached_cards_data = await redis_service.get_cached_doctor_patients(str(doctor_user.id))
         except Exception:
@@ -80,6 +81,7 @@ class DoctorPatientsMixin:
                 # Cập nhật nhanh sinh hiệu thời gian thực từ Redis RAM nếu thiết bị đang trực tuyến
                 dev_id = item.get("device_id")
                 if dev_id:
+                    # Cập nhật sinh hiệu real-time từ Redis vào thẻ bệnh nhân và xóa số đo nếu vòng tay báo ngắt kết nối.
                     try:
                         latest_vs = await redis_service.get_latest_vitals(str(dev_id))
                         if latest_vs and latest_vs.get("bracelet_connected") is False:
@@ -221,6 +223,7 @@ class DoctorPatientsMixin:
             if band_device:
                 # Ưu tiên lấy nhanh từ Redis Cache nếu có
                 cached_vitals = None
+                # Lấy sinh hiệu mới nhất của vòng đeo tay từ Redis, tự fallback truy vấn PostgreSQL nếu cache gặp sự cố.
                 try:
                     cached_vitals = await redis_service.get_latest_vitals(str(band_device.id))
                     dev_code = getattr(band_device, 'device_id', None)
@@ -234,6 +237,7 @@ class DoctorPatientsMixin:
 
                 # Cập nhật ngầm vào Redis Cache nếu Redis chưa có và DB có dữ liệu thực
                 if not cached_vitals and latest_vs:
+                    # Nạp bù sinh hiệu từ PostgreSQL vào Redis khi cache trống, bỏ qua lỗi Redis để không gián đoạn danh sách.
                     try:
                         await redis_service.set_latest_vitals(str(band_device.id), {
                             "heart_rate": hr,
@@ -335,6 +339,7 @@ class DoctorPatientsMixin:
 
         # Tìm hồ sơ trong DB
         elderly = None
+        # Bắt ValueError hoặc TypeError khi mã bệnh nhân không phải UUID để fallback sang truy vấn hồ sơ đầu tiên
         try:
             val_uuid = UUID(elderly_id_or_serial)
             res = await db.execute(
@@ -386,6 +391,7 @@ class DoctorPatientsMixin:
         if band_device:
             from app.services.redis import redis_service
             cached_vs = None
+            # Đọc nhanh sinh hiệu từ Redis theo UUID hoặc mã thiết bị, bỏ qua lỗi cache để fallback truy vấn DB.
             try:
                 cached_vs = await redis_service.get_latest_vitals(str(band_device.id))
                 if not cached_vs and band_device.device_id:
@@ -561,6 +567,7 @@ class DoctorPatientsMixin:
 
         # Đồng bộ lưu vào CSDL ElderlyProfile để người nhà/chủ nhà cũng thấy
         elderly = None
+        # Bắt ValueError hoặc TypeError khi mã bệnh nhân không phải UUID trước khi fallback lấy hồ sơ đầu tiên để cập nhật
         try:
             val_uuid = UUID(elderly_id)
             res = await db.execute(select(ElderlyProfile).where(ElderlyProfile.id == val_uuid))
@@ -586,6 +593,7 @@ class DoctorPatientsMixin:
                 elderly.height_cm = obj_in.height_cm
             if obj_in.weight_kg is not None:
                 elderly.weight_kg = obj_in.weight_kg
+            # Kiểm tra danh sách bệnh nền được cập nhật để tuần tự hóa JSON và nối chuỗi tiền sử bệnh vào hồ sơ.
             if obj_in.conditions is not None:
                 elderly.conditions_json = json.dumps([c.model_dump() for c in obj_in.conditions], ensure_ascii=False)
                 elderly.medical_history = ", ".join(c.name for c in obj_in.conditions)
@@ -594,6 +602,7 @@ class DoctorPatientsMixin:
 
         # Gửi thông báo và bắn WebSocket đồng bộ cho gia đình / chủ nhà
         if elderly and elderly.house_id:
+            # Bọc an toàn việc tạo sự cố và đẩy WebSocket báo gia đình khi bác sĩ sửa bệnh án, tránh lỗi dây chuyền.
             try:
                 import json
                 from app.models.incident import Incident
@@ -645,6 +654,7 @@ class DoctorPatientsMixin:
                         }
                     }, ensure_ascii=False)
                     for client_ws in list(alert_clients):
+                        # Gửi sự kiện WebSocket cập nhật bệnh án tới từng client và tự xóa kết nối hỏng khỏi danh sách tránh rò rỉ.
                         try:
                             await client_ws.send_text(ws_payload)
                         except Exception:
@@ -653,6 +663,7 @@ class DoctorPatientsMixin:
             except Exception:
                 pass
 
+        # Bắt lỗi xóa cache danh sách bệnh nhân bác sĩ trên Redis sau khi cập nhật bệnh án tránh làm hỏng phản hồi
         try:
             from app.services.redis import redis_service
             await redis_service.invalidate_doctor_patients()

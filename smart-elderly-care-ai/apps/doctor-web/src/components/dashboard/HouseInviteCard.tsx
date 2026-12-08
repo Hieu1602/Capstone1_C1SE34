@@ -14,8 +14,10 @@ interface HouseInviteCardProps {
 export const HouseInviteCard: React.FC<HouseInviteCardProps> = ({ invite, onRespond }) => {
   const [loadingAction, setLoadingAction] = useState<'accept' | 'reject' | null>(null);
 
+  // Gửi phản hồi chấp nhận hoặc từ chối lời mời tham gia hộ gia đình lên máy chủ
   const handleAction = async (action: 'accept' | 'reject') => {
     setLoadingAction(action);
+    // Bọc lệnh phản hồi lời mời để đảm bảo tắt trạng thái loading trong finally khi xong hoặc lỗi
     try {
       await onRespond(invite.id, action);
     } finally {

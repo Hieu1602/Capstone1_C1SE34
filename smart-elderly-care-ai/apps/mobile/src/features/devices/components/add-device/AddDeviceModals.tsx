@@ -1,3 +1,4 @@
+// Component hiển thị modal xin quyền Bluetooth và hộp thoại báo lỗi ghép nối thiết bị BLE.
 import React from 'react';
 import { View, TouchableOpacity, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

@@ -56,6 +56,7 @@ async def record(
     note: Optional[str] = None,
 ) -> None:
     """Ghi 1 sự kiện. Với action UPDATED + before: tự tính thay đổi và đổi thành RESCHEDULED nếu dời giờ."""
+    # Bắt lỗi ghi log lịch sử thao tác lịch hẹn và rollback phiên DB để không làm hỏng nghiệp vụ cập nhật chính.
     try:
         changes = None
         if before is not None:
@@ -77,6 +78,7 @@ async def record(
         await db.commit()
     except Exception as e:  # pragma: no cover - phòng vệ
         logger.warning("[APPOINTMENT HISTORY] Không ghi được sự kiện %s cho %s: %s", action, getattr(apt, "id", None), e)
+        # Thực hiện rollback session DB an toàn sau khi ghi lịch sử lịch hẹn thất bại, bỏ qua ngoại lệ phát sinh thêm.
         try:
             await db.rollback()
         except Exception:
@@ -87,6 +89,7 @@ async def record(
 def to_dict(ev: AppointmentEvent) -> dict:
     changes = None
     if ev.changes_json:
+        # Bắt ValueError khi parse chuỗi JSON chi tiết thay đổi của sự kiện lịch hẹn bị lỗi, gán về None an toàn.
         try:
             changes = json.loads(ev.changes_json)
         except ValueError:
@@ -137,6 +140,7 @@ async def latest_events_map(db: AsyncSession, appointment_ids: Iterable[Any]) ->
 
 async def attach_last_events(db: AsyncSession, responses: list) -> list:
     """Gắn last_event vào danh sách AppointmentResponse (bỏ qua lỗi để không làm hỏng API danh sách)."""
+    # Bắt lỗi tải sự kiện gần nhất gắn vào danh sách lịch hẹn, chỉ log cảnh báo để API danh sách vẫn trả kết quả.
     try:
         events = await latest_events_map(db, [r.id for r in responses])
         for r in responses:

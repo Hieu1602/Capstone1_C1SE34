@@ -27,6 +27,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 export const App: React.FC = () => {
   const { isDark } = useThemeStore();
 
+  // Đồng bộ class dark trên thẻ gốc HTML theo trạng thái giao diện tối của ứng dụng mỗi khi người dùng chuyển chế độ.
   useEffect(() => {
     if (isDark) {
       document.documentElement.classList.add('dark');

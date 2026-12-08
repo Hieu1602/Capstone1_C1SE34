@@ -52,6 +52,7 @@ async def get_current_vitals(
                 time=None,
             )
         perms = await crud_house.get_user_permissions(db, house=house, user=current_user)
+        # Chặn truy cập chỉ số sức khỏe bằng lỗi 403 nếu thành viên chưa được chủ hộ cấp quyền theo dõi
         if not perms.get("can_view_health", True):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -78,6 +79,7 @@ async def get_latest_vitals(
 ):
     """Lấy chỉ số sinh hiệu mới nhất của một thiết bị."""
     vital = await crud_vital.get_latest(db, device_id=device_identifier)
+    # Trả về lỗi 404 nếu thiết bị được yêu cầu chưa từng ghi nhận dữ liệu sinh hiệu nào trong hệ thống
     if not vital:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -216,9 +218,11 @@ async def webhook_miband(
     """
     body_data: dict = {}
     if request.method == "POST":
+        # Đọc payload POST từ webhook dưới dạng JSON, tự động chuyển sang đọc form-data hoặc rỗng nếu sai định dạng
         try:
             body_data = await request.json()
         except Exception:
+            # Dự phòng đọc dữ liệu dạng form-data khi webhook không gửi JSON và trả về từ điển rỗng nếu thất bại
             try:
                 form = await request.form()
                 body_data = dict(form)
@@ -229,6 +233,7 @@ async def webhook_miband(
     final_hr = hr
     for key in ["heartRate", "heart_rate", "hr", "bpm", "rate", "heart"]:
         if key in body_data and body_data[key] is not None:
+            # Ép kiểu giá trị nhịp tim từ nhiều tên trường phổ biến sang số nguyên và bỏ qua nếu dữ liệu sai kiểu
             try:
                 final_hr = int(body_data[key])
                 break
@@ -239,6 +244,7 @@ async def webhook_miband(
     final_spo2 = spo2
     for key in ["spo2", "oxygen", "spO2", "o2"]:
         if key in body_data and body_data[key] is not None:
+            # Ép kiểu nồng độ oxy SpO2 từ nhiều tên khóa khác nhau sang số nguyên, bỏ qua nếu giá trị không hợp lệ
             try:
                 final_spo2 = int(body_data[key])
                 break
@@ -248,6 +254,7 @@ async def webhook_miband(
     # Trích xuất thiết bị
     target_device = body_data.get("device_id") or device_id or "XIAOMI_MI_BAND"
 
+    # Từ chối webhook từ vòng đeo tay với lỗi 400 nếu cả nhịp tim và nồng độ SpO2 đều bị thiếu
     if final_hr is None and final_spo2 is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

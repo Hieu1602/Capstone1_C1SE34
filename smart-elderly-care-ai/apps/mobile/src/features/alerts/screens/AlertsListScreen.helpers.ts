@@ -44,6 +44,7 @@ export const extractTagId = (
   notes: string | null | undefined,
   tag: 'MEMBER_ID' | 'HOUSE_ID'
 ): string | null => {
+  // Trả về null ngay khi chuỗi ghi chú cảnh báo bị rỗng để tránh lỗi chạy biểu thức chính quy trích xuất ID
   if (!notes) return null;
   const match = notes.match(new RegExp(`${tag}:([0-9a-fA-F-]+)`));
   return match ? match[1] : null;
@@ -52,6 +53,7 @@ export const extractTagId = (
 // Thu thập tập hợp ID thiết bị IoT thuộc người dùng và bệnh nhân
 export const collectDeviceIds = (iotDevices: any[] | undefined, patientsList: any[] | undefined): Set<string> => {
   const ids = new Set<string>();
+  // Chuẩn hóa mã id và device_id của thiết bị IoT về chữ thường rồi thêm vào tập hợp phục vụ lọc cảnh báo
   const addDevice = (d: any) => {
     if (d.id) ids.add(String(d.id).toLowerCase());
     if (d.device_id) ids.add(String(d.device_id).toLowerCase());

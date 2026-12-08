@@ -31,6 +31,7 @@ router = APIRouter()
 async def _get_group_or_404(db: AsyncSession, group_id: UUID) -> DeviceGroup:
     """Tra cứu nhóm khu vực theo UUID hoặc trả về HTTP 404 (Tách logic lặp lại từ lần 3 - Rule DRY)."""
     group = await crud_device_group.get_by_id(db, id=group_id)
+    # Trả lỗi HTTP 404 khi không tìm thấy nhóm khu vực thiết bị theo mã yêu cầu.
     if not group:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -65,6 +66,7 @@ async def list_device_groups(
 ):
     """Lấy danh sách tất cả các nhóm khu vực trong căn nhà hiện tại."""
     house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+    # Trả lỗi HTTP 404 nếu người dùng chưa có căn nhà nào để lấy danh sách nhóm.
     if not house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -90,6 +92,7 @@ async def create_device_group(
     3. Hỗ trợ gán ngay danh sách thiết bị ban đầu vào nhóm.
     """
     house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+    # Trả lỗi HTTP 404 khi người dùng chưa sở hữu căn nhà nào trước lúc tạo nhóm mới.
     if not house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -99,6 +102,7 @@ async def create_device_group(
     existing = await crud_device_group.get_by_house_and_name(
         db, house_id=house.id, name=group_in.name
     )
+    # Chặn trùng tên nhóm trong cùng căn nhà và trả lỗi HTTP 400 cho client.
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -147,6 +151,7 @@ async def update_device_group(
         existing = await crud_device_group.get_by_house_and_name(
             db, house_id=group.house_id, name=obj_in.name
         )
+        # Chặn cập nhật trùng tên với nhóm khác trong cùng căn nhà bằng mã lỗi HTTP 400.
         if existing and existing.id != group.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -183,12 +188,14 @@ async def assign_devices_to_group_body(
     """Gán thiết bị vào nhóm với body chứa group_id và device_ids."""
     raw_group_id = payload.get("group_id")
     device_ids = payload.get("device_ids", [])
+    # Kiểm tra thiếu tham số group_id khi gán thiết bị vào nhóm và trả lỗi HTTP 400.
     if not raw_group_id:
         raise HTTPException(status_code=400, detail="Thiếu group_id")
 
     group = await _get_group_or_404(db, UUID(str(raw_group_id)))
     parsed_dev_ids: List[UUID] = []
     for d in device_ids:
+        # Bắt lỗi ValueError, TypeError, AttributeError để bỏ qua mã thiết bị sai định dạng UUID khi gán nhóm.
         try:
             parsed_dev_ids.append(UUID(str(d)))
         except (ValueError, TypeError, AttributeError):

@@ -62,9 +62,11 @@ class FallKinematicsTests(unittest.TestCase):
         self.assertFalse(run(standing + lying_moving(30, 0.5)))
         self.assertTrue(run(standing + lying_moving(60, 0.5)))
 
+    # Kiểm thử trạng thái nằm ngủ không có pha rơi nhanh dù mô hình ML báo xác suất cao vẫn không báo ngã giả.
     def test_lying_with_high_ml_prob_does_not_false_alarm(self):
         # Đang nằm ngủ (không có pha rơi nhanh) dù ML dự đoán xác suất ngã cao vẫn không báo ngã
         class AlwaysFallML:
+            # Hàm giả lập bộ phân loại ML luôn trả xác suất ngã 95% để kiểm chứng bộ lọc động học chống báo giả.
             def predict_proba(self, _feats):
                 return [[0.05, 0.95]]
 
@@ -80,6 +82,7 @@ class FallKinematicsTests(unittest.TestCase):
             fired = fired or is_fall
         self.assertFalse(fired)
 
+    # Kiểm thử trường hợp ngã nằm nghiêng bị khuất một bên vai hông vẫn giữ trạng thái nằm và xác nhận ngã đúng.
     def test_occluded_side_while_lying_flat_still_confirms_fall(self):
         # Khi ngã nằm nghiêng bị khuất 1 bên vai/hông, góc cột sống và aspect_ratio >= 1.8 vẫn giữ trạng thái nằm để xác nhận ngã
         kps = [(0.0, 0.0, 0.0)] * 17

@@ -80,11 +80,13 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
        undefined);
   const [selectedPatientId, setSelectedPatientId] = useState<any>(initialPatientId);
 
+  // Tải danh sách bệnh nhân và kiểm tra quyền người dùng khi màn hình nhắc thuốc khởi tạo
   useEffect(() => {
     fetchPatientsList?.();
     fetchMyPermissions().finally(() => setCheckingPerms(false));
   }, []);
 
+  // Đồng bộ bệnh nhân đang chọn theo tham số patientId truyền qua route khi điều hướng tới
   useEffect(() => {
     if (route?.params?.patientId && String(route.params.patientId) !== String(selectedPatientId)) {
       setSelectedPatientId(route.params.patientId);
@@ -98,6 +100,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   );
   const effectivePatientId = currentPatient?.id || currentPatient?.elderly_id || selectedPatientId;
 
+  // Tự động tải lịch nhắc thuốc khi đổi bệnh nhân và bỏ qua nếu tài khoản chưa có nhà
   useEffect(() => {
     if (hasNoHouse) return;
     if (effectivePatientId) {
@@ -123,6 +126,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const canManageRecords = isOwnerOrAdmin || Boolean(permissions?.can_manage_records);
   // Đơn thuốc là chỉ định y khoa: chỉ bác sĩ phụ trách được thêm/sửa/xóa. Chủ nhà & người nhà chỉ xem.
   const canEditPrescriptions = userRole === 'doctor' || role === 'doctor';
+  // Hiển thị cảnh báo chỉ bác sĩ mới có quyền sửa đơn thuốc khi người nhà nhấn thao tác chỉnh sửa
   const showPrescriptionViewOnly = () =>
     LocalizedAlert.alert(
       'Chỉ bác sĩ được thay đổi đơn thuốc',
@@ -142,6 +146,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const [selectedDoseSlot, setSelectedDoseSlot] = useState<DoseSlotGroup<ReminderItem> | null>(null);
   const autoOpenedRxRef = useRef(false);
 
+  // Tự động mở đúng nhóm đơn thuốc bác sĩ theo chẩn đoán truyền qua route params khi có dữ liệu
   useEffect(() => {
     if (!route?.params?.openPrescription) {
       autoOpenedRxRef.current = false;
@@ -176,7 +181,9 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const [isAddMedModalVisible, setAddMedModalVisible] = useState(false);
   const [timePickerTarget, setTimePickerTarget] = useState<{ medId: string; session: 'MORNING' | 'NOON' | 'EVENING' } | null>(null);
   const [diagnosis, setDiagnosis] = useState('');
+  // Chuyển đối tượng Date thành chuỗi ngày YYYY-MM-DD theo giờ địa phương để tránh lệch múi giờ UTC.
   const toLocalYMD = (d: Date) => {
+    // Đệm số 0 vào đầu các số dưới 10 nhằm chuẩn hóa định dạng ngày tháng đủ hai chữ số.
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   };
@@ -190,12 +197,14 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   const [datePickerTarget, setDatePickerTarget] = useState<'START' | 'END' | null>(null);
   const [datePickerMonth, setDatePickerMonth] = useState<Date>(() => new Date());
 
+  // Định dạng chuỗi ngày ISO sang chuẩn DD/MM/YYYY để hiển thị hoặc trả về nhãn nhắc chọn ngày nếu thiếu.
   const formatDisplayDateVN = (isoDate: string) => {
     const parts = (isoDate || '').split('-');
     if (parts.length !== 3) return isoDate || 'Chọn ngày';
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   };
 
+  // Mở bộ chọn ngày bắt đầu hoặc kết thúc đơn thuốc, đồng bộ tháng lịch theo ngày hợp lệ hiện tại.
   const openPrescriptionDatePicker = (target: 'START' | 'END') => {
     const raw = target === 'START' ? startDate : endDate;
     const parsed = raw ? new Date(raw) : new Date();
@@ -215,6 +224,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
   ]);
   const [isSavingPrescription, setIsSavingPrescription] = useState(false);
 
+  // Thêm một dòng thuốc mới với liều lượng và buổi sáng mặc định vào danh sách kê đơn tạm thời.
   const handleAddMedItem = () => {
     setMedList((prev) => [
       ...prev,
@@ -229,11 +239,13 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     ]);
   };
 
+  // Xóa một thuốc khỏi đơn nháp nhưng luôn giữ lại tối thiểu một dòng thuốc để tránh đơn rỗng.
   const handleRemoveMedItem = (id: string) => {
     if (medList.length <= 1) return;
     setMedList((prev) => prev.filter((m) => m.id !== id));
   };
 
+  // Cập nhật giá trị trường thông tin bất kỳ cho đúng thuốc đang chỉnh sửa trong danh sách đơn nháp.
   const handleUpdateMedItem = (id: string, field: keyof PrescriptionMedDraft, value: any) => {
     setMedList((prev) =>
       prev.map((m) => (m.id === id ? { ...m, [field]: value } : m))
@@ -246,6 +258,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     EVENING: '20:00',
   };
 
+  // Bật tắt buổi uống của thuốc, giữ ít nhất một buổi và gán giờ mặc định cho buổi mới chọn.
   const handleToggleMedSession = (id: string, session: 'MORNING' | 'NOON' | 'EVENING') => {
     setMedList((prev) =>
       prev.map((m) => {
@@ -268,6 +281,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     );
   };
 
+  // Tự động tính và cập nhật ngày kết thúc đơn thuốc bằng cách cộng số ngày điều trị vào ngày bắt đầu.
   const handleSetDurationDays = (days: number) => {
     const [y, m, d] = (startDate || '').split('-').map(Number);
     const start = y && m && d ? new Date(y, m - 1, d) : new Date();
@@ -276,27 +290,32 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     setEndDate(toLocalYMD(end));
   };
 
+  // Kiểm tra quyền chỉnh sửa, hợp lệ dữ liệu đơn thuốc rồi gửi API tạo đơn thuốc điều trị mới cho bệnh nhân.
   const handleSavePrescription = async () => {
     if (!canEditPrescriptions) {
       showPrescriptionViewOnly();
       return;
     }
     const diagTrimmed = diagnosis.trim();
+    // Chặn lưu đơn thuốc khi tên bệnh hoặc chẩn đoán điều trị còn trống và cảnh báo người dùng nhập đủ.
     if (!diagTrimmed) {
       LocalizedAlert.alert('Thiếu thông tin', 'Vui lòng nhập Tên bệnh / Chẩn đoán điều trị.');
       return;
     }
+    // Ngăn lưu đơn thuốc có ngày kết thúc sớm hơn ngày bắt đầu để đảm bảo khoảng thời gian hợp lệ.
     if (startDate && endDate && endDate < startDate) {
       LocalizedAlert.alert('Ngày không hợp lệ', 'Ngày kết thúc không được nhỏ hơn ngày bắt đầu.');
       return;
     }
     const emptyMed = medList.find((m) => !m.name.trim());
+    // Chặn gửi đơn khi còn thuốc chưa nhập tên và hàm lượng nhằm tránh tạo bản ghi thiếu thông tin.
     if (emptyMed) {
       LocalizedAlert.alert('Thiếu thông tin', 'Vui lòng nhập tên & hàm lượng cho tất cả các loại thuốc trong đơn.');
       return;
     }
 
     setIsSavingPrescription(true);
+    // Gọi API tạo đơn thuốc điều trị, bắt lỗi mạng hoặc máy chủ và tắt trạng thái đang lưu ở finally.
     try {
       await remindersApi.createPrescription({
         diagnosis: diagTrimmed,
@@ -344,6 +363,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
 
   const [deletingRxId, setDeletingRxId] = useState<string | null>(null);
 
+  // Kiểm tra quyền xóa, chặn thao tác trùng khi đang xóa rồi hiển thị hộp thoại xác nhận xóa đơn thuốc.
   const handleDeletePrescription = (rx: any) => {
     if (!canEditPrescriptions || deletingRxId) {
       if (!canEditPrescriptions) showPrescriptionViewOnly();
@@ -360,6 +380,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
           style: 'destructive',
           onPress: async () => {
             setDeletingRxId(rxIdStr);
+            // Gọi API xóa đơn thuốc và tải lại nhắc nhở, báo lỗi nếu thất bại rồi xóa cờ đang xử lý.
             try {
               await remindersApi.deletePrescription(rxIdStr, effectivePatientId);
               await fetchReminders(effectivePatientId);
@@ -374,6 +395,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     );
   };
 
+  // Kiểm tra quyền chỉnh sửa rồi mở hộp thoại xác nhận trước khi xóa một cữ thuốc của bệnh nhân.
   const handleDeleteMedication = (med: ReminderItem) => {
     if (!canEditPrescriptions) {
       showPrescriptionViewOnly();
@@ -388,6 +410,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
           text: 'Xóa',
           style: 'destructive',
           onPress: async () => {
+            // Gọi API xóa cữ thuốc và đồng bộ lại danh sách nhắc nhở, hiển thị cảnh báo nếu xóa thất bại.
             try {
               await remindersApi.delete(med.id, effectivePatientId);
               await fetchReminders(effectivePatientId);
@@ -408,6 +431,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     await markMedicationTaken(id, nextState, nextState ? timeStr : undefined, effectivePatientId);
+    // Hiển thị thông báo xác nhận đã uống thuốc kèm giờ thực tế hoặc thông báo hoàn tác về trạng thái chưa uống.
     if (nextState) {
       LocalizedAlert.alert('Đã xác nhận', `Đã đánh dấu uống thuốc "${med.name}" lúc ${timeStr} cho ${patientDisplayName}.`);
     } else {
@@ -442,14 +466,17 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }, [defaultCameraId, setCachedSpeakerEnabled, setCachedSpeakerVolume])
   );
 
+  // Đồng bộ state âm lượng loa cục bộ mỗi khi giá trị cache âm lượng của camera thay đổi.
   useEffect(() => {
     if (typeof cachedSpeakerVolume === 'number') setSpeakerVolume(cachedSpeakerVolume);
   }, [cachedSpeakerVolume]);
 
+  // Đồng bộ trạng thái bật tắt loa nhắc nhở cục bộ khi giá trị cấu hình cache của camera cập nhật.
   useEffect(() => {
     if (typeof cachedSpeakerEnabled === 'boolean') setHubVoiceReminderEnabled(cachedSpeakerEnabled);
   }, [cachedSpeakerEnabled]);
 
+  // Tăng số thứ tự chống ghi đè, lưu cache cục bộ và gửi mức âm lượng mới lên loa camera.
   const persistSpeakerVolume = (vol: number) => {
     speakerRequestSeq.current += 1;
     setCachedSpeakerVolume(defaultCameraId, vol);
@@ -479,7 +506,9 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     })
   ).current;
 
+  // Kiểm tra loa Hub đã bật rồi phát thử câu nhắc uống thuốc bằng giọng nói lên loa camera.
   const handleTestVoiceSpeaker = async () => {
+    // Chặn phát thử giọng nói khi loa thông minh Hub đang tắt và nhắc người dùng gạt bật tính năng trước.
     if (!hubVoiceReminderEnabled) {
       LocalizedAlert.alert('Loa đang tắt', 'Vui lòng gạt bật tính năng phát qua Loa thông minh Hub trước.');
       return;
@@ -491,6 +520,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
       : `Xin chào ${patientDisplayName}, loa nhắc nhở giọng nói tiếng Việt trên camera đang hoạt động bình thường.`;
 
     setIsPlayingTestVoice(true);
+    // Gửi lệnh phát giọng nói qua loa camera, bắt lỗi kết nối hoặc phản hồi API và tắt trạng thái đang phát.
     try {
       await cameraApi.speak(textNotice, defaultCameraId, true, speakerVolume);
       LocalizedAlert.alert('Loa camera đã phát', `📢 "${textNotice}"`);
@@ -502,6 +532,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
     }
   };
 
+  // Phân loại chuỗi giờ uống thuốc thành bốn buổi sáng, trưa, chiều hoặc tối để nhóm hiển thị theo khung giờ.
   const getMedSessionKey = (timeStr?: string): 'MORNING' | 'NOON' | 'AFTERNOON' | 'EVENING' => {
     const h = parseInt(String(timeStr || '8').split(':')[0] || '8', 10);
     if (Number.isNaN(h) || h < 11) return 'MORNING';
@@ -811,6 +842,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
             <Switch
               value={hubVoiceReminderEnabled}
               onValueChange={(val) => {
+                // Chặn người dùng không phải chủ hộ hoặc chưa được ủy quyền thay đổi cấu hình bật tắt loa nhắc nhở.
                 if (!canManageRecords) {
                   LocalizedAlert.alert('Không có quyền thay đổi', 'Chỉ Chủ hộ hoặc người được ủy quyền mới có thể cấu hình loa nhắc nhở.');
                   return;

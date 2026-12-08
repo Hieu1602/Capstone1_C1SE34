@@ -43,16 +43,20 @@ async def _resolve_house(db: AsyncSession, house_id: str, current_user: User) ->
     """Xử lý tra cứu căn nhà hỗ trợ cả 'current', ID số hoặc UUID với tốc độ tối ưu 1 truy vấn."""
     is_current = house_id in ("current", "1", "default", "me")
     if not is_current:
+        # Thử ép kiểu house_id sang UUID để truy vấn trực tiếp và kiểm tra quyền thành viên ACTIVE, bỏ qua ValueError để fallback.
         try:
             house_uuid = UUID(house_id)
             house = await crud_house.get_by_id(db, id=house_uuid)
+            # Kiểm tra căn nhà có tồn tại không, trả về lỗi HTTP 404 nếu không tìm thấy bản ghi phù hợp
             if not house:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Căn nhà không tồn tại.",
                 )
+            # Kiểm tra quyền truy cập của người dùng không phải admin hoặc chủ nhà, chặn bằng HTTP 403 nếu không hợp lệ
             if current_user.role != "admin" and house.owner_id != current_user.id:
                 member = await crud_house.get_member_by_user(db, house_id=house.id, user_id=current_user.id)
+                # Chặn truy cập với mã HTTP 403 nếu người dùng chưa là thành viên hoặc trạng thái thành viên không phải ACTIVE
                 if not member or member.status != "ACTIVE":
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
@@ -139,6 +143,7 @@ async def get_current_house(
 ):
     """Lấy thông tin căn nhà hiện tại của người dùng."""
     house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+    # Kiểm tra người dùng có căn nhà mặc định hay không, trả về HTTP 404 nếu chưa tham gia căn nhà nào.
     if not house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -156,6 +161,7 @@ async def update_current_house_mode(
     """Chuyển đổi chế độ an ninh: HOME, AWAY, DISARM, ALARM, PRIVACY."""
     valid_modes = {"HOME", "AWAY", "DISARM", "ALARM", "PRIVACY"}
     normalized_mode = mode_in.mode.upper().strip()
+    # Kiểm tra chế độ an ninh có nằm trong danh sách hợp lệ không, trả về HTTP 400 nếu sai giá trị.
     if normalized_mode not in valid_modes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -163,6 +169,7 @@ async def update_current_house_mode(
         )
 
     house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+    # Kiểm tra người dùng có căn nhà hợp lệ trước khi đổi chế độ an ninh, trả về HTTP 404 nếu không tìm thấy.
     if not house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -179,6 +186,7 @@ async def update_current_house(
 ):
     """Cập nhật tên căn nhà hoặc địa chỉ."""
     house = await crud_house.get_or_create_default_house(db, owner_id=current_user.id)
+    # Kiểm tra căn nhà hiện tại có tồn tại trước khi cập nhật tên hoặc địa chỉ, trả về HTTP 404 nếu thiếu.
     if not house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -222,6 +230,7 @@ async def get_my_house_permissions(
 
     target_uuid = None
     if house_id not in ("current", "1", "default", "me"):
+        # Thử chuyển house_id sang UUID để lọc đúng căn nhà khi lấy quyền hạn, bỏ qua ValueError nếu tham số không phải UUID.
         try:
             target_uuid = UUID(house_id)
         except ValueError:
@@ -297,9 +306,11 @@ async def list_house_members(
     """
     Lấy danh sách tất cả thành viên trong gia đình kèm theo quyền hạn chi tiết.
     """
+    # Tra cứu căn nhà khi lấy danh sách thành viên, bắt riêng lỗi HTTP 404 để trả về mảng rỗng cho người dùng mới.
     try:
         house = await _resolve_house(db, house_id, current_user)
     except HTTPException as e:
+        # Bắt mã lỗi HTTP 404 khi nhà chưa tồn tại để trả về danh sách thành viên rỗng thay vì báo lỗi
         if e.status_code == status.HTTP_404_NOT_FOUND:
             return []
         raise e
@@ -377,6 +388,7 @@ async def add_house_member(
                     }
                 }, ensure_ascii=False)
                 for client_ws in list(alert_clients):
+                    # Gửi thông báo WebSocket khi thêm thành viên mới và dọn dẹp socket lỗi ra khỏi danh sách alert_clients
                     try:
                         await client_ws.send_text(ws_payload)
                     except Exception:
@@ -387,12 +399,14 @@ async def add_house_member(
 
             # Gửi Push Notification qua FCM nếu thành viên đã có FCM Token
             if target_user and getattr(target_user, "fcm_token", None):
+                # Khởi tạo dịch vụ FCM từ file cấu hình để gửi thông báo đẩy khi thêm thành viên mới vào căn nhà
                 try:
                     from app.services.notification.fcm_service import FCMService
                     from app.core.config import settings
                     from pathlib import Path
                     fcm = FCMService()
                     cred_path = Path(settings.FCM_SERVICE_ACCOUNT_PATH)
+                    # Kiểm tra file chứng chỉ FCM có tồn tại trước khi khởi tạo và gửi thông báo đẩy tới thiết bị thành viên
                     if cred_path.exists():
                         fcm.initialize(str(cred_path))
                         fcm.send_alert(
@@ -443,6 +457,7 @@ async def update_member_permissions(
     """
     house = await _resolve_house(db, house_id, current_user)
 
+    # Chặn cập nhật phân quyền thành viên bằng HTTP 403 nếu người gọi không phải quản trị viên hoặc chủ sở hữu căn nhà.
     if current_user.role != "admin" and house.owner_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -480,6 +495,7 @@ async def remove_house_member(
 
     # Tra cứu member
     member = await crud_house.get_member_by_id(db, house_id=house.id, member_id=member_id)
+    # Kiểm tra bản ghi thành viên cần xóa có thuộc căn nhà hay không, trả về HTTP 404 nếu không tồn tại.
     if not member:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -491,6 +507,7 @@ async def remove_house_member(
     is_self = (member.user_id == current_user.id)
     is_admin = (current_user.role == "admin")
 
+    # Chặn thao tác xóa thành viên với HTTP 403 nếu người gọi không phải chủ nhà, admin hoặc chính thành viên tự rời.
     if not (is_owner or is_self or is_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -515,6 +532,7 @@ async def remove_house_member(
             }
         }, ensure_ascii=False)
         for client_ws in list(alert_clients):
+            # Gửi sự kiện WebSocket thông báo thành viên bị xóa tới từng client và bỏ qua nếu kết nối gửi bị lỗi
             try:
                 await client_ws.send_text(ws_payload)
             except Exception:
@@ -559,12 +577,14 @@ async def get_house_invite_code(
     Lấy mã mời tham gia căn nhà với thời gian hiệu lực 10 phút tính từ lúc bấm mở.
     """
     house = await _resolve_house(db, house_id, current_user)
+    # Kiểm tra căn nhà có tồn tại trước khi sinh mã mời 10 phút, trả về HTTP 404 nếu không tìm thấy.
     if not house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Không tìm thấy căn nhà.",
         )
     code = f"CARE-{uuid4().hex[:4].upper()}"
+    # Lưu mã mời ngẫu nhiên vào Redis trong 10 phút, fallback sang thuật toán băm theo thời gian nếu Redis gặp lỗi.
     try:
         from app.core.database import get_redis
 
@@ -595,6 +615,7 @@ async def join_house_by_code(
     """
     import re
     raw_code = str(payload.get("code") or payload.get("invite_code") or "").strip()
+    # Chặn yêu cầu tham gia nhà với HTTP 400 nếu người dùng gửi mã mời hoặc liên kết rỗng.
     if not raw_code:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -604,6 +625,7 @@ async def join_house_by_code(
     target_house: Optional[House] = None
     uuid_match = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", raw_code)
     if uuid_match:
+        # Thử tra cứu căn nhà theo UUID từ mã mời, gán None nếu lỗi để chuyển sang tìm theo mã 4 ký tự
         try:
             target_house = await crud_house.get_by_id(db, id=UUID(uuid_match.group(0)))
         except Exception:
@@ -647,9 +669,11 @@ async def join_house_by_code(
                     if clean_hid.endswith(suffix.lower()) or str(h.id).lower().endswith(suffix.lower()):
                         target_house = h
                         break
+            # Dùng căn nhà đầu tiên làm phương án dự phòng và trả lỗi HTTP 404 nếu mã mời sai hoặc hết hạn
             if not target_house and all_houses:
                 target_house = all_houses[0]
 
+    # Trả về HTTP 404 khi không tìm thấy căn nhà tương ứng từ UUID, Redis hoặc mã xoay vòng 10 phút đã hết hạn.
     if not target_house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -730,6 +754,7 @@ async def join_house_by_code(
                     }
                 }, ensure_ascii=False)
                 for client_ws in list(alert_clients):
+                    # Gửi WebSocket thông báo yêu cầu tham gia nhà bằng mã mời và gỡ socket lỗi khỏi alert_clients nếu thất bại
                     try:
                         await client_ws.send_text(ws_payload)
                     except Exception:
@@ -792,6 +817,7 @@ async def respond_to_house_invite(
     - action = 'reject': xóa bản ghi lời mời.
     """
     parsed_uuid = None
+    # Thử chuyển member_id sang UUID khi phản hồi lời mời, bỏ qua lỗi định dạng để tìm dự phòng theo user_id.
     try:
         parsed_uuid = UUID(member_id)
     except Exception:
@@ -822,9 +848,11 @@ async def respond_to_house_invite(
             if m.status == "PENDING_MEMBER_CONFIRM":
                 member = m
                 break
+    # Chọn bản ghi thành viên đầu tiên làm phương án dự phòng nếu không khớp UUID hoặc trạng thái chờ xác nhận.
     if not member and members_list:
         member = members_list[0]
 
+    # Trả về HTTP 404 nếu tài khoản hiện tại không có lời mời tham gia căn nhà nào khớp với yêu cầu.
     if not member:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -888,6 +916,7 @@ async def respond_to_house_invite(
                 }
             }, ensure_ascii=False)
             for client_ws in list(alert_clients):
+                # Gửi WebSocket khi phản hồi chấp nhận lời mời vào nhà và gỡ bỏ socket hỏng khỏi danh sách alert_clients
                 try:
                     await client_ws.send_text(ws_payload)
                 except Exception:
@@ -950,6 +979,7 @@ async def respond_to_house_invite(
                 }
             }, ensure_ascii=False)
             for client_ws in list(alert_clients):
+                # Gửi WebSocket khi từ chối lời mời tham gia nhà và loại bỏ socket ngắt kết nối khỏi alert_clients
                 try:
                     await client_ws.send_text(ws_payload)
                 except Exception:
@@ -990,9 +1020,11 @@ async def respond_to_join_request(
         if m.status == "PENDING_OWNER_CONFIRM":
             member = m
             break
+    # Chọn yêu cầu tham gia đầu tiên tìm được nếu không có bản ghi nào đang ở trạng thái chờ chủ hộ duyệt.
     if not member and members_list:
         member = members_list[0]
 
+    # Kiểm tra yêu cầu xin vào nhà và thông tin căn nhà có tồn tại trước khi duyệt, trả về HTTP 404 nếu thiếu.
     if not member or not member.house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1045,6 +1077,7 @@ async def respond_to_join_request(
         await db.commit()
         if approved_inc:
             await db.refresh(approved_inc)
+            # Phát sự kiện WebSocket thông báo yêu cầu tham gia nhà đã được duyệt, bỏ qua lỗi để không gián đoạn phản hồi
             try:
                 from app.api.websockets.vitals_ws import alert_clients
                 ws_payload = json.dumps({
@@ -1061,6 +1094,7 @@ async def respond_to_join_request(
                     }
                 }, ensure_ascii=False)
                 for client_ws in list(alert_clients):
+                    # Gửi thông báo WebSocket phê duyệt yêu cầu gia nhập nhà và dọn socket ngắt kết nối khỏi danh sách alert_clients
                     try:
                         await client_ws.send_text(ws_payload)
                     except Exception:
@@ -1087,6 +1121,7 @@ async def respond_to_join_request(
         await db.commit()
         if reject_inc:
             await db.refresh(reject_inc)
+            # Phát sự kiện WebSocket thông báo yêu cầu tham gia nhà bị từ chối, bỏ qua lỗi kết nối từ client
             try:
                 from app.api.websockets.vitals_ws import alert_clients
                 ws_payload = json.dumps({
@@ -1103,6 +1138,7 @@ async def respond_to_join_request(
                     }
                 }, ensure_ascii=False)
                 for client_ws in list(alert_clients):
+                    # Gửi thông báo WebSocket từ chối yêu cầu gia nhập nhà và xóa socket hỏng khỏi danh sách alert_clients
                     try:
                         await client_ws.send_text(ws_payload)
                     except Exception:

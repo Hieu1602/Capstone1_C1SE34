@@ -83,6 +83,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
         setError(null);
         const clean = draftPhone.trim();
         const validation = validatePhoneNumber(clean);
+        // Chặn gửi yêu cầu OTP nếu số điện thoại sai định dạng hoặc không chuẩn hóa được theo chuẩn hợp lệ
         if (!validation.isValid || !validation.formattedPhone) {
             setError(validation.message || "Số điện thoại không hợp lệ.");
             return;
@@ -101,6 +102,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
         }
 
         setIsLoading(true);
+        // Gửi yêu cầu OTP cho số mới, chuyển sang bước nhập mã và bắt lỗi API nếu server từ chối gửi
         try {
             await authApi.requestOtp(newTarget);
             setNormalizedTargetPhone(newTarget);
@@ -123,6 +125,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
         if (countdown > 0 || isLoading) return;
         setError(null);
         setIsLoading(true);
+        // Gửi lại mã OTP khi hết thời gian chờ và bắt lỗi phản hồi API để hiển thị thông báo chi tiết
         try {
             await authApi.requestOtp(normalizedTargetPhone);
             setCountdown(60);
@@ -141,14 +144,17 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
     const handleConfirmOtp = async () => {
         setError(null);
         const cleanOtp = otpCode.trim();
+        // Chặn gọi API xác thực nếu mã OTP nhập vào không phải chuỗi đúng 6 chữ số hợp lệ
         if (!/^\d{6}$/.test(cleanOtp)) {
             setError("Mã OTP phải gồm đúng 6 chữ số.");
             return;
         }
 
         setIsLoading(true);
+        // Gọi callback lưu số điện thoại mới kèm OTP và bắt lỗi API hoặc OTP sai để báo cho người dùng
         try {
             const success = await onSave(normalizedTargetPhone, cleanOtp);
+            // Khi lưu số điện thoại thành công thì hiện hộp thoại xác nhận cho người dùng rồi đóng modal chỉnh sửa
             if (success) {
                 Alert.alert(
                     "Thành công",
@@ -200,6 +206,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                                 },
                             ]}
                             onPress={() => {
+                                // Ở nút quay lại, nếu đang ở bước nhập OTP thì lùi về bước nhập số thay vì đóng hẳn modal
                                 if (step === "OTP") {
                                     setStep("PHONE");
                                     setError(null);
@@ -299,6 +306,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                                         value={draftPhone}
                                         onChangeText={(val) => {
                                             setDraftPhone(val);
+                                            // Xóa thông báo lỗi cũ ngay khi người dùng chỉnh sửa lại số điện thoại mới để tránh gây hiểu nhầm
                                             if (error) setError(null);
                                         }}
                                         style={[
@@ -401,6 +409,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                                         onChangeText={(val) => {
                                             const cleanVal = val.replace(/[^0-9]/g, "").slice(0, 6);
                                             setOtpCode(cleanVal);
+                                            // Xóa thông báo lỗi OTP cũ ngay khi người dùng nhập lại mã xác thực để giữ giao diện sạch
                                             if (error) setError(null);
                                         }}
                                         style={[
@@ -486,6 +495,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                                     },
                                 ]}
                                 onPress={() => {
+                                    // Ở nút hủy bên dưới, quay lại bước nhập số nếu đang nhập OTP hoặc đóng modal nếu ở bước đầu
                                     if (step === "OTP") {
                                         setStep("PHONE");
                                         setError(null);

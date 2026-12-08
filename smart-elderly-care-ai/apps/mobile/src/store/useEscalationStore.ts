@@ -1,3 +1,4 @@
+// Store Zustand quản lý cấu hình tự động gọi khẩn cấp và trạng thái modal đếm ngược leo thang sự cố
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isDoctorSession } from '../services/emergency';
@@ -37,6 +38,7 @@ export const useEscalationStore = create<EscalationStoreState>((set, get) => ({
   isLoaded: false,
 
   loadSettings: async () => {
+    // Đọc cấu hình bật tắt và thời gian trễ tự gọi khẩn cấp từ AsyncStorage, fallback về mặc định nếu lỗi đọc
     try {
       const [enabledStr, delayStr] = await Promise.all([
         AsyncStorage.getItem(AUTO_ESCALATION_KEY),
@@ -54,6 +56,7 @@ export const useEscalationStore = create<EscalationStoreState>((set, get) => ({
 
   setAutoCallEnabled: async (enabled: boolean) => {
     set({ autoCallEnabled: enabled });
+    // Lưu trạng thái bật hoặc tắt tự gọi khẩn cấp xuống AsyncStorage và bỏ qua lỗi ghi bộ nhớ cục bộ
     try {
       await AsyncStorage.setItem(AUTO_ESCALATION_KEY, String(enabled));
     } catch {}
@@ -62,6 +65,7 @@ export const useEscalationStore = create<EscalationStoreState>((set, get) => ({
   setAutoCallDelaySec: async (seconds: number) => {
     const valid = Math.max(10, Math.min(300, seconds));
     set({ autoCallDelaySec: valid });
+    // Lưu thời gian trễ đếm ngược tự gọi khẩn cấp đã giới hạn 10-300 giây xuống AsyncStorage, bỏ qua lỗi bộ nhớ
     try {
       await AsyncStorage.setItem(AUTO_ESCALATION_DELAY_KEY, String(valid));
     } catch {}

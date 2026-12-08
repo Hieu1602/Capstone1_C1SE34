@@ -27,6 +27,7 @@ export function isAppointmentOverdue(
   status?: string | null,
   nowMs: number = Date.now()
 ): boolean {
+  // Bỏ qua lịch chưa ở trạng thái sắp tới hoặc thiếu giờ hẹn để không gắn nhầm quá hạn.
   if (!isUpcomingAppointmentStatus(status) || !scheduledAt) return false;
   const t = new Date(scheduledAt).getTime();
   return !isNaN(t) && nowMs - t > OVERDUE_GRACE_MS;
@@ -87,6 +88,7 @@ export function isHomeVisitType(visitType?: string | null): boolean {
 
 // Định dạng đối tượng Date thành chuỗi ngày giờ chuẩn cho thẻ input datetime-local.
 export function formatLocalDatetimeInput(date: Date): string {
+  // Đệm số 0 vào trước số có một chữ số để định dạng chuẩn ngày giờ cục bộ.
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
@@ -111,6 +113,7 @@ export function hasAppointmentSlotConflict(params: {
 
   return appointments.some((apt) => {
     if (excludeAppointmentId && apt.id === excludeAppointmentId) return false;
+    // Loại bỏ các lịch đã hoàn thành hoặc đã hủy khỏi phép kiểm tra trùng khung giờ khám.
     if (!isUpcomingAppointmentStatus(apt.status)) return false;
 
     const exStartMs = new Date(apt.scheduled_at).getTime();
@@ -217,6 +220,7 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /** Lấy mã lịch khám từ notes của Incident: "...|APT:<uuid>" hoặc notes chỉ gồm đúng 1 uuid */
 export function extractAppointmentId(notes?: string | null): string | null {
+  // Trả về null ngay khi ghi chú rỗng để tránh lỗi tách biểu thức chính quy tìm mã lịch.
   if (!notes) return null;
   const tagged = notes.match(/APT:([0-9a-f-]{36})/i);
   if (tagged && UUID_RE.test(tagged[1])) return tagged[1];

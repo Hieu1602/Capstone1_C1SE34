@@ -1,3 +1,4 @@
+// Component popover chọn nhanh tháng, năm hoặc quay về tháng hiện tại cho bộ lọc thống kê
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 
@@ -35,6 +36,7 @@ export const MonthYearPopover: React.FC<MonthYearPopoverProps> = ({
   const [viewYear, setViewYear] = useState(selectedYear);
   const [showYearGrid, setShowYearGrid] = useState(false);
 
+  // Đồng bộ lại năm đang xem và đóng lưới chọn năm mỗi khi popover được mở lại
   useEffect(() => {
     if (isOpen) {
       setViewYear(selectedYear);
@@ -42,13 +44,16 @@ export const MonthYearPopover: React.FC<MonthYearPopoverProps> = ({
     }
   }, [isOpen, selectedYear]);
 
+  // Đăng ký và dọn dẹp sự kiện click ngoài hoặc nhấn phím Esc để tự đóng popover
   useEffect(() => {
     if (!isOpen) return;
+    // Đóng popover ngay khi người dùng nhấp chuột ra ngoài vùng DOM của bộ chọn tháng năm
     const handleClickOutside = (e: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
         onClose();
       }
     };
+    // Đóng popover khi người dùng nhấn phím Escape để hỗ trợ thao tác nhanh bằng bàn phím
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -60,6 +65,7 @@ export const MonthYearPopover: React.FC<MonthYearPopoverProps> = ({
     };
   }, [isOpen, onClose]);
 
+  // Ngừng render DOM của popover khi trạng thái đang đóng để tránh tính toán ngày giờ thừa
   if (!isOpen) return null;
 
   const now = new Date();

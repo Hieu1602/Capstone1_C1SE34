@@ -11,12 +11,14 @@ export function useCameraFullscreen(active: boolean) {
     const browserRequest = useRef<Promise<void>>(Promise.resolve());
     // Tuần tự hóa khóa/khôi phục khi người dùng mở rồi đóng liên tiếp.
     const orientationQueue = useRef<Promise<void>>(Promise.resolve());
+    // Tự động thoát toàn màn hình và xóa cờ yêu cầu khi màn hình camera ngừng hoạt động
     useEffect(() => {
         if (!active) {
             requested.current = false;
             setFullscreen(false);
         }
     }, [active]);
+    // Khóa màn hình xoay ngang khi vào toàn màn hình và tuần tự khôi phục hướng cũ khi thoát
     useEffect(() => {
         if (!fullscreen) return;
         let disposed = false;
@@ -46,6 +48,7 @@ export function useCameraFullscreen(active: boolean) {
             });
         orientationQueue.current = rotation;
         void rotation.catch(() => {});
+        // Đồng bộ state thoát toàn màn hình khi người dùng nhấn ESC thoát fullscreen trên trình duyệt web
         const onExit = () => {
             if (document.fullscreenElement) browserEntered.current = true;
             else if (browserEntered.current) {

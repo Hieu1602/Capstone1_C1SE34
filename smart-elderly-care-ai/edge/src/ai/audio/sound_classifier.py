@@ -124,9 +124,11 @@ class SoundClassifier:
                     self._keyword_spotter.load_model()
                 return
 
+        # Thử nạp tflite_runtime nhẹ trước rồi fallback sang tensorflow.lite hoặc báo lỗi nếu thiếu cả hai runtime.
         try:
             import tflite_runtime.interpreter as tflite  # type: ignore
         except ImportError:
+            # Thử nạp TensorFlow Lite làm phương án dự phòng khi thiếu tflite_runtime và báo lỗi nếu cả hai đều thiếu.
             try:
                 import tensorflow as tf  # type: ignore
                 tflite = tf.lite
@@ -156,6 +158,7 @@ class SoundClassifier:
 
     def classify(self, audio_chunk: np.ndarray) -> List[tuple]:
         """Phân loại đoạn âm thanh PCM 16kHz mono float32 -> list (class_name, score)."""
+        # Chặn suy luận khi chưa nạp model ONNX hoặc TFLite nhằm tránh lỗi tham chiếu rỗng lúc phân loại âm thanh.
         if self._ort_session is None and self._interpreter is None:
             raise RuntimeError("Model chưa load. Gọi load_model() trước.")
 
@@ -226,6 +229,7 @@ class SoundClassifier:
         self._running = True
         chunk_size = int(self.sample_rate * self.chunk_duration)
 
+        # Bắt lỗi thiếu thư viện sounddevice để ghi log cảnh báo và tắt luồng thu âm thay vì làm sập Edge Hub.
         try:
             import sounddevice as sd  # type: ignore
         except ImportError:
@@ -234,6 +238,7 @@ class SoundClassifier:
 
         loop = asyncio.get_event_loop()
 
+        # Nhận mẫu âm thanh từ luồng sounddevice và đẩy tác vụ phân loại bất đồng bộ vào event loop an toàn luồng.
         def audio_callback(indata: np.ndarray, frames: int, time_info, status):
             if status:
                 logger.warning("[SoundClassifier] Audio status: %s", status)
@@ -252,6 +257,7 @@ class SoundClassifier:
 
     # Phân loại đoạn âm thanh bất đồng bộ và gọi callback khi phát hiện sự cố.
     async def _process_chunk(self, audio_chunk: np.ndarray) -> None:
+        # Bắt lỗi khi phân loại âm thanh hoặc gọi callback cảnh báo để giữ vòng lặp thu âm ổn định.
         try:
             event = self.classify_emergency(audio_chunk)
             if event is not None:

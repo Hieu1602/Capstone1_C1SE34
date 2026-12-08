@@ -14,6 +14,7 @@ def is_port_open(host: str, port: int = 443, timeout: float = 0.5) -> bool:
     """Kiểm tra nhanh cổng mạng có đang mở hay không."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(timeout)
+    # Kiểm tra cổng TCP của camera có mở hay không và bắt lỗi mạng để luôn đóng socket sau khi thử
     try:
         return s.connect_ex((host, port)) == 0
     except Exception:
@@ -29,6 +30,7 @@ def discover_tapo_host(timeout: float = 0.35) -> str | None:
     if current_host and not any(c in current_host for c in "/@ :?#"):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.settimeout(0.2)
+        # Thử kết nối nhanh cổng 554 của TAPO_HOST hiện tại trước khi quét LAN và bỏ qua lỗi nếu IP cũ chết
         try:
             if s.connect_ex((current_host, 554)) == 0:
                 return current_host
@@ -46,9 +48,11 @@ def discover_tapo_host(timeout: float = 0.35) -> str | None:
 
     secondary_subnets = ["192.168.10.", "192.168.31.", "192.168.2.", "192.168.100."]
 
+    # Kiểm tra nhanh một địa chỉ IP có mở cổng RTSP 554 trong thời gian timeout để lọc ứng viên camera
     def _check_port(ip: str) -> str | None:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(timeout)
+        # Thử bắt tay TCP tới cổng 554 của từng IP trong luồng quét và đảm bảo luôn đóng socket sau kiểm tra
         try:
             if sock.connect_ex((ip, 554)) == 0:
                 return ip
@@ -58,9 +62,11 @@ def discover_tapo_host(timeout: float = 0.35) -> str | None:
             sock.close()
         return None
 
+    # Gửi lệnh RTSP DESCRIBE và kiểm tra cổng 2020 để xác minh địa chỉ IP thuộc camera TP-Link Tapo
     def _is_tapo(ip: str) -> bool:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(0.8)
+        # Gửi gói tin RTSP DESCRIBE kiểm tra phản hồi thương hiệu Tapo và bắt lỗi timeout để chuyển sang thử cổng ONVIF
         try:
             sock.connect((ip, 554))
             sock.sendall(f"DESCRIBE rtsp://{ip}:554/stream1 RTSP/1.0\r\nCSeq: 1\r\n\r\n".encode())
@@ -74,6 +80,7 @@ def discover_tapo_host(timeout: float = 0.35) -> str | None:
         # Fallback kiểm tra cổng ONVIF / Tapo port 2020
         sock2 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock2.settimeout(0.4)
+        # Fallback kiểm tra cổng ONVIF 2020 trên IP ứng viên và bỏ qua lỗi kết nối để đóng socket an toàn
         try:
             if sock2.connect_ex((ip, 2020)) == 0:
                 return True
@@ -83,6 +90,7 @@ def discover_tapo_host(timeout: float = 0.35) -> str | None:
             sock2.close()
         return False
 
+    # Quét song song 64 luồng toàn bộ dải subnet để tìm và xác minh IP camera Tapo đang mở cổng 554
     def _scan_subnets(subnets: list[str]) -> str | None:
         ips = [f"{sub}{i}" for sub in subnets for i in range(1, 255)]
         with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
@@ -118,8 +126,10 @@ def rtsp_url(host: str | None = None) -> str:
     user = os.environ.get("TAPO_USERNAME", "")
     password = os.environ.get("TAPO_PASSWORD", "")
     stream = os.getenv("TAPO_STREAM", "stream1")
+    # Chặn host rỗng hoặc chứa ký tự đặc biệt nhằm ngăn lỗi tiêm tham số làm hỏng định dạng URL RTSP
     if not target_host or any(c in target_host for c in "/@ :?#"):
         raise ValueError("TAPO_HOST phải là IPv4 hoặc hostname không kèm cổng")
+    # Từ chối tạo URL RTSP khi thiếu tài khoản camera hoặc tên luồng không nằm trong danh sách stream1, stream2
     if not user or not password or stream not in ("stream1", "stream2"):
         raise ValueError("Thiếu Camera Account hoặc TAPO_STREAM không hợp lệ")
     # Encode từng credential để @, :, / trong mật khẩu không phá URL.
@@ -134,6 +144,7 @@ def onvif_move(host: str, user: str, password: str, x: int, y: int, duration: fl
     import time
     import urllib.request
 
+    # Tạo header bảo mật WS-Security PasswordDigest kèm nonce ngẫu nhiên và timestamp UTC cho yêu cầu ONVIF PTZ
     def ws_auth(u: str, p: str):
         now = datetime.datetime.now(datetime.timezone.utc)
         created = now.strftime('%Y-%m-%dT%H:%M:%S.000Z')
@@ -213,6 +224,7 @@ class TapoControl:
                     target_host = discovered
             target_user = os.getenv("TAPO_CONTROL_USERNAME") or self.user or os.environ.get("TAPO_USERNAME", "")
             target_pass = os.getenv("TAPO_CONTROL_PASSWORD") or self.password or os.environ.get("TAPO_PASSWORD", "")
+            # Khởi tạo và gọi client pytapo điều khiển camera, xóa cache client khi lỗi và fallback sang ONVIF cho moveMotor
             try:
                 if self._client is None:
                     from pytapo import Tapo

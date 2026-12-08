@@ -26,6 +26,7 @@ class CameraDriver:
             src = os.getenv("CAMERA_SOURCE", "").strip()
             self.source = int(src) if src.isdigit() else src
         elif not self.source and (os.getenv("TAPO_HOST") or os.getenv("TAPO_USERNAME")):
+            # Thử tạo URL RTSP Tapo từ biến môi trường khi khởi tạo và bỏ qua nếu thiếu cấu hình để dùng webcam
             try:
                 from .tapo import rtsp_url
                 self.source = rtsp_url()
@@ -189,10 +190,12 @@ class CameraDriver:
         fail_count = 0
         w_out, h_out = 640, 360
         frame_bytes = w_out * h_out * 3
+        # Bao bọc toàn bộ vòng lặp đọc camera RTSP và OpenCV để bắt ngoại lệ kết nối và dọn tài nguyên khi dừng
         try:
             while not self._stop.is_set():
                 proc = None
                 r_fd = None
+                # Thử lần lượt các luồng RTSP và OpenCV để đọc khung hình và bắt lỗi ngắt kết nối nhằm chuyển sang thử lại
                 try:
                     if is_rtsp:
                         sources = [self.source]
@@ -206,6 +209,7 @@ class CameraDriver:
                         for src in sources:
                             u = urlparse(src)
                             if u.hostname:
+                                # Kiểm tra nhanh cổng RTSP 554 trong 1 giây trước khi mở ffmpeg để bỏ qua ngay luồng camera không phản hồi
                                 try:
                                     with socket.create_connection((u.hostname, u.port or 554), timeout=1.0):
                                         pass
@@ -229,6 +233,7 @@ class CameraDriver:
                             # Thread đọc audio PCM 16kHz song song ngay lập tức để không bao giờ nghẽn pipe
                             def _drain_audio(fd: int):
                                 buf = bytearray()
+                                # Đọc liên tục luồng PCM âm thanh 16kHz từ pipe ffmpeg theo từng giây và bỏ qua lỗi khi pipe đóng
                                 try:
                                     while not self._stop.is_set():
                                         chunk = os.read(fd, 16000)
@@ -287,19 +292,23 @@ class CameraDriver:
                     logger.warning("Camera read failed; reconnecting")
                 finally:
                     if proc is not None:
+                        # Dừng tiến trình ffmpeg một cách tuần tự và ép buộc kill nếu quá hạn 2 giây để tránh tiến trình mồ côi
                         try:
                             proc.terminate()
                             proc.wait(timeout=2)
                         except Exception:
+                            # Ép buộc hủy tiến trình ffmpeg khi lệnh terminate thất bại hoặc hết thời gian chờ để giải phóng tài nguyên hệ thống
                             try:
                                 proc.kill()
                             except Exception:
                                 pass
                     if r_fd is not None:
+                        # Đóng file descriptor pipe đọc âm thanh khi dọn dẹp luồng ffmpeg và bỏ qua lỗi nếu pipe đã đóng trước đó
                         try:
                             os.close(r_fd)
                         except Exception:
                             pass
+                    # Giải phóng đối tượng VideoCapture OpenCV và xóa frame đệm hiện tại khi luồng camera bị ngắt hoặc đóng
                     if self._cap is not None:
                         self._cap.release()
                         self._cap = None
@@ -309,6 +318,7 @@ class CameraDriver:
                     fail_count += 1
                     logger.warning("Camera disconnected (lần %d); check LAN, Camera Account and privacy mode", fail_count)
                     if is_rtsp and fail_count >= 1:
+                        # Tự động quét mạng LAN tìm IP camera Tapo mới khi mất kết nối RTSP và cập nhật lại nguồn stream
                         try:
                             from .tapo import discover_tapo_host, rtsp_url
                             logger.info("Đang tự động quét mạng LAN tìm IP camera mới...")
@@ -317,6 +327,7 @@ class CameraDriver:
                                 self.source = rtsp_url(new_host)
                                 logger.info("Đã cập nhật nguồn camera sang IP mới: %s", new_host)
                                 fail_count = 0
+                                # Đồng bộ lại nguồn stream âm thanh hai chiều trên dịch vụ tapo-audio ngay khi phát hiện camera đổi sang IP mới
                                 try:
                                     import hashlib, urllib.request, urllib.parse
                                     cpwd = os.getenv("TAPO_CONTROL_PASSWORD") or os.getenv("TAPO_CLOUD_PASSWORD") or os.getenv("TAPO_PASSWORD", "")
