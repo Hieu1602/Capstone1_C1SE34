@@ -1,3 +1,14 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: VitalsSummaryCard.tsx (apps/mobile/src/features/health/components)
+ * ============================================================================
+ * - Vai trò: Thẻ Tóm tắt Sinh hiệu tổng quan hiển thị trên Trang chủ (`HomeScreen`) cho gia đình.
+ * - Ai gọi / Nơi sử dụng: `HomeScreen` truyền dữ liệu cảm biến hiện tại, trạng thái Edge Hub, % pin vòng BLE và thông tin cụ.
+ * - Luồng dữ liệu:
+ *   1. Kiểm tra độ tươi mới của gói tin (`isLiveFresh`, ngưỡng <= 15 phút) và xác nhận cụ đã gán đồng hồ BLE.
+ *   2. Tính cờ trạng thái kết nối BLE & pin yếu (`<= 20%` hoặc `0%`).
+ *   3. Render thanh trạng thái Edge Hub + Pin vòng tay và lưới các ô sinh hiệu (Nhịp tim, SpO2, Bước chân, Vận động, Âm thanh).
+ */
 // ==============================================================================
 // TỆP: VitalsSummaryCard.tsx
 // PHÂN HỆ: Thẻ Tóm tắt Chỉ số Sinh tồn & Trạng thái Thiết bị (HomeScreen)
@@ -17,6 +28,7 @@ import { formatGenderVN } from '../../../utils/formatters';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../theme/colors';
 
+/** Props truyền vào thẻ tóm tắt sinh hiệu và trạng thái thiết bị Edge/BLE trên Trang chủ. */
 interface VitalsSummaryCardProps {
   currentVitals: {
     heart_rate?: number | null;
@@ -35,7 +47,9 @@ interface VitalsSummaryCardProps {
   patientDevice?: any;
 }
 
-// Thẻ tóm tắt chỉ số sinh hiệu, pin vòng tay và trạng thái kết nối hub.
+/**
+ * Thẻ tóm tắt nhanh các chỉ số sinh hiệu thời gian thực, trạng thái Edge Hub và pin vòng đeo tay BLE.
+ */
 export const VitalsSummaryCard: React.FC<VitalsSummaryCardProps> = ({
   currentVitals,
   isEdgeHubOnline,
@@ -47,7 +61,7 @@ export const VitalsSummaryCard: React.FC<VitalsSummaryCardProps> = ({
   patient,
   patientDevice,
 }) => {
-  // Kiểm tra tính tươi mới của dữ liệu
+  // Kiểm tra dữ liệu sinh hiệu có còn mới trong vòng 15 phút (hoặc đồng hồ báo vẫn kết nối) để tránh hiển thị số cũ.
   const isLiveFresh = (() => {
     if (currentVitals?.heart_rate || currentVitals?.spo2) {
       const vTime = currentVitals?.time || currentVitals?.recorded_at || currentVitals?.timestamp;
@@ -70,6 +84,7 @@ export const VitalsSummaryCard: React.FC<VitalsSummaryCardProps> = ({
     (currentVitals?.bracelet_connected !== false) &&
     (hasHR || hasSpO2 || hasSteps || currentVitals?.heart_rate)
   );
+  // Phân ngưỡng pin vòng đeo tay: hết pin (0%) hoặc pin yếu (1% - 20%)
   const isBatteryDead = isBraceletConnected && braceletBattery === 0;
   const isBatteryLow = isBraceletConnected && braceletBattery !== null && braceletBattery !== undefined && braceletBattery > 0 && braceletBattery <= 20;
 

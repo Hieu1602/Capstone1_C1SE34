@@ -1,3 +1,14 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: AppInfoScreen.tsx (apps/mobile/src/features/home/screens)
+ * ============================================================================
+ * - Vai trò: Màn hình Thông tin ứng dụng, hotline CSKH 24/7 và Hướng dẫn sử dụng từng thiết bị
+ *   (Vòng tay BLE, Camera AI phát hiện ngã, Edge Hub AI) hỗ trợ song ngữ Việt / Anh.
+ * - Ai gọi / Nơi sử dụng: Mở từ menu Cài đặt (`SettingsScreen`).
+ * - Luồng dữ liệu:
+ *   1. Gọi `supportApi.getDocumentation()` để tải tài liệu mới nhất từ backend (có fallback dữ liệu tĩnh).
+ *   2. Áp dụng hiệu ứng trượt ngang (`Animated.Value`) khi vào/thoát màn hình và mở trình quay số khi bấm hotline.
+ */
 // AppInfoScreen.tsx
 // Màn hình Thông tin ứng dụng & Hướng dẫn sử dụng thiết bị
 // Smart Elderly Care AI (SECA)
@@ -23,6 +34,7 @@ import { supportApi } from '../../../services/api';
 import { useTranslation } from 'react-i18next';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 
+/** Bản dịch tiếng Anh dự phòng cho 5 mục hướng dẫn thiết bị khi giao diện chuyển sang ngôn ngữ EN. */
 const GUIDE_TRANSLATIONS: Record<string, { title: string; badge: string; description: string; steps: string[] }> = {
   vitals_threshold: {
     title: 'Configure Vital Signs Thresholds & SOS Alerts',
@@ -80,7 +92,9 @@ const GUIDE_TRANSLATIONS: Record<string, { title: string; badge: string; descrip
   },
 };
 
-// Màn hình hiển thị thông tin ứng dụng và tài liệu hướng dẫn sử dụng thiết bị.
+/**
+ * Màn hình hiển thị thông tin đồ án SECA, nút gọi tổng đài hỗ trợ và danh sách thẻ hướng dẫn cài đặt phần cứng.
+ */
 export default function AppInfoScreen({ navigation, route }: any) {
   const { isDarkMode } = useTheme();
   const { t, i18n } = useTranslation();
@@ -232,6 +246,7 @@ export default function AppInfoScreen({ navigation, route }: any) {
               {isEn ? '📖 Device User Guide' : '📖 Hướng dẫn sử dụng thiết bị'}
             </Text>
 
+            {/* Lặp qua danh sách hướng dẫn từ server (hoặc fallback mặc định), áp dụng bản dịch EN nếu đang chọn tiếng Anh */}
             {(docData?.user_guides || [
               {
                 id: 'smartband',

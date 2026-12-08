@@ -1,5 +1,8 @@
 """
-support_ticket.py – SQLAlchemy ORM Model cho Phiếu hỗ trợ kỹ thuật CSKH 24/7.
+TỔNG QUAN FILE: support_ticket.py (models)
+- Vai trò: Định nghĩa ORM Model `SupportTicket` (bảng `support_tickets`) lưu phiếu yêu cầu hỗ trợ kỹ thuật CSKH 24/7.
+- Ai gọi / Nơi sử dụng: Các endpoint tạo/quản lý phiếu hỗ trợ trên Mobile và Web Admin.
+- Luồng dữ liệu: Lưu thông tin người gửi, số điện thoại, chủ đề, loại thiết bị, ghi chú và trạng thái xử lý (`pending` -> `resolved`).
 """
 
 from __future__ import annotations
@@ -19,8 +22,8 @@ if TYPE_CHECKING:
     from app.models.user import User
 
 
-# Model SQLAlchemy ánh xạ bảng support_tickets lưu trữ các phiếu yêu cầu hỗ trợ người dùng
 class SupportTicket(Base):
+    """ORM Model ánh xạ bảng `support_tickets` lưu trữ các phiếu yêu cầu hỗ trợ kỹ thuật người dùng."""
     __tablename__ = "support_tickets"
 
     id: Mapped[uuid.UUID] = mapped_column(

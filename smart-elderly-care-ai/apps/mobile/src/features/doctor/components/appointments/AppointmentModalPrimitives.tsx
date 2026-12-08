@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Hằng số ngày/giờ khám (`DAYS_SHORT`, `STANDARD_EXAM_TYPES`, `TIME_GROUPS`), hàm định dạng và
+ * các component nền (`SectionTitle`, `PatientAvatarMini`, `PopoverCard`) cho modal lịch hẹn Bác sĩ.
+ */
 // Chứa hằng số khung giờ, hàm định dạng ngày giờ, ẩn số điện thoại và các component nền cho modal lịch hẹn.
 import React from 'react';
 import { View, TouchableOpacity, Modal, KeyboardAvoidingView, Platform, Image } from 'react-native';

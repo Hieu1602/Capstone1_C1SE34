@@ -1,14 +1,9 @@
-// ==============================================================================
-// AIBotIcon.tsx – Biểu tượng Robot Trợ lý AI 3D (Shared Component)
-// ------------------------------------------------------------------------------
-// Hệ thống giám sát người cao tuổi Smart Elderly Care AI (C1SE.34)
-//
-// Trách nhiệm của component:
-// 1. Render hình ảnh Robot AI 3D đội tai nghe phát sáng từ thư mục assets.
-// 2. Tái sử dụng ở nhiều vị trí: Nút chính giữa Bottom Tab Navigator, Avatar
-//    chào mừng trong AIAssistantScreen, và avatar tin nhắn phản hồi của Bot.
-// 3. Hỗ trợ hiệu ứng phóng to nhẹ (scale animation) khi tab được chọn (focused).
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: AIBotIcon.tsx (apps/mobile/src/components)
+ * - Vai trò: Component hiển thị biểu tượng Robot Trợ lý AI 3D từ `assets/ai_operator_bot.png`, tái sử dụng ở Bottom Tab, màn hình chào và tin nhắn Bot.
+ * - Ai gọi / Nơi sử dụng: Thanh điều hướng tab chính và màn hình Trợ lý AI (`mobile`).
+ * - Luồng dữ liệu: Nhận `size` (mặc định 48px) và `focused` (phóng to nhẹ 1.08x khi tab đang chọn).
+ */
 
 import React, { memo } from 'react';
 import { View, Image, StyleSheet } from 'react-native';

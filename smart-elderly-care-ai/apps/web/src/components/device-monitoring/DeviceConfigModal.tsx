@@ -1,15 +1,27 @@
-// Hộp thoại cấu hình ngưỡng nhịp tim, SpO2, gia tốc té ngã và gắn hồ sơ người cao tuổi, bác sĩ cho thiết bị IoT.
+/**
+ * TỔNG QUAN FILE: DeviceConfigModal.tsx (web/components/device-monitoring)
+ * - Vai trò: Hộp thoại cấu hình tham số, ngưỡng sinh hiệu cảnh báo (nhịp tim, SpO2, gia tốc té ngã) và gắn hồ sơ người cao tuổi / bác sĩ phụ trách cho thiết bị IoT.
+ * - Nơi sử dụng: Trang Giám sát thiết bị (`DeviceMonitoringPage.tsx`).
+ * - Luồng dữ liệu: Nhận `device` đang chọn và `formConfig` từ trang cha -> cập nhật state form khi người dùng chỉnh sửa -> gửi `onSubmit` lưu cấu hình mới lên backend.
+ */
 import React from 'react';
 import { Activity, Info, Sliders, X } from 'lucide-react';
 import { Device } from '../../types';
 import { DeviceFormConfig } from '../../utils/deviceMeta';
 
+/** Props đầu vào cho hộp thoại cấu hình thiết bị IoT. */
 interface DeviceConfigModalProps {
+  /** Cờ bật/tắt hiển thị modal cấu hình. */
   isOpen: boolean;
+  /** Thông tin thiết bị IoT đang được chọn để cấu hình (hoặc `null` nếu chưa chọn). */
   device: Device | null;
+  /** Giá trị form cấu hình hiện tại (ngưỡng nhịp tim, SpO2, té ngã, bệnh nhân, bác sĩ). */
   formConfig: DeviceFormConfig;
+  /** Hàm cập nhật state `formConfig` khi người dùng nhập liệu. */
   setFormConfig: React.Dispatch<React.SetStateAction<DeviceFormConfig>>;
+  /** Callback đóng modal cấu hình. */
   onClose: () => void;
+  /** Callback xử lý submit form lưu cấu hình thiết bị lên backend. */
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -52,7 +64,9 @@ const SMARTBAND_NUMBER_FIELDS: {
   },
 ];
 
-// Hộp thoại chỉnh sửa các tham số và ngưỡng cảnh báo cho thiết bị IoT.
+/**
+ * Hộp thoại chỉnh sửa ngưỡng cảnh báo y tế và liên kết hồ sơ người cao tuổi cho một thiết bị IoT.
+ */
 export const DeviceConfigModal: React.FC<DeviceConfigModalProps> = ({
   isOpen,
   device,

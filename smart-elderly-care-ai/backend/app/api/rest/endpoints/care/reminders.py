@@ -1,12 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-reminders.py – API quản lý lịch nhắc nhở uống thuốc, đo sinh hiệu & sinh hoạt trong ngày.
-Vị trí: backend/app/api/rest/endpoints/care/reminders.py
-
-Nguyên tắc:
-- Zero Fake Data: Tuyệt đối không hardcode dữ liệu thuốc hoặc lịch nhắc nhở ảo.
-- Lưu trữ và truy xuất lịch nhắc nhở thực tế của người dùng qua Redis/Database.
-- Khi người dùng chưa tạo cữ thuốc nào, trả về danh sách rỗng để Mobile hiển thị đúng trạng thái thực tế.
+TỔNG QUAN FILE: reminders.py (backend/app/api/rest/endpoints/care/reminders.py)
+- Vai trò: API quản lý lịch nhắc uống thuốc, uống nước, bữa ăn và sinh hoạt hằng ngày cho người cao tuổi.
+- Ai gọi: Widget & màn hình Nhắc uống thuốc trên Mobile App (`apps/mobile`).
+- Nguyên tắc & Kiến trúc: Zero Fake Data — kết hợp giữa đơn thuốc `ACTIVE` trong PostgreSQL (`Prescription`)
+  với trạng thái đã uống / nhắc nhở tùy chỉnh lưu theo ngày (múi giờ Việt Nam UTC+7) trong Redis.
 """
 
 from __future__ import annotations
@@ -37,8 +35,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# Schema Pydantic nhận dữ liệu đầu vào để tạo nhắc nhở uống thuốc hoặc hoạt động.
 class ReminderItemIn(BaseModel):
+    """Schema đầu vào tạo một mục nhắc nhở uống thuốc hoặc hoạt động sinh hoạt đơn lẻ."""
     name: str = Field(..., description="Tên thuốc hoặc hoạt động nhắc nhở")
     time: str = Field(..., description="Giờ nhắc nhở (HH:MM)")
     session: str = Field(default="MORNING", description="Buổi: MORNING, NOON, EVENING")
@@ -48,8 +46,8 @@ class ReminderItemIn(BaseModel):
     patient_id: Optional[str] = Field(default=None, description="ID người cao tuổi")
 
 
-# Schema Pydantic mô tả thông tin một loại thuốc, liều lượng và giờ uống theo buổi.
 class MedicationItemIn(BaseModel):
+    """Schema mô tả thông tin một loại thuốc, liều lượng và các buổi/giờ uống khi gia đình tạo toa thuốc."""
     name: str = Field(..., description="Tên thuốc & hàm lượng (VD: Amlodipine 5mg)")
     dose: str = Field(default="1 viên", description="Liều lượng (VD: 1 viên)")
     sessions: List[str] = Field(default=["MORNING"], description="Cữ uống: MORNING, NOON, AFTERNOON, EVENING")
@@ -58,16 +56,16 @@ class MedicationItemIn(BaseModel):
     instructions: Optional[str] = Field(default="Sau khi ăn", description="Ghi chú / Hướng dẫn (trước/sau ăn)")
 
 
-# Schema Pydantic nhận dữ liệu đầu vào cho nhắc nhở lịch uống nước.
 class HydrationItemIn(BaseModel):
+    """Schema đầu vào tạo nhắc nhở uống nước hằng ngày."""
     time: str = Field(default="08:00", description="Giờ uống nước (HH:MM)")
     amount: str = Field(default="250ml", description="Lượng nước (VD: 200ml, 250ml)")
     note: str = Field(default="Nước ấm", description="Ghi chú")
     patient_id: Optional[str] = Field(default=None, description="ID người cao tuổi")
 
 
-# Schema Pydantic nhận dữ liệu tạo đơn thuốc gồm chẩn đoán và danh sách thuốc.
 class PrescriptionCreateIn(BaseModel):
+    """Schema đầu vào cho người nhà tạo đơn thuốc mới gồm chẩn đoán, ngày hiệu lực và danh sách thuốc."""
     diagnosis: str = Field(..., description="Tên bệnh / Chẩn đoán (Diagnosis)")
     start_date: str = Field(..., description="Ngày bắt đầu uống (YYYY-MM-DD)")
     end_date: str = Field(..., description="Ngày kết thúc đợt thuốc (YYYY-MM-DD)")
@@ -78,13 +76,13 @@ class PrescriptionCreateIn(BaseModel):
 VN_TZ = timezone(timedelta(hours=7))
 
 
-# Trả về thời gian hiện tại theo múi giờ Việt Nam UTC+7.
 def _now_vn() -> datetime:
+    """Trả về thời điểm hiện tại theo múi giờ Việt Nam (UTC+7)."""
     return datetime.now(VN_TZ)
 
 
-# Tạo khóa Redis lưu danh sách nhắc nhở theo mã người dùng và ngày.
 def _get_redis_key(target_id: Optional[str], date_str: str) -> str:
+    """Tạo khóa Redis chuẩn `reminders:{patient_id}:{YYYY-MM-DD}` lưu trạng thái uống thuốc trong ngày."""
     uid = target_id or "default_user"
     return f"reminders:{uid}:{date_str}"
 
@@ -97,9 +95,11 @@ async def get_today_reminders(
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """
-    Trả về dữ liệu lịch nhắc nhở thực tế trong ngày:
-    - Nếu chưa có cữ thuốc nào được tạo: trả về danh sách rỗng (Zero Fake Data).
-    - Đồng bộ theo ngày hiện tại, tài khoản người dùng và ID người cao tuổi từ PostgreSQL.
+    Tổng hợp toàn bộ lịch nhắc uống thuốc, bữa ăn và uống nước trong ngày hôm nay cho người cao tuổi.
+
+    - patient_id: ID hồ sơ người cao tuổi cần xem (nếu bỏ trống tự chọn người cao tuổi hợp lệ trong hộ).
+    - current_user, redis, db: Tài khoản đang đăng nhập, kết nối Redis và phiên DB.
+    Trả về: Dict gồm danh sách cữ uống thuốc (`medications`), `doctor_prescriptions`, `meals`, `hydrations` và bộ đếm hoàn thành.
     """
     today_now = _now_vn()
     today_str = today_now.strftime("%Y-%m-%d")

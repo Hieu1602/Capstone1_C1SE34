@@ -1,3 +1,4 @@
+# test_encrypt.py – Kiểm thử mã hóa và giải mã payload đăng nhập Zepp.
 from huami_token.helpers import zepp_encrypt_payload, zepp_decrypt_payload
 
 

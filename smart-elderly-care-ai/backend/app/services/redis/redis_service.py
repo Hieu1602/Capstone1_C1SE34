@@ -1,30 +1,8 @@
 """
-redis_service.py
-Dịch vụ Quản lý Bộ nhớ đệm (Cache) & Truyền tin thời gian thực qua Redis.
-Thuộc hệ thống: Smart Elderly Care AI (Nhóm C1SE.34).
-
-================================================================================
-MỤC ĐÍCH & KIẾN TRÚC SỬ DỤNG REDIS TRONG DỰ ÁN:
---------------------------------------------------------------------------------
-1. In-Memory Cache (Bộ nhớ đệm siêu tốc):
-   - Thay vì mỗi lần ứng dụng Mobile hoặc Web mở lên phải chạy SQL query quét bảng
-     'vital_signs' trong TimescaleDB, Backend sẽ lấy ngay từ Redis (độ trễ < 1ms).
-   - Key: device:{device_id}:vitals -> Lưu JSON chỉ số sinh hiệu mới nhất.
-
-2. Heartbeat & Online Status (Trạng thái thiết bị thời gian thực):
-   - Cơ chế TTL (Time-To-Live): Thiết bị Edge Hub gửi heartbeat định kỳ mỗi 15-30 giây.
-   - Key: device:{device_id}:status với TTL = 60s. Nếu quá 60s không có tin hiệu,
-     Key tự động biến mất -> Hệ thống tự động xác định thiết bị Mất kết nối (Offline).
-   - Set: devices:online_set -> Lưu tập hợp các device_id đang hoạt động.
-
-3. Emergency Alerts Buffer (Hàng đợi cảnh báo khẩn cấp):
-   - Danh sách các sự cố té ngã hoặc cảnh báo sinh hiệu bất thường gần nhất.
-   - Key: alerts:recent (List kiểu FIFO/LIFO, giới hạn 50 sự cố mới nhất).
-
-4. Pub/Sub (Publish/Subscribe):
-   - Hỗ trợ truyền thông điệp giữa các worker FastAPI hoặc các tiến trình nền.
-   - Channel: channel:telemetry:{device_id}, channel:alerts
-================================================================================
+TỔNG QUAN FILE: redis_service.py (services/redis)
+- Vai trò: Dịch vụ trung tâm giao tiếp Redis cho bộ nhớ đệm siêu tốc (<1ms), theo dõi trạng thái online thiết bị (TTL heartbeat), hàng đợi cảnh báo gần nhất, quản lý phiên JWT và cache danh sách.
+- Ai gọi / Nơi sử dụng: WebSocket `vitals_ws.py`, `crud_incident.py`, `crud/doctor/*`, `deps.py` và các endpoint dashboard.
+- Luồng dữ liệu: Đọc/ghi JSON với TTL lên Redis thông qua `get_redis()` -> tự cập nhật set thiết bị online (`devices:online_set`) -> cache/invalidate danh sách sự cố và bệnh nhân.
 """
 
 import json
@@ -45,8 +23,8 @@ class RedisService:
     Tất cả các hàm đều là bất đồng bộ (async/await) để đạt hiệu năng tối đa.
     """
 
-    # Khởi tạo hằng số TTL cache sinh hiệu, heartbeat và giới hạn cảnh báo.
     def __init__(self):
+        """Thiết lập các hằng số TTL cho cache sinh hiệu (24h), heartbeat online (60s) và số cảnh báo lưu RAM tối đa (50)."""
         # Thời gian sống mặc định (TTL) tính bằng giây
         self.TTL_VITALS_CACHE = 86400       # 24 giờ cho bản tin sinh hiệu mới nhất
         self.TTL_DEVICE_HEARTBEAT = 60      # 60 giây (quá thời gian này coi như thiết bị offline)
@@ -61,15 +39,13 @@ class RedisService:
     # ==========================================================================
 
     async def set_latest_vitals(self, device_id: str, data: Dict[str, Any]) -> bool:
-        """
-        Lưu chỉ số sinh hiệu mới nhất của một thiết bị vào Redis Cache.
-        
-        Args:
-            device_id: Mã định danh thiết bị (ví dụ: 'hub-livingroom-01')
-            data: Dictionary chứa nhịp tim, SpO2, nhiệt độ, cảnh báo...
-            
-        Key lưu trữ:
-            device:{device_id}:vitals (chuỗi JSON)
+        """Lưu bản tin sinh hiệu mới nhất của `device_id` vào Redis (kèm timestamp) và làm mới trạng thái online.
+
+        Tham số:
+            device_id: Mã định danh thiết bị (key lưu ở `device:{device_id}:vitals`).
+            data: Dict chỉ số nhịp tim, SpO2, nhiệt độ, cảnh báo...
+        Trả về:
+            `True` nếu ghi Redis thành công, `False` nếu gặp lỗi kết nối.
         """
         # Bắt lỗi kết nối hoặc ghi Redis khi lưu chỉ số sinh hiệu mới nhất và cập nhật heartbeat, trả False để không sập luồng.
         try:

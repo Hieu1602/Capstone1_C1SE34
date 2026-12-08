@@ -1,7 +1,8 @@
 """
-device.py – Pydantic v2 Schemas cho Device và DeviceConfig endpoints.
-Người làm: DuongVanHieu
-Nghiệp vụ: Data transfer objects (DTO) xác thực dữ liệu đầu vào/ra cho thiết bị IoT và ngưỡng y tế.
+TỔNG QUAN FILE: device.py (schemas)
+- Vai trò: Định nghĩa các Pydantic v2 DTO (`DeviceConfig*`, `Device*`) xác thực dữ liệu đầu vào/ra cho API thiết bị IoT và ngưỡng cảnh báo y tế.
+- Ai gọi / Nơi sử dụng: `devices.py`, `device_command.py`, `crud_device.py`.
+- Luồng dữ liệu: Payload tạo/cập nhật thiết bị & cấu hình (`DeviceCreate`, `DeviceUpdate`, `DeviceConfigUpdate`) -> kiểm tra khoảng an toàn (`hr`, `spo2`, `battery_level`) -> trả về `DeviceOut` / `DeviceStatus`.
 """
 
 from datetime import datetime
@@ -37,8 +38,8 @@ class DeviceConfigBase(BaseModel):
     extra_settings: Optional[Dict[str, Any]] = None
 
 
-# Schema Pydantic cập nhật cấu hình luồng video, AI và ngưỡng cảnh báo sinh hiệu
 class DeviceConfigUpdate(BaseModel):
+    """Schema Pydantic cập nhật tùy chọn cấu hình luồng video, chế độ AI và ngưỡng cảnh báo sinh hiệu."""
     stream_url: Optional[str] = None
     resolution: Optional[str] = None
     is_sleep: Optional[bool] = None
@@ -60,8 +61,8 @@ class DeviceConfigUpdate(BaseModel):
     extra_settings: Optional[Dict[str, Any]] = None
 
 
-# Schema Pydantic trả về cấu hình thiết bị kèm mã thiết bị và thời điểm cập nhật
 class DeviceConfigOut(DeviceConfigBase):
+    """Schema Pydantic trả về đầy đủ cấu hình thiết bị kèm `device_id` và thời điểm cập nhật."""
     device_id: UUID
     updated_at: datetime
 
@@ -87,14 +88,14 @@ class DeviceBase(BaseModel):
     firmware_version: Optional[str] = None
 
 
-# Schema Pydantic tạo mới thiết bị với mã nhà ở và cấu hình tùy chọn
 class DeviceCreate(DeviceBase):
+    """Schema Pydantic tạo mới thiết bị gắn với `house_id` và cấu hình ban đầu tùy chọn."""
     house_id: Optional[UUID] = None
     config: Optional[Union[DeviceConfigBase, DeviceConfigUpdate]] = None
 
 
-# Schema Pydantic cập nhật thông tin thiết bị, nhóm, người đeo, pin và trạng thái trực tuyến
 class DeviceUpdate(BaseModel):
+    """Schema Pydantic cập nhật từng phần thông tin thiết bị, phòng nhóm, người đeo, pin và trạng thái kết nối."""
     name: Optional[str] = Field(default=None, max_length=150)
     sub_title: Optional[str] = Field(default=None, max_length=255)
     location: Optional[str] = Field(default=None, max_length=255)
@@ -108,8 +109,8 @@ class DeviceUpdate(BaseModel):
     firmware_version: Optional[str] = None
 
 
-# Schema Pydantic trả về chi tiết thiết bị, tên người đeo, trạng thái và cấu hình
 class DeviceOut(DeviceBase):
+    """Schema Pydantic trả về chi tiết thiết bị, tên người cao tuổi đeo thiết bị, trạng thái online và cấu hình."""
     id: UUID
     owner_id: UUID
     house_id: Optional[UUID] = None
@@ -123,8 +124,8 @@ class DeviceOut(DeviceBase):
     model_config = {"from_attributes": True}
 
 
-# Schema Pydantic biểu diễn trạng thái trực tuyến, nhịp tim kết nối và mức pin thiết bị
 class DeviceStatus(BaseModel):
+    """Schema Pydantic biểu diễn trạng thái trực tuyến, heartbeat gần nhất và mức pin của thiết bị."""
     device_id: str
     is_online: bool
     last_heartbeat: Optional[datetime] = None

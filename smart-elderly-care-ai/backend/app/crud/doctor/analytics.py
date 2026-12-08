@@ -1,4 +1,9 @@
-"""analytics.py – Mixin phân tích sinh hiệu và cập nhật ngưỡng y tế."""
+"""
+TỔNG QUAN FILE: analytics.py (crud/doctor)
+- Vai trò: Mixin tổng hợp thống kê sinh hiệu dài hạn từ TimescaleDB và cập nhật cấu hình ngưỡng cảnh báo an toàn cá nhân hóa cho từng bệnh nhân.
+- Ai gọi / Nơi sử dụng: Kế thừa bởi `CRUDDoctor` (`crud_doctor.py`); gọi bởi endpoints phân tích sinh hiệu & ngưỡng bệnh nhân phía bác sĩ.
+- Luồng dữ liệu: Đọc cache Redis (`doctor:analytics:...`) hoặc truy vấn TimescaleDB -> tính xu hướng theo ngày -> trả về `DoctorVitalsAnalytics`; khi cập nhật ngưỡng thì ghi `DeviceConfig`, commit/refresh rồi mới phát thông báo.
+"""
 
 from datetime import datetime, timedelta, timezone
 import json
@@ -57,7 +62,17 @@ class DoctorAnalyticsMixin:
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> DoctorVitalsAnalytics:
-        """Phân tích thống kê sinh hiệu dài hạn từ TimescaleDB thực tế theo số ngày hoặc khoảng ngày cụ thể."""
+        """Phân tích thống kê sinh hiệu dài hạn từ TimescaleDB (có cache Redis 20s) theo số ngày gần nhất hoặc khoảng ngày tùy chỉnh.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            elderly_id: UUID hồ sơ người cao tuổi.
+            days: Số ngày thống kê mặc định khi không truyền `start_date`/`end_date`.
+            start_date: Ngày bắt đầu lọc chuỗi `YYYY-MM-DD` (tùy chọn).
+            end_date: Ngày kết thúc lọc chuỗi `YYYY-MM-DD` (tùy chọn).
+        Trả về:
+            Đối tượng `DoctorVitalsAnalytics` chứa trung bình/min/max và chuỗi xu hướng theo ngày.
+        """
         from app.services.redis import redis_service
 
         cache_key = f"doctor:analytics:{elderly_id}:{days}:{start_date or ''}:{end_date or ''}"
@@ -281,10 +296,15 @@ class DoctorAnalyticsMixin:
     async def update_thresholds(
         self, db: AsyncSession, elderly_id: str, thresholds_in: ThresholdsUpdate, doctor_name: Optional[str] = "Bác sĩ phụ trách"
     ) -> Dict[str, Any]:
-        """Cập nhật cấu hình ngưỡng y tế khuyến nghị cho thiết bị của bệnh nhân.
+        """Cập nhật ngưỡng cảnh báo y tế (`hr_high`, `hr_low`, `spo2_low`...) xuống `DeviceConfig`, commit/refresh DB rồi phát thông báo và WebSocket.
 
-        Thứ tự bắt buộc: ghi DeviceConfig -> commit() -> refresh() -> đọc lại ngưỡng từ DB
-        -> dựng nội dung thông báo / payload WebSocket. Không dùng giá trị cũ trong bộ nhớ.
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            elderly_id: UUID hồ sơ người cao tuổi (lỗi 404 nếu không tồn tại).
+            thresholds_in: Giá trị ngưỡng mới do bác sĩ thiết lập.
+            doctor_name: Tên bác sĩ lưu trong thông báo gửi về gia đình.
+        Trả về:
+            Dict chứa cấu hình ngưỡng đã lưu và thông tin tóm tắt đồng bộ.
         """
         from fastapi import HTTPException, status as http_status
         from app.services.vital_thresholds import (

@@ -1,6 +1,10 @@
 """
-doctor.py – Endpoints nghiệp vụ y khoa dành cho Bác sĩ gia đình.
-Vị trí: backend/app/api/rest/endpoints/doctor.py
+TỔNG QUAN FILE: doctor.py (backend/app/api/rest/endpoints/doctor/doctor.py)
+- Vai trò: Tập hợp các API REST phục vụ nghiệp vụ của Bác sĩ gia đình: xem danh sách bệnh nhân,
+  chi tiết hồ sơ y tế, kê đơn thuốc, phân tích chỉ số sinh hiệu, cài ngưỡng cảnh báo và quản lý lịch khám.
+- Ai gọi: Web Portal bác sĩ (apps/doctor-web) và phân hệ bác sĩ trên ứng dụng di động (apps/mobile).
+- Luồng xử lý chính: Xác thực người dùng bác sĩ/quản trị viên -> kiểm tra quyền truy cập bệnh nhân hoặc lịch hẹn
+  -> truy vấn/cập nhật DB thông qua CRUD & services -> ghi nhật ký lịch sử và xóa cache liên quan nếu cần.
 """
 
 from datetime import datetime, timezone
@@ -164,6 +168,15 @@ async def create_batch_prescriptions(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """
+    Kê một đơn thuốc gồm nhiều loại thuốc cùng lúc cho bệnh nhân cao tuổi.
+
+    - elderly_id: ID hồ sơ người cao tuổi cần kê đơn.
+    - batch_in: Dữ liệu đơn thuốc tổng hợp (danh sách thuốc, liều lượng, ghi chú).
+    - current_user: Tài khoản bác sĩ/quản trị viên đang thực hiện thao tác.
+    - db: Phiên làm việc bất đồng bộ với cơ sở dữ liệu.
+    Trả về: Danh sách các mục thuốc vừa được tạo trong đơn.
+    """
     await ensure_can_edit_prescriptions(db, current_user, elderly_id)
     doctor_name = current_user.full_name
     doctor_id = current_user.id
@@ -301,6 +314,13 @@ async def update_patient_thresholds(
 
 
 def _check_doctor_access(current_user: Optional[User], apt: Any = None) -> None:
+    """
+    Kiểm tra quyền thao tác lịch khám của bác sĩ phụ trách hoặc quản trị viên.
+
+    - current_user: Người dùng đang đăng nhập (nếu None tức là gọi nội bộ thì bỏ qua kiểm tra).
+    - apt: Bản ghi lịch khám cần kiểm tra quyền sở hữu (nếu có).
+    Ném HTTPException 403 nếu tài khoản không đủ quyền hoặc thao tác trên lịch của bác sĩ khác.
+    """
     # Bỏ qua bước kiểm tra quyền truy cập lịch khám khi gọi nội bộ không có người dùng đăng nhập.
     if not current_user:
         return
@@ -322,8 +342,13 @@ def _check_doctor_access(current_user: Optional[User], apt: Any = None) -> None:
         )
 
 
-# Ánh xạ ngoại lệ ValueError của lịch hẹn sang mã lỗi HTTP tương ứng.
 def _map_appointment_value_error(exc: ValueError) -> HTTPException:
+    """
+    Chuyển đổi lỗi nghiệp vụ `ValueError` của lịch hẹn sang mã lỗi HTTP phù hợp (400, 404 hoặc 409).
+
+    - exc: Ngoại lệ `ValueError` chứa thông báo lỗi tiếng Việt từ tầng service/CRUD.
+    Trả về: Đối tượng `HTTPException` với mã trạng thái tương ứng cho client.
+    """
     msg = str(exc)
     low = msg.lower()
     # Ánh xạ thông báo lỗi ValueError chứa cụm từ không hợp lệ thành mã lỗi HTTP 400 Bad Request.
@@ -338,8 +363,12 @@ def _map_appointment_value_error(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
 
 
-# Xóa cache danh sách sự cố trên Redis và bỏ qua nếu có lỗi.
 async def _invalidate_incidents_cache_safe() -> None:
+    """
+    Xóa cache danh sách sự cố trên Redis một cách an toàn sau khi thay đổi dữ liệu.
+
+    Nếu Redis gặp sự cố kết nối, lỗi sẽ bị bỏ qua để không làm hỏng luồng xử lý chính của bác sĩ.
+    """
     # Bắt ngoại lệ khi xóa cache danh sách sự cố trên Redis nhằm tránh gián đoạn luồng xử lý chính.
     try:
         from app.services.redis import redis_service
@@ -349,8 +378,14 @@ async def _invalidate_incidents_cache_safe() -> None:
         pass
 
 
-# Tìm mã thiết bị đại diện thuộc hộ gia đình hoặc thiết bị đầu tiên.
 async def _resolve_device_id(db: AsyncSession, house_id: Optional[uuid.UUID]) -> Optional[uuid.UUID]:
+    """
+    Tìm ID thiết bị đại diện thuộc một hộ gia đình (dùng khi cần gắn sự kiện/cảnh báo với thiết bị).
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - house_id: ID hộ gia đình cần tìm thiết bị (nếu None hoặc không thấy sẽ lấy thiết bị đầu tiên trong hệ thống).
+    Trả về: UUID của thiết bị hoặc `None` nếu hệ thống chưa có thiết bị nào.
+    """
     dev_stmt = (
         select(Device.id).where(Device.house_id == house_id).limit(1)
         if house_id
@@ -362,10 +397,17 @@ async def _resolve_device_id(db: AsyncSession, house_id: Optional[uuid.UUID]) ->
     return device_id
 
 
-# Lấy tên bệnh nhân cao tuổi và mã hộ gia đình từ hồ sơ.
 async def _resolve_patient_info(
     db: AsyncSession, patient_id: uuid.UUID, house_id: Optional[uuid.UUID] = None
 ) -> tuple[str, Optional[uuid.UUID]]:
+    """
+    Tra cứu họ tên người cao tuổi và `house_id` mặc định từ hồ sơ `ElderlyProfile`.
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - patient_id: UUID hồ sơ bệnh nhân cao tuổi.
+    - house_id: ID hộ gia đình truyền sẵn (nếu có sẽ ưu tiên giữ nguyên).
+    Trả về: Bộ `(tên bệnh nhân, house_id)` với giá trị dự phòng nếu hồ sơ không tồn tại.
+    """
     eld = await db.get(ElderlyProfile, patient_id)
     if eld:
         return (eld.full_name or "Bệnh nhân người cao tuổi"), (house_id or eld.house_id)
@@ -428,6 +470,14 @@ async def get_doctor_appointment_history(
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: AsyncSession = Depends(get_db),
 ):
+    """
+    Lấy lịch sử các sự kiện (tạo mới, dời lịch, hủy, hoàn tất) của một lịch khám.
+
+    - appointment_id: Chuỗi UUID của lịch khám cần xem lịch sử.
+    - current_user: Tài khoản bác sĩ/quản trị viên (hoặc None khi kiểm thử nội bộ).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Danh sách sự kiện theo thứ tự lịch sử của lịch khám.
+    """
     # Bắt lỗi ValueError và TypeError khi ép kiểu appointment_id sang UUID để trả HTTP 400 kịp thời.
     try:
         apt_uuid = uuid.UUID(appointment_id)

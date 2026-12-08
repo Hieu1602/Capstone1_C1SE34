@@ -1,5 +1,8 @@
 """
-user_terminal.py – SQLAlchemy ORM Models cho Quản lý đầu cuối (Terminals) và Lịch sử đăng nhập (Login History).
+TỔNG QUAN FILE: user_terminal.py (models)
+- Vai trò: Định nghĩa 2 ORM Model bảo mật tài khoản: `UserTerminal` (thiết bị/trình duyệt đang đăng nhập) và `UserLoginHistory` (nhật ký đăng nhập).
+- Ai gọi / Nơi sử dụng: `crud_security.py`, các endpoint xác thực và màn hình `SecurityCenterModal` trên Mobile.
+- Luồng dữ liệu: Mỗi tài khoản `User` liên kết 1-N với danh sách thiết bị đầu cuối hoạt động và lịch sử IP/vị trí/phương thức đăng nhập.
 """
 
 from __future__ import annotations

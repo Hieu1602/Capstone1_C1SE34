@@ -1,13 +1,15 @@
-// ==============================================================================
-// VibrationSettingsModal – Modal bật/tắt chế độ rung khi có cảnh báo & thông báo
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: VibrationSettingsModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Modal trượt ngang bật/tắt phản hồi rung thiết bị khi ứng dụng nhận cảnh báo hoặc thông báo mới.
+ * - Ai gọi / Nơi sử dụng: Màn hình Cài đặt (`ProfileScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Controlled component nhận `vibrationEnabled` và callback `onToggleVibration`.
+ */
 
 import React from "react";
 import {
     View,
     TouchableOpacity,
     StyleSheet,
-    Modal,
     Pressable,
     Switch,
 } from "react-native";

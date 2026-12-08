@@ -1,5 +1,9 @@
-// AlertsListHeader.tsx
-// Top header + horizontal category filter bar for AlertsListScreen
+/**
+ * TỔNG QUAN FILE: AlertsListHeader.tsx (features/alerts/screens)
+ * - Vai trò: Phần đầu trang danh sách thông báo & sự kiện gồm tiêu đề, bộ đếm chưa đọc, nút đánh dấu đã đọc tất cả, nút mở camera và dải tab lọc danh mục ngang.
+ * - Nơi sử dụng: Màn hình Danh sách cảnh báo (`AlertsListScreen.tsx`).
+ * - Luồng dữ liệu: Nhận các bộ đếm (`unreadCount`, `totalAllCount`, `pendingMedCount`) và `filterType` hiện tại -> render thanh lọc (`ALL`, `MEDICATION`, `CRITICAL`, `APPOINTMENT`) và đẩy callback tương tác.
+ */
 
 import React from 'react';
 import { View, TouchableOpacity, ScrollView } from 'react-native';
@@ -9,21 +13,35 @@ import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { styles } from './AlertsListScreen.styles';
 import { FilterType } from './AlertsListScreen.helpers';
 
+/** Props đầu vào cho phần đầu trang và dải tab lọc của màn hình Thông báo & Sự kiện. */
 interface AlertsListHeaderProps {
+  /** Tổng số thông báo/cảnh báo chưa đọc hiển thị trên phụ đề. */
   unreadCount: number;
+  /** Số lượng sự cố chưa xác nhận (dùng điều khiển hiển thị nút "Đọc tất cả"). */
   unreadIncidentsCount: number;
+  /** Tổng số mục trong tab "Tất cả". */
   totalAllCount: number;
+  /** Số cữ uống thuốc sắp đến giờ hoặc chưa hoàn tất. */
   pendingMedCount: number;
+  /** Cờ cho biết tài khoản hiện chưa thuộc hộ gia đình nào. */
   isUnassignedAccount: boolean;
+  /** Danh mục lọc đang được chọn (`ALL` | `MEDICATION` | `CRITICAL` | `APPOINTMENT`). */
   filterType: FilterType;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
+  /** Callback đánh dấu đã xử lý/đọc tất cả cảnh báo. */
   onMarkAllRead: () => void;
+  /** Callback mở nhanh màn hình camera giám sát. */
   onPressCamera: () => void;
+  /** Callback đổi tab lọc danh mục thông báo. */
   onSelectFilter: (filter: FilterType) => void;
 }
 
-// Phần đầu trang danh sách cảnh báo với bộ đếm và nút đã đọc
+/**
+ * Component header của màn hình Thông báo & Sự kiện, gồm bộ đếm chưa đọc, thao tác đọc hết và dải chip lọc danh mục.
+ */
 export const AlertsListHeader: React.FC<AlertsListHeaderProps> = ({
   unreadCount,
   unreadIncidentsCount,

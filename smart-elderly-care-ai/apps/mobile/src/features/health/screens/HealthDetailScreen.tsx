@@ -1,4 +1,18 @@
 /**
+ * ============================================================================
+ * TỔNG QUAN FILE: HealthDetailScreen.tsx (apps/mobile/src/features/health/screens)
+ * ============================================================================
+ * - Vai trò: Màn hình Chi tiết Sức khỏe & Chỉ số Sinh hiệu chuyên sâu dành cho gia đình/bác sĩ.
+ * - Ai gọi / Nơi sử dụng: Điều hướng từ `VitalsSummaryCard`, `HealthTrendsCard` hoặc `PatientMedicalRecordScreen`.
+ * - Luồng dữ liệu chính:
+ *   1. Kiểm tra quyền xem sức khỏe (`canViewHealth`) và đồng bộ danh sách cụ + ngưỡng cảnh báo từ `useVitalStore`.
+ *   2. Xác định 1-1 vòng đeo tay của cụ đang chọn (`findAssignedBand`).
+ *   3. Nạp dữ liệu theo ngày (`vitalsApi.getHistory` -> fallback `patientApi.getVitals`) hoặc 7/30 ngày
+ *      (`vitalsApi.getDailySummary`), đồng thời nối bản tin WebSocket trực tiếp trong phạm vi 2 phút.
+ *   4. Cho phép tua dòng thời gian (`HealthTimelineScrubber`), tổng hợp cấu hình thẻ/biểu đồ/AI Advice
+ *      bằng `computeHealthTabConfig` và dẫn sang Hồ sơ Bệnh án Điện tử.
+ */
+/**
  * HealthDetailScreen.tsx
  * Màn hình Chi tiết Tình trạng Sức khỏe & Chỉ số Sinh hiệu người cao tuổi
  * Hệ thống Smart Elderly Care AI – Tích hợp Lọc dữ liệu theo ngày & Tua dòng thời gian (Interactive Timeline)
@@ -52,9 +66,12 @@ import {
   HealthRangeSelector,
 } from './HealthDetailBanners';
 
-// Màn hình theo dõi chi tiết sinh hiệu, biểu đồ theo ngày hoặc tuần của bệnh nhân.
+/**
+ * Màn hình chi tiết theo dõi sinh hiệu, thanh tua dòng thời gian theo ngày và thống kê 7/30 ngày.
+ */
 export default function HealthDetailScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
+  // Đọc metric cần làm nổi bật và tab mặc định từ tham số điều hướng (nếu có)
   const metric = (route?.params?.focusMetric ?? route?.params?.metric) as 'heartRate' | 'activity' | 'spo2' | 'steps' | undefined;
   const initialTab = route?.params?.initialTab as 'today' | 'week' | 'month' | undefined;
   const {
@@ -63,6 +80,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     algoSettings, fetchThresholds,
   } = useVitalStore();
 
+  // Ưu tiên ID người cao tuổi truyền qua route -> activePatientId trong store -> người đầu danh sách
   const initialPatientId =
     route?.params?.patientId || activePatientId || (patientsList && patientsList[0]?.id) || undefined;
   const [selectedPatientId, setSelectedPatientId] = useState<any>(initialPatientId);
@@ -75,6 +93,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     }
   }, [fetchPatientsList, patientsList, syncAllWithBackend]);
 
+  // Xác định hồ sơ bệnh nhân đang xem và tên hiển thị dự phòng
   const currentPatient =
     (patientsList || []).find((p: any) => p.id == selectedPatientId || p.elderly_id == selectedPatientId) ||
     (patientsList && patientsList.length > 0 ? patientsList[0] : null);
@@ -82,6 +101,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
   const patientDisplayName =
     currentPatient?.full_name || currentPatient?.name || route?.params?.patientName || '';
 
+  // Tìm vòng đeo tay thông minh được gán cho bệnh nhân hiện tại (ràng buộc 1-1)
   const assignedBand = useMemo(
     () => findAssignedBand(iotDevices, selectedPatientId, currentPatient, patientDisplayName, patientsList),
     [iotDevices, selectedPatientId, currentPatient, patientDisplayName, patientsList]
@@ -97,6 +117,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     }, [thresholdDevId, fetchThresholds])
   );
 
+  // Kiểm tra phân quyền: chỉ Admin/Chủ hộ hoặc thành viên được cấp `can_view_health` mới được xem màn hình này
   const { permissions, userRole, role } = useAuthStore();
   const isOwnerOrAdmin =
     userRole === 'admin' || role === 'admin' || userRole === 'owner' || role === 'owner' ||
@@ -127,6 +148,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
   const [isCalendarModalVisible, setCalendarModalVisible] = useState(false);
   const [calendarInputDraft, setCalendarInputDraft] = useState(selectedDate);
 
+  // Kiểm tra người dùng có đang xem một ngày tùy chọn khác mặc định hay không
   const isCustomDate = useMemo(
     () => !dateOptions.some((opt) => opt.value === selectedDate),
     [dateOptions, selectedDate]
@@ -139,7 +161,10 @@ export default function HealthDetailScreen({ navigation, route }: any) {
   });
   const [isScrubbingTimeline, setIsScrubbingTimeline] = useState(false);
 
-  // Tải dữ liệu từ Backend khi chọn ngày (1 đồng hồ chỉ kết nối với 1 cụ)
+  /**
+   * Tải dữ liệu sinh hiệu theo một ngày cụ thể từ Backend (`vitalsApi.getHistory`, fallback `patientApi.getVitals`).
+   * Tự động đặt lại mốc thanh tua timeline về hiện tại (nếu hôm nay) hoặc mốc cuối ngày (nếu quá khứ).
+   */
   const loadDateVitals = async (dateStr: string) => {
     setIsLoadingVitals(true);
     // Bọc luồng tải sinh hiệu theo ngày và xóa danh sách hiển thị cùng tắt spinner loading nếu xảy ra ngoại lệ.
@@ -216,7 +241,10 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     }
   }, [currentVitals?.heart_rate, currentVitals?.spo2, currentVitals?.timestamp, selectedDate, assignedBand]);
 
-  // Tải dữ liệu lịch sử cho Tuần / Tháng từ Backend sử dụng Daily Summary
+  /**
+   * Tải dữ liệu tổng hợp theo khoảng 7 ngày (`WEEK`) hoặc 30 ngày (`MONTH`),
+   * ưu tiên endpoint `getDailySummary` và fallback sang `getHistory` nếu summary rỗng.
+   */
   const loadRangeVitals = async (days: number) => {
     setIsLoadingVitals(true);
     // Bọc luồng tải tổng hợp dữ liệu tuần hoặc tháng và reset mảng rangeVitals về rỗng khi API lỗi hoặc thiếu thiết bị.
@@ -280,6 +308,7 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     Alert.alert('Đồng bộ thành công', 'Dữ liệu sức khỏe từ Hub và vòng đeo tay đã được làm mới.');
   };
 
+  // Tiền xử lý mốc phút trong ngày để tìm điểm gần nhất và vẽ biểu đồ 60fps
   const parsedDayVitals = useMemo(() => parseDayVitals(dayVitals), [dayVitals]);
 
   // Tự động cập nhật scrubberMinutes theo thời gian thực khi người dùng đang xem ở mốc hiện tại
@@ -290,19 +319,23 @@ export default function HealthDetailScreen({ navigation, route }: any) {
     setScrubberMinutes((prev) => (nowMins - prev >= 0 && nowMins - prev <= 5 ? nowMins : prev));
   }, [dayVitals, isScrubbingTimeline, selectedDate]);
 
+  // Tìm bản ghi sinh hiệu gần nhất với mốc phút trên thanh timeline
   const closestVital = useMemo(
     () => findClosestVital(parsedDayVitals, scrubberMinutes, selectedDate, currentVitals, assignedBand),
     [parsedDayVitals, scrubberMinutes, selectedDate, currentVitals, assignedBand]
   );
 
+  // Chuẩn bị dữ liệu biểu đồ theo ngày và các chỉ số tổng hợp trong tuần
   const chartDataForDay = useMemo(() => buildChartDataForDay(parsedDayVitals), [parsedDayVitals]);
   const dailyAvgHR = useMemo(() => computeDailyAvgHR(dayVitals), [dayVitals]);
   const weekData = useMemo(() => computeWeekData(rangeVitals), [rangeVitals]);
+  // Tính tổng số bước chân trong ngày đang chọn
   const dailySteps = useMemo(
     () => computeDailySteps(dayVitals, selectedDate, assignedBand, currentVitals),
     [dayVitals, selectedDate, assignedBand, currentVitals]
   );
 
+  // Lấy cấu hình hiển thị tương ứng với tab chỉ số sức khỏe đang chọn
   const currentTabConfig = useMemo(
     () =>
       computeHealthTabConfig({

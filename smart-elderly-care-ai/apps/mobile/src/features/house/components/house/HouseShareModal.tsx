@@ -1,4 +1,12 @@
-// Modal tạo mã mời nhà hiệu lực 10 phút và hỗ trợ chia sẻ qua Zalo, clipboard hoặc trình chia sẻ hệ thống.
+/**
+ * TỔNG QUAN FILE: HouseShareModal.tsx
+ * - Vai trò: Component Modal tạo mã mời tham gia nhà (hiệu lực 10 phút) và cung cấp các kênh chia sẻ nhanh như SMS, Zalo, Clipboard hoặc bảng chia sẻ gốc của hệ điều hành.
+ * - Ai gọi / Nơi sử dụng: Được render trong `HouseDetailScreen.tsx` và `HouseInviteScreen.tsx` (thông qua `index.ts` của thư mục components/house).
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Khi `visible === true`, modal tính ngay mã mời dự phòng theo thuật toán FNV-1a đồng bộ thời gian với Backend, đồng thời gọi API `GET /houses/{id}/invite-code` để lấy mã chính thức từ server nếu khả dụng.
+ *   + Chạy bộ đếm `setInterval` mỗi 5 giây để cập nhật số phút hiệu lực còn lại hiển thị trên giao diện.
+ *   + Ghép chuỗi tin nhắn mời (`inviteMsg`) từ tên nhà, vai trò được mời và mã mời, hỗ trợ người dùng sao chép hoặc mở thẳng app SMS/Zalo/Native Share.
+ */
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -17,20 +25,27 @@ import { Colors } from '../../../../theme/colors';
 import apiClient from '../../../../services/api';
 
 /**
- * Thuật toán tạo mã mời 10 phút đồng bộ với Backend (CARE-XXXX).
- * Sử dụng FNV-1a 32-bit băm từ householdId và 10-minute epoch window.
+ * Thuật toán tạo mã mời 10 phút đồng bộ với Backend (định dạng `CARE-XXXX`).
+ * Sử dụng hàm băm FNV-1a 32-bit trên chuỗi `<householdId>:<windowIndex>`, trong đó
+ * mỗi `windowIndex` tương ứng một khung thời gian 600 giây (10 phút).
+ * @param householdId - ID ngôi nhà hiện tại (mặc định fallback `'default'` nếu thiếu).
+ * @returns Đối tượng gồm `code` (mã mời 4 ký tự hex cuối), số phút và số giây còn lại.
  */
 export function generateHouseInviteCode10m(householdId?: string | number | null): {
   code: string;
   remainingMinutes: number;
   remainingSeconds: number;
 } {
+  // Chuẩn hóa ID nhà (chữ thường, bỏ dấu gạch ngang) để khớp định dạng băm phía Backend
   const cleanId = String(householdId || 'default').toLowerCase().replace(/-/g, '');
+  // Chia timestamp hiện tại (tính bằng giây) cho 600 để xác định cửa sổ 10 phút hiện hành
   const nowTs = Math.floor(Date.now() / 1000);
   const windowIndex = Math.floor(nowTs / 600);
+  // Giá trị khởi tạo chuẩn của FNV-1a 32-bit (FNV offset basis = 2166136261)
   let val = 2166136261;
   const key = `${cleanId}:${windowIndex}`;
   for (let i = 0; i < key.length; i++) {
+    // Nhân với số nguyên tố FNV 16777619 và ép về số nguyên 32-bit không dấu (>>> 0)
     val = Math.imul(val ^ key.charCodeAt(i), 16777619) >>> 0;
   }
   const hex = val.toString(16).toUpperCase().padStart(8, '0');
@@ -40,18 +55,32 @@ export function generateHouseInviteCode10m(householdId?: string | number | null)
   return { code, remainingMinutes, remainingSeconds };
 }
 
+/** Alias giữ tương thích ngược cho các màn hình cũ vẫn gọi tên `generateHouseInviteCode30m`. */
 export const generateHouseInviteCode30m = generateHouseInviteCode10m;
 
+/**
+ * Props đầu vào cho component `HouseShareModal`.
+ */
 interface HouseShareModalProps {
+  /** Bật/tắt hiển thị modal chia sẻ */
   visible: boolean;
+  /** Tên hiển thị của ngôi nhà */
   houseName: string;
+  /** ID ngôi nhà để sinh và lấy mã mời từ API */
   householdId?: string | number | null;
+  /** Vai trò của người được mời trong nhà (`MEMBER` hoặc `ADMIN`) */
   selectedInviteRole: 'MEMBER' | 'ADMIN';
+  /** Nội dung thông báo toast đã sao chép (nếu có) */
   copySuccessToast: string | null;
+  /** Hàm kích hoạt thông báo toast ở màn hình cha */
   triggerToast: (msg: string) => void;
+  /** Callback mở trình chia sẻ hệ điều hành (React Native Share) */
   onNativeShare: () => void;
+  /** Callback đóng modal */
   onClose: () => void;
+  /** Cờ giao diện tối */
   isDarkMode: boolean;
+  /** Bộ màu theme nhận từ màn hình cha */
   colors: {
     bgCard: string;
     borderCol: string;
@@ -60,7 +89,10 @@ interface HouseShareModalProps {
   };
 }
 
-// Modal tạo và chia sẻ mã mời tham gia nhà có hiệu lực 10 phút.
+/**
+ * Component Modal tạo và chia sẻ mã mời tham gia nhà có hiệu lực 10 phút.
+ * Hiển thị mã mời nổi bật, xem trước tin nhắn và các nút chia sẻ nhanh qua nhiều ứng dụng.
+ */
 export const HouseShareModal: React.FC<HouseShareModalProps> = ({
   visible,
   houseName,
@@ -73,14 +105,18 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
   isDarkMode,
   colors: { bgCard, borderCol, textTitle, textSub },
 }) => {
+  // Lấy khoảng đệm vùng an toàn (tai thỏ/thanh điều hướng dưới) để không che nút bấm
   const insets = useSafeAreaInsets();
+  // Mã mời hiện tại (khởi tạo ngay bằng hàm băm local để không bị trống khi chờ API)
   const [inviteCode, setInviteCode] = useState(() => generateHouseInviteCode10m(householdId).code);
+  // Số phút hiệu lực còn lại hiển thị đếm ngược cho người dùng
   const [remainingMinutes, setRemainingMinutes] = useState(10);
 
   // Khởi tạo mã mời 10 phút, đồng bộ mã từ API và chạy bộ đếm ngược mỗi 5 giây khi mở modal.
   useEffect(() => {
     if (!visible) return;
 
+    // Cờ chống cập nhật state khi modal đã đóng hoặc component bị unmount giữa chừng
     let isMounted = true;
     const expiresAt = Date.now() + 10 * 60 * 1000;
     setInviteCode(generateHouseInviteCode10m(householdId).code);
@@ -96,22 +132,28 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
       })
       .catch(() => {});
 
+    // Cập nhật số phút còn lại định kỳ mỗi 5 giây
     const timer = setInterval(() => {
       const remSec = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
       setRemainingMinutes(Math.max(1, Math.ceil(remSec / 60)));
     }, 5000);
 
+    // Dọn dẹp timer và đánh dấu unmounted khi đóng modal hoặc đổi householdId
     return () => {
       isMounted = false;
       clearInterval(timer);
     };
   }, [visible, householdId]);
 
+  // Nội dung lời mời đầy đủ dùng để xem trước và gửi qua Zalo/Clipboard
   const inviteMsg = `Chào bạn! Bạn nhận được lời mời tham gia "${houseName || 'Nhà của tôi'}" với vai trò ${
     selectedInviteRole === 'ADMIN' ? 'Quản trị viên' : 'Thành viên'
   }. Mã mời: ${inviteCode} (hiệu lực trong 10 phút). Tải app Smart Elderly Care AI để kết nối!`;
 
-  // Sao chép nội dung lời mời vào clipboard trên web hoặc mobile rồi bật toast thông báo kết quả.
+  /**
+   * Sao chép đoạn văn bản vào bộ nhớ tạm (clipboard) đa nền tảng Web và Mobile,
+   * sau đó gọi `triggerToast` để thông báo phản hồi cho người dùng.
+   */
   const copyToClipboard = async (text: string, successMessage: string) => {
     // Bắt lỗi không truy cập được clipboard trên web hoặc native để vẫn kích hoạt toast phản hồi cho người dùng.
     try {
@@ -126,10 +168,17 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
     triggerToast(successMessage);
   };
 
-  // Sao chép tin nhắn mời rồi mở ứng dụng Zalo qua native module, deep link hoặc fallback trình duyệt web.
+  /**
+   * Sao chép sẵn lời mời vào clipboard rồi tìm cách mở ứng dụng Zalo theo thứ tự ưu tiên:
+   * 1. Web: mở thẳng trang `chat.zalo.me` (hoặc `zalo.me`).
+   * 2. Android Native: ưu tiên gọi `NativeNotificationModule.openZalo` để chuyển tiếp trực tiếp.
+   * 3. URL Scheme `zalo://`: kiểm tra `canOpenURL` rồi gọi `openURL`.
+   * 4. Fallback cuối cùng: mở web `zalo.me` hoặc trang tải app Zalo trên App Store / Play Store.
+   */
   const handleOpenZalo = async () => {
     await copyToClipboard(inviteMsg, 'Đã sao chép nội dung lời mời! Đang chuyển sang Zalo...');
 
+    // Nhánh trình duyệt Web: mở giao diện chat Zalo trực tuyến
     if (Platform.OS === 'web') {
       Linking.openURL('https://chat.zalo.me').catch(() => {
         Linking.openURL('https://zalo.me').catch(() => {});
@@ -189,12 +238,15 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
       animationType="slide"
       onRequestClose={onClose}
     >
+      {/* Container phủ toàn màn hình đẩy bottom-sheet xuống đáy */}
       <View style={styles.modalOverlay}>
+        {/* Nền mờ phía trên modal: chạm vào để đóng hộp thoại */}
         <TouchableOpacity
           style={styles.backdrop}
           activeOpacity={1}
           onPress={onClose}
         />
+        {/* Thẻ nội dung chia sẻ chính */}
         <View
           style={[
             styles.shareModalCard,
@@ -205,7 +257,7 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
             },
           ]}
         >
-          {/* Header */}
+          {/* Phần đầu Modal: icon chia sẻ, tiêu đề và nút đóng */}
           <View style={styles.shareHeaderRow}>
             <View style={[styles.shareIconBox, { backgroundColor: '#DCFCE7' }]}>
               <Ionicons name="share-social" size={22} color="#10B981" />
@@ -376,6 +428,7 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
   );
 };
 
+// StyleSheet định nghĩa bố cục bottom-sheet, thẻ mã mời, thanh kênh chia sẻ và nút hành động chính.
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,

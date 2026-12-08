@@ -1,6 +1,8 @@
 """
-report.py – Pydantic Schemas cho API Báo cáo Sức khỏe (PDF, Excel & JSON Summary).
-Vị trí: backend/app/schemas/report.py
+TỔNG QUAN FILE: report.py (schemas)
+- Vai trò: Định nghĩa Pydantic DTO `HealthReportSummaryOut` cho API tổng hợp báo cáo sức khỏe định kỳ (7 hoặc 30 ngày).
+- Ai gọi / Nơi sử dụng: Endpoint `/reports/*`, `aggregator.py`, `report_service.py` và màn hình `MedicalReportScreen` trên Mobile.
+- Luồng dữ liệu: Đóng gói nhịp tim, SpO2, nhiệt độ, tỷ lệ tuân thủ đeo vòng, điểm sức khỏe, mảng biểu đồ 7 mốc và danh sách sự cố nguy kịch.
 """
 
 from typing import List, Optional

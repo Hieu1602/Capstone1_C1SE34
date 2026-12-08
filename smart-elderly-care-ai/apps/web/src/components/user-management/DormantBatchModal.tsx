@@ -1,21 +1,39 @@
-// Modal xác nhận 2 bước cho thao tác hàng loạt trên các tài khoản ngủ đông.
+/**
+ * TỔNG QUAN FILE: DormantBatchModal.tsx (web/components/user-management)
+ * - Vai trò: Hộp thoại xác nhận an toàn gồm 2 bước (nhập lý do Audit Log -> xác nhận lần cuối) cho các thao tác hàng loạt trên nhóm tài khoản ngủ đông (nhắc nhở/khóa/xóa).
+ * - Nơi sử dụng: Trang Quản lý người dùng Web Admin (`UserManagementPage`).
+ * - Luồng dữ liệu: Nhận `action`, `count`, `step` và `reason` -> bước 1 nhập lý do và chuyển `onNextStep` -> bước 2 xác nhận gọi `onExecute`.
+ */
 import React from 'react';
 import { ShieldAlert } from 'lucide-react';
 
+/** Props đầu vào cho quy trình 2 bước xử lý hàng loạt tài khoản ngủ đông. */
 export interface DormantBatchModalProps {
+  /** Loại thao tác hàng loạt đang chọn (`'remind'`, `'lock'`, `'delete'` hoặc `null` khi đóng). */
   action: 'remind' | 'lock' | 'delete' | null;
+  /** Số lượng tài khoản ngủ đông sẽ chịu tác động. */
   count: number;
+  /** Chuỗi lý do thực thi dùng lưu vào Audit Log. */
   reason: string;
+  /** Callback cập nhật lý do nhập liệu. */
   onReasonChange: (val: string) => void;
+  /** Bước hiện tại của quy trình xác nhận (`1`: nhập lý do, `2`: cảnh báo và xác nhận cuối). */
   step: 1 | 2;
+  /** Callback chuyển từ bước 1 sang bước 2. */
   onNextStep: () => void;
+  /** Callback quay lại bước 1 từ bước 2. */
   onPrevStep: () => void;
+  /** Cờ báo tác vụ hàng loạt đang chạy lên backend. */
   isSubmitting: boolean;
+  /** Callback đóng modal và hủy thao tác hàng loạt. */
   onClose: () => void;
+  /** Callback xác nhận thực thi hành động hàng loạt ở bước 2. */
   onExecute: () => void;
 }
 
-// Điều phối quy trình 2 bước (nhập lý do Audit Log và xác nhận cuối cùng) cho tác vụ hàng loạt.
+/**
+ * Modal điều phối xác nhận 2 bước (lý do Audit Log và cảnh báo bước 2) khi xử lý hàng loạt tài khoản ngủ đông.
+ */
 export const DormantBatchModal: React.FC<DormantBatchModalProps> = ({
   action,
   count,

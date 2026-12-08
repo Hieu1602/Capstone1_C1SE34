@@ -1,9 +1,8 @@
 """
-thermal_amg8833.py
-Driver đọc dữ liệu nhiệt độ từ cảm biến AMG8833 qua I2C.
-
-AMG8833: Ma trận nhiệt 8×8 pixel, range -20°C ~ 80°C.
-Giao tiếp qua I2C (bus 1, address 0x69 hoặc 0x68).
+TỔNG QUAN FILE: thermal_amg8833.py (edge/src/drivers)
+- Vai trò: Driver đọc ma trận nhiệt độ hồng ngoại 8x8 pixel từ cảm biến AMG8833 qua bus I2C (`ThermalAMG8833Driver`), tự động giả lập khi thiếu phần cứng.
+- Ai gọi / Nơi sử dụng: `EdgeApp` (`app.py`) trong vòng lặp `_thermal_loop`.
+- Luồng dữ liệu: Khởi tạo kết nối `smbus2` tới địa chỉ `0x69`/`0x68` -> đọc 64 ô nhiệt giải mã bù 2 (`12-bit`) thành mảng `numpy` 8x8 và nhiệt độ tối đa.
 """
 
 import logging
@@ -38,8 +37,8 @@ class ThermalAMG8833Driver:
 
     PIXEL_COUNT = 64  # 8×8
 
-    # Khởi tạo driver cảm biến nhiệt AMG8833 với bus I2C, địa chỉ và chu kỳ đọc.
     def __init__(self, config: dict):
+        """Khởi tạo cấu hình bus I2C, địa chỉ cảm biến AMG8833 và chu kỳ lấy mẫu nhiệt độ."""
         self.bus_id: int = config.get("i2c_bus", 1)
         self.address: int = config.get("i2c_address", 0x69)
         self.poll_interval: float = config.get("poll_interval_sec", 2.0)

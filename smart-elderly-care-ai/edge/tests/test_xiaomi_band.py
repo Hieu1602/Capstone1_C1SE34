@@ -1,4 +1,7 @@
 """
+TỔNG QUAN FILE:
+Bộ unit test cho `stream_xiaomi_band7.py`: giải mã gói nhịp tim GATT 0x2A37 (8-bit/16-bit), xác thực AES-128-ECB & ECDH B-163 của Huami, parse pin/bước chân/gia tốc 3 trục và payload gửi lên backend.
+
 test_xiaomi_band.py
 Kiểm thử bộ phân tích dữ liệu GATT Heart Rate, mật mã AES Huami Auth, và định dạng bản tin sinh hiệu từ Xiaomi Band 7.
 """

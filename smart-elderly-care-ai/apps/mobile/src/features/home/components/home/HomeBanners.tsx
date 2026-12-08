@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HomeBanners.tsx (apps/mobile/src/features/home/components/home)
+ * ============================================================================
+ * - Vai trò: Tập hợp 3 banner nổi bật ở đầu màn hình Trang chủ gia đình:
+ *   1. `HomeAppointmentBanner`: Nhắc lịch khám mới từ bác sĩ hoặc yêu cầu đặt lịch chờ xác nhận.
+ *   2. `HomeStatusBanner`: Banner đỏ khẩn cấp khi đang có sự cố ngã/SOS, hoặc thẻ xanh "An toàn 24/7".
+ *   3. `HomeSosCard`: Nút bấm một chạm gọi cấp cứu 115 và báo tin cho người thân.
+ * - Ai gọi / Nơi sử dụng: `HomeScreen`.
+ */
 // Các banner thông báo trên màn hình Trang chủ: lịch khám, trạng thái khẩn cấp và thẻ SOS 115
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
@@ -5,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../../theme/colors';
 
+/** Props cho banner nhắc nhở lịch hẹn khám đang chờ xác nhận trên Trang chủ. */
 interface AppointmentBannerProps {
   notice: any;
   isDarkMode: boolean;
@@ -12,7 +23,10 @@ interface AppointmentBannerProps {
   onPress: () => void;
 }
 
-/** Banner nhắc lịch khám mới hoặc yêu cầu đặt lịch chờ xác nhận */
+/**
+ * Banner thông báo lịch hẹn khám (phân biệt yêu cầu từ gia đình vs lịch bác sĩ tạo)
+ * và điều hướng mở danh sách lịch hẹn khi người dùng chạm vào.
+ */
 export const HomeAppointmentBanner: React.FC<AppointmentBannerProps> = ({
   notice,
   isDarkMode,
@@ -62,6 +76,7 @@ export const HomeAppointmentBanner: React.FC<AppointmentBannerProps> = ({
   );
 };
 
+/** Props cho banner hiển thị cảnh báo khẩn cấp hoặc trạng thái sức khỏe ổn định 24/7. */
 interface EmergencyBannerProps {
   hasEmergency: boolean;
   activeEmergency: any;
@@ -71,7 +86,10 @@ interface EmergencyBannerProps {
   onNavigateToEmergency: () => void;
 }
 
-/** Banner hiển thị cảnh báo khẩn cấp đang kích hoạt hoặc trạng thái sức khỏe ổn định 24/7 */
+/**
+ * Hiển thị banner cảnh báo đỏ nổi bật nếu `hasEmergency = true`, hoặc thẻ trạng thái xanh "Bảo vệ 24/7"
+ * khi tài khoản đã liên kết nhà và không có sự cố; ẩn hoàn toàn nếu chưa gắn nhà.
+ */
 export const HomeStatusBanner: React.FC<EmergencyBannerProps> = ({
   hasEmergency,
   activeEmergency,
@@ -80,6 +98,7 @@ export const HomeStatusBanner: React.FC<EmergencyBannerProps> = ({
   isDarkMode,
   onNavigateToEmergency,
 }) => {
+  // Ưu tiên cao nhất: hiển thị cảnh báo khẩn cấp đỏ nếu đang có sự cố chưa xử lý
   if (hasEmergency) {
     return (
       <TouchableOpacity style={styles.emergencyBanner} activeOpacity={0.9} onPress={onNavigateToEmergency}>
@@ -102,6 +121,7 @@ export const HomeStatusBanner: React.FC<EmergencyBannerProps> = ({
     );
   }
 
+  // Nếu đã vào nhà có thiết bị và không có cảnh báo -> hiện dải trạng thái AI đang bảo vệ 24/7
   if (hasLinkedHouse && !isUserEmptyMember) {
     return (
       <View
@@ -122,7 +142,7 @@ export const HomeStatusBanner: React.FC<EmergencyBannerProps> = ({
   return null;
 };
 
-/** Nút thẻ gọi khẩn cấp một chạm SOS 115 và báo người thân */
+/** Nút thẻ gọi khẩn cấp một chạm SOS 115 (kèm phát cảnh báo tới người thân). */
 export const HomeSosCard: React.FC<{ onPress: () => void }> = ({ onPress }) => (
   <TouchableOpacity style={styles.sosCard} onPress={onPress} activeOpacity={0.9}>
     <View style={styles.sosLeftContent}>

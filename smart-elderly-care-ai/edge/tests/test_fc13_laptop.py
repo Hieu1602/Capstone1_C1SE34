@@ -1,4 +1,9 @@
-"""Laptop-adapted automated test suite for Module FC13 (Edge Model & Local Privacy).
+"""
+TỔNG QUAN FILE:
+Bộ kiểm thử tự động mô phỏng thiết bị Edge trên laptop Windows/x86_64 cho mô-đun FC13 (Edge AI & Quyền riêng tư cục bộ).
+Kiểm chứng nạp/chạy YOLOv8-Pose ONNX, FPS, độ lệch lượng tử hóa INT8, xử lý model lỗi, làm mờ mặt nội bộ không egress mạng ngoài, hàng đợi ngoại tuyến và kiểm tra rò rỉ bộ nhớ/nhiệt độ.
+
+Laptop-adapted automated test suite for Module FC13 (Edge Model & Local Privacy).
 
 Runs directly on Windows/x86_64 CPU using the Edge ONNX runtime fallback
 (`yolov8n-pose.onnx`), real GMDCSA-24 clips, Windows socket/disk guards,
@@ -215,8 +220,8 @@ def test_tc_fc13_03_keypoint_precision_and_fall_vs_adl_accuracy(shared_detector:
         q_step = 1.0 / 127.0
         sim_int8_in = (np.clip(np.round(fp32_in / q_step), -128, 127) * q_step).astype(np.float32)
 
-        _, kps_fp32 = shared_detector._postprocess(shared_detector._infer_onnx(fp32_in), frame.shape)
-        _, kps_int8 = shared_detector._postprocess(shared_detector._infer_onnx(sim_int8_in), frame.shape)
+        _, kps_fp32, _ = shared_detector._postprocess(shared_detector._infer_onnx(fp32_in), frame.shape)
+        _, kps_int8, _ = shared_detector._postprocess(shared_detector._infer_onnx(sim_int8_in), frame.shape)
         if kps_fp32 and kps_int8:
             matched_frames += 1
             for a, b in zip(kps_fp32[0], kps_int8[0]):

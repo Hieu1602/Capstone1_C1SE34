@@ -1,16 +1,31 @@
-// Tab thiết lập tên hiển thị và bảng màu nhận diện cho vai trò hệ thống trong giao diện tạo hoặc chỉnh sửa quyền.
+/**
+ * TỔNG QUAN FILE: RoleDisplayTab.tsx (apps/web/src/components/role-manager)
+ * - Vai trò: Tab thiết lập tên hiển thị và bảng màu nhận diện (preset hoặc mã hex) cho vai trò trong giao diện quản lý phân quyền.
+ * - Ai gọi / Nơi sử dụng: Component chỉnh sửa vai trò (`RoleManager`) của Web Admin.
+ * - Luồng dữ liệu: Nhận `draftRole` và `isEditMode` -> người dùng nhập tên/mã màu hoặc chọn swatch -> gọi `onUpdateDraft` cập nhật bản nháp.
+ */
 import React from 'react';
 import { Palette, Check, Info } from 'lucide-react';
 import { SystemRole } from './types';
 import { ROLE_COLOR_SWATCHES } from './constants';
 
+/** Props đầu vào cho tab chỉnh sửa hiển thị vai trò `RoleDisplayTab`. */
 interface RoleDisplayTabProps {
+  /** Bản nháp thông tin vai trò đang xem hoặc chỉnh sửa. */
   draftRole: SystemRole;
+  /** Cho phép chỉnh sửa hay đang ở chế độ chỉ đọc. */
   isEditMode: boolean;
+  /** Callback cập nhật từng trường của `draftRole`. */
   onUpdateDraft: (updates: Partial<SystemRole>) => void;
 }
 
-// Tab hiển thị và chỉnh sửa tên cùng bảng màu của vai trò
+/**
+ * Tab thiết lập tên hiển thị và màu sắc đại diện cho vai trò hệ thống hoặc tùy chỉnh.
+ *
+ * @param props.draftRole - Dữ liệu bản nháp vai trò hiện tại.
+ * @param props.isEditMode - Cờ cho phép thao tác sửa đổi.
+ * @param props.onUpdateDraft - Hàm cập nhật một phần dữ liệu bản nháp.
+ */
 export const RoleDisplayTab: React.FC<RoleDisplayTabProps> = ({
   draftRole,
   isEditMode,

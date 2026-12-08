@@ -64,6 +64,7 @@ async def _create_apt(
 # ============================================================================
 
 
+# Kiểm tra đặt hai lịch khác khung giờ trong cùng ngày cho cùng bác sĩ và bệnh nhân.
 async def test_t1_f01_01_same_day_different_hour_same_doctor_and_patient(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -141,6 +142,7 @@ async def test_t1_f01_05_reschedule_to_free_same_day_hour(
 # ============================================================================
 
 
+# Kiểm tra tham số patient_id hợp lệ lọc đúng danh sách lịch hẹn của bác sĩ.
 async def test_t1_f02_01_valid_patient_uuid_scopes_doctor_list(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -247,6 +249,7 @@ async def test_t1_f02_05_create_appointment_binds_house_id_from_patient(
 # ============================================================================
 
 
+# Kiểm tra POST tự động điền tên bệnh nhân thực tế khi payload không gửi patient_name.
 async def test_t1_f03_01_post_resolves_real_patient_name_when_omitted(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -352,6 +355,7 @@ async def test_t1_f03_05_delete_removes_existing_appointment(
 # ============================================================================
 
 
+# Kiểm tra tạo lịch hẹn sinh bản ghi sự cố gắn token APT và xóa cache danh sách trên Redis.
 async def test_t1_f04_01_create_writes_incident_with_apt_token_and_invalidates_redis(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, clean_schedule
 ):
@@ -481,6 +485,7 @@ async def test_t1_f04_05_delete_emits_appointment_deleted_and_cleans_cache(
 # ============================================================================
 
 
+# Kiểm tra thông báo lịch hẹn bác sĩ hiển thị thời gian theo múi giờ UTC+7.
 async def test_t1_f05_01_doctor_notification_formats_scheduled_at_in_utc7(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -608,6 +613,7 @@ async def test_t1_f05_05_crud_doctor_patient_detail_reads_next_appointment_from_
 # ============================================================================
 
 
+# Kiểm tra tạo lịch hẹn tư vấn từ xa (TELEHEALTH) trả trạng thái UPCOMING.
 async def test_t1_f06_01_create_telehealth_appointment(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -730,6 +736,7 @@ async def test_t1_f06_05_family_confirm_endpoint_updates_clinical_notes(
 # ============================================================================
 
 
+# Chạy kiểm thử hợp đồng giữa Frontend Doctor Web / Mobile với quy trình Tier 1 qua Vitest/Jest.
 @pytest.mark.parametrize(
     "pattern",
     [

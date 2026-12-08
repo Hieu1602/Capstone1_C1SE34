@@ -1,4 +1,9 @@
-"""Cấu hình RTSP và điều khiển Tapo; không ghi credential vào log."""
+"""
+TỔNG QUAN FILE: tapo.py (edge/src/drivers)
+- Vai trò: Tự động dò tìm IP camera TP-Link Tapo trong mạng LAN (`discover_tapo_host`), dựng URL RTSP an toàn (`rtsp_url`) và điều khiển xoay/chức năng (`TapoControl`, fallback `onvif_move`).
+- Ai gọi / Nơi sử dụng: `CameraDriver`, endpoint điều khiển PTZ/camera và dịch vụ trích xuất thẻ nhớ Tapo.
+- Luồng dữ liệu: Kiểm tra IP cấu hình hoặc quét dải subnet cổng 554/2020 -> encode credential vào URL RTSP (không log) -> gọi `pytapo` tuần tự qua lock hoặc gửi SOAP ONVIF qua HTTP.
+"""
 import concurrent.futures
 import logging
 import os

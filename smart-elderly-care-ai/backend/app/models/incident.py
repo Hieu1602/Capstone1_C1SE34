@@ -1,5 +1,8 @@
 """
-incident.py – ORM Model cho sự kiện cảnh báo khẩn cấp.
+TỔNG QUAN FILE: incident.py (models)
+- Vai trò: Định nghĩa SQLAlchemy ORM Model `Incident` (bảng `incidents`) lưu trữ toàn bộ sự cố khẩn cấp (té ngã, bất thường sinh hiệu, âm thanh) và thông báo định tuyến.
+- Ai gọi / Nơi sử dụng: `crud_incident.py`, `mqtt_handlers.py`, `appointment_notify.py` và `report_service.py`.
+- Luồng dữ liệu: Gắn với `Device` phát hiện và `User` đã xác nhận xử lý (`acknowledged_by`), lưu kèm link clip/thumbnail bằng chứng và metadata `notes`.
 """
 
 from __future__ import annotations
@@ -20,8 +23,8 @@ from sqlalchemy.sql import func
 from app.core.database import Base
 
 
-# Model SQLAlchemy ánh xạ bảng incidents lưu trữ các sự cố gắn với thiết bị
 class Incident(Base):
+    """ORM Model ánh xạ bảng `incidents` lưu thông tin cảnh báo khẩn cấp, bằng chứng media và trạng thái xác nhận."""
     __tablename__ = "incidents"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -62,9 +65,9 @@ class Incident(Base):
         "User", foreign_keys=[acknowledged_by], lazy="selectin"
     )
 
-    # Thuộc tính trả về họ tên người dùng đã xác nhận tiếp nhận sự cố
     @property
     def acknowledged_by_name(self) -> str | None:
+        """Trả về họ tên tài khoản đã xác nhận tiếp nhận/xử lý sự cố (hoặc `None` nếu chưa ai xử lý)."""
         if self.acknowledged_user and self.acknowledged_user.full_name:
             return self.acknowledged_user.full_name
         return None

@@ -1,18 +1,32 @@
-// Hiển thị bảng theo dõi bệnh nhân trên dashboard với tìm kiếm, lọc trạng thái, sinh hiệu và mức độ cảnh báo.
+/**
+ * TỔNG QUAN FILE: DoctorPatientTable.tsx (doctor-web/components/dashboard)
+ * - Vai trò: Hiển thị bảng theo dõi bệnh nhân thời gian thực trên Dashboard Bác sĩ kèm tìm kiếm, lọc trạng thái (`ALL`/`ALERT`/`STABLE`/`OFFLINE`), sinh hiệu live và mức độ cảnh báo.
+ * - Nơi sử dụng: Trang chủ Dashboard của cổng Web Bác sĩ (`DoctorDashboardPage`).
+ * - Luồng dữ liệu: Nhận danh sách `patients` đã lọc và state search/filter -> hiển thị dòng sinh hiệu (`Vital`) & huy hiệu trạng thái -> gọi `onSelectPatient` khi bác sĩ bấm một dòng.
+ */
 import React from 'react';
 import { Search, Filter, Heart, Activity, WifiOff, LucideIcon } from 'lucide-react';
 import { DoctorPatientCard } from '../../types';
 import { formatGender } from '../../utils/formatters';
 import { getPatientAvatar } from '../../utils/patientAvatar';
 
+/** Props đầu vào cho bảng theo dõi bệnh nhân trên Dashboard Bác sĩ. */
 export interface DoctorPatientTableProps {
+  /** Danh sách thẻ bệnh nhân hiển thị trong bảng. */
   patients: DoctorPatientCard[];
+  /** Chuỗi từ khóa tìm kiếm theo tên hoặc hộ gia đình. */
   tableSearch: string;
+  /** Callback cập nhật từ khóa tìm kiếm. */
   onSearchChange: (val: string) => void;
+  /** Bộ lọc trạng thái đang kích hoạt (`ALL`, `ALERT`, `STABLE`, `OFFLINE`). */
   tableFilter: 'ALL' | 'ALERT' | 'STABLE' | 'OFFLINE';
+  /** Callback đổi bộ lọc trạng thái. */
   onFilterChange: (val: 'ALL' | 'ALERT' | 'STABLE' | 'OFFLINE') => void;
+  /** Callback tùy chọn mở nhanh modal tạo lịch khám. */
   onOpenCreateAppointment?: () => void;
+  /** Callback mở chi tiết hồ sơ khi bấm vào một hàng bệnh nhân. */
   onSelectPatient: (patientId: string) => void;
+  /** Cờ hiển thị skeleton khi bảng đang tải dữ liệu. */
   loading?: boolean;
 }
 
@@ -56,7 +70,7 @@ const STATUS_BADGES = {
   },
 };
 
-// Trả về cấu hình nhãn trạng thái sức khỏe hoặc ngoại tuyến của bệnh nhân.
+/** Xác định cấu hình badge trạng thái (Ngoại tuyến, Khẩn cấp, Cần chú ý hoặc Ổn định) cho một bệnh nhân. */
 const getStatusBadge = (p: DoctorPatientCard) => {
   if (!p.is_online) return STATUS_BADGES.offline;
   // Ưu tiên gán nhãn trạng thái Khẩn cấp khi bệnh nhân đang trực tuyến có chỉ số health_status ở mức DANGER.
@@ -64,7 +78,10 @@ const getStatusBadge = (p: DoctorPatientCard) => {
   return p.health_status === 'WARNING' ? STATUS_BADGES.warning : STATUS_BADGES.stable;
 };
 
-/** Một chỉ số sinh hiệu; hiển thị "—" khi không có dữ liệu trực tuyến */
+/**
+ * Hiển thị một ô chỉ số sinh hiệu gọn kèm icon; render dấu `"—"` khi thiết bị chưa có số liệu trực tuyến.
+ * @param props Gồm `icon`, màu `color` và chuỗi giá trị `value`.
+ */
 const Vital = ({ icon: Icon, color, value }: { icon: LucideIcon; color: string; value: string | null }) => (
   <span
     className={`inline-flex items-center gap-1 ${
@@ -76,7 +93,9 @@ const Vital = ({ icon: Icon, color, value }: { icon: LucideIcon; color: string; 
   </span>
 );
 
-// Bảng danh sách bệnh nhân hỗ trợ tìm kiếm, lọc trạng thái và xem chi tiết.
+/**
+ * Bảng theo dõi bệnh nhân thời gian thực kèm ô tìm kiếm, bộ lọc trạng thái và điều hướng mở chi tiết bệnh án.
+ */
 export const DoctorPatientTable: React.FC<DoctorPatientTableProps> = ({
   patients,
   tableSearch,

@@ -1,6 +1,9 @@
-// src/components/clinical/CancelAppointmentModal.tsx
-// Modal xác nhận hủy lịch khám thay thế hoàn toàn window.prompt() và alert()
-// Đồng bộ phong cách SaaS Y tế hiện đại: Card tóm tắt ca khám, chọn nhanh lý do (Pill Chips), thông báo gửi loa Hub
+/**
+ * TỔNG QUAN FILE: CancelAppointmentModal.tsx (doctor-web/components/clinical/appointments)
+ * - Vai trò: Modal cho bác sĩ xác nhận hủy một lịch hẹn khám bệnh kèm chọn nhanh lý do mẫu (pill chips) hoặc nhập lý do chi tiết.
+ * - Nơi sử dụng: Trang Lịch khám và Ngăn kéo chi tiết bệnh nhân trên Web Bác sĩ.
+ * - Luồng dữ liệu: Khi `isOpen` bật -> reset về lý do mặc định -> bác sĩ chọn chip hoặc nhập lý do rồi bấm xác nhận -> gọi `onConfirm(appointmentId, reason)`.
+ */
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,10 +19,15 @@ import {
 import { AppointmentItem } from '../../../types';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 
+/** Props đầu vào cho modal xác nhận hủy lịch hẹn khám. */
 interface CancelAppointmentModalProps {
+  /** Cờ bật/tắt hiển thị modal qua portal. */
   isOpen: boolean;
+  /** Thông tin lịch hẹn đang được chọn để hủy (`null` khi đóng). */
   appointment: AppointmentItem | null;
+  /** Callback đóng modal hủy lịch. */
   onClose: () => void;
+  /** Callback bất đồng bộ gửi yêu cầu hủy lịch kèm lý do lên backend. */
   onConfirm: (appointmentId: string, reason: string) => Promise<void>;
 }
 
@@ -30,7 +38,10 @@ const QUICK_REASONS = [
   'Lý do khác',
 ];
 
-// Hàm định dạng chuỗi thời gian thành giờ và ngày theo chuẩn tiếng Việt.
+/**
+ * Định dạng chuỗi thời gian ISO sang chuỗi giờ và ngày Việt Nam dễ đọc (`HH:mm • DD/MM/YYYY`).
+ * @param dateStr Chuỗi ngày giờ của lịch hẹn.
+ */
 function formatDateTime(dateStr?: string): string {
   if (!dateStr) return '--:--';
   // Chuyển chuỗi thời gian sang định dạng giờ và ngày kiểu Việt Nam, giữ nguyên nếu chuỗi không hợp lệ.
@@ -47,7 +58,9 @@ function formatDateTime(dateStr?: string): string {
   }
 }
 
-// Hộp thoại chọn lý do nhanh hoặc nhập lý do để xác nhận hủy lịch hẹn.
+/**
+ * Hộp thoại cho phép bác sĩ chọn lý do nhanh hoặc tự nhập lý do trước khi xác nhận hủy lịch khám.
+ */
 export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
   isOpen,
   appointment,
@@ -75,7 +88,7 @@ export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
   // Dừng render hộp thoại hủy lịch khi modal đang đóng hoặc chưa có dữ liệu cuộc hẹn được chọn.
   if (!isOpen || !appointment) return null;
 
-  // Cập nhật chip lý do được chọn, xóa lỗi cũ và làm trống ô nhập nếu chọn Lý do khác.
+  /** Cập nhật chip lý do nhanh vừa chọn và làm trống ô nhập tay nếu chọn `'Lý do khác'`. */
   const handleSelectChip = (chip: string) => {
     setSelectedChip(chip);
     setErrorMsg(null);
@@ -86,7 +99,7 @@ export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({
     }
   };
 
-  // Cập nhật nội dung lý do hủy nhập tay và đồng bộ trạng thái chọn với danh sách chip nhanh.
+  /** Cập nhật nội dung lý do hủy khi bác sĩ gõ tay và tự đồng bộ lại chip tương ứng. */
   const handleTextChange = (val: string) => {
     setReason(val);
     setErrorMsg(null);

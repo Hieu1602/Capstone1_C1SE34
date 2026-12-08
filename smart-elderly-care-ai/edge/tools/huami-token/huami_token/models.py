@@ -1,3 +1,4 @@
+# models.py – Mô hình dữ liệu thiết bị đeo Huami.
 from __future__ import annotations
 
 """Mô hình dữ liệu thiết bị đeo Huami dùng khi trích xuất khóa xác thực Bluetooth (auth_key)."""

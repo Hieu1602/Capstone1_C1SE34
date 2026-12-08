@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: Spo2RulerCard.tsx (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Thẻ thước đo độ bão hòa oxy máu SpO2 (thang 90%–100%) nằm toàn chiều rộng
+ *   dưới lưới 2 thẻ mini trong `HealthTrendsCard`.
+ * - Ai gọi / Nơi sử dụng: `HealthTrendsCard`.
+ * - Cách hoạt động: Lấy cấu hình badge từ `getSpo2BadgeConfig`, định vị mũi tên kim chỉ theo `spo2PinPercent`
+ *   trên 2 vùng màu cảnh báo/an toàn và hiển thị mốc chuẩn >= 95%.
+ */
 // Thẻ hiển thị chỉ số oxy máu SpO2 kèm thước đo ngang ngưỡng 90-100 phần trăm và huy hiệu cảnh báo.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
@@ -7,6 +17,7 @@ import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import { getSpo2BadgeConfig } from './healthTrendsHelpers';
 import { healthTrendsStyles as styles } from './healthTrendsStyles';
 
+/** Props đầu vào cho thẻ thước đo chỉ số SpO2 hiện tại. */
 interface Spo2RulerCardProps {
   isDarkMode: boolean;
   colors: any;
@@ -17,6 +28,7 @@ interface Spo2RulerCardProps {
   onPress: () => void;
 }
 
+// Các mốc vạch chia cố định trên thước đo từ 90% đến 100%, nhấn mạnh mốc chuẩn 95%.
 const SPO2_RULER_TICKS = [
   { label: '90%', isStandard: false },
   { label: '92%', isStandard: false },
@@ -25,7 +37,9 @@ const SPO2_RULER_TICKS = [
   { label: '100%', isStandard: false },
 ] as const;
 
-// Thẻ hiển thị chỉ số SpO2 kèm thanh thước đo và huy hiệu trạng thái.
+/**
+ * Thẻ hiển thị chỉ số SpO2 hiện tại kèm thanh thước đo ngang 2 vùng (cảnh báo / an toàn) và huy hiệu đánh giá.
+ */
 export function Spo2RulerCard({
   isDarkMode,
   colors,
@@ -35,6 +49,7 @@ export function Spo2RulerCard({
   minSpO2,
   onPress,
 }: Spo2RulerCardProps) {
+  // Tính màu nền, icon và nhãn trạng thái SpO2 dựa trên ngưỡng minSpO2 cài đặt của bệnh nhân
   const badge = getSpo2BadgeConfig(hasSpO2, spo2Value, isDarkMode, minSpO2);
 
   return (
@@ -43,6 +58,7 @@ export function Spo2RulerCard({
       activeOpacity={0.8}
       onPress={onPress}
     >
+      {/* Hàng trên: icon giọt nước + tiêu đề và badge phần trăm hiện tại */}
       <View style={styles.spo2CardTop}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, marginRight: 8 }}>
           <View style={styles.spo2IconCircle}>
@@ -94,6 +110,7 @@ export function Spo2RulerCard({
         </View>
       </View>
 
+      {/* Dòng ghi chú chân thẻ giải thích ngưỡng SpO2 an toàn */}
       <View style={styles.spo2FooterRow}>
         <Ionicons
           name={hasSpO2 ? 'shield-checkmark-outline' : 'information-circle-outline'}

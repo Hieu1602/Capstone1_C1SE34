@@ -1,12 +1,9 @@
-// ==============================================================================
-// LoginScreen.tsx – Màn hình Đăng nhập Smart Elderly Care AI
-// ------------------------------------------------------------------------------
-// Thiết kế đồng bộ hoàn toàn với giao diện Đăng ký (RegisterScreen) & WelcomeScreen
-// - Phần trên: Photo collage phong cách Pinterest chất lượng cao (LoginPhotoCollage)
-// - Phần dưới: Form đăng nhập trực tiếp (LoginFormSection)
-// - Thông báo lỗi inline chuyên nghiệp (noticeBox)
-// - Dấu tích (checkbox) Điều khoản & Chính sách đồng bộ từ WelcomeScreen
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: LoginScreen.tsx (apps/mobile/src/features/auth/screens)
+ * - Vai trò: Màn hình Đăng nhập chính hỗ trợ SĐT + mật khẩu, xác thực 2 bước (2FA OTP SMS), tiền lấy vị trí chạy ngầm và xem Điều khoản/Chính sách.
+ * - Ai gọi / Nơi sử dụng: Navigator xác thực trong `apps/mobile`.
+ * - Luồng dữ liệu: Điều phối `LoginPhotoCollage`, `LoginFormSection`, `Login2FAStep`; gọi `authApi`/`usersApi` -> nạp phiên vào `useAuthStore` và theme store.
+ */
 
 import React, { useState } from 'react';
 import {

@@ -1,4 +1,11 @@
-"""dormant.py – Endpoint lọc, xử lý tài khoản ngủ đông và giải tán/chuyển quyền nhà."""
+"""
+TỔNG QUAN FILE: dormant.py (backend/app/api/rest/endpoints/admin/users/dormant.py)
+- Vai trò: Cung cấp các API quản trị cho Admin lọc tài khoản "ngủ đông" (lâu ngày không đăng nhập),
+  thực hiện nhắc nhở/khóa/xóa hàng loạt, và xử lý "nhà hoang" (chuyển quyền Chủ hộ hoặc giải tán).
+- Ai gọi: Trang Quản lý Người dùng & Tab Tài khoản ngủ đông trên Web Admin (`apps/web`).
+- Luồng xử lý chính: Kiểm tra quyền Admin -> lọc tài khoản theo mốc 3 tháng / 6 tháng / 1 năm (miễn trừ Admin
+  và Chủ hộ còn thành viên/thiết bị hoạt động) -> thực hiện hành động có xác nhận 2 bước và ghi Audit Log.
+"""
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile, status
 from starlette.concurrency import run_in_threadpool
@@ -95,16 +102,19 @@ async def preview_dormant_users(
     current_user: User = Depends(get_current_admin),
 ):
     """
-    3. Bộ lọc tài khoản ngủ đông (Preview):
-    - Tính theo last_login_at (hoặc created_at nếu NULL)
-    - Loại trừ Admin
-    - Loại trừ Owner nếu căn nhà còn thiết bị hoặc thành viên hoạt động
+    Lọc danh sách tài khoản ngủ đông dự kiến xử lý theo mốc thời gian (chỉ đọc, chưa thay đổi DB).
+
+    - level: Mốc không hoạt động (`3m` = >3 tháng, `6m` = >6 tháng, `1y` = >1 năm).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - current_user: Tài khoản Admin đang thực hiện tra cứu.
+    Trả về: `DormantPreviewOut` gồm số lượng ngày ngưỡng, tổng số tài khoản đủ điều kiện và danh sách chi tiết.
     """
     now = datetime.now(timezone.utc)
     # Kỹ thuật 1: Dictionary Lookup Table O(1)
     days = DORMANT_DAYS_MAP.get(level, settings.DORMANT_REMIND_DAYS)
     threshold_dt = now - timedelta(days=days)
 
+    # Truy vấn tất cả tài khoản không phải admin có lần đăng nhập cuối (hoặc ngày tạo) cũ hơn mốc ngưỡng
     stmt = (
         select(User)
         .options(
@@ -125,6 +135,7 @@ async def preview_dormant_users(
 
     eligible_users: list[UserOut] = []
     for u in candidates:
+        # Miễn trừ chủ hộ nếu nhà vẫn còn thành viên khác hoặc thiết bị còn hoạt động trong ngưỡng khóa
         skip_owner = False
         if u.owned_houses:
             for h in u.owned_houses:
@@ -139,6 +150,7 @@ async def preview_dormant_users(
         if skip_owner:
             continue
 
+        # Gắn mức độ ngủ đông và kiểm tra điều kiện an toàn trước khi cho phép xóa
         u_out = UserOut.model_validate(u)
         u_out.dormancy_level = get_user_dormancy_level(u, now)
         can_del, r = await check_user_deletion_guards(db, u, current_user)
@@ -161,7 +173,13 @@ async def execute_dormant_batch_action(
     current_user: User = Depends(get_current_admin),
 ):
     """
-    3. Thực hiện hành động hàng loạt (Nhắc nhở, Khóa, Xóa) có xác nhận 2 bước.
+    Thực hiện xử lý hàng loạt tài khoản ngủ đông (gửi nhắc nhở, khóa tài khoản hoặc xóa vĩnh viễn).
+
+    - payload: Yêu cầu xử lý gồm mốc `level`, loại hành động `action` (`remind`/`lock`/`delete`),
+      cờ xác nhận 2 bước `confirmed` và lý do `reason`.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - current_user: Tài khoản Admin đang thực hiện thao tác.
+    Trả về: Kết quả thống kê số tài khoản đã được xử lý kèm thông báo trạng thái.
     """
     # Bắt buộc xác nhận hai bước trước khi xử lý hàng loạt tài khoản ngủ đông, chặn bằng lỗi 400.
     if not payload.confirmed:
@@ -209,6 +227,7 @@ async def execute_dormant_batch_action(
             )
 
         case "lock":
+            # Khóa tài khoản và tăng token_version để vô hiệu hóa toàn bộ JWT đang đăng nhập
             for u in target_users:
                 u.status = UserStatus.LOCKED_ADMIN
                 u.is_active = False
@@ -233,6 +252,7 @@ async def execute_dormant_batch_action(
             )
 
         case "delete":
+            # Chỉ cho phép xóa vĩnh viễn các tài khoản đã ở trạng thái khóa trước đó và qua kiểm tra ràng buộc
             for u in target_users:
                 # Kỹ thuật 4: Kiểm tra nhanh bằng set O(1)
                 if u.status not in LOCKED_STATUSES:
@@ -275,10 +295,13 @@ async def dissolve_or_transfer_house(
     current_user: User = Depends(get_current_admin),
 ):
     """
-    4. Xử lý Nhà hoang:
-    Nếu Owner không hoạt động và mọi thiết bị không hoạt động quá hạn:
-    - Nếu còn thành viên hoạt động: Ưu tiên chuyển quyền Owner
-    - Nếu không còn ai: Giải tán 4 bước (thông báo, gỡ thiết bị, xóa house_members, xóa nhà & Owner)
+    Xử lý căn nhà có Chủ hộ ngừng hoạt động dài hạn (chuyển quyền Chủ hộ hoặc giải tán hoàn toàn).
+
+    - house_id: Chuỗi UUID của căn nhà cần xử lý.
+    - payload: Dict tùy chọn chứa `reason` ghi vào Audit Log.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - current_user: Tài khoản Admin đang thao tác.
+    Trả về: Kết quả đã chuyển quyền (`transferred`) cho thành viên hoạt động gần nhất hoặc đã giải tán (`dissolved`).
     """
     from uuid import UUID
     # Bắt lỗi định dạng UUID của house_id trước khi chuyển quyền chủ hộ hoặc giải tán nhà, trả lỗi 400.
@@ -287,6 +310,7 @@ async def dissolve_or_transfer_house(
     except ValueError:
         raise HTTPException(status_code=400, detail="House ID không hợp lệ")
 
+    # Truy vấn tất cả tài khoản không phải admin có lần đăng nhập cuối (hoặc ngày tạo) cũ hơn mốc ngưỡng
     stmt = (
         select(House)
         .options(
@@ -307,12 +331,14 @@ async def dissolve_or_transfer_house(
     reason = payload.get("reason") or "Xử lý nhà không hoạt động dài hạn theo chính sách"
     now = datetime.now(timezone.utc)
 
+    # Tìm các thành viên còn hoạt động (khác chủ hộ hiện tại) để ưu tiên chuyển quyền thay vì giải tán
     active_members = [
         m for m in house.members
         if m.user_id != house.owner_id and m.status == "ACTIVE" and m.user and m.user.is_active
     ]
 
     if active_members:
+        # Chọn thành viên đăng nhập gần nhất làm Chủ hộ mới và nâng quyền trong nhà + hệ thống
         active_members.sort(key=lambda m: m.user.last_login_at or m.user.created_at, reverse=True)
         new_owner_member = active_members[0]
         new_owner = new_owner_member.user
@@ -360,6 +386,7 @@ async def dissolve_or_transfer_house(
             "new_owner_name": new_owner.full_name,
         }
     else:
+        # Không còn thành viên hoạt động: giải tán nhà theo 4 bước (gửi thông báo, gỡ thiết bị, xóa liên kết/nhà, xóa chủ hộ cũ)
         old_owner = house.owner
         for m in house.members:
             if m.user:

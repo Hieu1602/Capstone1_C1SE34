@@ -1,3 +1,14 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HouseJoinCodeModal.tsx (apps/mobile/src/features/house/components/house)
+ * ============================================================================
+ * - Vai trò: Modal cho phép thành viên mới nhập mã mời (`CARE-XXXX`) hoặc dán liên kết mời để tham gia căn nhà.
+ * - Ai gọi / Nơi sử dụng: `HomeScreen` / `HomeEmptyState` và màn hình quản lý nhà.
+ * - Luồng dữ liệu:
+ *   1. Bấm nút `Dán` gọi `handlePaste` (ưu tiên `navigator.clipboard` trên web, `expo-clipboard` trên mobile).
+ *   2. Bấm `Tham gia ngay` gọi `handleJoin` để kiểm tra rỗng, gọi promise `onJoin(cleanCode)`,
+ *      đóng modal khi thành công hoặc hiển thị thông điệp lỗi chi tiết ngay bên dưới ô nhập.
+ */
 // Modal cho phép nhập hoặc dán mã mời từ bộ nhớ tạm để tham gia vào một ngôi nhà.
 import React, { useState } from 'react';
 import {
@@ -16,6 +27,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Colors } from '../../../../theme/colors';
 
+/** Props cấu hình callback `onJoin` và trạng thái mở/đóng cho modal nhập mã tham gia nhà. */
 interface HouseJoinCodeModalProps {
   visible: boolean;
   onClose: () => void;
@@ -30,7 +42,9 @@ interface HouseJoinCodeModalProps {
   };
 }
 
-// Modal nhập hoặc dán mã mời để tham gia vào một ngôi nhà.
+/**
+ * Hộp thoại cho phép nhập hoặc dán mã/link mời tham gia căn nhà và phản hồi lỗi trực tiếp khi mã không hợp lệ.
+ */
 export const HouseJoinCodeModal: React.FC<HouseJoinCodeModalProps> = ({
   visible,
   onClose,

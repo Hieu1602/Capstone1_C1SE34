@@ -1,7 +1,8 @@
 """
-house.py – SQLAlchemy ORM Model cho Căn nhà (House) và Thành viên gia đình (HouseMember).
-Hỗ trợ quản lý chế độ nhà (HOME, AWAY, DISARM, ALARM, PRIVACY) và phân quyền người chăm sóc.
-Vị trí: backend/app/models/house.py
+TỔNG QUAN FILE: house.py (models)
+- Vai trò: Định nghĩa SQLAlchemy ORM Model `House` (bảng `houses` - căn nhà/chế độ an ninh) và `HouseMember` (bảng `house_members` - thành viên gia đình/bác sĩ & quyền chi tiết).
+- Ai gọi / Nơi sử dụng: `crud_house.py`, `crud_device.py`, `crud_incident.py`, `crud/doctor/*` và phân quyền người dùng.
+- Luồng dữ liệu: Một `House` sở hữu nhiều `HouseMember`, `DeviceGroup`, `Device` và `ElderlyProfile`, kiểm soát quyền xem sức khỏe, xem camera và thao tác.
 """
 
 from __future__ import annotations

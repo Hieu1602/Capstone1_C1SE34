@@ -1,6 +1,12 @@
-// Tiện ích chuyển tọa độ GPS thành địa chỉ tiếng Việt qua Photon Komoot, API backend và fallback BigDataCloud
+/**
+ * TỔNG QUAN FILE: geocode.ts (apps/mobile/src/features/alerts/utils)
+ * - Vai trò: Tiện ích dịch ngược tọa độ GPS (kinh độ/vĩ độ) thành địa chỉ tiếng Việt phục vụ cảnh báo khẩn cấp SOS.
+ * - Ai gọi / Nơi sử dụng: Các màn hình cảnh báo và vị trí SOS trên ứng dụng di động (`mobile`).
+ * - Luồng dữ liệu: Gọi lần lượt Photon Komoot -> Backend Reverse Geocode API -> BigDataCloud fallback; lọc trùng lặp các thành phần địa chỉ qua `uniqueAddressParts`.
+ */
 import { emergencyApi } from '../../../services/api';
 
+/** Cấu trúc GeoJSON trả về từ dịch vụ reverse-geocode Photon Komoot. */
 export type PhotonReverseGeocodeResult = {
   features?: Array<{
     properties?: {
@@ -17,7 +23,7 @@ export type PhotonReverseGeocodeResult = {
   }>;
 };
 
-// Loại bỏ các thành phần địa chỉ rỗng hoặc trùng lặp không phân biệt hoa thường
+/** Loại bỏ các phần tử địa chỉ rỗng hoặc trùng lặp (không phân biệt chữ hoa/thường). */
 export const uniqueAddressParts = (parts: Array<string | null | undefined>) => {
   const seen = new Set<string>();
   return parts
@@ -31,7 +37,7 @@ export const uniqueAddressParts = (parts: Array<string | null | undefined>) => {
     });
 };
 
-// Định dạng kết quả địa chỉ trả về từ API dịch ngược Photon Komoot
+/** Ghép các trường địa danh từ kết quả Photon Komoot thành chuỗi địa chỉ đầy đủ, loại bỏ phần tử trùng. */
 export const formatPhotonAddress = (result: PhotonReverseGeocodeResult) => {
   const place = result.features?.[0]?.properties;
   if (!place) return '';
@@ -55,7 +61,12 @@ export const formatPhotonAddress = (result: PhotonReverseGeocodeResult) => {
   return parts.join(', ');
 };
 
-// Chuyển đổi tọa độ kinh độ vĩ độ thành chuỗi địa chỉ thực tế
+/**
+ * Chuyển đổi tọa độ GPS (`latitude`, `longitude`) thành chuỗi địa chỉ đọc được theo chuỗi 3 nguồn dự phòng: Photon -> Backend -> BigDataCloud.
+ *
+ * @param latitude - Vĩ độ GPS.
+ * @param longitude - Kinh độ GPS.
+ */
 export const resolveAddressFromCoords = async (latitude: number, longitude: number): Promise<string> => {
   // 1. Thử Photon Komoot (cực nhanh ~1s, không bị CORS, chính xác số nhà, tên đường, tổ thôn xã)
   try {

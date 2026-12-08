@@ -1,6 +1,9 @@
-// ==============================================================================
-// AboutAppModal – Modal "Thông tin" (Điều khoản sử dụng & Thông tin ứng dụng)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: AboutAppModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Modal trượt ngang mục "Thông tin" gồm Điều khoản sử dụng (`terms`) và Thông tin ứng dụng + gọi nhanh CSKH 24/7 (`app`).
+ * - Ai gọi / Nơi sử dụng: Màn hình Cài đặt / Menu (`ProfileScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Nhận `docData` tải từ API hỗ trợ và quản lý trạng thái sub-view `infoDetail`.
+ */
 
 import React, { useState } from "react";
 import {

@@ -1,5 +1,9 @@
-// AnalyticsModals.tsx
-// Modal chi tiết sinh hiệu 24h và Modal chọn ngày lọc cho báo cáo phân tích
+/**
+ * TỔNG QUAN FILE: AnalyticsModals.tsx (features/doctor/components)
+ * - Vai trò: Cung cấp hai modal phục vụ màn hình Phân tích sinh hiệu của bác sĩ: xem chi tiết sinh hiệu 24 giờ trong một ngày (`DayVitalsDetailModal`) và chọn ngày lọc báo cáo (`DayFilterSelectorModal`).
+ * - Nơi sử dụng: Màn hình Phân tích sinh hiệu phía bác sĩ (`DoctorAnalyticsScreen`), được re-export qua `AnalyticsComponents.tsx`.
+ * - Luồng dữ liệu: Nhận `dayItem` (`TrendItem`) và `selectedPatient` -> phân loại buổi sinh hoạt theo giờ (`getSessionLabel`) -> hiển thị KPI ngày + timeline đo và đẩy callback chọn ngày lọc.
+ */
 
 import React from 'react';
 import { View, TouchableOpacity, ScrollView, Modal } from 'react-native';
@@ -10,7 +14,7 @@ import { analyticsStyles as styles } from './AnalyticsComponents.styles';
 
 const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-// Ánh xạ chuỗi giờ đo thành nhãn buổi sinh hoạt trong ngày.
+/** Ánh xạ chuỗi giờ đo (`HH:mm`) thành nhãn buổi sinh hoạt tương ứng trong ngày. */
 const getSessionLabel = (time: string): string => {
   if (/^(06|07)/.test(time)) return 'Sáng sớm (Thức dậy)';
   if (/^(08|09|10)/.test(time)) return 'Buổi sáng (Sau ăn sáng/Uống thuốc)';
@@ -20,7 +24,7 @@ const getSessionLabel = (time: string): string => {
   return 'Ban đêm (Giấc ngủ)';
 };
 
-// Chuẩn hóa chuỗi ngày về khóa định dạng DD/MM để đối chiếu dữ liệu.
+/** Chuẩn hóa chuỗi ngày (`YYYY-MM-DD`, `DD/MM`, `DD/MM/YYYY`) về khóa `DD/MM` để đối chiếu. */
 const normalizeDayMonthKey = (raw: string): string => {
   const parts = raw.trim().split(/[-/]/);
   if (parts.length >= 2) {
@@ -33,17 +37,27 @@ const normalizeDayMonthKey = (raw: string): string => {
   return raw.trim();
 };
 
+/** Props đầu vào cho modal xem chi tiết chỉ số sinh hiệu và dòng thời gian 24h của một ngày. */
 export interface DayVitalsDetailModalProps {
+  /** Cờ bật/tắt hiển thị modal chi tiết ngày. */
   visible: boolean;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Dữ liệu tổng hợp và danh sách bản ghi theo giờ của ngày đang chọn (`null` nếu chưa chọn). */
   dayItem: TrendItem | null;
+  /** Bệnh nhân đang được xem phân tích sinh hiệu. */
   selectedPatient: PatientOption | null;
+  /** Callback tùy chọn áp dụng ngày đang xem làm bộ lọc chính trên màn hình phân tích. */
   onSelectFilterDate?: (date: string) => void;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
 }
 
-// Modal hiển thị chi tiết chỉ số sinh hiệu và dòng thời gian 24 giờ của một ngày.
+/**
+ * Modal hiển thị thống kê sinh hiệu (nhịp tim, SpO2, huyết áp, thân nhiệt) và dòng thời gian 24 giờ của một ngày cụ thể.
+ */
 export const DayVitalsDetailModal: React.FC<DayVitalsDetailModalProps> = ({
   visible,
   onClose,

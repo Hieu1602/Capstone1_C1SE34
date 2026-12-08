@@ -1,16 +1,23 @@
-// Modal xác nhận đăng xuất tài khoản bác sĩ khỏi hệ thống
+/**
+ * TỔNG QUAN FILE: DoctorLogoutModal.tsx (apps/doctor-web/src/components/settings)
+ * - Vai trò: Hộp thoại xác nhận trước khi đăng xuất tài khoản Bác sĩ khỏi cổng `doctor-web`.
+ * - Ai gọi / Nơi sử dụng: Trang Cài đặt / Thanh điều hướng trên `doctor-web` (render qua `createPortal`).
+ * - Luồng dữ liệu: Khóa cuộn nền qua `useBodyScrollLock`; nhấn Hủy gọi `onClose`, nhấn Đăng xuất gọi `onLogout`.
+ */
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { LogOut } from 'lucide-react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
-/** Props cho modal xác nhận đăng xuất */
+/** Props đầu vào cho hộp thoại xác nhận đăng xuất `DoctorLogoutModal`. */
 export interface DoctorLogoutModalProps {
+  /** Callback hủy bỏ và đóng hộp thoại. */
   onClose: () => void;
+  /** Callback xác nhận đăng xuất ngay. */
   onLogout: () => void;
 }
 
-/** Modal cảnh báo và xác nhận hành động đăng xuất tài khoản bác sĩ */
+/** Modal cảnh báo và xác nhận hành động đăng xuất tài khoản bác sĩ. */
 export const DoctorLogoutModal: React.FC<DoctorLogoutModalProps> = ({ onClose, onLogout }) => {
   useBodyScrollLock();
 

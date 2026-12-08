@@ -1,6 +1,9 @@
-// ==============================================================================
-// ProfileSettingsAccordion – Mục thu gọn/mở rộng "Cài đặt và quyền riêng tư" trong Menu
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileSettingsAccordion.tsx (features/auth/components/profile)
+ * - Vai trò: Khối accordion có thể mở rộng/thu gọn mục "Cài đặt và quyền riêng tư" (Thông báo & Âm thanh, Cỡ chữ, Giao diện Sáng/Tối, Trung tâm bảo mật, Đổi mật khẩu).
+ * - Nơi sử dụng: Màn hình Menu / Hồ sơ người dùng (`ProfileScreen`).
+ * - Luồng dữ liệu: Nhận cờ `isExpanded` và các callback mở modal/màn hình cài đặt con từ `ProfileScreen`.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';

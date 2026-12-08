@@ -1,6 +1,10 @@
 """
-doctor.py – Pydantic Schemas cho Phân hệ Bác sĩ Gia đình (Doctor Subsystem).
-Vị trí: backend/app/schemas/doctor.py
+TỔNG QUAN FILE: doctor.py (backend/app/schemas/doctor.py)
+- Vai trò: Định nghĩa các Pydantic Schema (khuôn dữ liệu vào/ra có kiểm tra hợp lệ) cho phân hệ Bác sĩ Gia đình:
+  thẻ tóm tắt & hồ sơ chi tiết bệnh nhân, đơn thuốc đơn/đa thuốc, cập nhật bệnh án, thống kê sinh hiệu và ngưỡng cảnh báo.
+- Nơi sử dụng: Các endpoint trong `endpoints/doctor/doctor.py` và `crud_doctor.py` để FastAPI kiểm tra request và format response JSON.
+- Lưu ý cho người mới: Các lớp `*Create`/`*Update` dùng cho dữ liệu client gửi lên (có rule validate như ngưỡng HR/SpO2),
+  còn các lớp không hậu tố (`DoctorPatientCard`, `PrescriptionItem`,...) dùng làm cấu trúc JSON trả về.
 """
 
 from datetime import datetime
@@ -10,7 +14,11 @@ from app.schemas.patient import MedicalCondition
 
 
 class DoctorPatientCard(BaseModel):
-    """Thẻ tóm tắt thông tin người cao tuổi dành cho danh sách Bác sĩ phụ trách."""
+    """
+    Schema trả về dữ liệu tóm tắt của một bệnh nhân cao tuổi trên danh sách bệnh nhân của Bác sĩ.
+    Bao gồm thông tin định danh cơ bản, căn nhà, thiết bị đeo và các chỉ số sinh hiệu mới nhất.
+    """
+    # Thông tin định danh cơ bản của người cao tuổi và căn nhà trực thuộc
     id: str
     name: str
     birth_year: Optional[int] = None
@@ -23,6 +31,7 @@ class DoctorPatientCard(BaseModel):
     emergency_contact_phone: Optional[str] = None
     avatar_url: Optional[str] = None
     has_face_enrolled: bool = False
+    # Trạng thái thiết bị đeo gắn kèm và các chỉ số sinh hiệu mới nhất
     device_id: Optional[str] = None
     device_name: Optional[str] = None
     is_online: bool = False
@@ -38,7 +47,11 @@ class DoctorPatientCard(BaseModel):
 
 
 class DoctorPatientDetail(DoctorPatientCard):
-    """Hồ sơ y tế toàn diện của bệnh nhân cho Bác sĩ."""
+    """
+    Schema hồ sơ y tế chi tiết của bệnh nhân (kế thừa từ `DoctorPatientCard`),
+    bổ sung bệnh lý nền, dị ứng, nhân trắc học, vận động thời gian thực và 3 ngưỡng cảnh báo cá nhân hóa.
+    """
+    # Danh sách bệnh lý nền, dị ứng, nhân trắc học và ghi chú chuyên môn
     conditions: List[MedicalCondition] = Field(default_factory=list)
     drug_allergies: Optional[str] = None
     food_allergies: Optional[str] = None
@@ -53,13 +66,18 @@ class DoctorPatientDetail(DoctorPatientCard):
     # Dữ liệu vận động realtime từ vòng đeo (cache Redis) – đồng bộ với App Người nhà
     steps: Optional[int] = None
     activity_state: Optional[str] = None
+    # Ngưỡng cảnh báo cá nhân hóa hiện hành dùng để đồng bộ với Mobile App và Edge
     hr_threshold_low: Optional[int] = 50
     hr_threshold_high: Optional[int] = 120
     spo2_threshold_low: Optional[int] = 90
 
 
 class PrescriptionItem(BaseModel):
-    """Đơn thuốc được kê bởi Bác sĩ."""
+    """
+    Schema biểu diễn một mục thuốc trong đơn thuốc trả về cho Bác sĩ và Gia đình.
+    Bao gồm tên thuốc, liều dùng, khung giờ nhắc uống trong ngày và cờ bật/tắt nhắc loa thiết bị Edge.
+    """
+    # Thông tin thuốc, liều lượng, lịch uống trong ngày và trạng thái nhắc loa Edge
     id: str
     patient_id: str
     medication_name: str
@@ -81,7 +99,7 @@ class PrescriptionItem(BaseModel):
 
 
 class PrescriptionCreate(BaseModel):
-    """Yêu cầu kê đơn thuốc mới."""
+    """Schema dữ liệu đầu vào khi bác sĩ tạo một mục đơn thuốc mới."""
     medication_name: str
     dosage: str
     quantity: Optional[str] = None
@@ -96,7 +114,7 @@ class PrescriptionCreate(BaseModel):
 
 
 class PrescriptionUpdate(BaseModel):
-    """Cập nhật đơn thuốc hiện có."""
+    """Schema dữ liệu đầu vào khi cập nhật một mục đơn thuốc (mọi trường đều tùy chọn)."""
     medication_name: Optional[str] = None
     dosage: Optional[str] = None
     quantity: Optional[str] = None
@@ -112,7 +130,7 @@ class PrescriptionUpdate(BaseModel):
 
 
 class MedicationItemCreate(BaseModel):
-    """Một loại thuốc trong đơn thuốc gồm nhiều loại."""
+    """Schema mô tả từng loại thuốc thành phần nằm trong một toa thuốc kê hàng loạt."""
     medication_name: str
     quantity: Optional[str] = None
     dosage: str
@@ -122,7 +140,7 @@ class MedicationItemCreate(BaseModel):
 
 
 class BatchPrescriptionCreate(BaseModel):
-    """Kê đơn thuốc gồm nhiều loại thuốc và số lượng khác nhau."""
+    """Schema đầu vào cho API kê cùng lúc một toa gồm nhiều loại thuốc (`medications`)."""
     diagnosis: Optional[str] = None
     general_notes: Optional[str] = None
     enable_speaker_reminder: bool = True
@@ -132,7 +150,7 @@ class BatchPrescriptionCreate(BaseModel):
 
 
 class DoctorMedicalRecordUpdate(BaseModel):
-    """Bác sĩ cập nhật hồ sơ bệnh án, bệnh lý nền, dị ứng, dinh dưỡng và dặn dò."""
+    """Schema đầu vào để bác sĩ cập nhật ghi chú chuyên môn, bệnh lý nền, dị ứng và chỉ số cơ thể của bệnh nhân."""
     doctor_notes: Optional[str] = None
     next_appointment: Optional[str] = None
     conditions: Optional[List[MedicalCondition]] = None
@@ -145,7 +163,7 @@ class DoctorMedicalRecordUpdate(BaseModel):
 
 
 class DoctorVitalsAnalytics(BaseModel):
-    """Dữ liệu phân tích sinh hiệu chuỗi thời gian dài hạn từ TimescaleDB."""
+    """Schema trả về kết quả phân tích chuỗi thời gian nhịp tim, SpO2 và xu hướng theo ngày từ TimescaleDB."""
     patient_id: str
     patient_name: str
     days: int = 7
@@ -161,7 +179,11 @@ class DoctorVitalsAnalytics(BaseModel):
 
 
 class ThresholdsUpdate(BaseModel):
-    """Cập nhật cấu hình ngưỡng y tế khuyến nghị (chỉ các trường được gửi mới bị thay đổi)."""
+    """
+    Schema đầu vào để bác sĩ cập nhật ngưỡng cảnh báo an toàn (chỉ các trường khác None mới được ghi đè).
+    Giới hạn lâm sàng: nhịp tim cao 90..160 bpm, nhịp tim thấp 40..80 bpm, SpO2 thấp 85..98%.
+    """
+    # Giới hạn validate an toàn lâm sàng: HR cao 90-160, HR thấp 40-80, SpO2 thấp 85-98
     hr_threshold_high: Optional[int] = Field(None, ge=90, le=160)
     hr_threshold_low: Optional[int] = Field(None, ge=40, le=80)
     spo2_threshold_low: Optional[int] = Field(None, ge=85, le=98)

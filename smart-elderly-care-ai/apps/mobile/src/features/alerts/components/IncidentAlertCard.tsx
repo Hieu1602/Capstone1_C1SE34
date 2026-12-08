@@ -1,4 +1,9 @@
-// Thẻ hiển thị cảnh báo sự cố hoặc thông báo nhà kèm ảnh bằng chứng camera, nút xác nhận và phản hồi nhanh
+/**
+ * TỔNG QUAN FILE: IncidentAlertCard.tsx (features/alerts/components)
+ * - Vai trò: Hiển thị thẻ một cảnh báo sự cố (té ngã, bất thường sinh hiệu) hoặc thông báo nhà (mời/xin tham gia hộ gia đình) kèm ảnh bằng chứng và nút thao tác nhanh.
+ * - Nơi sử dụng: Danh sách cảnh báo (`AlertsListScreen`).
+ * - Luồng dữ liệu: Nhận bản ghi `inc` -> đối chiếu tên người cao tuổi từ store + phân giải thumbnail camera -> render badge phân loại và đẩy callback xác nhận/chấp nhận/từ chối.
+ */
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,20 +15,27 @@ import { usePatientStore } from '../../../store/usePatientStore';
 import { useDeviceStore } from '../../../store/useDeviceStore';
 import { getAlertConfig, resolveAlertPatientName, formatFriendlyTime } from '../utils/alertConfig';
 
-/**
- * Thẻ hiển thị một cảnh báo sự cố hoặc thông báo liên quan đến ngôi nhà/thiết bị.
- */
+/** Props đầu vào cho thẻ cảnh báo sự cố hoặc thông báo hộ gia đình trên Mobile App. */
 interface IncidentAlertCardProps {
+  /** Dữ liệu sự cố hoặc thông báo cần hiển thị. */
   inc: any;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
+  /** Callback mở màn hình chi tiết khi người dùng bấm vào thẻ. */
   onPress: (item: any) => void;
+  /** Callback đánh dấu đã xử lý nhanh sự cố ngay trên thẻ. */
   onQuickAcknowledge: (item: any, e?: any) => void;
+  /** Callback chấp nhận hoặc từ chối lời mời tham gia hộ gia đình. */
   onRespondInvite: (item: any, action: 'accept' | 'reject') => void;
+  /** Callback duyệt hoặc từ chối yêu cầu xin gia nhập hộ gia đình. */
   onRespondJoinRequest: (item: any, action: 'accept' | 'reject') => void;
 }
 
-// Thẻ hiển thị thông tin sự cố kèm nút xác nhận hoặc phản hồi nhanh
+/**
+ * Thẻ hiển thị một cảnh báo sự cố hoặc lời mời/yêu cầu hộ gia đình kèm ảnh bằng chứng và các nút phản hồi nhanh.
+ */
 export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
   inc,
   isDarkMode,
@@ -89,7 +101,7 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
     ? '#ECFDF5'
     : config.iconBg;
 
-  // Hiển thị nút chấp nhận / từ chối nhanh trực tiếp trên thẻ cho lời mời hoặc yêu cầu vào nhà
+  /** Render cặp nút Từ chối / Chấp nhận trực tiếp trên thẻ khi thông báo thuộc loại mời hoặc xin vào hộ gia đình. */
   const renderHouseActionRow = () => {
     const isInvite = inc.alert_type === 'HOUSE_INVITE_PENDING';
     const handler = isInvite ? onRespondInvite : onRespondJoinRequest;

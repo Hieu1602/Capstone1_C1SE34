@@ -1,5 +1,20 @@
 /**
- * Cung cấp nút icon thống nhất cho Quick Action Bar, Function Grid và panel.
+ * ============================================================================
+ * TỔNG QUAN FILE: ControlActionButton.tsx (apps/mobile/src/features/livestream/components/)
+ * ============================================================================
+ * - Vai trò: Component nút bấm icon dùng chung cho các cụm điều khiển camera,
+ *   hỗ trợ cả dạng nút tròn/vuông gọn (không nhãn) và dạng ô lưới 3 cột có nhãn chữ.
+ * - Ai gọi / Nơi sử dụng:
+ *   + `QuickActionBar.tsx`: dùng dạng nút không nhãn (`showLabel = false`).
+ *   + `FunctionGrid.tsx`: dùng dạng ô lưới có nhãn (`showLabel = true`).
+ *   + `CameraControlPanel.tsx`: dùng cho các nút chức năng bên trong panel điều khiển.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Nhận thông tin nút (`ControlAction`) và cờ `showLabel`.
+ *   + Theo dõi focus bằng bàn phím tách biệt với chạm/chuột qua biến `isPointerInteraction`
+ *     để không hiện viền focus thừa khi bấm cảm ứng hoặc click chuột.
+ *   + Tính màu nhấn (`accent`), màu nền, viền và chấm báo hoạt động dựa trên `active`,
+ *     `activeColor` và theme Sáng/Tối hiện tại.
+ * ============================================================================
  */
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -8,13 +23,25 @@ import { LocalizedText as Text } from "../../../i18n/LocalizedComponents";
 import { useTheme } from "../../../store/useThemeStore";
 import CameraControlIcon, { CameraControlIconName } from "./CameraControlIcon";
 
+/** Cấu hình dữ liệu cho một nút điều khiển camera. */
 export interface ControlAction {
+    /** Nhãn mô tả nút (dùng cho trợ năng và hiển thị dưới icon khi `showLabel = true`). */
     label: string;
+    /** Tên biểu tượng thuộc bộ `CameraControlIcon`. */
     icon: CameraControlIconName;
+    /** Hàm xử lý khi người dùng nhấn vào nút. */
     onPress: () => void;
+    /** Trạng thái nút đang được bật/chọn (nếu có). */
     active?: boolean;
+    /** Màu nhấn tùy chỉnh khi `active = true` (mặc định là màu cam theo theme). */
     activeColor?: string;
 }
+
+/**
+ * Cờ cấp module ghi nhận tương tác hiện tại xuất phát từ chạm/chuột (pointer),
+ * giúp `onFocus` bỏ qua việc bật khung viền focus khi người dùng không dùng bàn phím.
+ */
+let isPointerInteraction = false;
 
 /**
  * Dựng nút icon, màu trạng thái chọn và nhãn tùy chọn.
@@ -27,8 +54,6 @@ export interface ControlAction {
  * @param props.showLabel - Hiện nhãn và kích thước ô của Function Grid.
  * @returns Cây giao diện React theo props và theme hiện tại.
  */
-let isPointerInteraction = false;
-
 // Nút bấm điều khiển camera hiển thị icon, trạng thái chọn và nhãn tùy chọn.
 export default function ControlActionButton({
     label,
@@ -38,11 +63,15 @@ export default function ControlActionButton({
     activeColor,
     showLabel = false,
 }: ControlAction & { showLabel?: boolean }) {
+    // Lấy bảng màu theo theme và hàm dịch i18n cho accessibilityLabel.
     const { colors, isDarkMode } = useTheme();
     const { t } = useTranslation();
+    // State bật khung viền focus khi người dùng điều hướng bằng bàn phím/trợ năng.
     const [focused, setFocused] = useState(false);
+    // Chọn màu nhấn: ưu tiên activeColor truyền vào, nếu không dùng tông cam tương phản theo theme.
     const accent = activeColor ?? (isDarkMode ? "#FFAD66" : "#B54708");
     return (
+        /* Vùng bấm bao ngoài xử lý focus bàn phím, hiệu ứng nhấn thu nhỏ (scale 0.96) và trợ năng */
         <Pressable
             accessible
             focusable
@@ -50,6 +79,7 @@ export default function ControlActionButton({
             accessibilityLabel={t(label, { defaultValue: label })}
             accessibilityState={active == null ? undefined : { selected: active }}
             onPress={(e) => {
+                // Kết thúc tương tác pointer, xóa focus và blur phần tử trên Web trước khi gọi onPress.
                 isPointerInteraction = false;
                 setFocused(false);
                 if (typeof (e as any)?.target?.blur === "function") {
@@ -58,17 +88,21 @@ export default function ControlActionButton({
                 onPress();
             }}
             onPressIn={() => {
+                // Đánh dấu đây là thao tác chạm/click để onFocus không bật viền bàn phím.
                 isPointerInteraction = true;
             }}
             onPressOut={() => {
+                // Nhả cờ pointer khi người dùng nhấc ngón tay hoặc thả chuột.
                 isPointerInteraction = false;
             }}
             onFocus={() => {
+                // Chỉ bật khung viền focus khi focus đến từ bàn phím/trình đọc màn hình.
                 if (!isPointerInteraction) {
                     setFocused(true);
                 }
             }}
             onBlur={() => {
+                // Xóa trạng thái pointer và tắt viền focus khi rời khỏi nút.
                 isPointerInteraction = false;
                 setFocused(false);
             }}
@@ -82,6 +116,7 @@ export default function ControlActionButton({
                 },
             ]}
         >
+            {/* Khung vuông bo góc chứa icon; ẩn khỏi cây trợ năng vì Pressable cha đã mang nhãn đầy đủ */}
             <View
                 accessible={false}
                 accessibilityElementsHidden
@@ -90,6 +125,7 @@ export default function ControlActionButton({
                     styles.iconSurface,
                     !isDarkMode && styles.iconSurfaceShadow,
                     {
+                        // Nền và viền thay đổi tùy theo trạng thái active, có activeColor riêng hay không và Dark/Light mode.
                         backgroundColor: active
                             ? activeColor
                                 ? colors.card
@@ -111,12 +147,14 @@ export default function ControlActionButton({
                     size={26}
                     color={active ? accent : colors.textPrimary}
                 />
+                {/* Chấm nhỏ góc trên phải báo hiệu tính năng đang ở trạng thái kích hoạt */}
                 {active && (
                     <View
                         style={[styles.activeDot, { backgroundColor: accent }]}
                     />
                 )}
             </View>
+            {/* Chỉ hiển thị nhãn chữ bên dưới khi nút được dùng trong lưới FunctionGrid (showLabel = true) */}
             {showLabel && (
                 <Text
                     accessible={false}
@@ -133,6 +171,7 @@ export default function ControlActionButton({
     );
 }
 
+// Style cho kích thước nút đơn vs ô lưới 3 cột, khung nền icon, đổ bóng Light mode và nhãn chữ.
 const styles = StyleSheet.create({
     iconAction: {
         minWidth: 56,

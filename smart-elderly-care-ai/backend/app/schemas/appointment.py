@@ -1,6 +1,8 @@
 """
-appointment.py – Pydantic v2 schemas for Appointments & Follow-up Visits (UC.0).
-Provides request and response validation for the appointment lifecycle.
+TỔNG QUAN FILE: appointment.py (schemas)
+- Vai trò: Định nghĩa Enum trạng thái/hình thức khám/chu kỳ lặp và toàn bộ Pydantic v2 DTO cho vòng đời lịch hẹn khám & tái khám.
+- Ai gọi / Nơi sử dụng: Endpoint `/appointments/*`, `crud_appointment.py` và `appointment_notify.py`.
+- Luồng dữ liệu: Chuẩn hóa `visit_type` (`HOME` -> `HOME_VISIT`), kiểm tra `recurrence_pattern` & `cancellation_reason`, và serialize danh sách lịch hẹn kèm `last_event`.
 """
 
 from __future__ import annotations
@@ -13,8 +15,8 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-# Hàm chuẩn hóa chuỗi loại lịch khám, chuyển HOME thành HOME_VISIT và kiểm tra hợp lệ
 def _normalize_visit_type(value: str) -> str:
+    """Chuẩn hóa `visit_type` viết hoa, map bí danh `HOME` -> `HOME_VISIT` và ném `ValueError` nếu không hợp lệ."""
     norm = str(value).strip().upper()
     # Chuẩn hóa bí danh cũ HOME thành HOME_VISIT để giữ tương thích ngược cho API đặt lịch khám.
     if norm == "HOME":
@@ -26,37 +28,37 @@ def _normalize_visit_type(value: str) -> str:
     return norm
 
 
-# Enum định nghĩa các hình thức khám bệnh: phòng khám, tại nhà hoặc từ xa
 class VisitTypeEnum(str, Enum):
+    """Các hình thức khám bệnh được hỗ trợ: phòng khám (`CLINIC`), tại nhà (`HOME_VISIT`) hoặc từ xa (`TELEHEALTH`)."""
     CLINIC = "CLINIC"
     HOME_VISIT = "HOME_VISIT"
     TELEHEALTH = "TELEHEALTH"
 
 
-# Enum định nghĩa trạng thái lịch hẹn gồm sắp tới, đã xác nhận, hoàn thành và hủy
 class AppointmentStatusEnum(str, Enum):
+    """Các trạng thái vòng đời lịch hẹn: sắp tới, đã xác nhận, hoàn thành và đã hủy."""
     UPCOMING = "UPCOMING"
     CONFIRMED = "CONFIRMED"
     COMPLETED = "COMPLETED"
     CANCELLED = "CANCELLED"
 
 
-# Enum định nghĩa chu kỳ lặp lại của lịch hẹn: không lặp, hàng tuần, tháng, quý
 class RecurrencePatternEnum(str, Enum):
+    """Chu kỳ lặp lại của lịch tái khám: không lặp, hàng tuần, hàng tháng hoặc hàng quý."""
     NONE = "NONE"
     WEEKLY = "WEEKLY"
     MONTHLY = "MONTHLY"
     QUARTERLY = "QUARTERLY"
 
 
-# Enum định nghĩa các mốc nhắc lịch hẹn trước 24 giờ và trước 2 giờ
 class ReminderTypeEnum(str, Enum):
+    """Các mốc nhắc lịch hẹn trước giờ khám: trước 24 giờ hoặc trước 2 giờ."""
     BEFORE_24H = "BEFORE_24H"
     BEFORE_2H = "BEFORE_2H"
 
 
-# Enum định nghĩa trạng thái nhắc lịch hẹn gồm đang chờ, đã gửi và đã hủy
 class ReminderStatusEnum(str, Enum):
+    """Trạng thái xử lý của một tác vụ nhắc lịch hẹn: đang chờ, đã gửi hoặc đã hủy."""
     PENDING = "PENDING"
     SENT = "SENT"
     CANCELLED = "CANCELLED"
@@ -78,18 +80,18 @@ class AppointmentCreate(BaseModel):
     recurrence_pattern: str = Field(default=RecurrencePatternEnum.NONE.value, description="Chu kỳ lặp (NONE | WEEKLY | MONTHLY | QUARTERLY)")
     recurrence_occurrences: int = Field(default=1, ge=1, le=12, description="Số lần lặp định kỳ (tối đa 12)")
 
-    # Validator chuẩn hóa trường visit_type khi tạo lịch hẹn, mặc định là HOME_VISIT nếu để trống
     @field_validator("visit_type", mode="before")
     @classmethod
     def validate_visit_type(cls, v):
+        """Chuẩn hóa hình thức khám khi tạo lịch hẹn, mặc định `HOME_VISIT` nếu bỏ trống."""
         if v is None:
             return VisitTypeEnum.HOME_VISIT.value
         return _normalize_visit_type(v)
 
-    # Validator chuẩn hóa trường recurrence_pattern khi tạo lịch hẹn, mặc định NONE và kiểm tra Enum
     @field_validator("recurrence_pattern", mode="before")
     @classmethod
     def validate_recurrence_pattern(cls, v):
+        """Chuẩn hóa chu kỳ lặp lại viết hoa và kiểm tra thuộc `RecurrencePatternEnum`."""
         if v is None:
             return RecurrencePatternEnum.NONE.value
         norm = str(v).strip().upper()
@@ -111,10 +113,10 @@ class AppointmentUpdate(BaseModel):
     clinical_notes: Optional[str] = None
     enable_speaker_reminder: Optional[bool] = None
 
-    # Validator chuẩn hóa trường visit_type khi cập nhật lịch hẹn nếu giá trị khác None
     @field_validator("visit_type", mode="before")
     @classmethod
     def validate_visit_type(cls, v):
+        """Chuẩn hóa `visit_type` khi cập nhật lịch hẹn (giữ `None` nếu không truyền)."""
         if v is None:
             return None
         return _normalize_visit_type(v)
@@ -124,10 +126,10 @@ class AppointmentCancelRequest(BaseModel):
     """Payload to cancel an appointment."""
     cancellation_reason: str = Field(..., min_length=3, max_length=500, description="Lý do hủy hẹn bắt buộc")
 
-    # Validator cắt bỏ khoảng trắng đầu cuối của chuỗi lý do hủy lịch hẹn
     @field_validator("cancellation_reason", mode="before")
     @classmethod
     def strip_cancellation_reason(cls, v):
+        """Cắt khoảng trắng đầu/cuối của lý do hủy lịch hẹn do bác sĩ/chủ hộ nhập."""
         return v.strip() if isinstance(v, str) else v
 
 
@@ -135,10 +137,10 @@ class FamilyAppointmentCancelRequest(BaseModel):
     """Optional payload when family cancels a family-requested appointment."""
     cancellation_reason: Optional[str] = Field(default="Gia đình hủy yêu cầu lịch khám", max_length=500)
 
-    # Validator chuẩn hóa lý do gia đình hủy lịch hẹn hoặc trả về thông báo mặc định
     @field_validator("cancellation_reason", mode="before")
     @classmethod
     def normalize_cancellation_reason(cls, v):
+        """Cắt khoảng trắng lý do hủy của gia đình hoặc gán câu mặc định nếu bỏ trống."""
         if v is None or (isinstance(v, str) and not v.strip()):
             return "Gia đình hủy yêu cầu lịch khám"
         return v.strip() if isinstance(v, str) else v
@@ -161,8 +163,8 @@ class AppointmentCompleteRequest(BaseModel):
     clinical_notes: Optional[str] = Field(None, max_length=2000)
 
 
-# Schema Pydantic biểu diễn thông tin một lời nhắc lịch hẹn đọc từ ORM
 class AppointmentReminderItem(BaseModel):
+    """Schema Pydantic biểu diễn một mốc nhắc lịch hẹn đọc từ ORM."""
     model_config = ConfigDict(from_attributes=True)
 
     id: str

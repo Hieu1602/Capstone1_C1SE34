@@ -1,4 +1,10 @@
-// Component hiển thị thẻ thiết bị IoT (dạng thẻ chuẩn hoặc dòng trong nhóm)
+/**
+ * TỔNG QUAN FILE: DeviceCardItem.tsx (apps/mobile/src/features/devices/components/devices/DeviceCardItem.tsx)
+ * - Vai trò: Hiển thị một thẻ thiết bị IoT (Camera AI, Vòng đeo tay Smartband, Cảm biến) theo 2 biến thể giao diện:
+ *   `standard` (thẻ độc lập đầy đủ) hoặc `inGroup` (dòng thu gọn nằm bên trong thẻ nhóm/phòng).
+ * - Nơi sử dụng: Màn hình Quản lý Thiết bị (`DevicesScreen`) và bên trong `DeviceGroupCard.tsx` trên `apps/mobile`.
+ * - Luồng dữ liệu: Nhận `device` (`IoTDeviceItem`) -> hiển thị trạng thái Online/Offline, người đeo (nếu là Smartband) -> gọi `onPress` / `onDelete`.
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,17 +12,30 @@ import { Colors, Shadows } from '../../../../theme/colors';
 import { IoTDeviceItem } from '../../../../store/useVitalStore';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho component thẻ thiết bị DeviceCardItem. */
 interface DeviceCardItemProps {
+  /** Đối tượng dữ liệu thiết bị IoT cần hiển thị (tên, loại, trạng thái online, người đeo,...). */
   device: IoTDeviceItem;
+  /** Callback khi người dùng bấm vào thẻ thiết bị để mở màn hình chi tiết/điều khiển. */
   onPress: (device: IoTDeviceItem) => void;
+  /** Callback tùy chọn khi bấm nút xóa thiết bị (ẩn nút thùng rác nếu không truyền). */
   onDelete?: (device: IoTDeviceItem) => void;
+  /** Biến thể hiển thị: `'standard'` (thẻ độc lập) hoặc `'inGroup'` (dòng trong nhóm). */
   variant?: 'standard' | 'inGroup';
+  /** Cờ vẽ đường kẻ ngăn cách phía trên khi ở dạng `'inGroup'`. */
   hasDivider?: boolean;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode?: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors?: any;
 }
 
-/** Thẻ hiển thị thông tin và thao tác cho một thiết bị IoT (camera, smartband, cảm biến) */
+/**
+ * Thẻ hiển thị thông tin thiết bị IoT (tên, trạng thái kết nối, người đeo) và nút xóa nếu có quyền.
+ *
+ * @param props Dữ liệu thiết bị, biến thể giao diện và các callback nhấn/xóa.
+ * @returns Thẻ thiết bị độc lập hoặc dòng thiết bị bên trong nhóm.
+ */
 export const DeviceCardItem: React.FC<DeviceCardItemProps> = ({
   device,
   onPress,
@@ -69,6 +88,7 @@ export const DeviceCardItem: React.FC<DeviceCardItemProps> = ({
           </View>
         </TouchableOpacity>
 
+        {/* Cụm nút bên phải dòng trong nhóm: xóa thiết bị (nếu có quyền) và mũi tên mở chi tiết */}
         <View style={styles.actionRow}>
           {onDelete && (
             <TouchableOpacity
@@ -140,6 +160,7 @@ export const DeviceCardItem: React.FC<DeviceCardItemProps> = ({
             >
               {device.status}
             </LocalizedText>
+            {/* Nhãn người cao tuổi đang đeo chỉ hiển thị riêng cho thiết bị Smartband */}
             {(device.icon === 'watch' || device.type === 'watch' || (device as any).device_type === 'SMARTBAND') && (
               <View style={[styles.wearerPill, isDarkMode && { backgroundColor: 'rgba(5, 150, 105, 0.15)' }]}>
                 <Ionicons name="person-outline" size={10} color={device.wearer_name ? '#059669' : '#64748B'} />

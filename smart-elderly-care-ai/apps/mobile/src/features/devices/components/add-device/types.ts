@@ -1,4 +1,8 @@
 /**
+ * TỔNG QUAN FILE:
+ * Định nghĩa các kiểu dữ liệu (`FlowStep`, `ProtocolType`, `DiscoveredBleItem`, `SetupSuccessInfo`)
+ * và bản đồ quay lại bước trước (`PREVIOUS_STEP_MAP`) cho wizard thêm thiết bị mới.
+ *
  * types.ts
  * Kiểu dữ liệu và ánh xạ trạng thái cho quy trình Thêm thiết bị (AddDeviceScreen).
  */

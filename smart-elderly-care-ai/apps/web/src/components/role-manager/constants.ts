@@ -1,3 +1,11 @@
+/**
+ * TỔNG QUAN FILE: constants.ts (apps/web/src/components/role-manager/constants.ts)
+ * - Vai trò: Định nghĩa danh mục toàn bộ quyền hạn RBAC (7 nhóm phân hệ), 5 vai trò mặc định của hệ thống SECA
+ *   và bảng màu gợi ý cho trình quản lý vai trò trên Web Admin (`apps/web`).
+ * - Nơi sử dụng: Component RoleManager (`apps/web/src/components/role-manager/`).
+ * - Nội dung chính: `SECA_PERMISSION_CATEGORIES` (danh sách nhóm quyền chi tiết), `DEFAULT_SYSTEM_ROLES`
+ *   (Admin, Doctor, Owner, Member, Elderly) và `ROLE_COLOR_SWATCHES` (12 màu badge).
+ */
 import {
   ShieldCheck,
   Video,
@@ -9,7 +17,7 @@ import {
 } from 'lucide-react';
 import { PermissionCategory, SystemRole, RoleColorSwatch } from './types';
 
-// Bảng danh mục quyền hạn chi tiết trong hệ thống SECA
+/** Bảng danh mục 7 nhóm quyền hạn chi tiết trong hệ thống SECA (Hệ thống, Camera, Sinh hiệu, SOS, Thiết bị, Thành viên, Y tế). */
 export const SECA_PERMISSION_CATEGORIES: PermissionCategory[] = [
   {
     id: 'general',
@@ -194,7 +202,7 @@ export const SECA_PERMISSION_CATEGORIES: PermissionCategory[] = [
   },
 ];
 
-// Danh sách vai trò mặc định chuẩn của hệ thống SECA
+/** Danh sách 5 vai trò mặc định chuẩn của hệ thống SECA (Admin, Doctor, Owner, Member, Elderly) kèm tập quyền khởi tạo. */
 export const DEFAULT_SYSTEM_ROLES: SystemRole[] = [
   {
     id: 'role-admin',
@@ -283,7 +291,7 @@ export const DEFAULT_SYSTEM_ROLES: SystemRole[] = [
   },
 ];
 
-// Bảng màu Preset Swatches
+/** Bảng 12 mẫu màu chuẩn dùng khi admin tùy chỉnh màu huy hiệu cho vai trò. */
 export const ROLE_COLOR_SWATCHES: RoleColorSwatch[] = [
   { name: 'Xanh SECA', hex: '#0ea5e9' },
   { name: 'Tím đậm', hex: '#5865F2' },

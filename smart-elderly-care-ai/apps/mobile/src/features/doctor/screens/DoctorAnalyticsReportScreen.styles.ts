@@ -1,3 +1,5 @@
+// src/features/doctor/screens/DoctorAnalyticsReportScreen.styles.ts
+// Bộ StyleSheet cho màn hình báo cáo thống kê và xuất dữ liệu của Bác sĩ
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({

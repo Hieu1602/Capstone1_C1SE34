@@ -1,5 +1,9 @@
-// src/components/clinical/AppointmentCard.tsx
-// Thẻ hiển thị thông tin một lịch hẹn khám và các thao tác nhanh
+/**
+ * TỔNG QUAN FILE: AppointmentCard.tsx (doctor-web/components/clinical/appointments)
+ * - Vai trò: Hiển thị thẻ thông tin chi tiết một lịch hẹn khám bệnh trên cổng Bác sĩ cùng các nút xử lý trạng thái nhanh.
+ * - Nơi sử dụng: Trang Lịch hẹn khám bệnh (`DoctorAppointmentsPage` / view lịch khám trên Doctor Web).
+ * - Luồng dữ liệu: Nhận object `apt` và các callback xử lý -> tính nhãn trạng thái quá hạn/đã xác nhận gia đình -> render thông tin bệnh nhân, hình thức khám và nút Xác nhận/Dời/Hủy/Hoàn thành.
+ */
 
 import React from 'react';
 import {
@@ -41,18 +45,27 @@ const STATUS_BADGE_MAP: Record<string, { label: string; className: string }> = {
   },
 };
 
+/** Props đầu vào cho thẻ lịch hẹn khám bệnh trên Web Bác sĩ. */
 interface AppointmentCardProps {
+  /** Dữ liệu lịch hẹn cần hiển thị. */
   apt: AppointmentItem;
+  /** Callback tùy chọn phát nhắc nhở lịch hẹn ra thiết bị loa nhà bệnh nhân. */
   onBroadcastReminder?: (apt: AppointmentItem) => void;
+  /** Callback xác nhận lịch hẹn từ phía bác sĩ. */
   onConfirm?: (apt: AppointmentItem) => void;
+  /** Callback mở modal dời lịch sang khung giờ khác. */
   onReschedule: (apt: AppointmentItem) => void;
+  /** Callback mở modal hủy lịch hẹn. */
   onCancel: (apt: AppointmentItem) => void;
+  /** Callback đánh dấu hoàn thành buổi khám. */
   onComplete: (apt: AppointmentItem) => void;
-  /** Làm nổi bật khi mở từ thông báo */
+  /** Làm nổi bật thẻ khi được mở trực tiếp từ thông báo. */
   highlighted?: boolean;
 }
 
-// Thẻ hiển thị thông tin lịch hẹn và các nút xác nhận, dời, hủy hoặc hoàn thành.
+/**
+ * Thẻ hiển thị thông tin một lịch hẹn khám bệnh kèm huy hiệu trạng thái và các thao tác xác nhận, dời, hủy hoặc hoàn tất.
+ */
 export const AppointmentCard: React.FC<AppointmentCardProps> = ({
   apt,
   onConfirm,

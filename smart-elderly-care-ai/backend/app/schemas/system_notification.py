@@ -1,5 +1,8 @@
 """
-system_notification.py – Pydantic Schemas cho Quản lý thông báo toàn hệ thống.
+TỔNG QUAN FILE: system_notification.py (schemas)
+- Vai trò: Định nghĩa Pydantic DTO cho luồng tạo, cập nhật, hẹn giờ phát hành và thu hồi thông báo toàn hệ thống (`SystemNotification*`).
+- Ai gọi / Nơi sử dụng: Các endpoint `/system-notifications/*` phục vụ cổng Web Admin, `doctor-web` và Mobile App.
+- Luồng dữ liệu: Ràng buộc `type`, `target_audience` (`all`/`caregivers`/`doctors`/`elderly`), `status` và trả về thống kê `delivered_count`/`read_count`.
 """
 
 from datetime import datetime
@@ -14,8 +17,8 @@ TargetAudience = Literal["all", "caregivers", "doctors", "elderly"]
 NotificationStatus = Literal["draft", "scheduled", "published", "revoked"]
 
 
-# Schema Pydantic cơ sở định nghĩa nội dung, đối tượng và lịch thông báo hệ thống.
 class SystemNotificationBase(BaseModel):
+    """Schema cơ sở định nghĩa tiêu đề, nội dung, nhóm nhận và lịch phát/hết hạn thông báo."""
     title: str = Field(..., min_length=1, max_length=255, description="Tiêu đề thông báo")
     body: str = Field(..., min_length=1, description="Nội dung thông báo")
     type: NotificationType = Field(default="info", description="Phân loại thông báo")
@@ -24,15 +27,15 @@ class SystemNotificationBase(BaseModel):
     expires_at: Optional[datetime] = Field(default=None, description="Thời gian hết hạn thông báo (tự động đóng/ẩn)")
 
 
-# Schema Pydantic tạo thông báo hệ thống kèm trạng thái khởi tạo ban đầu.
 class SystemNotificationCreate(SystemNotificationBase):
+    """Schema tạo mới thông báo hệ thống kèm trạng thái ban đầu (`draft`, `scheduled` hoặc `published`)."""
     status: Optional[Literal["draft", "scheduled", "published"]] = Field(
         default="draft", description="Trạng thái khởi tạo: draft (nháp), scheduled (lên lịch), published (phát hành ngay)"
     )
 
 
-# Schema Pydantic cập nhật nội dung, trạng thái hoặc lịch phát thông báo hệ thống.
 class SystemNotificationUpdate(BaseModel):
+    """Schema cập nhật từng phần nội dung, phân loại, đối tượng nhận hoặc lịch phát hành."""
     title: Optional[str] = Field(default=None, min_length=1, max_length=255)
     body: Optional[str] = Field(default=None, min_length=1)
     type: Optional[NotificationType] = None
@@ -42,18 +45,18 @@ class SystemNotificationUpdate(BaseModel):
     expires_at: Optional[datetime] = None
 
 
-# Schema Pydantic nhận thời gian dự kiến để lên lịch phát hành thông báo.
 class SystemNotificationSchedule(BaseModel):
+    """Schema nhận mốc thời gian dự kiến để lên lịch tự động phát hành thông báo."""
     scheduled_at: datetime = Field(..., description="Thời gian lên lịch phát hành")
 
 
-# Schema Pydantic chứa lý do tùy chọn khi thu hồi thông báo hệ thống.
 class SystemNotificationRevoke(BaseModel):
+    """Schema chứa lý do tùy chọn khi quản trị viên thu hồi một thông báo đã phát hành."""
     revoke_reason: Optional[str] = Field(default="Thu hồi bởi Quản trị viên hệ thống", description="Lý do thu hồi thông báo")
 
 
-# Schema Pydantic trả về dữ liệu chi tiết của thông báo hệ thống.
 class SystemNotificationOut(BaseModel):
+    """Schema trả về toàn bộ chi tiết và số liệu tiếp cận của một thông báo hệ thống."""
     id: UUID
     title: str
     body: str

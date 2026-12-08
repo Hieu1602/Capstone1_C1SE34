@@ -1,14 +1,24 @@
-// src/components/clinical/AppointmentWeekStrip.tsx
-// Thanh chọn ngày theo tuần kèm Popover lịch tháng cho trang Lịch Khám
+/**
+ * TỔNG QUAN FILE: AppointmentWeekStrip.tsx (apps/doctor-web/src/components/clinical/appointments/AppointmentWeekStrip.tsx)
+ * - Vai trò: Hiển thị thanh chọn 7 ngày trong tuần (T2..CN) kèm Popover lịch tháng để bác sĩ lọc nhanh danh sách lịch khám theo ngày.
+ * - Nơi sử dụng: Trang Quản lý Lịch Khám trên cổng Bác sĩ (`apps/doctor-web`).
+ * - Luồng dữ liệu: Nhận `appointments` và `selectedDateStr` -> đếm số ca sắp tới/hoàn tất từng ngày -> gọi `onSelectDate` khi bác sĩ chọn ngày.
+ */
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { AppointmentItem } from '../../../types';
 import { toLocalYMD } from '../../../utils/dateFilter';
 
+/** Nhãn viết tắt các thứ trong tuần bắt đầu từ Thứ 2. */
 export const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-// Hàm tính ngày thứ Hai đầu tuần tương ứng với một mốc thời gian cho trước.
+/**
+ * Tìm ngày Thứ Hai đầu tuần của ngày `d` (reset giờ về `00:00:00`).
+ *
+ * @param d Ngày bất kỳ trong tuần cần xác định.
+ * @returns Đối tượng `Date` là ngày Thứ Hai cùng tuần.
+ */
 function getMonday(d: Date): Date {
   const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const day = copy.getDay();
@@ -16,7 +26,13 @@ function getMonday(d: Date): Date {
   return copy;
 }
 
-// Hàm lọc các lịch hẹn chưa hủy trong ngày để xác định cờ trạng thái hiển thị.
+/**
+ * Đếm số lịch khám hợp lệ (loại trừ lịch đã hủy) trong một ngày để gắn chấm trạng thái lên ô lịch.
+ *
+ * @param appointments Toàn bộ danh sách lịch khám hiện có.
+ * @param targetDate Ngày cần kiểm tra.
+ * @returns Tổng số ca khám (`count`) cùng cờ có ca sắp tới (`hasUpcoming`) và ca đã hoàn tất (`hasCompleted`).
+ */
 function getDayAppointmentFlags(appointments: AppointmentItem[], targetDate: Date) {
   const targetStr = toLocalYMD(targetDate);
   const dayApts = appointments.filter((apt) => {
@@ -37,13 +53,22 @@ function getDayAppointmentFlags(appointments: AppointmentItem[], targetDate: Dat
   };
 }
 
+/** Props đầu vào cho thanh chọn lịch theo tuần AppointmentWeekStrip. */
 interface AppointmentWeekStripProps {
+  /** Danh sách lịch khám dùng để đếm số lượng ca hẹn và tô chấm trạng thái từng ngày. */
   appointments: AppointmentItem[];
+  /** Ngày đang được chọn lọc theo chuẩn `YYYY-MM-DD`, hoặc `null` nếu xem tất cả. */
   selectedDateStr: string | null;
+  /** Hàm cập nhật ngày đang chọn từ state của trang cha. */
   onSelectDate: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
-// Thanh chọn ngày theo tuần và bộ chọn tháng giúp lọc lịch hẹn theo ngày.
+/**
+ * Thanh chọn ngày theo tuần (T2-CN) kèm popup lịch tháng để lọc danh sách lịch khám của bác sĩ.
+ *
+ * @param props Danh sách lịch hẹn, ngày đang chọn và hàm setter cập nhật ngày lọc.
+ * @returns Giao diện thanh lịch tuần và bộ chọn lịch tháng.
+ */
 export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
   appointments,
   selectedDateStr,
@@ -94,6 +119,7 @@ export const AppointmentWeekStrip: React.FC<AppointmentWeekStripProps> = ({
     setShowMonthPicker(false);
   };
 
+  // Tạo mảng 42 ô lịch cho popover chọn nhanh tháng theo tuần bắt đầu từ Thứ Hai
   const pickerCells = useMemo(() => {
     const { year, month } = pickerMonth;
     const firstDay = new Date(year, month, 1);

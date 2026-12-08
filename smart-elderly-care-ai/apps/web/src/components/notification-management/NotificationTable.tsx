@@ -1,4 +1,9 @@
-// Bảng quản lý danh sách thông báo hệ thống hiển thị đối tượng, trạng thái, lịch gửi, hạn dùng và các nút điều phối.
+/**
+ * TỔNG QUAN FILE: NotificationTable.tsx (web/components/notification-management)
+ * - Vai trò: Bảng quản lý danh sách thông báo hệ thống (phân loại, đối tượng nhận, trạng thái phát hành, thời gian gửi/hết hạn và nút điều phối).
+ * - Nơi sử dụng: Trang Quản lý thông báo (`NotificationManagementPage.tsx`).
+ * - Luồng dữ liệu: Nhận mảng `notifications` đã lọc -> hiển thị từng dòng kèm badge cấu hình -> kích hoạt callback `onPreview`, `onPublishNow`, `onEdit`, `onRevoke` hoặc `onDelete` khi admin thao tác.
+ */
 import React from 'react';
 import {
   Bell,
@@ -12,16 +17,25 @@ import {
 import { SystemNotification } from '../../types';
 import { TYPE_CONFIG, AUDIENCE_CONFIG, STATUS_CONFIG } from './constants';
 
+/** Props đầu vào cho bảng danh sách thông báo hệ thống. */
 interface NotificationTableProps {
+  /** Danh sách thông báo cần hiển thị trên bảng. */
   notifications: SystemNotification[];
+  /** Callback mở modal xem trước nội dung chi tiết thông báo. */
   onPreview: (notification: SystemNotification) => void;
+  /** Callback phát hành ngay lập tức một thông báo nháp/hẹn giờ theo `id`. */
   onPublishNow: (id: string) => void;
+  /** Callback mở form chỉnh sửa thông báo đã chọn. */
   onEdit: (notification: SystemNotification) => void;
+  /** Callback mở hộp thoại thu hồi thông báo đã phát hành. */
   onRevoke: (notification: SystemNotification) => void;
+  /** Callback xóa vĩnh viễn thông báo khỏi danh sách. */
   onDelete: (notification: SystemNotification) => void;
 }
 
-// Bảng hiển thị danh sách thông báo kèm phân loại, trạng thái và các nút thao tác.
+/**
+ * Bảng hiển thị danh sách thông báo hệ thống kèm phân loại, đối tượng nhận, trạng thái và các thao tác điều phối.
+ */
 export const NotificationTable: React.FC<NotificationTableProps> = ({
   notifications,
   onPreview,

@@ -1,6 +1,9 @@
-// ==============================================================================
-// AppearanceSettingsModal – Modal chọn chế độ giao diện Sáng / Tối
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: AppearanceSettingsModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Modal trượt ngang cho phép chuyển nhanh chế độ giao diện Sáng (`light`) hoặc Tối (`dark`).
+ * - Ai gọi / Nơi sử dụng: Màn hình Cài đặt (`ProfileScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Nhận `appearanceMode` hiện tại -> gọi `onSelectMode` và đóng modal khi chọn.
+ */
 
 import React from "react";
 import {

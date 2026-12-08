@@ -1,4 +1,14 @@
-"""excel_builder.py – Xuất bảng tính Excel gồm sinh hiệu, cảnh báo và bảng tổng hợp."""
+"""
+================================================================================
+TỔNG QUAN FILE: excel_builder.py (backend/app/services/reports/)
+================================================================================
+- Vai trò: Mixin tạo file Excel (`.xlsx`) báo cáo sức khỏe gồm 3 trang tính (Sheet):
+  1) Dữ liệu sinh hiệu thô theo thời gian (Nhịp tim, SpO2, Thân nhiệt, Té ngã).
+  2) Nhật ký các sự cố/cảnh báo đã phát sinh.
+  3) Bảng tổng hợp số ca nguy kịch, té ngã và bất thường nhịp tim.
+- Ai gọi: `ReportService` (dùng bởi endpoint `/reports/excel` và `/reports/{device_id}/excel`).
+================================================================================
+"""
 
 import io
 import os
@@ -9,7 +19,7 @@ import tempfile
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 from uuid import UUID
 
 from openpyxl import Workbook
@@ -37,6 +47,16 @@ from app.schemas.report import HealthReportSummaryOut
 class ReportExcelMixin:
     """Mixin dựng báo cáo Excel."""
 
+    if TYPE_CHECKING:
+        @classmethod
+        def is_critical_incident(cls, inc: Incident) -> bool: ...
+
+        @staticmethod
+        def format_critical_event_label(inc: Incident) -> str: ...
+
+        @staticmethod
+        def _labels(language: str) -> Dict[str, str]: ...
+
     @classmethod
     def generate_excel(
         cls,
@@ -47,10 +67,21 @@ class ReportExcelMixin:
         language: str = "vi",
         period_days: int = 30,
     ) -> bytes:
-        """Tạo bảng tính Excel chứa toàn bộ raw data sinh hiệu, incidents và bảng tổng hợp cảnh báo nguy kịch."""
+        """
+        Kết xuất bảng tính Excel 3 sheet từ danh sách sinh hiệu và sự cố.
+        - `device_id`: Mã thiết bị hoặc UUID tương ứng.
+        - `vitals`: Danh sách bản ghi sinh hiệu `VitalSign` trong kỳ.
+        - `incidents`: Danh sách sự cố `Incident` trong kỳ.
+        - `elderly`: Hồ sơ người cao tuổi (tùy chọn).
+        - `language`: Ngôn ngữ tiêu đề cột (`'vi'` hoặc `'en'`).
+        - `period_days`: Số ngày của kỳ báo cáo (mặc định 30).
+        - Trả về: Dữ liệu nhị phân `bytes` của file `.xlsx` sẵn sàng gửi qua `StreamingResponse`.
+        """
+        # Nạp bộ nhãn đa ngôn ngữ (vi/en) và khởi tạo workbook openpyxl mới
         labels = cls._labels(language)
         wb = Workbook()
 
+        # Lọc danh sách sự cố mức nguy kịch (Red Alert) và gom nhãn duy nhất để tóm tắt
         critical_inc_list = [inc for inc in incidents if cls.is_critical_incident(inc)]
         critical_count = len(critical_inc_list)
         critical_labels: List[str] = []
@@ -59,6 +90,7 @@ class ReportExcelMixin:
             if lbl not in critical_labels:
                 critical_labels.append(lbl)
 
+        # Lấy giá trị lớn hơn giữa dữ liệu sinh hiệu và nhật ký sự cố để tránh đếm thiếu số ca té ngã/bất thường
         fall_vital_count = sum(1 for v in vitals if v.fall_detected)
         fall_inc_count = sum(1 for inc in incidents if "FALL" in (inc.alert_type or "").upper())
         total_falls = max(fall_vital_count, fall_inc_count)
@@ -80,6 +112,7 @@ class ReportExcelMixin:
             labels["id"], labels["time"], labels["device_id"], labels["heart_rate"],
             labels["spo2"], labels["temperature"], labels["people"], labels["fall"],
         ])
+        # Định dạng hàng tiêu đề xanh navy chữ trắng cho 8 cột sinh hiệu
         header_fill = PatternFill(start_color="1F4E79", end_color="1F4E79", fill_type="solid")
         header_font = Font(color="FFFFFF", bold=True)
         for col_idx in range(1, 9):
@@ -87,6 +120,7 @@ class ReportExcelMixin:
             v_cell.fill = header_fill
             v_cell.font = header_font
 
+        # Đổ từng bản ghi chuỗi thời gian sinh hiệu vào Sheet 1
         for v in vitals:
             ws_vitals.append([
                 str(v.id),
@@ -106,12 +140,14 @@ class ReportExcelMixin:
             labels["message"], labels["confidence"], labels["video_url"],
             labels["handled"], labels["time"],
         ])
+        # Tô đỏ hàng tiêu đề Sheet 2 để nhấn mạnh danh sách cảnh báo/sự cố
         inc_fill = PatternFill(start_color="C00000", end_color="C00000", fill_type="solid")
         for col_idx in range(1, 10):
             inc_cell = ws_inc.cell(row=1, column=col_idx)
             inc_cell.fill = inc_fill
             inc_cell.font = header_font
 
+        # Đổ chi tiết từng sự cố kèm độ tin cậy, link video và trạng thái xác nhận
         for inc in incidents:
             ws_inc.append([
                 str(inc.id),
@@ -133,6 +169,7 @@ class ReportExcelMixin:
             s_cell.fill = header_fill
             s_cell.font = header_font
 
+        # Ghi 4 dòng chỉ số tổng hợp và xuất workbook ra bộ đệm nhị phân BytesIO
         ws_sum.append([
             labels["critical_alerts"],
             critical_count,

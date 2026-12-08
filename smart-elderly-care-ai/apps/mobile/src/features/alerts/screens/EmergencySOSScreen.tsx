@@ -1,4 +1,9 @@
-// Màn hình gửi tín hiệu SOS khẩn cấp kèm định vị GPS, chọn vị trí bản đồ, ảnh và gọi 115, chặn bác sĩ.
+/**
+ * TỔNG QUAN FILE: EmergencySOSScreen.tsx (features/alerts/screens)
+ * - Vai trò: Màn hình gửi tín hiệu cấp cứu SOS khẩn cấp kèm định vị GPS/chọn vị trí bản đồ, ảnh hiện trường, thông tin liên hệ và gọi tổng đài 115 (khóa truy cập với vai trò bác sĩ).
+ * - Nơi sử dụng: Luồng điều hướng nút SOS nhanh trên ứng dụng Mobile (người cao tuổi / người thân).
+ * - Luồng dữ liệu: Kiểm tra quyền bác sĩ để chặn -> người dùng lấy vị trí GPS/chọn trên `MapLocationPickerModal` và đính kèm ảnh -> gửi yêu cầu cứu hộ qua `emergencyApi`.
+ */
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -27,7 +32,10 @@ import { useTheme } from '../../../store/useThemeStore';
 import { MapLocationPickerModal } from '../components/MapLocationPickerModal';
 import { resolveAddressFromCoords, uniqueAddressParts } from '../utils/geocode';
 
-// Màn hình gọi cứu hộ SOS và chặn quyền truy cập với bác sĩ
+/**
+ * Màn hình cổng vào SOS khẩn cấp: hiển thị thông báo khóa chức năng nếu là bác sĩ, ngược lại render biểu mẫu `EmergencySOSForm`.
+ * @param props Props chứa `navigation` để quay lại màn hình trước.
+ */
 export default function EmergencySOSScreen({ navigation }: any) {
   const blocked = useAuthStore((s) => s.viewRole === 'DOCTOR' || String(s.role || '').toLowerCase() === 'doctor');
   if (blocked) {
@@ -50,7 +58,10 @@ export default function EmergencySOSScreen({ navigation }: any) {
   return <EmergencySOSForm navigation={navigation} />;
 }
 
-// Biểu mẫu nhập địa chỉ, tọa độ, ảnh và thông tin gửi tín hiệu SOS
+/**
+ * Biểu mẫu nhập địa chỉ/tọa độ GPS, ảnh hiện trường, số liên hệ và gửi tín hiệu cầu cứu SOS khẩn cấp.
+ * @param props Props chứa `navigation` để quay lại sau khi gửi SOS thành công.
+ */
 function EmergencySOSForm({ navigation }: any) {
   const { colors } = useTheme();
   const { userName, full_name, userPhone, phone_number } = useAuthStore();
@@ -65,7 +76,7 @@ function EmergencySOSForm({ navigation }: any) {
   const [isSending, setIsSending] = useState(false);
   const [isMapPickerVisible, setIsMapPickerVisible] = useState(false);
 
-  // Xin quyền vị trí, lấy tọa độ GPS chính xác cao và dịch ngược ra địa chỉ để điền vào form SOS.
+  /** Xin quyền vị trí, lấy tọa độ GPS chính xác cao và dịch ngược thành địa chỉ văn bản để điền sẵn vào form SOS. */
   const handleGetCurrentLocation = async () => {
     setIsGettingLocation(true);
     // Lấy tọa độ GPS hiện tại và fallback về địa chỉ nhà đã lưu nếu dịch vụ định vị thiết bị lỗi.

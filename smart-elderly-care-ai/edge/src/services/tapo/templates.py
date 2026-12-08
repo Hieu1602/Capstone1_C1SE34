@@ -1,5 +1,12 @@
-"""templates.py – Giao diện HTML Console nội bộ cho dịch vụ Tapo Camera."""
+"""
+TỔNG QUAN FILE: templates.py (edge/src/services/tapo/templates.py)
+- Vai trò: Chứa chuỗi hằng số HTML/CSS/JavaScript hoàn chỉnh (`PAGE`) cho bảng điều khiển cục bộ Tapo Camera Console.
+- Nơi sử dụng: Được HTTP web server của Edge service (`edge/src/services/tapo/`) trả về tại trang chủ console cục bộ.
+- Chức năng trên giao diện: Xem luồng video MJPEG trực tiếp, điều khiển xoay góc PTZ, bật/tắt AI té ngã YOLO-Pose và âm thanh YAMNet,
+  đàm thoại 2 chiều, test loa và quản lý file ghi hình MP4 cục bộ.
+"""
 
+# Mẫu HTML/CSS/JS một trang cho bảng điều khiển cục bộ Tapo Camera
 PAGE = """<!doctype html>
 <html lang="vi">
 <head>

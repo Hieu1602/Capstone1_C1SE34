@@ -1,4 +1,9 @@
-// Component cấu hình luồng RTSP camera IP theo hãng, dò mạng LAN, kiểm tra kết nối và lưu thiết bị.
+/**
+ * TỔNG QUAN FILE: StepCameraRtspConfig.tsx (features/devices/components/add-device)
+ * - Vai trò: Bước cấu hình chi tiết camera IP theo hãng (TP-Link Tapo, Hikvision, Dahua/Imou, Yoosee, EZVIZ...), dò camera LAN, kiểm thử luồng RTSP và lưu thiết bị.
+ * - Nơi sử dụng: Luồng thêm thiết bị mới (`StepCameraFlow` / màn hình cấu hình camera).
+ * - Luồng dữ liệu: Nhận `initialValues` hoặc `scannedData` từ QR/mạng -> phân tích URL RTSP bằng `parseInitialStreamUrl` -> kiểm tra kết nối qua `cameraApi` rồi gọi `onApplyCamera`.
+ */
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -16,11 +21,17 @@ import { LocalizedAlert, LocalizedText } from '../../../../i18n/LocalizedCompone
 import { cameraApi } from '../../../../services/camera';
 import { FlowStep } from './types';
 
+/** Cấu trúc mẫu cấu hình RTSP theo từng hãng camera IP phổ biến. */
 export interface CameraBrandTemplate {
+  /** Tên hãng camera hiển thị cho người dùng chọn. */
   name: string;
+  /** Mẫu URL RTSP gợi ý của hãng. */
   template: string;
+  /** Ghi chú hướng dẫn lấy tài khoản/mật khẩu hoặc luồng chính/phụ. */
   note: string;
+  /** Cổng RTSP mặc định (thường là `'554'`). */
   defaultPort: string;
+  /** Đường dẫn kênh mặc định nối sau cổng RTSP. */
   defaultChannelPath: string;
 }
 
@@ -78,10 +89,15 @@ export const ROOM_SUGGESTIONS = [
   'Nhà vệ sinh',
 ];
 
+/** Props đầu vào cho bước nhập thông số và kiểm tra kết nối RTSP camera IP. */
 interface StepCameraRtspConfigProps {
+  /** Bước hiện tại trong luồng wizard thêm thiết bị. */
   currentStep?: FlowStep;
+  /** Cờ bật/tắt chế độ giao diện tối. */
   isDarkMode?: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors?: any;
+  /** Callback xác nhận lưu thông tin camera sau khi nhập/kiểm tra thành công. */
   onApplyCamera: (deviceData: {
     name: string;
     brand: string;
@@ -90,6 +106,7 @@ interface StepCameraRtspConfigProps {
     ip: string;
     isDefault: boolean;
   }) => void | Promise<void>;
+  /** Giá trị khởi tạo khi mở lại cấu hình hoặc sửa thông tin camera có sẵn. */
   initialValues?: {
     name?: string;
     brand?: string;
@@ -98,6 +115,7 @@ interface StepCameraRtspConfigProps {
     username?: string;
     password?: string;
   };
+  /** Dữ liệu trích xuất từ quét mã QR trên tem camera (MAC, SN, hãng, gợi ý tên). */
   scannedData?: {
     mac?: string;
     sn?: string;
@@ -105,10 +123,15 @@ interface StepCameraRtspConfigProps {
     suggestedName?: string;
     deviceId?: string;
   };
+  /** Callback mở màn hình quét QR tem camera để điền nhanh thông số. */
   onOpenScanner?: () => void;
 }
 
-// Xóa IP khỏi tên thiết bị để giao diện thân thiện
+/**
+ * Loại bỏ địa chỉ IP khỏi tên thiết bị camera thô để hiển thị thân thiện hơn cho người dùng.
+ * @param rawName Tên camera thô từ bộ quét mạng hoặc người dùng nhập.
+ * @param brand Tên hãng camera dùng làm tên dự phòng.
+ */
 const cleanCameraName = (rawName?: string, brand?: string) => {
   if (!rawName) return brand ? `Camera ${brand}` : 'Camera an ninh';
   const cleaned = rawName
@@ -118,7 +141,10 @@ const cleanCameraName = (rawName?: string, brand?: string) => {
   return cleaned || (brand ? `Camera ${brand}` : 'Camera an ninh');
 };
 
-// Trích xuất IP và tài khoản từ RTSP URL nếu có
+/**
+ * Tách địa chỉ IP, tên đăng nhập và mật khẩu từ chuỗi URL RTSP khởi tạo (ẩn giá trị placeholder mẫu).
+ * @param url Chuỗi RTSP URL cần phân tích.
+ */
 const parseInitialStreamUrl = (url?: string) => {
   if (!url) return { ip: '192.168.1.100', user: '', pass: '' };
   // Phân tích chuỗi RTSP lấy IP và tài khoản đăng nhập, fallback mặc định nếu URL sai định dạng.
@@ -136,7 +162,9 @@ const parseInitialStreamUrl = (url?: string) => {
   return { ip: '192.168.1.100', user: '', pass: '' };
 };
 
-// Component cấu hình thông số luồng RTSP và quét mã cho camera mới.
+/**
+ * Màn hình bước cấu hình thông số RTSP theo hãng, quét QR/dò LAN và kiểm thử kết nối camera an ninh.
+ */
 export const StepCameraRtspConfig: React.FC<StepCameraRtspConfigProps> = ({
   isDarkMode = false,
   colors = {},

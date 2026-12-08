@@ -1,5 +1,27 @@
 /**
- * Quản lý polling, ticket video và các thao tác camera qua backend đã phân quyền.
+ * ============================================================================
+ * TỔNG QUAN FILE: useCameraConnection.ts (apps/mobile/src/features/livestream/hooks/)
+ * ============================================================================
+ * - Vai trò: Custom hook lõi quản lý kết nối camera với backend, đồng bộ trạng thái định kỳ
+ *   (polling), xin/gia hạn ticket xem luồng MJPEG, và thực thi toàn bộ các thao tác điều khiển
+ *   (xoay PTZ, chụp ảnh, quay video 30s, chế độ riêng tư, chuyển động, còi, AI té ngã, âm thanh).
+ * - Ai gọi / Nơi sử dụng:
+ *   + `CameraDetailScreen.tsx`: tạo kết nối chính điều khiển camera đang xem.
+ *   + `CameraViewer.tsx`: dùng cho các ô phụ trong lưới 2x2 (`AdditionalFeed`).
+ *   + `CameraLiveView.tsx`, `MultiViewScreen.tsx`, `PanTiltControl.tsx` (dùng kiểu `CameraMoveDirection`).
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1) Chỉ kích hoạt polling khi màn hình đang focus (`useIsFocused()`) và app ở foreground (`AppState`).
+ *   2) Trong chu kỳ polling (`poll()`), gọi song song `setup`, `status` và xin ticket `live.mjpg`
+ *      (gia hạn mỗi 4 phút qua `TICKET_RENEW_INTERVAL_MS`). Định kỳ mỗi 15 giây tải thêm các thông số
+ *      phụ (`privacy`, `motion`, `recordings`, `fallDetection`, `audioDetection`, `alarm`) và đồng bộ
+ *      lên `useDeviceStore`.
+ *   3) Mọi lệnh điều khiển đi qua `run()` để kiểm tra camera sẵn sàng, phân quyền `can_control`,
+ *      chống bấm chồng chéo (`busy`) và loại bỏ phản hồi của phiên cũ (`generation`).
+ *   4) Các lệnh xoay PTZ được đưa vào hàng đợi `pendingMoves` và thực thi tuần tự qua `drainPendingMove`
+ *      để không bị rớt lệnh khi người dùng bấm đổi hướng liên tục.
+ *   5) Khi quay video thủ công (`record()`), `handleRecordingsUpdate` theo dõi lúc camera xuất xong file
+ *      mới để tự động gọi `cameraApi.saveClip` lưu vào mục Tải xuống (Cloud).
+ * ============================================================================
  */
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
@@ -16,10 +38,18 @@ import {
 import { useDeviceStore } from "../../../store/useDeviceStore";
 import { LocalizedAlert } from "../../../i18n/LocalizedComponents";
 import { devicesApi } from "../../../services/deviceService";
+
+/** Chu kỳ polling trạng thái kết nối camera khi đã online (5 giây). */
 const POLL_INTERVAL_MS = 5000;
+/** Chu kỳ đồng bộ các cài đặt phụ như riêng tư, chuyển động, AI, còi và danh sách bản ghi (15 giây). */
 const SETTINGS_INTERVAL_MS = 15000;
+/** Thời gian làm mới ticket URL luồng MJPEG trước khi token hết hạn (4 phút). */
 const TICKET_RENEW_INTERVAL_MS = 240000;
+
+/** Bốn hướng điều khiển xoay camera Pan/Tilt từ giao diện. */
 export type CameraMoveDirection = "UP" | "DOWN" | "LEFT" | "RIGHT";
+
+/** Bảng quy đổi mỗi hướng UI sang bước tọa độ `[panX, tiltY]` gửi xuống API xoay camera. */
 const MOVE_STEPS: Record<CameraMoveDirection, readonly [number, number]> = {
     UP: [0, 10],
     DOWN: [0, -10],
@@ -52,10 +82,11 @@ export function useCameraConnection(
     const [alarm, setAlarm] = useState<boolean | null>(null);
     // Trạng thái nhận diện té ngã AI (YOLOv8-Pose); null khi chưa đọc được.
     const [fallDetection, setFallDetection] = useState<boolean | null>(null);
+    // Thống kê chi tiết mô hình nhận diện té ngã AI và trạng thái phân tích âm thanh bất thường YAMNet.
     const [fallStats, setFallStats] = useState<FallDetectionStatus | null>(null);
     const [audioDetection, setAudioDetection] = useState<boolean | null>(null);
     const [audioStats, setAudioStats] = useState<AudioDetectionStatus | null>(null);
-    // Hiển thị khung xương AI (skeleton overlay) trên luồng camera
+    // Hiển thị khung xương AI (skeleton overlay) đè lên luồng video camera.
     const [overlay, setOverlay] = useState(false);
     // URL MJPEG có ticket ngắn hạn để img/WebView phát video.
     const [liveUrl, setLiveUrl] = useState("");
@@ -67,12 +98,13 @@ export function useCameraConnection(
     const [needsPairing, setNeedsPairing] = useState(false);
     // Thay đổi giá trị này để effect tạo lại vòng polling/ticket.
     const [revision, setRevision] = useState(0);
-    // Bản ghi đang chạy, lỗi ghi/tải thư viện và tên tệp hoàn tất.
+    // Bản ghi đang chạy, lỗi ghi/tải thư viện và danh sách tên tệp hoàn tất trên server.
     const [recordings, setRecordings] = useState<CameraRecordings>({
         active: null,
         error: null,
         files: [],
     });
+    // Bộ đếm giây và cờ hiển thị giao diện đang quay video thủ công.
     const [recordingSeconds, setRecordingSeconds] = useState(0);
     const [isRecording, setIsRecording] = useState(false);
     // Ghi nhận phiên quay thủ công 30s đang chờ hoàn tất để tự lưu vào mục Download (manual_clip).
@@ -85,15 +117,17 @@ export function useCameraConnection(
     } | null>(null);
     // Khóa các thao tác API để tránh gửi lệnh điều khiển chồng nhau.
     const busy = useRef(false);
-    // Tuần tự hóa các bước PTZ để không mất thao tác đảo hướng khi lệnh trước còn chạy.
+    // Hàng đợi tuần tự hóa các bước PTZ để không mất thao tác đảo hướng khi lệnh trước còn chạy.
     const pendingMoves = useRef<Array<{
         generation: number;
         execute: () => Promise<boolean>;
         resolve: (succeeded: boolean) => void;
     }>>([]);
+    // Cờ báo vòng lặp giải phóng hàng đợi PTZ đang chạy.
     const drainingMove = useRef(false);
     // Phân biệt các vòng kết nối; kết quả thuộc vòng cũ không được cập nhật UI.
     const generation = useRef(0);
+    // Chỉ cho phép polling và thao tác khi màn hình đang focus và app đang ở foreground.
     const active = focused && foreground;
     /**
      * Yêu cầu tạo lại vòng polling và ticket xem video.
@@ -120,19 +154,22 @@ export function useCameraConnection(
         return () => clearInterval(interval);
     }, [isRecording]);
 
-    // Theo dõi bản ghi hoàn tất để tự động gọi lưu video clip lên Cloud và báo kết quả
+    // Theo dõi bản ghi hoàn tất để tự động gọi lưu video clip lên Cloud và báo kết quả.
     const handleRecordingsUpdate = (next: CameraRecordings) => {
         setRecordings(next);
         const pending = pendingRecordSave.current;
         if (!pending) return;
+        // Nếu server vẫn đang ghi file hiện tại thì ghi nhận tên activeFile và tiếp tục chờ ở vòng poll sau.
         if (next.active) {
             if (!pending.activeFile) pending.activeFile = next.active;
             return;
         }
         const now = Date.now();
+        // Chưa qua mốc thời gian kết thúc tối thiểu thì tiếp tục chờ.
         if (now < pending.minEndAt) {
             return;
         }
+        // Xác định tên file video vừa quay xong (theo activeFile hoặc file mới xuất hiện không phải snap/fall/sd).
         const targetFile = pending.activeFile
             ? next.files.includes(pending.activeFile)
                 ? pending.activeFile
@@ -142,6 +179,7 @@ export function useCameraConnection(
                       !pending.prevFiles.includes(f) &&
                       !/^(sd_|fall_|snap)/i.test(f),
               );
+        // Nếu chưa thấy file trên server: tiếp tục đợi nếu chưa quá hạn maxEndAt, ngược lại báo lỗi không tìm thấy file.
         if (!targetFile) {
             if (now < pending.maxEndAt) {
                 return;
@@ -154,6 +192,7 @@ export function useCameraConnection(
             );
             return;
         }
+        // Đã có file hợp lệ: kết thúc trạng thái đang quay và gọi saveClip lưu vào mục Tải xuống trên Cloud.
         pendingRecordSave.current = null;
         setIsRecording(false);
         if (cameraApi.saveClip) {
@@ -279,7 +318,7 @@ export function useCameraConnection(
                     ticketAt = 0;
                 }
 
-                // Tải các thông số phụ (riêng tư, chuyển động, bản ghi) nền không chặn hiển thị video
+                // Tải các thông số phụ (riêng tư, chuyển động, bản ghi, AI, còi) ở nền không chặn hiển thị video.
                 if (
                     !settingsAt ||
                     Date.now() - settingsAt > SETTINGS_INTERVAL_MS
@@ -296,37 +335,38 @@ export function useCameraConnection(
                             : Promise.resolve(null),
                     ]).then(([privRes, motRes, recRes, fallRes, audioRes, alarmRes]) => {
                         if (cancelled) return;
-                        // Cập nhật trạng thái chế độ riêng tư từ camera và đồng bộ cờ isSleep vào device store
+                        // Cập nhật trạng thái chế độ riêng tư từ camera và đồng bộ cờ isSleep vào device store.
                         if (privRes.status === "fulfilled") {
                             const enabled = privRes.value.data?.result?.enabled === "on";
                             setPrivacy(enabled);
                             useDeviceStore.getState().setCameraStatus?.(cameraId, { isSleep: enabled });
                         }
-                        // Cập nhật trạng thái bật hoặc tắt tính năng phát hiện chuyển động của camera Tapo
+                        // Cập nhật trạng thái bật hoặc tắt tính năng phát hiện chuyển động của camera Tapo.
                         if (motRes.status === "fulfilled") {
                             setMotion(motRes.value.data?.result?.enabled === "on");
                         }
-                        // Chuyển danh sách bản ghi mới nhận được sang bộ xử lý theo dõi hoàn tất lưu clip
+                        // Chuyển danh sách bản ghi mới nhận được sang bộ xử lý theo dõi hoàn tất lưu clip.
                         if (recRes.status === "fulfilled") {
                             handleRecordingsUpdate(recRes.value.data);
                         }
-                        // Cập nhật trạng thái, thống kê nhận diện té ngã AI và đồng bộ isAIProtect vào store
+                        // Cập nhật trạng thái, thống kê nhận diện té ngã AI và đồng bộ isAIProtect vào store.
                         if (fallRes.status === "fulfilled") {
                             setFallDetection(fallRes.value.data.enabled);
                             setFallStats(fallRes.value.data);
                             useDeviceStore.getState().setCameraStatus?.(cameraId, { isAIProtect: fallRes.value.data.enabled });
                         }
-                        // Cập nhật trạng thái và thông số của tính năng phát hiện âm thanh bất thường YAMNet
+                        // Cập nhật trạng thái và thông số của tính năng phát hiện âm thanh bất thường YAMNet.
                         if (audioRes.status === "fulfilled") {
                             setAudioDetection(audioRes.value.data.enabled);
                             setAudioStats(audioRes.value.data);
                         }
-                        // Đồng bộ trạng thái bật hay tắt của còi báo động trên camera về giao diện
+                        // Đồng bộ trạng thái bật hay tắt của còi báo động trên camera về giao diện.
                         if (alarmRes.status === "fulfilled" && alarmRes.value) {
                             setAlarm(Boolean(alarmRes.value.data?.enabled));
                         }
                     });
                 } else if (pendingRecordSave.current) {
+                    // Khi đang đợi clip quay 30s hoàn tất, kiểm tra thêm recordings giữa các chu kỳ settings 15s.
                     cameraApi
                         .recordings(cameraId)
                         .then((res) => {
@@ -616,12 +656,13 @@ export function useCameraConnection(
         });
     }
     /**
-     * Bắt đầu bản ghi video 30 giây nếu chưa có bản ghi đang chạy.
-     * @returns Promise<boolean> cho biết lệnh ghi hình có thành công hay không.
-     * @remarks Tác động: Ghi tệp trên server, tải lại thư viện và hiển thị thông báo; lỗi tải thư viện không phủ nhận lệnh ghi thành công.
+     * Bắt đầu bản ghi video hoặc dừng bản ghi đang chạy và lưu clip về mục Tải xuống.
+     * @returns Promise<boolean> cho biết lệnh ghi hình / dừng ghi hình có thành công hay không.
+     * @remarks Tác động: Ghi tệp trên server, lưu clip, tải lại thư viện và hiển thị thông báo; lỗi tải thư viện không phủ nhận lệnh ghi thành công.
      */
     async function record() {
         const operationGeneration = generation.current;
+        // Nhánh 1: Nếu đang ghi hình thì gửi lệnh dừng quay và lưu file vừa quay được vào mục Tải xuống.
         if (isRecording || recordings.active) {
             const pending = pendingRecordSave.current;
             const elapsed = Math.max(1, recordingSeconds);
@@ -631,6 +672,7 @@ export function useCameraConnection(
                 const stopRes = await cameraApi.stopRecord(cameraId);
                 if (generation.current !== operationGeneration) return;
                 const targetFile = stopRes?.data?.file;
+                // Nếu backend trả về tên tệp vừa ghi thì gọi saveClip lưu lên Cloud; ngược lại thông báo chưa có tệp.
                 if (targetFile && cameraApi.saveClip) {
                     await cameraApi.saveClip(
                         {
@@ -640,7 +682,7 @@ export function useCameraConnection(
                         },
                         cameraId,
                     );
-                    // Chỉ thông báo kết quả dừng quay và lưu video nếu vẫn đang ở đúng phiên camera hiện tại
+                    // Chỉ thông báo kết quả dừng quay và lưu video nếu vẫn đang ở đúng phiên camera hiện tại.
                     if (generation.current === operationGeneration) {
                         LocalizedAlert.alert(
                             "Ghi hình",
@@ -653,16 +695,17 @@ export function useCameraConnection(
                         "Đã dừng quay nhưng chưa có tệp video để lưu.",
                     );
                 }
-                // Làm mới danh sách bản ghi sau khi dừng quay và bỏ qua lỗi để giữ thông báo thành công
+                // Làm mới danh sách bản ghi sau khi dừng quay và bỏ qua lỗi để giữ thông báo thành công.
                 try {
                     const result = await cameraApi.recordings(cameraId);
                     if (generation.current === operationGeneration)
                         setRecordings(result.data);
                 } catch {
-                    // Không ghi đè thông báo thành công khi làm mới danh sách phụ thất bại
+                    // Không ghi đè thông báo thành công khi làm mới danh sách phụ thất bại.
                 }
             }, true);
         }
+        // Nhánh 2: Chưa có bản ghi nào chạy -> bắt đầu quay mới và khởi tạo pendingRecordSave để theo dõi lưu tự động.
         const prevFiles = recordings.files;
         const started = await run(async () => {
             const recordRes = await cameraApi.record(cameraId);
@@ -677,7 +720,7 @@ export function useCameraConnection(
             };
             setRecordingSeconds(0);
             setIsRecording(true);
-            // Tải lại danh sách bản ghi ngay sau khi bắt đầu quay và ghi nhận lỗi riêng nếu thất bại
+            // Tải lại danh sách bản ghi ngay sau khi bắt đầu quay và ghi nhận lỗi riêng nếu thất bại.
             try {
                 const result = await cameraApi.recordings(cameraId);
                 if (generation.current === operationGeneration) {

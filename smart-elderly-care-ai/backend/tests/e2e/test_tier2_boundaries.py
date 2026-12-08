@@ -62,6 +62,7 @@ async def _create_apt(
 # ============================================================================
 
 
+# Kiểm thử hai khung giờ nối tiếp nhau không giao nhau vẫn được phép đặt lịch.
 async def test_t2_f01_01_back_to_back_slots_allowed(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -146,6 +147,7 @@ async def test_t2_f01_05_put_exclude_id_allows_self_shift_blocks_neighbor(
 # ============================================================================
 
 
+# Kiểm thử endpoint bác sĩ từ chối mã patient_id sai định dạng UUID với HTTP 400.
 async def test_t2_f02_01_malformed_patient_id_rejected_on_doctor_get(
     client, e2e_entities: E2EEntities
 ):
@@ -220,6 +222,7 @@ async def test_t2_f02_05_nonexistent_patient_uuid_returns_404_on_patient_post(
 # ============================================================================
 
 
+# Kiểm thử cập nhật PUT lên lịch hẹn không tồn tại trả về HTTP 404.
 async def test_t2_f03_01_put_missing_appointment_returns_404(
     client, e2e_entities: E2EEntities
 ):
@@ -317,6 +320,7 @@ async def test_t2_f03_05_delete_missing_or_invalid_uuid_returns_404_or_400(
 # ============================================================================
 
 
+# Kiểm thử chặn xác nhận lịch hẹn đã bị hủy hoặc đã hoàn thành.
 async def test_t2_f04_01_confirm_blocked_on_cancelled_and_completed_appointments(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -423,6 +427,7 @@ async def test_t2_f04_05_acknowledge_all_invalidates_redis_cache(
 # ============================================================================
 
 
+# Kiểm thử giờ sáng sớm UTC+7 đổi qua ngày UTC trước vẫn hiển thị đúng ngày Việt Nam.
 async def test_t2_f05_01_early_morning_utc7_crosses_utc_midnight_correctly(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -579,6 +584,7 @@ async def test_t2_f05_05_patient_detail_next_appointment_none_when_only_cancelle
 # ============================================================================
 
 
+# Kiểm thử thời lượng khám nằm ngoài khoảng hợp lệ bị từ chối với HTTP 422.
 @pytest.mark.parametrize("bad_duration", [0, 14, 241])
 async def test_t2_f06_01_duration_minutes_out_of_bounds_rejected(
     client, e2e_entities: E2EEntities, bad_duration: int
@@ -684,6 +690,7 @@ async def test_t2_f06_05_visit_type_home_alias_and_telehealth_accepted(
 # ============================================================================
 
 
+# Chạy kiểm thử biên hợp đồng giữa Doctor Web / Mobile với quy trình Tier 2 qua Vitest/Jest.
 @pytest.mark.parametrize(
     "pattern",
     [

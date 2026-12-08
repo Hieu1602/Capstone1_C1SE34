@@ -1,15 +1,22 @@
-// src/services/websocket.ts - WebSocket client for real-time alerts
+/**
+ * TỔNG QUAN FILE: websocket.ts (apps/web/src/services)
+ * - Vai trò: Client WebSocket singleton (`adminWebSocket`) duy trì kênh nhận sự kiện cảnh báo thời gian thực cho cổng Web Admin.
+ * - Ai gọi / Nơi sử dụng: Trang Giám sát / Thông báo trong `apps/web`.
+ * - Luồng dữ liệu: Tự suy luận `wsUrl` theo biến môi trường + token admin -> mở kết nối `/ws/alerts`, parse JSON sự kiện gửi tới tập callback đăng ký và tự reconnect mỗi 5 giây khi ngắt kết nối.
+ */
 
 type AlertCallback = (event: any) => void;
 
-// Lớp quản lý kết nối WebSocket nhận cảnh báo thời gian thực cho quản trị
+/**
+ * Lớp quản lý kết nối WebSocket nhận cảnh báo thời gian thực cho bảng điều khiển quản trị.
+ */
 class AdminWebSocketClient {
   private ws: WebSocket | null = null;
   private listeners: Set<AlertCallback> = new Set();
   private isConnecting = false;
   private reconnectInterval = 5000;
 
-  // Phương thức thiết lập kết nối WebSocket cảnh báo và tự động kết nối lại
+  /** Thiết lập kết nối WebSocket tới `/ws/alerts` nếu chưa mở và tự động thử kết nối lại sau mỗi 5 giây khi rớt mạng. */
   connect() {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
@@ -67,7 +74,11 @@ class AdminWebSocketClient {
     }
   }
 
-  // Phương thức đăng ký callback nhận sự kiện và trả về hàm hủy đăng ký
+  /**
+   * Đăng ký hàm lắng nghe sự kiện WebSocket và trả về hàm hủy đăng ký để gọi khi component unmount.
+   *
+   * @param callback - Hàm xử lý gói dữ liệu cảnh báo JSON nhận được từ server.
+   */
   subscribe(callback: AlertCallback) {
     this.listeners.add(callback);
     return () => {

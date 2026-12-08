@@ -1,21 +1,37 @@
-// Component hiển thị modal xin quyền Bluetooth và hộp thoại báo lỗi ghép nối thiết bị BLE.
+/**
+ * TỔNG QUAN FILE: AddDeviceModals.tsx (features/devices/components/add-device)
+ * - Vai trò: Gom hai modal phụ trợ trong luồng thêm thiết bị mới: modal xin quyền Bluetooth (`RequestPerm`) và modal báo lỗi kết nối BLE (`DialogBLE`).
+ * - Nơi sử dụng: Luồng thêm thiết bị / đồng hồ thông minh (`AddDeviceWizardScreen` / `StepWatchFlow`).
+ * - Luồng dữ liệu: Nhận trạng thái đóng mở + thông báo lỗi `bleErrorMessage` -> render popup xin quyền hoặc báo lỗi và gọi `onGrantBlePermission` / `onBackToScanFromError`.
+ */
 import React from 'react';
 import { View, TouchableOpacity, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho cụm hộp thoại xin quyền BLE và báo lỗi ghép nối thiết bị. */
 interface AddDeviceModalsProps {
+  /** StyleSheet truyền từ màn hình wizard thêm thiết bị. */
   styles: any;
+  /** Cờ mở modal xin quyền truy cập Bluetooth. */
   showPermRequestModal: boolean;
+  /** Hàm cập nhật trạng thái đóng/mở modal xin quyền Bluetooth. */
   setShowPermRequestModal: (v: boolean) => void;
+  /** Callback xử lý khi người dùng đồng ý cấp quyền Bluetooth. */
   onGrantBlePermission: () => void;
+  /** Cờ mở modal báo lỗi kết nối Bluetooth / thiết bị. */
   showBleErrorDialog: boolean;
+  /** Hàm cập nhật trạng thái đóng/mở modal báo lỗi BLE. */
   setShowBleErrorDialog: (v: boolean) => void;
+  /** Nội dung thông báo lỗi kết nối chi tiết hiển thị cho người dùng. */
   bleErrorMessage: string;
+  /** Callback quay lại màn hình radar quét thiết bị từ hộp thoại lỗi. */
   onBackToScanFromError: () => void;
 }
 
-// Hiển thị các hộp thoại xin quyền BLE và thông báo lỗi khi thêm thiết bị.
+/**
+ * Hiển thị hộp thoại xin quyền Bluetooth và hộp thoại báo lỗi kết nối khi ghép nối thiết bị mới.
+ */
 export const AddDeviceModals: React.FC<AddDeviceModalsProps> = ({
   styles,
   showPermRequestModal,

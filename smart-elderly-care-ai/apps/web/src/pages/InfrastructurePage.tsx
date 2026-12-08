@@ -1,6 +1,10 @@
-// src/pages/InfrastructurePage.tsx
-// Phân hệ 3: Vận hành hạ tầng (Infrastructure Diagnostics & Services Health)
-// ui-ux-pro-max: Glassmorphism + Dark OLED · High-density infrastructure console
+/**
+ * TỔNG QUAN FILE: InfrastructurePage.tsx (apps/web/src/pages/InfrastructurePage.tsx)
+ * - Vai trò: Trang Quản lý Hạ tầng Kỹ thuật trên Web Admin (`apps/web`): theo dõi sức khỏe các vi dịch vụ,
+ *   Redis Cache (hỗ trợ dọn dẹp theo namespace có từ khóa xác nhận), thông số PostgreSQL/TimescaleDB và sao lưu/lịch tự động AWS S3.
+ * - Nơi sử dụng: Route `/infrastructure` trên `apps/web`.
+ * - Luồng dữ liệu: Tải song song 5 API (`systemApi.getServicesHealth`, `getRedisStatus`, `getDatabaseStatus`, `getBackups`, `getBackupSchedule`).
+ */
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -17,7 +21,11 @@ import {
 import { RedisDiagnostics, ServiceHealth } from '../types';
 import { systemApi } from '../services/api';
 
-// Trang theo dõi trạng thái dịch vụ hạ tầng, Redis, cơ sở dữ liệu
+/**
+ * Trang Quản lý & Chẩn đoán Hạ tầng hiển thị trạng thái dịch vụ, Redis, PostgreSQL và điều khiển sao lưu AWS S3.
+ *
+ * @returns Giao diện Console quản trị hạ tầng kỹ thuật trên Web Admin.
+ */
 export const InfrastructurePage: React.FC = () => {
   const [services, setServices] = useState<ServiceHealth[]>([]);
   const [redisInfo, setRedisInfo] = useState<RedisDiagnostics | null>(null);
@@ -33,7 +41,9 @@ export const InfrastructurePage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Tải song song trạng thái dịch vụ, Redis, cơ sở dữ liệu, bản sao lưu và lịch backup cho bảng hạ tầng.
+  /**
+   * Tải đồng thời 5 nhóm dữ liệu hạ tầng (dịch vụ, Redis, PostgreSQL, danh sách sao lưu S3 và lịch sao lưu tự động).
+   */
   const fetchInfrastructureData = async () => {
     setLoading(true);
     // Bắt lỗi khi lấy dữ liệu tổng hợp hạ tầng để thông báo mất kết nối giám sát và tắt loading.
@@ -75,7 +85,9 @@ export const InfrastructurePage: React.FC = () => {
     setTimeout(() => setNotification(null), 3500);
   };
 
-  // Kiểm tra từ khóa xác nhận xóa session, bắt buộc lý do Audit Log rồi gọi API dọn dẹp Redis.
+  /**
+   * Kiểm tra lý do kiểm toán và từ khóa xác nhận (bắt buộc khi xóa `session:*`) rồi gọi API dọn dẹp bộ nhớ Redis.
+   */
   const handleExecutePurge = async () => {
     if (purgeNamespace === 'session:*' && confirmKeyword !== 'CONFIRM_PURGE_ALL') {
       showNotice('error', 'Vui lòng nhập chính xác từ khóa xác nhận để xóa toàn bộ session!');
@@ -105,7 +117,9 @@ export const InfrastructurePage: React.FC = () => {
     }
   };
 
-  // Kích hoạt sao lưu cơ sở dữ liệu lên AWS S3 thủ công, làm mới dữ liệu hạ tầng hoặc báo lỗi.
+  /**
+   * Kích hoạt tạo bản sao lưu CSDL thủ công lên AWS S3 (nén + mã hóa AES-256) và làm mới dữ liệu hạ tầng.
+   */
   const handleTriggerBackup = async () => {
     showNotice('success', 'Đang sao lưu CSDL lên AWS S3...');
     // Gọi API sao lưu CSDL lên AWS S3, làm mới dữ liệu hạ tầng và báo lỗi nếu thất bại.
@@ -118,7 +132,11 @@ export const InfrastructurePage: React.FC = () => {
     }
   };
 
-  // Cập nhật cấu hình bật tắt hoặc chu kỳ giờ sao lưu tự động lên AWS S3 và thông báo kết quả.
+  /**
+   * Cập nhật cấu hình bật/tắt hoặc chu kỳ giờ chạy sao lưu tự động lên AWS S3.
+   *
+   * @param patch Các trường cấu hình cần cập nhật (`enabled` và/hoặc `interval_hours`).
+   */
   const handleUpdateSchedule = async (patch: { enabled?: boolean; interval_hours?: number }) => {
     // Bắt lỗi API khi cập nhật lịch sao lưu tự động AWS S3 và hiện thông báo lỗi cho quản trị viên.
     try {

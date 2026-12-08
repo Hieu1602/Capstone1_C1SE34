@@ -1,4 +1,11 @@
-# Module xác thực mobile: đăng ký thành viên/bác sĩ qua OTP và CCHN, đăng nhập 2FA, cấp lại token, quản lý thiết bị.
+"""
+TỔNG QUAN FILE: auth.py (backend/app/api/rest/endpoints/auth/auth.py)
+- Vai trò: Xử lý toàn bộ nghiệp vụ xác thực và tài khoản trên ứng dụng Mobile & Web:
+  kiểm tra số điện thoại, gửi/xác thực OTP, xác minh chứng chỉ hành nghề bác sĩ (CCHN),
+  đăng ký thành viên/bác sĩ, đăng nhập, cấp lại refresh token và quản lý thiết bị đăng nhập.
+- Ai gọi: Màn hình Đăng nhập / Đăng ký / Quên mật khẩu / Bảo mật phiên trên `apps/mobile`, `apps/web`, `apps/doctor-web`.
+- Luồng chính: Client gửi request theo Pydantic schema -> kiểm tra rate limit & OTP/mật khẩu -> phát hành JWT hoặc trả thông tin user.
+"""
 import asyncio
 import inspect
 import logging
@@ -43,7 +50,12 @@ router = APIRouter()
 
 
 async def _safe_refresh(db: AsyncSession, instance: Any) -> None:
-    """Refresh ORM attributes after commit without breaking mocked unit-test sessions."""
+    """
+    Làm mới thuộc tính của bản ghi ORM sau khi `commit()` mà không làm lỗi các unit test dùng session giả lập.
+
+    - db: Phiên cơ sở dữ liệu (thật hoặc mock).
+    - instance: Đối tượng ORM vừa được lưu xuống DB.
+    """
     refresh_fn = getattr(db, "refresh", None)
     if callable(refresh_fn):
         res = refresh_fn(instance)
@@ -51,20 +63,20 @@ async def _safe_refresh(db: AsyncSession, instance: Any) -> None:
             await res
 
 
-# Schema Pydantic nhận số điện thoại để yêu cầu gửi mã OTP
 class OTPRequest(BaseModel):
+    """Schema yêu cầu gửi mã OTP xác minh về số điện thoại."""
     phone: str = Field(min_length=9, max_length=20)
 
 
-# Schema Pydantic xác thực mã OTP gồm số điện thoại và mã 6 ký tự
 class OTPVerifyRequest(BaseModel):
+    """Schema xác thực mã OTP 6 ký tự gắn với số điện thoại (hỗ trợ nhận cả khóa `code` hoặc `otp_code`)."""
     phone: str = Field(min_length=9, max_length=20)
     otp_code: str = Field(min_length=6, max_length=6)
 
-    # Validator chuẩn hóa trường code sang otp_code và cắt khoảng trắng thừa
     @model_validator(mode="before")
     @classmethod
     def normalize_fields(cls, data):
+        """Chuẩn hóa trường `code` sang `otp_code` và cắt khoảng trắng thừa trước khi kiểm tra."""
         if isinstance(data, dict):
             if "otp_code" not in data and "code" in data:
                 data["otp_code"] = data["code"]
@@ -75,14 +87,14 @@ class OTPVerifyRequest(BaseModel):
         return data
 
 
-# Schema Pydantic nhận số chứng chỉ hành nghề và họ tên để xác minh
 class CCHNVerifyRequest(BaseModel):
+    """Schema đầu vào để kiểm tra số Chứng chỉ hành nghề (CCHN) và họ tên bác sĩ."""
     cchn_number: str = Field(min_length=3, max_length=50)
     full_name: str = Field(min_length=2, max_length=255)
 
 
-# Schema Pydantic đăng ký tài khoản thành viên kèm kiểm tra độ mạnh mật khẩu
 class UserRegistration(UserCreate):
+    """Schema đăng ký tài khoản Thành viên / Gia đình kèm kiểm tra độ mạnh mật khẩu và mã OTP."""
     password: str = Field(min_length=6, max_length=128)
     role: str = "member"
     otp_code: Optional[str] = Field(default=None)
@@ -118,8 +130,8 @@ class UserRegistration(UserCreate):
         return data
 
 
-# Schema Pydantic đăng ký tài khoản bác sĩ với chứng chỉ, nơi làm, chuyên khoa
 class DoctorRegistration(UserCreate):
+    """Schema đăng ký tài khoản Bác sĩ gia đình bổ sung chứng chỉ hành nghề, nơi công tác và chuyên khoa."""
     password: str = Field(min_length=6, max_length=128)
     role: str = "doctor"
     otp_code: Optional[str] = Field(default=None)
@@ -158,8 +170,8 @@ class DoctorRegistration(UserCreate):
         return data
 
 
-# Schema Pydantic chứa số điện thoại để kiểm tra tài khoản đã đăng ký
 class CheckPhoneRequest(BaseModel):
+    """Schema chứa số điện thoại cần kiểm tra nhanh xem đã tồn tại tài khoản hay chưa."""
     phone: str = Field(min_length=9, max_length=20)
 
 
@@ -175,8 +187,12 @@ async def check_phone_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Kiểm tra nhanh số điện thoại đã tồn tại trên hệ thống hay chưa.
-    Trả về exists: True/False để ứng dụng thông báo trực tiếp trên màn hình.
+    Kiểm tra nhanh số điện thoại đã được đăng ký trong hệ thống hay chưa (có giới hạn 10 lần/phút/IP chống dò quét).
+
+    - request: FastAPI `Request` dùng lấy IP client cho bộ đếm rate-limit.
+    - payload: Object chứa `phone` cần kiểm tra.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Dict cho biết `exists` (True/False) và số điện thoại đã chuẩn hóa để UI phản hồi ngay.
     """
     import time
     client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "unknown")

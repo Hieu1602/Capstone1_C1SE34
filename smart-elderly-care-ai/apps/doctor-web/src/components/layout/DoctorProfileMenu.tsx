@@ -1,17 +1,26 @@
-// src/components/layout/DoctorProfileMenu.tsx
-// Nút hồ sơ Bác sĩ và Menu Dropdown tài khoản trên DoctorNavbar
+/**
+ * TỔNG QUAN FILE: DoctorProfileMenu.tsx (doctor-web/components/layout)
+ * - Vai trò: Nút hồ sơ bác sĩ trên thanh điều hướng trên cùng (`DoctorNavbar`) kèm menu dropdown xem chứng chỉ hành nghề, vào cài đặt và đăng xuất.
+ * - Nơi sử dụng: Thanh `DoctorNavbar` trong bố cục Web Bác sĩ.
+ * - Luồng dữ liệu: Nhận trạng thái mở `isOpen` và thông tin bác sĩ (`doctorName`, `doctorAvatar`, `doctorPhone`) -> đẩy callback `onToggleOpen`, `onNavigateSettings`, `onLogout`.
+ */
 
 import React from 'react';
 import { LogOut, ShieldCheck, UserCheck, Settings } from 'lucide-react';
 
+/** Props đầu vào cho component nội bộ hiển thị avatar bác sĩ kèm chấm trạng thái trực tuyến. */
 interface DoctorAvatarProps {
+  /** URL ảnh đại diện (hoặc `null` để fallback chữ cái đầu). */
   avatarUrl: string | null;
+  /** Họ tên bác sĩ dùng làm thuộc tính `alt` ảnh. */
   name: string;
+  /** Chữ cái viết tắt hiển thị khi chưa có ảnh đại diện. */
   initial: string;
+  /** Kích thước avatar (`'sm'` trên navbar hoặc `'md'` trong dropdown). */
   size?: 'sm' | 'md';
 }
 
-// Hiển thị ảnh đại diện bác sĩ hoặc chữ cái đầu kèm chấm trạng thái trực tuyến.
+/** Hiển thị ảnh đại diện bác sĩ (hoặc chữ cái đầu) kèm chấm trạng thái trực tuyến màu xanh. */
 const DoctorAvatar: React.FC<DoctorAvatarProps> = ({ avatarUrl, name, initial, size = 'sm' }) => {
   const sizeClass = size === 'sm' ? 'h-9 w-9 text-sm' : 'h-10 w-10 text-base';
   const dotClass = size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5';
@@ -34,18 +43,29 @@ const DoctorAvatar: React.FC<DoctorAvatarProps> = ({ avatarUrl, name, initial, s
   );
 };
 
+/** Props đầu vào cho nút hồ sơ và menu dropdown tài khoản bác sĩ trên navbar. */
 interface DoctorProfileMenuProps {
+  /** Trạng thái đóng/mở menu thả xuống. */
   isOpen: boolean;
+  /** Callback đảo trạng thái đóng/mở menu. */
   onToggleOpen: () => void;
+  /** Họ tên hiển thị của bác sĩ đang đăng nhập. */
   doctorName: string;
+  /** Chữ cái đầu tên bác sĩ làm fallback avatar. */
   doctorInitial: string;
+  /** URL ảnh đại diện của bác sĩ. */
   doctorAvatar: string | null;
+  /** Số điện thoại hiển thị dưới tên trong dropdown (tùy chọn). */
   doctorPhone?: string;
+  /** Callback điều hướng sang trang Cài đặt & Hồ sơ Bác sĩ. */
   onNavigateSettings: () => void;
+  /** Callback đăng xuất khỏi cổng Web Bác sĩ. */
   onLogout: () => void;
 }
 
-// Menu thả xuống hiển thị thông tin bác sĩ, liên kết cài đặt và nút đăng xuất.
+/**
+ * Nút hồ sơ bác sĩ và menu dropdown hiển thị thông tin tài khoản, lối tắt Cài đặt và Đăng xuất.
+ */
 export const DoctorProfileMenu: React.FC<DoctorProfileMenuProps> = ({
   isOpen,
   onToggleOpen,

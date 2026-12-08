@@ -1,6 +1,9 @@
-// ==============================================================================
-// ViewAvatarModal – Modal xem ảnh đại diện phóng to (chế độ chỉ đọc + nút đổi ảnh)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ViewAvatarModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Hộp thoại xem phóng to ảnh đại diện (hoặc chữ cái đại diện nếu chưa có ảnh) kèm nút mở luồng đổi ảnh mới.
+ * - Ai gọi / Nơi sử dụng: `ProfileInfoModal` trong feature `auth` của `mobile`.
+ * - Luồng dữ liệu: Nhận `visible`, `avatarUri`, `displayName`, `onClose`, `onEditAvatar`.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';

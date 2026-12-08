@@ -1,9 +1,14 @@
-// alertConfig.ts
-// Cấu hình nhãn, màu sắc, biểu tượng, đánh giá mức độ và bóc tách dữ liệu lâm sàng cho các loại thông báo / cảnh báo
+/**
+ * TỔNG QUAN FILE: alertConfig.ts (apps/mobile/src/features/alerts/utils)
+ * - Vai trò: Cấu hình giao diện (tiêu đề, badge, màu, icon) và bộ phân tích chuyên môn/lời khuyên y khoa cho mọi loại cảnh báo trên Mobile.
+ * - Ai gọi / Nơi sử dụng: `AlertsListScreen`, `AlertDetailModal` và các thẻ thông báo trong `mobile`.
+ * - Luồng dữ liệu: Tra cứu `ALERT_CONFIG_MAP` qua `getAlertConfig`, phân tích chỉ số lâm sàng qua `analyzeAlertDetails` và hiển thị thời gian thân thiện (`formatFriendlyTime`).
+ */
 
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../theme/colors';
 
+/** Cấu hình hiển thị trực quan (tiêu đề, huy hiệu, biểu tượng và cờ nguy kịch) cho một loại cảnh báo. */
 export interface AlertConfig {
   title: string;
   badgeText: string;
@@ -368,6 +373,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
   },
 };
 
+/** Kết quả đánh giá mức độ, bảng chỉ số bất thường, nguyên nhân gốc và khuyến nghị bác sĩ cho một cảnh báo. */
 export interface AlertAssessment {
   severityLabel: string;
   severityColor: string;
@@ -377,6 +383,7 @@ export interface AlertAssessment {
   doctorAdvice: string;
 }
 
+/** Ảnh chụp nhanh các chỉ số sinh hiệu mới nhất dùng bổ sung ngữ cảnh khi mở chi tiết cảnh báo. */
 export interface CurrentVitalsSnapshot {
   heart_rate?: number | null;
   spo2?: number | null;
@@ -385,7 +392,7 @@ export interface CurrentVitalsSnapshot {
   bp_diastolic?: number | null;
 }
 
-// Phân tích mức độ, chỉ số, nguyên nhân và lời khuyên cho cảnh báo
+/** Phân tích chi tiết mức độ, các chỉ số liên quan, nguyên nhân và hướng dẫn xử trí cho một sự cố cảnh báo. */
 export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnapshot | null): AlertAssessment {
   if (!item) {
     return {
@@ -601,7 +608,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   };
 }
 
-// Lấy cấu hình giao diện và nội dung hiển thị theo loại cảnh báo
+/** Trả về cấu hình hiển thị (`AlertConfig`) tương ứng với `alertType`, có xử lý phân biệt té ngã mức cao và lịch khám chờ duyệt. */
 export function getAlertConfig(alertType: string, notes?: string, message?: string, alertLevel?: string): AlertConfig {
   if (
     alertType === 'APPOINTMENT_REQUESTED' ||
@@ -638,7 +645,7 @@ export function getAlertConfig(alertType: string, notes?: string, message?: stri
   );
 }
 
-// Tìm tên bệnh nhân liên quan từ thông tin cảnh báo, danh sách hoặc thiết bị
+/** Tìm họ tên người cao tuổi liên quan đến sự cố theo `patient_name`, thẻ `NAME:` trong `notes`, thiết bị hoặc hồ sơ bệnh nhân. */
 export function resolveAlertPatientName(
   item: any,
   patientsList: any[] = [],
@@ -672,7 +679,7 @@ export function resolveAlertPatientName(
   return null;
 }
 
-// Định dạng thời gian tương đối thân thiện như vừa xong hoặc phút trước
+/** Chuyển đổi mốc thời gian cảnh báo sang chuỗi tương đối thân thiện (`Vừa xong`, `X phút trước`, `Hôm qua`, hoặc `HH:mm • DD/MM`). */
 export function formatFriendlyTime(dateStr: string, translate: (key: string, count?: number) => string) {
   // Bắt lỗi định dạng ngày giờ không hợp lệ khi tính thời gian tương đối để fallback về chuỗi gốc
   try {

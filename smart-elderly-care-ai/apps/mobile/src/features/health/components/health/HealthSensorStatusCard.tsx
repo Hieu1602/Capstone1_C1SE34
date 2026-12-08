@@ -1,25 +1,40 @@
-// Component thẻ hiển thị trạng thái vòng tay thông minh BLE và cảm biến âm thanh môi trường
+/**
+ * TỔNG QUAN FILE: HealthSensorStatusCard.tsx (apps/mobile/src/features/health/components/health/HealthSensorStatusCard.tsx)
+ * - Vai trò: Thẻ hiển thị trạng thái kết nối & mức pin của vòng tay thông minh BLE và trạng thái nhận diện âm thanh YAMNet.
+ * - Nơi sử dụng: Màn hình Chi tiết Sức khỏe (`HealthDetailScreen`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Đọc chuỗi `batteryDisplay` và `acousticStatus` -> tự phân loại pin (chưa gắn / cạn 0% / yếu <=20% / bình thường) -> đổi màu badge.
+ */
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Shadows } from '../../../../theme/colors';
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho thẻ trạng thái cảm biến HealthSensorStatusCard. */
 interface HealthSensorStatusCardProps {
+  /** Chuỗi phần trăm pin hoặc trạng thái kết nối vòng đeo tay (ví dụ: `'85%'`, `'--'`, `'Chưa gán'`). */
   batteryDisplay: string;
+  /** Trạng thái mô tả môi trường âm thanh nhận diện từ Edge YAMNet (ví dụ: `'Yên tĩnh'`). */
   acousticStatus: string;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode?: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors?: any;
 }
 
-/** Thẻ theo dõi tình trạng pin vòng tay BLE và trạng thái nhận diện âm thanh YAMNet */
+/**
+ * Hiển thị thẻ 2 dòng theo dõi pin vòng đeo tay thông minh BLE và trạng thái cảm biến âm thanh môi trường YAMNet.
+ *
+ * @param props Dữ liệu pin vòng đeo tay, trạng thái âm thanh và cấu hình giao diện.
+ * @returns Thẻ trạng thái cảm biến phần cứng trên màn hình sức khỏe.
+ */
 export const HealthSensorStatusCard: React.FC<HealthSensorStatusCardProps> = ({
   batteryDisplay,
   acousticStatus,
   isDarkMode = false,
   colors = {},
 }) => {
-  // Xác định trạng thái gắn thiết bị và mức pin vòng tay
+  // Đọc phần trăm pin an toàn để gắn ngưỡng pin yếu (<= 20%), cạn pin (0%) hoặc chưa gắn thiết bị
   const isUnassigned =
     !batteryDisplay ||
     batteryDisplay.includes('Chưa gán') ||
@@ -39,6 +54,7 @@ export const HealthSensorStatusCard: React.FC<HealthSensorStatusCardProps> = ({
         Trạng thái cảm biến & Môi trường
       </Text>
 
+      {/* Dòng 1: Trạng thái vòng đeo tay BLE (màu icon và badge đổi theo trạng thái kết nối/pin) */}
       <View style={styles.statusRowItem}>
         <View
           style={[
@@ -110,6 +126,7 @@ export const HealthSensorStatusCard: React.FC<HealthSensorStatusCardProps> = ({
 
       <View style={[styles.divider, isDarkMode && { backgroundColor: colors.border }]} />
 
+      {/* Dòng 2: Trạng thái mô hình nhận diện âm thanh môi trường YAMNet trên Edge Hub */}
       <View style={styles.statusRowItem}>
         <View
           style={[

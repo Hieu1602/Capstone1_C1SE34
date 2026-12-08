@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Hằng số tùy chọn ngày (`DAYS_OPTIONS`), bộ lọc chỉ số (`METRIC_FILTER_OPTIONS`) và hàm chuẩn hóa
+ * dữ liệu bệnh nhân (`mapDoctorPatientItem`, `resolvePatientAvatarUrl`) cho màn hình phân tích Bác sĩ.
+ */
 // Chứa hằng số bộ lọc ngày, chỉ số sinh hiệu và hàm chuẩn hóa dữ liệu bệnh nhân cho màn hình phân tích.
 import { BASE_URL } from '../../../services/api';
 import { PatientOption } from '../components';

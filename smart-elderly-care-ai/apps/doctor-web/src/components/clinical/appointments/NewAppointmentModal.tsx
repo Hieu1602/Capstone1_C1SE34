@@ -1,5 +1,9 @@
-// src/components/clinical/NewAppointmentModal.tsx
-// Modal Tạo Lịch Khám & Tái Khám Mới cho Bác sĩ gia đình
+/**
+ * TỔNG QUAN FILE: NewAppointmentModal.tsx (doctor-web/components/clinical/appointments)
+ * - Vai trò: Modal cho bác sĩ tạo lịch khám/tái khám mới hoặc dời lịch hẹn hiện có (chọn hình thức khám tại phòng khám/tại nhà/từ xa, thời lượng, lịch định kỳ và phát loa nhắc nhở).
+ * - Nơi sử dụng: Trang Lịch khám bệnh và Ngăn kéo chi tiết bệnh nhân trên Web Bác sĩ.
+ * - Luồng dữ liệu: Nạp gợi ý giờ trống thông minh từ `useDoctorDataStore` -> bác sĩ nhập thông tin và nhấn Lưu (`handleSubmit`) -> gọi `doctorApi` tạo hoặc dời lịch -> gọi `onSuccess`.
+ */
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,17 +18,25 @@ import {
 import { Calendar, X, AlertCircle, Loader2, Volume2, Repeat } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 
+/** Props đầu vào cho hộp thoại tạo mới hoặc dời lịch hẹn khám của bác sĩ. */
 interface NewAppointmentModalProps {
+  /** Danh sách bệnh nhân bác sĩ phụ trách để chọn trong dropdown. */
   patients: DoctorPatientCard[];
+  /** ID bệnh nhân được chọn sẵn khi mở modal từ hồ sơ bệnh nhân. */
   initialPatientId?: string;
+  /** Lịch hẹn cũ cần dời giờ (truyền giá trị nếu ở chế độ dời lịch, bỏ trống khi tạo mới). */
   initialAppointment?: AppointmentItem | null;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback tải lại danh sách lịch hẹn sau khi lưu thành công. */
   onSuccess: () => void;
 }
 
 const inputCls = 'w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-hidden bg-white dark:border-slate-700/60 dark:bg-[#0F172A] dark:text-slate-100 dark:placeholder-slate-500';
 
-// Hộp thoại tạo mới hoặc dời lịch khám với tùy chọn hình thức và thời lượng.
+/**
+ * Hộp thoại tạo lịch hẹn khám mới (có lặp định kỳ) hoặc dời giờ lịch hẹn sẵn có với gợi ý khung giờ trống.
+ */
 export const NewAppointmentModal: React.FC<NewAppointmentModalProps> = ({
   patients,
   initialPatientId,
@@ -82,7 +94,11 @@ export const NewAppointmentModal: React.FC<NewAppointmentModalProps> = ({
   );
   const minDatetimeLocal = formatLocalDatetimeInput(new Date());
 
-  // Cập nhật gợi ý thời gian hẹn theo loại khám khi tạo mới và bác sĩ chưa tự sửa giờ.
+  /**
+   * Tự động tính lại khung giờ trống gợi ý khi đổi hình thức khám hoặc thời lượng (chỉ áp dụng khi tạo mới và bác sĩ chưa tự sửa tay).
+   * @param nextVisitType Hình thức khám vừa chọn.
+   * @param nextDuration Thời lượng dự kiến mới (phút).
+   */
   const refreshAutoSuggestedDatetime = (nextVisitType: string, nextDuration: number) => {
     if (isReschedule || hasEditedDatetimeRef.current) return;
     setScheduledAt(
@@ -96,7 +112,7 @@ export const NewAppointmentModal: React.FC<NewAppointmentModalProps> = ({
     );
   };
 
-  // Xác thực dữ liệu biểu mẫu đặt lịch khám rồi gọi API tạo mới hoặc dời lịch hẹn.
+  /** Xác thực dữ liệu form đặt lịch khám (bệnh nhân, thời gian) và gửi request tạo mới hoặc dời lịch lên server. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Chặn gửi biểu mẫu tạo lịch và hiển thị cảnh báo yêu cầu chọn bệnh nhân trước khi tiếp tục.

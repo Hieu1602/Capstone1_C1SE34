@@ -1,3 +1,10 @@
+/**
+ * TỔNG QUAN FILE: constants.ts (apps/web/src/components/user-management/constants.ts)
+ * - Vai trò: Khai báo các hằng số cấu hình dùng cho màn hình Quản lý Người dùng & Phân quyền trên Web Admin (`apps/web`).
+ * - Nơi sử dụng: Các tab/modal trong `user-management/` (hiển thị badge vai trò, form chọn vai trò, modal sửa rule phân quyền).
+ * - Nội dung chính: `ROLE_CONFIG` (nhãn/màu/icon theo từng role), `SELECTABLE_ROLES` (5 vai trò chuẩn không trùng lặp),
+ *   `PERMISSION_GROUPS` (6 nhóm quyền chi tiết) và `INITIAL_PERMISSION_RULES` (5 bộ rule mặc định).
+ */
 import React from 'react';
 import {
   Shield,
@@ -12,7 +19,7 @@ import {
 } from 'lucide-react';
 import { PermissionRule } from '../../types';
 
-// Cấu hình vai trò người dùng (Tách bạch Chủ nhà và Thành viên)
+/** Bảng ánh xạ cấu hình hiển thị (nhãn, màu badge, icon, mô tả) cho từng vai trò tài khoản (tách bạch Chủ nhà và Thành viên). */
 export const ROLE_CONFIG: Record<
   string,
   {
@@ -81,10 +88,10 @@ export const ROLE_CONFIG: Record<
   },
 };
 
-// Danh sách các vai trò chuẩn hiển thị khi tạo hoặc cập nhật tài khoản (tránh bị lặp)
+/** Danh sách 5 mã vai trò chuẩn hiển thị trong form tạo/sửa tài khoản (tránh lặp cặp tương đương user/owner, caregiver/member). */
 export const SELECTABLE_ROLES: string[] = ['admin', 'doctor', 'owner', 'member', 'elderly'];
 
-// Danh mục toàn bộ các quyền hạn chi tiết trong hệ thống SECA
+/** Danh mục 6 nhóm quyền chi tiết dùng để chọn checkbox trong modal cấu hình rule phân quyền. */
 export const PERMISSION_GROUPS = [
   {
     moduleKey: 'camera',
@@ -156,7 +163,7 @@ export const PERMISSION_GROUPS = [
   },
 ];
 
-// Danh sách các Rule phân quyền mẫu chuẩn ban đầu
+/** Bộ 5 quy tắc phân quyền mặc định khởi tạo ban đầu cho 5 vai trò hệ thống SECA. */
 export const INITIAL_PERMISSION_RULES: PermissionRule[] = [
   {
     id: 'rule-owner',

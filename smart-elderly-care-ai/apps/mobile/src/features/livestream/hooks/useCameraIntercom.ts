@@ -1,5 +1,23 @@
 /**
- * Điều phối phiên nghe, giữ để nói và Voice Call; đồng bộ trạng thái mic/loa với UI.
+ * ============================================================================
+ * TỔNG QUAN FILE: useCameraIntercom.ts (apps/mobile/src/features/livestream/hooks/)
+ * ============================================================================
+ * - Vai trò: Custom hook điều phối toàn bộ luồng âm thanh WebRTC với camera qua backend/go2rtc,
+ *   bao gồm 3 chế độ: chỉ nghe loa camera (`listen`), nhấn giữ để nói PTT (`ptt`) và
+ *   đàm thoại 2 chiều liên tục (`call`).
+ * - Ai gọi / Nơi sử dụng:
+ *   + `CameraDetailScreen.tsx`: gọi `useCameraIntercom(connection, selectedCameraId)` rồi
+ *     truyền xuống `CameraViewer`, `CameraControlPanel` và `QuickActionBar`.
+ *   + `CameraControlPanel.tsx`: import kiểu `CameraIntercom`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Khi màn hình đang hoạt động, camera đã xác nhận tắt chế độ riêng tư (`privacy === false`)
+ *     và môi trường hỗ trợ WebRTC native (`isIntercomSupported()`), hook tự mở phiên `"listen"`.
+ *   + Hàm `begin(nextMode)` dọn phiên cũ, kiểm tra điều kiện sẵn sàng & quyền `can_control`,
+ *     tạo `IntercomSession` mới, trao đổi SDP offer/answer qua `cameraApi.intercomOffer`,
+ *     rồi bật/tắt mic, loa và đặt âm lượng theo chế độ.
+ *   + Tự động gọi `stop()` ngay lập tức khi bật chế độ riêng tư, mất quyền điều khiển,
+ *     đổi sang camera khác hoặc rời màn hình.
+ * ============================================================================
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
@@ -9,41 +27,44 @@ import { useCameraConnection } from "./useCameraConnection";
 import { createIntercomPlatform, isIntercomSupported } from "../services/intercomPlatform";
 import { IntercomSession, IntercomState } from "../services/intercomSession";
 
+/** Các chế độ hoạt động của phiên âm thanh intercom: chỉ nghe, nhấn giữ nói (PTT) hoặc gọi 2 chiều. */
 type Mode = "listen" | "ptt" | "call";
 
 /**
- * Quản lý một phiên audio gắn với camera đang được xem.
- * @param connection - Trạng thái camera, quyền điều khiển và vòng đời màn hình.
- * @param selectedCameraId - ID được chọn để tránh đàm thoại nhầm camera.
- * @returns Trạng thái audio, lỗi và các callback Talk/Call/mic/loa/dừng.
- * @remarks Tác động: Xin quyền mic khi cần, trao đổi SDP và đóng audio khi rời màn hình/đổi camera/bật riêng tư.
+ * Quản lý một phiên audio WebRTC gắn với camera đang được xem.
+ * @param connection - Trạng thái kết nối camera, quyền điều khiển và vòng đời màn hình.
+ * @param selectedCameraId - ID camera đang được chọn trên UI để tránh đàm thoại nhầm camera.
+ * @returns Trạng thái kết nối audio, chế độ hiện tại, lỗi, mức âm lượng và các callback điều khiển.
+ * @remarks Tác động: Xin quyền micro khi nói/gọi, trao đổi SDP với backend và tự ngắt khi rời màn hình/đổi camera/bật riêng tư.
  */
 export function useCameraIntercom(
     connection: ReturnType<typeof useCameraConnection>,
     selectedCameraId?: string,
 ) {
-    // Trạng thái signaling/kết nối audio dùng để hiển thị trong panel.
+    // Trạng thái signaling/kết nối audio dùng để hiển thị trong panel và thanh phản hồi.
     const [state, setState] = useState<IntercomState>("idle");
-    // Phân biệt nghe, PTT và Voice Call của phiên hiện tại.
+    // Phân biệt nghe (listen), nhấn giữ nói (ptt) và gọi thoại 2 chiều (call) của phiên hiện tại.
     const [mode, setMode] = useState<Mode | null>(null);
-    // Lỗi quyền mic hoặc signaling để người dùng biết vì sao audio chưa mở.
+    // Lỗi quyền mic, môi trường (Expo Go) hoặc lỗi signaling để người dùng biết vì sao audio chưa mở.
     const [error, setError] = useState("");
-    // Ý định truyền mic của UI; session chỉ bật track sau khi kết nối.
+    // Ý định truyền mic của UI; session chỉ bật track thực tế sau khi kết nối thành công.
     const [micEnabled, setMicEnabled] = useState(false);
-    // Ý định nghe remote audio, đồng bộ với track và adapter phát.
+    // Ý định nghe remote audio từ camera, đồng bộ với track và adapter phát.
     const [speakerEnabled, setSpeakerEnabled] = useState(false);
     // Âm lượng phát lại luồng âm thanh camera trên thiết bị hiện tại (0..100%).
     const [speakerVolume, setSpeakerVolumeState] = useState(80);
+    // Ref giữ mức âm lượng mới nhất để áp dụng ngay khi khởi tạo IntercomSession mới.
     const speakerVolumeRef = useRef(80);
-    // Phiên sở hữu peer, track và request cần hủy khi đổi màn hình.
+    // Ref giữ phiên IntercomSession sở hữu peer connection, track và request cần hủy khi dừng.
     const session = useRef<IntercomSession | null>(null);
-    // Chế độ cập nhật đồng bộ để nhả nút PTT không phụ thuộc render tiếp theo.
+    // Chế độ cập nhật đồng bộ qua ref để nhả nút PTT không phụ thuộc vào chu kỳ render tiếp theo.
     const modeRef = useRef<Mode | null>(null);
+    // Ưu tiên ID camera đã xác thực từ status, fallback sang selectedCameraId đang chọn.
     const cameraId = connection.status?.id || selectedCameraId;
+    // Chỉ cho phép mở audio khi màn hình đang active và camera đã xác nhận tắt riêng tư (`false`, không phải `null`).
     const available =
         connection.active &&
-        // `null` means privacy has not been read yet. Do not signal an offer
-        // until the camera has explicitly confirmed that privacy is off.
+        // `null` nghĩa là chưa đọc xong trạng thái riêng tư; không gửi SDP offer trước khi xác nhận đã tắt riêng tư.
         connection.privacy === false;
 
     /**
@@ -84,6 +105,7 @@ export function useCameraIntercom(
                 setError("Bạn cần quyền quản lý thiết bị để đàm thoại.");
                 return;
             }
+            // Chặn mở âm thanh nếu đang chạy trên Expo Go (thiếu native WebRTC).
             if (!isIntercomSupported()) {
                 setState("error");
                 const msg = "Âm thanh camera & đàm thoại cần bản Development Build có WebRTC native. Expo Go không hỗ trợ.";
@@ -95,17 +117,17 @@ export function useCameraIntercom(
                 );
                 return;
             }
-            // Khởi tạo phiên WebRTC intercom, trao đổi SDP với backend và bắt lỗi quyền mic hoặc signaling
+            // Khởi tạo phiên WebRTC intercom, trao đổi SDP với backend và bắt lỗi quyền mic hoặc signaling.
             try {
                 const platform = createIntercomPlatform();
                 const next = new IntercomSession({
                     mode: nextMode === "listen" ? "listen" : "talk",
                     platform,
                     /**
-                     * Gửi offer audio tới backend để nhận SDP answer.
-                     * @param sdp - Offer đã gom đủ ICE candidate.
-                     * @param signal - Tín hiệu hủy khi người dùng dừng phiên.
-                     * @returns Promise chứa SDP answer của go2rtc.
+                     * Gửi SDP offer audio tới backend để nhận SDP answer từ go2rtc.
+                     * @param sdp - Chuỗi SDP offer đã gom đủ ICE candidate.
+                     * @param signal - AbortSignal hủy request nếu người dùng dừng phiên giữa chừng.
+                     * @returns Promise chứa chuỗi SDP answer trả về.
                      * @remarks Tác động: Gọi API intercom có JWT; không gửi credential Tapo từ app.
                      */
                     exchange: async (sdp, signal) =>
@@ -118,11 +140,10 @@ export function useCameraIntercom(
                             )
                         ).data.sdp,
                     /**
-                     * Nhận sự kiện từ session còn hiệu lực và cập nhật giao diện.
+                     * Nhận sự kiện đổi trạng thái từ session còn hiệu lực và cập nhật giao diện.
                      * @param nextState - Trạng thái kết nối audio mới.
-                     * @param failure - Nguyên nhân thất bại nếu nextState là error.
-                     * @returns Không có giá trị trả về.
-                     * @remarks Tác động: Bỏ callback phiên cũ; xóa trạng thái mic/loa khi phiên lỗi.
+                     * @param failure - Nguyên nhân thất bại nếu `nextState === "error"`.
+                     * @remarks Tác động: Bỏ qua callback từ phiên đã bị thay thế; reset mic/loa khi phiên lỗi.
                      */
                     onState: (nextState, failure) => {
                         if (session.current !== next) return;
@@ -140,6 +161,7 @@ export function useCameraIntercom(
                 session.current = next;
                 modeRef.current = nextMode;
                 setMode(nextMode);
+                // Ở chế độ PTT thì bật mic và tắt loa điện thoại để giảm hú/vọng âm; chỉ nghe thì tắt mic; gọi 2 chiều bật cả hai.
                 const transmit = nextMode !== "listen";
                 const listen = nextMode !== "ptt";
                 setMicEnabled(transmit);
@@ -222,10 +244,11 @@ export function useCameraIntercom(
         session.current?.setSpeakerVolume(clamped / 100);
     }, []);
 
+    // Ghi nhớ cameraId của lần render trước để phát hiện chuyển camera.
     const prevCameraId = useRef(cameraId);
-    // Theo dõi chế độ riêng tư và quyền điều khiển để ngắt ngay phiên đàm thoại khi mất điều kiện
+    // Theo dõi chế độ riêng tư và quyền điều khiển để ngắt ngay phiên đàm thoại khi mất điều kiện.
     useEffect(() => {
-        // Kiểm tra camera vừa bật riêng tư hoặc bị thu hồi quyền điều khiển để dừng audio lập tức
+        // Kiểm tra camera vừa bật riêng tư hoặc bị thu hồi quyền điều khiển để dừng audio lập tức.
         if (
             connection.privacy === true ||
             (modeRef.current &&
@@ -234,7 +257,7 @@ export function useCameraIntercom(
         )
             stop();
     }, [connection.privacy, connection.status?.can_control, stop]);
-    // Dừng phiên audio cũ khi đổi sang camera khác và đóng kết nối WebRTC khi unmount
+    // Dừng phiên audio cũ khi đổi sang camera khác và đóng kết nối WebRTC khi unmount.
     useEffect(() => {
         if (prevCameraId.current && cameraId && prevCameraId.current !== cameraId) {
             stop();
@@ -245,7 +268,7 @@ export function useCameraIntercom(
             session.current = null;
         };
     }, [cameraId, stop]);
-    // Tự động mở luồng chỉ nghe âm thanh khi camera sẵn sàng và hỗ trợ WebRTC native
+    // Tự động mở luồng chỉ nghe âm thanh khi camera sẵn sàng, chưa có phiên nào chạy và hỗ trợ WebRTC native.
     useEffect(() => {
         if (
             available &&
@@ -277,9 +300,9 @@ export function useCameraIntercom(
 }
 
 /**
- * Đổi lỗi signaling hoặc quyền microphone thành thông báo UI.
- * @param error - Lỗi chưa xác định từ adapter/session/API.
- * @returns Chuỗi lỗi phù hợp với quyền mic, backend hoặc môi trường chạy.
+ * Chuẩn hóa lỗi signaling, backend hoặc lỗi quyền microphone thành thông báo tiếng Việt thân thiện cho UI.
+ * @param error - Lỗi chưa xác định phát sinh từ adapter, WebRTC session hoặc API.
+ * @returns Chuỗi thông báo phù hợp với quyền microphone, chi tiết lỗi từ server hoặc môi trường chạy.
  */
 function intercomError(error: unknown): string {
     if (axios.isAxiosError(error)) {
@@ -300,4 +323,5 @@ function intercomError(error: unknown): string {
     return "Không mở được âm thanh camera.";
 }
 
+/** Kiểu dữ liệu trả về của hook `useCameraIntercom`, dùng để khai báo props cho các component con. */
 export type CameraIntercom = ReturnType<typeof useCameraIntercom>;

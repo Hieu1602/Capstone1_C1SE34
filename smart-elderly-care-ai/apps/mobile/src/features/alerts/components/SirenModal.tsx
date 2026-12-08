@@ -1,19 +1,9 @@
-// ==============================================================================
-// SirenModal.tsx – Hộp thoại Báo động Khẩn cấp Toàn màn hình (SOS Modal)
-// ------------------------------------------------------------------------------
-// Hệ thống giám sát người cao tuổi Smart Elderly Care AI (C1SE.34)
-//
-// Trách nhiệm của component:
-// 1. Tự động hiển thị nổi bật trên tất cả các màn hình khi phát hiện sự cố CRITICAL
-//    (như Cụ bị té ngã, Bất động thời gian dài, Tiếng la hét kêu cứu).
-// 2. Kích hoạt chuỗi hiệu ứng cảnh giác cao:
-//    - Hiệu ứng nhịp đập (Pulsing): Biểu tượng cảnh báo phóng to/thu nhỏ liên tục.
-//    - Hiệu ứng rung lắc (Shaking): Toàn bộ hộp thoại rung lắc để thu hút sự chú ý.
-//    - Rung phần cứng điện thoại (Haptic Vibration): Rung theo mã tín hiệu Morse SOS (... --- ...).
-// 3. Cung cấp 2 lựa chọn hành động:
-//    - "Xem chi tiết": Chuyển ngay đến màn hình sự cố xem video/clip bằng chứng.
-//    - "Đã xử lý": Tắt còi báo động, dừng rung và đóng popup.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: SirenModal.tsx (features/alerts/components)
+ * - Vai trò: Hộp thoại báo động khẩn cấp toàn màn hình kèm hiệu ứng rung lắc, nhịp đập thị giác và rung phần cứng điện thoại theo mã Morse SOS (`... --- ...`).
+ * - Nơi sử dụng: Render toàn cục khi hệ thống nhận cảnh báo mức CRITICAL (té ngã, bất động lâu, tiếng kêu cứu).
+ * - Luồng dữ liệu: Nhận `visible`, `alertType`, `message` -> bật/tắt vòng lặp Animated & `Vibration.vibrate` -> đẩy callback `onViewDetails` hoặc `onDismiss` để tắt còi.
+ */
 
 import React, { useEffect, useRef } from 'react';
 import {
@@ -28,23 +18,23 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-/**
- * SirenModalProps: Các thuộc tính đầu vào của SirenModal
- * @property {boolean}    visible       - Trạng thái hiển thị modal (true khi có cảnh báo khẩn).
- * @property {string}     alertType     - Loại cảnh báo (VD: FALL_DETECTED, ACOUSTIC_DISTRESS).
- * @property {string}     message       - Nội dung chi tiết về sự cố từ AI / cảm biến.
- * @property {() => void} onDismiss     - Hàm gọi lại khi bấm "Đã xử lý" (tắt còi, đóng modal).
- * @property {() => void} onViewDetails - Hàm gọi lại khi bấm "Xem chi tiết" (chuyển màn hình).
- */
+/** Props đầu vào cho hộp thoại còi báo động khẩn cấp `SirenModal`. */
 interface SirenModalProps {
+  /** Trạng thái hiển thị modal (`true` khi có cảnh báo khẩn đang kêu còi). */
   visible: boolean;
+  /** Loại cảnh báo kích hoạt còi (ví dụ: `FALL_DETECTED`, `ACOUSTIC_DISTRESS`). */
   alertType: string;
+  /** Nội dung mô tả chi tiết sự cố từ AI / cảm biến. */
   message: string;
+  /** Callback gọi khi người dùng bấm "Đã xử lý" để tắt còi và đóng modal. */
   onDismiss: () => void;
+  /** Callback gọi khi người dùng bấm "Xem chi tiết" để mở màn hình sự cố. */
   onViewDetails: () => void;
 }
 
-// Modal còi báo động khẩn cấp kèm hiệu ứng nhấp nháy cảnh báo
+/**
+ * Modal còi báo động khẩn cấp toàn màn hình với hiệu ứng nhấp nháy, rung khung cảnh báo và rung thiết bị theo nhịp SOS.
+ */
 export default function SirenModal({
   visible,
   alertType,

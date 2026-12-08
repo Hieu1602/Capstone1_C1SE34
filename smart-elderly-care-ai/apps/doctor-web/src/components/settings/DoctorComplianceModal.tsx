@@ -1,4 +1,9 @@
-// Modal hiển thị chính sách bảo mật dữ liệu y tế và cam kết tuân thủ dành cho bác sĩ
+/**
+ * TỔNG QUAN FILE: DoctorComplianceModal.tsx (apps/doctor-web/src/components/settings)
+ * - Vai trò: Hộp thoại hiển thị các điều khoản bảo mật dữ liệu y tế, mã hóa AES-256 và cam kết bảo mật thông tin bệnh nhân của bác sĩ.
+ * - Ai gọi / Nơi sử dụng: Trang Cài đặt trên `doctor-web` (render qua `createPortal`).
+ * - Luồng dữ liệu: Render mảng hằng số `COMPLIANCE_SECTIONS` và đóng khi bác sĩ nhấn nút Đã hiểu & Đồng ý.
+ */
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ShieldCheck, X } from 'lucide-react';
@@ -20,12 +25,13 @@ export const COMPLIANCE_SECTIONS = [
   },
 ];
 
-/** Props cho modal chính sách bảo mật dữ liệu */
+/** Props đầu vào cho modal chính sách bảo mật `DoctorComplianceModal`. */
 export interface DoctorComplianceModalProps {
+  /** Callback đóng modal sau khi đọc xong chính sách. */
   onClose: () => void;
 }
 
-/** Modal trình bày các điều khoản bảo mật dữ liệu bệnh nhân và nút xác nhận đã hiểu */
+/** Modal trình bày 3 điều khoản bảo mật dữ liệu y tế và nhật ký kiểm toán dành cho bác sĩ. */
 export const DoctorComplianceModal: React.FC<DoctorComplianceModalProps> = ({ onClose }) => {
   useBodyScrollLock();
 

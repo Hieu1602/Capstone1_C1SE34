@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Tập hợp các section chính trong màn hình Chi tiết Bệnh nhân phía Bác sĩ: `PatientHeroCard`,
+ * tab hồ sơ bệnh án, tab đơn thuốc đang điều trị và tab ngưỡng sinh hiệu.
+ */
 // PatientDetailComponents.tsx
 // Tập hợp các component cho màn hình Chi tiết Bệnh nhân (Bác sĩ):
 // 1. PatientHeroCard: Card Header tổng quan bệnh nhân (Avatar, tuổi, địa chỉ, Face ID, dải 4 sinh hiệu tức thời)

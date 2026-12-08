@@ -1,7 +1,10 @@
 """
-patients.py – API quản lý Hồ sơ người cao tuổi & Bệnh án chi tiết.
-Tương thích hoàn toàn với PatientMedicalRecordScreen trên Mobile App.
-Vị trí: backend/app/api/rest/endpoints/patients.py
+TỔNG QUAN FILE: patients.py (backend/app/api/rest/endpoints/care/patients.py)
+- Vai trò: API quản lý Hồ sơ người cao tuổi (`ElderlyProfile`) và Bệnh án chi tiết trong hộ gia đình:
+  liệt kê theo phân quyền nhà/bác sĩ (có Redis cache), thêm/sửa/xóa hồ sơ, cập nhật bệnh án và lịch hẹn phía gia đình.
+- Ai gọi: Ứng dụng di động (`apps/mobile`, `PatientMedicalRecordScreen`) và cổng Bác sĩ (`apps/doctor-web`).
+- Luồng xử lý chính: Xác định phạm vi hộ gia đình theo vai trò (`admin` / `doctor` / `owner` hoặc `member`)
+  -> truy vấn `ElderlyProfile` kèm nhà & thiết bị -> xóa cache Redis khi có thêm/xóa hồ sơ.
 """
 
 from typing import Any, Dict, List, Optional
@@ -42,9 +45,12 @@ async def list_patients(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Lấy danh sách người cao tuổi trong nhà để gán thiết bị hoặc theo dõi sức khỏe.
-    Hỗ trợ tìm kiếm theo tên và hỗ trợ phân quyền cho Bác sĩ & Người nhà.
-    Tích hợp Redis In-Memory Cache (độ trễ < 1ms).
+    Lấy danh sách hồ sơ người cao tuổi thuộc quyền theo dõi của người dùng hiện tại (có hỗ trợ tìm kiếm & Redis Cache).
+
+    - q: Từ khóa tìm theo họ tên, SĐT khẩn cấp hoặc tiền sử bệnh.
+    - current_user: Tài khoản đang gọi (bắt buộc đăng nhập để trả dữ liệu, nếu chưa đăng nhập hoặc chưa có nhà trả `[]`).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Danh sách dict hồ sơ rút gọn kèm tuổi, giới tính, nhóm máu, tên nhà và avatar.
     """
     curr_uid_str = str(current_user.id) if current_user else "none"
     cache_key = f"cache:patients:list:u_{curr_uid_str}:q_{q or 'all'}"
@@ -150,7 +156,12 @@ async def create_patient(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Thêm một người cao tuổi mới vào căn nhà (> 1 người cao tuổi/nhà).
+    Thêm một hồ sơ người cao tuổi mới vào căn nhà mặc định của người dùng và xóa cache danh sách bệnh nhân.
+
+    - payload: Thông tin hồ sơ người cao tuổi (`ElderlyProfileCreate`).
+    - current_user: Tài khoản đang đăng nhập (trả 401 nếu chưa đăng nhập).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Thông tin hồ sơ vừa tạo kèm thông báo thành công.
     """
     # Chặn yêu cầu tạo hồ sơ bệnh nhân bằng mã HTTP 401 nếu người dùng chưa đăng nhập hợp lệ
     if not current_user:

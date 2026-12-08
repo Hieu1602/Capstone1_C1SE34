@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Bộ phân tích mã QR và mã vạch 1D (`parseDeviceQr`) cho quy trình thêm thiết bị mới,
+ * chặn địa chỉ MAC và nhận diện mã S/N hoặc mã QR chuẩn SECA/Camera/BLE/Watch.
+ */
 // Khai báo kiểu ScannedDevice và hàm parseDeviceQr để phân tích mã QR hoặc mã vạch thành thiết bị camera hoặc vòng tay.
 export type ScannedDevice = {
   deviceId: string;

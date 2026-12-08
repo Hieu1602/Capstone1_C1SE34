@@ -1,13 +1,8 @@
 """
-app.py
-EdgeApp – Lớp orchestrator trung tâm của Edge Gateway.
-
-Chịu trách nhiệm:
-- Khởi tạo và liên kết tất cả drivers, AI models, và services
-- Điều phối các asyncio loops song song
-- Graceful startup & shutdown
-
-main.py chỉ còn đúng 1 việc: parse args và gọi EdgeApp.run().
+TỔNG QUAN FILE: app.py (edge/src)
+- Vai trò: Lớp điều phối trung tâm (`EdgeApp`) của Edge Gateway trên Orange Pi 5 / mini-PC.
+- Ai gọi / Nơi sử dụng: Khởi tạo và chạy từ `edge/src/main.py`.
+- Luồng dữ liệu: Khởi tạo 3 driver (`CameraDriver`, `ThermalAMG8833Driver`, `BLEBandDriver`), 2 model AI (`PoseDetector`, `SoundClassifier`), bộ hợp nhất (`DecisionMatrix`, `VideoRingBuffer`) và 4 dịch vụ (`MQTTClient`, `LocalSpeaker`, `RTSPStreamer`, `AlertDispatcher`) -> chạy các vòng lặp `asyncio` song song.
 """
 
 import asyncio
@@ -50,8 +45,8 @@ class EdgeApp:
         await app.start()
     """
 
-    # Khởi tạo cấu hình ứng dụng edge, sự kiện dừng và các driver cảm biến.
     def __init__(self, config: dict) -> None:
+        """Khởi tạo cấu hình ứng dụng edge, các driver cảm biến, model AI, bộ fusion và service MQTT/RTSP/loa."""
         self.config = config
         self._shutdown_event = asyncio.Event()
         self._signals = SensorSignals()

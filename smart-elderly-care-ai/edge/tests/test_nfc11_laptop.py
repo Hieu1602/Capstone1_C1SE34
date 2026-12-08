@@ -1,4 +1,9 @@
-"""Laptop-adapted automated test suite for Module NFC11 (RAM Buffer Memory Stability).
+"""
+TỔNG QUAN FILE:
+Bộ kiểm thử ổn định bộ nhớ RAM trên laptop Windows cho mô-đun NFC11 (`VideoRingBuffer` và `VideoArchive`).
+Đo WorkingSet RSS qua Win32 `psapi`, `tracemalloc` và `gc` qua 1.000+ lần cắt clip, hàng đợi ngoại tuyến giới hạn và soak test giả lập 24 giờ.
+
+Laptop-adapted automated test suite for Module NFC11 (RAM Buffer Memory Stability).
 
 Tests the real Edge `VideoRingBuffer`, `CameraDriver`, and `VideoArchive` queues
 on Windows x86_64 using native Win32 WorkingSet RSS (`psapi.GetProcessMemoryInfo`),

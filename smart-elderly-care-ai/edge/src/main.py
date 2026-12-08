@@ -1,17 +1,8 @@
 """
-main.py
-Entry point tối giản – Khởi chạy Edge Gateway trên Orange Pi 5.
-
-Trách nhiệm DUY NHẤT của file này:
-  1. Thiết lập sys.path và logging
-  2. Load config từ YAML + environment variables
-  3. Khởi tạo EdgeApp và chạy
-
-Toàn bộ business logic đã được chuyển sang:
-  - src/app.py          : EdgeApp orchestrator
-  - src/services/alert_dispatcher.py : Alert fan-out
-  - src/drivers/base.py : BaseDriver interface
-  - src/ai/base.py      : BaseAIModel interface
+TỔNG QUAN FILE: main.py (edge/src)
+- Vai trò: Điểm khởi chạy (entry point) tối giản của Edge Gateway.
+- Ai gọi / Nơi sử dụng: Chạy trực tiếp `python -m src.main` hoặc `python src/main.py` trên Orange Pi 5 / Docker.
+- Luồng dữ liệu: Nạp `config/config.yaml` + ghi đè biến môi trường MQTT (`load_config`) -> khởi tạo `EdgeApp(config)` và gắn signal shutdown (`main`).
 """
 
 import asyncio
@@ -64,6 +55,7 @@ def load_config(path: str = "config/config.yaml") -> dict:
 # ---------------------------------------------------------------------------
 
 async def main() -> None:
+    """Đọc cấu hình, khởi chạy `EdgeApp` bất đồng bộ và xử lý tín hiệu dừng an toàn (SIGINT/SIGTERM/KeyboardInterrupt)."""
     config = load_config()
     app = EdgeApp(config)
 

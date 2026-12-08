@@ -1,4 +1,9 @@
-"""app.py – Ứng dụng aiohttp phục vụ live stream, PTZ, archive và điều khiển loa."""
+"""
+TỔNG QUAN FILE: app.py (edge/src/services/tapo)
+- Vai trò: Máy chủ HTTP `aiohttp` (`create_app`) điều phối dịch vụ Tapo Docker: live stream camera, điều khiển xoay PTZ, ghi archive MP4, phát còi hú/TTS loa camera và gắn detector té ngã/âm thanh.
+- Ai gọi / Nơi sử dụng: Khởi chạy bởi dịch vụ Tapo Edge (`src/services/tapo/main.py` hoặc container Tapo) và giao tiếp với Backend/Mobile.
+- Luồng dữ liệu: Xác thực HTTP Basic -> quản lý pool `CameraDriver`/`TapoControl` theo URL RTSP, khởi tạo `Recorder` + `CameraFallDetector` và phục vụ API điều khiển camera.
+"""
 
 import asyncio
 from collections import deque
@@ -12,6 +17,7 @@ import re
 import signal
 import subprocess
 import threading
+from typing import Any
 import uuid
 import time
 from urllib.parse import urlparse
@@ -110,7 +116,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     recorder = recorder or Recorder(rec_url, Path("/recordings"))
     fall_detector = fall_detector or CameraFallDetector(camera, recorder)
     fall_detector.get_active_driver_fn = get_active_driver
-    alarm_state = {"enabled": False, "task": None, "volume": 80}
+    alarm_state: dict[str, Any] = {"enabled": False, "task": None, "volume": 80}
 
     # Tổng hợp sẵn clip MP3 còi hú hai tông 960Hz/720Hz dài 14.4s bằng FFmpeg để phát qua go2rtc không bị khựng giữa chừng.
     async def _synthesize_siren_mp3() -> bytes:
@@ -193,8 +199,13 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         except Exception as err:
             LOG.warning("[Alarm] Không bật được còi khi phát hiện té ngã: %s", err)
 
+    def _ptz_move(dx: int, dy: int) -> Any:
+        """Điều khiển motor PTZ cho camera đang hoạt động (truyền URL nguồn kiểu chuỗi nếu có)."""
+        src = getattr(get_active_driver(), "source", None)
+        return get_tapo_control(src if isinstance(src, str) else None).call("moveMotor", dx, dy)
+
     fall_detector.on_fall_alert = _trigger_siren_on_fall
-    fall_detector.on_track_ptz = lambda dx, dy: get_tapo_control(getattr(get_active_driver(), "source", None)).call("moveMotor", dx, dy)
+    fall_detector.on_track_ptz = _ptz_move
     audio_detector = CameraAudioDetector(camera, fall_detector)
     fall_detector.audio_detector = audio_detector  # để cảnh báo té ngã kèm âm thanh xác nhận
 
@@ -335,7 +346,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             live_host = urlparse(src_val).hostname
         fps_fn = getattr(cam, "get_actual_fps", None)
         fps_val = fps_fn() if callable(fps_fn) else None
-        payload = {"connected": cam.is_connected(), **({"host": live_host} if live_host else {})}
+        payload: dict[str, Any] = {"connected": cam.is_connected(), **({"host": live_host} if live_host else {})}
         if isinstance(fps_val, (int, float)):
             payload["fps"] = round(float(fps_val), 1)
         return web.json_response(payload)

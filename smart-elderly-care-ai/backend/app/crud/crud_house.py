@@ -1,6 +1,8 @@
 """
-crud_house.py – CRUD / Repository cho House model và HouseMember (Phân quyền thành viên gia đình).
-Vị trí: backend/app/crud/crud_house.py
+TỔNG QUAN FILE: crud_house.py (crud)
+- Vai trò: Tầng truy xuất dữ liệu (CRUD Repository) cho Ngôi nhà (`House`) và Thành viên gia đình / Bác sĩ (`HouseMember`) cùng quyền hạn chi tiết.
+- Ai gọi / Nơi sử dụng: Các endpoint quản lý hộ gia đình (`houses.py`), phân quyền camera/lịch hẹn/hồ sơ và `crud_device.py`.
+- Luồng dữ liệu: Tạo/lấy nhà theo chủ sở hữu hoặc thành viên -> nạp quan hệ `devices`/`device_groups`/`members` -> thêm/gỡ thành viên và kiểm tra quyền thao tác.
 """
 
 from typing import Optional
@@ -22,11 +24,11 @@ from app.schemas.house import (
 )
 
 
-# Lớp CRUD quản lý thông tin ngôi nhà, thiết bị và thành viên
 class CRUDHouse:
+    """Lớp CRUD quản lý vòng đời ngôi nhà (`House`), nhóm thiết bị và phân quyền thành viên (`HouseMember`)."""
 
-    # Truy vấn chi tiết ngôi nhà theo ID kèm nhóm thiết bị và thành viên
     async def get_by_id(self, db: AsyncSession, id: UUID) -> Optional[House]:
+        """Truy vấn chi tiết một ngôi nhà theo UUID kèm `device_groups`, `devices` và danh sách `members`."""
         result = await db.execute(
             select(House)
             .options(
@@ -38,8 +40,8 @@ class CRUDHouse:
         )
         return result.scalar_one_or_none()
 
-    # Lấy danh sách nhà thuộc quyền sở hữu của người dùng theo owner_id
     async def get_by_owner(self, db: AsyncSession, owner_id: UUID, load_relations: bool = False) -> list[House]:
+        """Lấy danh sách các căn nhà do tài khoản `owner_id` sở hữu (tùy chọn nạp sẵn thiết bị và nhóm phòng)."""
         query = select(House).where(House.owner_id == owner_id)
         if load_relations:
             query = query.options(
@@ -50,7 +52,7 @@ class CRUDHouse:
         return list(result.scalars().all())
 
     async def get_user_houses(self, db: AsyncSession, user_id: UUID) -> list[House]:
-        """Lấy tất cả các căn nhà mà người dùng sở hữu HOẶC là thành viên."""
+        """Lấy toàn bộ căn nhà mà `user_id` là chủ sở hữu hoặc là thành viên đang hoạt động (`ACTIVE`)."""
         member_houses_subq = select(HouseMember.house_id).where(HouseMember.user_id == user_id, HouseMember.status == "ACTIVE")
         result = await db.execute(
             select(House)
@@ -65,11 +67,7 @@ class CRUDHouse:
         return list(result.scalars().all())
 
     async def get_or_create_default_house(self, db: AsyncSession, owner_id: UUID) -> Optional[House]:
-        """
-        Lấy căn nhà đầu tiên của người dùng (nếu có sở hữu hoặc là thành viên).
-        Chỉ tự động tạo nhà mặc định nếu người dùng là admin.
-        Nếu là thành viên (member/doctor) mới chưa tham gia căn nhà nào, trả về None (không tự gán nhà).
-        """
+        """Lấy căn nhà đầu tiên của `owner_id`; chỉ tự động tạo nhà mặc định nếu tài khoản là Admin, tránh gán nhầm hộ cho member/doctor mới."""
         houses = await self.get_by_owner(db, owner_id)
         if houses:
             return houses[0]

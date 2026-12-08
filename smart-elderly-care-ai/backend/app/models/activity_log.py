@@ -1,7 +1,8 @@
 """
-activity_log.py – Nhật ký thao tác phục vụ truy vết (audit trail):
-- AppointmentEvent: ai tạo / dời / xác nhận / hủy / hoàn thành / xóa lịch khám, lúc mấy giờ, đổi gì.
-- NotificationRead: người dùng đã đọc thông báo nào, lúc mấy giờ (đồng bộ Web <-> App).
+TỔNG QUAN FILE: activity_log.py (models)
+- Vai trò: Định nghĩa 2 ORM Model nhật ký truy vết (`AppointmentEvent` cho lịch sử thao tác lịch khám và `NotificationRead` cho trạng thái đã đọc thông báo).
+- Ai gọi / Nơi sử dụng: `appointment_history.py`, `crud_appointment.py` và các endpoint đồng bộ đã đọc giữa Web/Mobile.
+- Luồng dữ liệu: Ghi nhận từng sự kiện thao tác hoặc khóa thông báo duy nhất theo `user_id` + `notification_key` để đồng bộ đa thiết bị.
 """
 
 from __future__ import annotations

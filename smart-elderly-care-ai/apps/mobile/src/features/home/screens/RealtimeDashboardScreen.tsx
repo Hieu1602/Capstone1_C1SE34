@@ -1,5 +1,9 @@
-// RealtimeDashboardScreen.tsx
-// Màn hình chính – Theo dõi chỉ số sinh hiệu thời gian thực
+/**
+ * TỔNG QUAN FILE: RealtimeDashboardScreen.tsx (apps/mobile/src/features/home/screens/RealtimeDashboardScreen.tsx)
+ * - Vai trò: Màn hình theo dõi chỉ số sinh hiệu (nhịp tim, SpO2, nhiệt độ da, số bước) và cảnh báo té ngã thời gian thực qua WebSocket.
+ * - Nơi sử dụng: Luồng theo dõi trực tiếp thiết bị trong ứng dụng di động `apps/mobile`.
+ * - Luồng dữ liệu: Kết nối `vitalsWS` theo `activeDevice.device_id` -> nhận `VitalPayload` -> cập nhật `useVitalStore` -> hiển thị thẻ sinh hiệu và biểu đồ.
+ */
 
 import React, { useEffect, useCallback } from 'react';
 import { View, ScrollView, StyleSheet, RefreshControl } from 'react-native';
@@ -13,7 +17,11 @@ import { useVitalStore } from '../../../store/useVitalStore';
 import { LocalizedText } from '../../../i18n/LocalizedComponents';
 
 
-// Màn hình theo dõi sinh hiệu và cảnh báo té ngã thời gian thực qua WebSocket.
+/**
+ * Màn hình theo dõi chỉ số sinh hiệu và phát hiện té ngã trực tiếp qua kết nối WebSocket.
+ *
+ * @returns Giao diện theo dõi sinh hiệu thời gian thực kèm trạng thái kết nối và pull-to-refresh.
+ */
 export default function RealtimeDashboardScreen() {
   const { currentVitals, setVitals, activeDevice, isConnected, setConnected, algoSettings } =
     useVitalStore();
@@ -45,13 +53,22 @@ export default function RealtimeDashboardScreen() {
     };
   }, [activeDevice?.device_id]);
 
+  /**
+   * Kéo xuống để làm mới dữ liệu hiển thị trên màn hình theo dõi trực tiếp.
+   */
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     // TODO: Fetch latest from REST API
     window.setTimeout(() => setRefreshing(false), 1000);
   }, []);
 
-  // Xác định màu cảnh báo xanh, cam hoặc đỏ dựa trên ngưỡng SpO2 và nhịp tim đã cấu hình.
+  /**
+   * Xác định mã màu cảnh báo dựa trên ngưỡng SpO2 và nhịp tim đã cấu hình trong `algoSettings`.
+   *
+   * @param hr Nhịp tim hiện tại (bpm), hoặc `null` nếu chưa có số đo.
+   * @param spo2 Nồng độ oxy máu SpO2 hiện tại (%), hoặc `null` nếu chưa có số đo.
+   * @returns Mã màu hex (`#EF4444` đỏ nguy hiểm, `#F97316` cam cảnh báo, `#22C55E` xanh bình thường).
+   */
   const getAlertColor = (hr: number | null, spo2: number | null): string => {
     if (spo2 !== null && spo2 < algoSettings.minSpO2) return '#EF4444';
     if (hr !== null && (hr > algoSettings.maxHeartRate || hr < algoSettings.minHeartRate)) return '#F97316';

@@ -1,12 +1,12 @@
 """
-main.py
-FastAPI Application Entry Point – Smart Elderly Care AI Backend.
-
-Architecture:
-- REST API (v1) với authentication, vitals, incidents, reports
-- WebSocket cho real-time vital signs
-- MQTT Subscriber nhận dữ liệu từ Edge Hub
-- Background tasks: FCM notification, MQTT listener
+TỔNG QUAN FILE: main.py (backend/app/main.py)
+- Vai trò: Điểm khởi chạy chính của ứng dụng FastAPI Backend Smart Elderly Care AI.
+- Ai chạy: Máy chủ Uvicorn/Gunicorn (`uvicorn app.main:app`).
+- Kiến trúc & luồng khởi động:
+  1. `lifespan`: Kết nối DB, khởi chạy MQTT Subscriber lắng nghe Edge Hub, bật các Scheduler nhắc lịch
+     & Backup AWS S3, đồng thời đồng bộ avatar cũ sang Base64.
+  2. Gắn middleware đa ngôn ngữ `vi`/`en`, header bảo mật HTTP, CORS và TrustedHost.
+  3. Đăng ký handler xử lý lỗi chuẩn hóa (HTTPException, 422 Validation, 500) + gắn REST API (`/api/v1`) và WebSocket (`/ws`).
 """
 
 import logging
@@ -44,7 +44,11 @@ mqtt_subscriber: MQTTSubscriber | None = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Manage startup and shutdown lifecycle."""
+    """
+    Quản lý vòng đời khởi động và tắt ứng dụng FastAPI:
+    - Khi khởi động: kết nối DB, bật MQTT Subscriber, Scheduler nhắc lịch/giọng nói và AWS Backup.
+    - Khi tắt: dừng lần lượt Backup, Scheduler, MQTT Subscriber và đóng kết nối DB.
+    """
     global mqtt_subscriber
 
     # ---- Startup ----
@@ -164,8 +168,13 @@ _ALLOWED_ORIGIN_REGEX = __import__("re").compile(
 )
 
 
-# Tạo header CORS động theo origin hợp lệ trong whitelist hoặc regex LAN/Firebase để gắn vào các phản hồi lỗi.
 def _cors_headers_for(request: Request) -> dict[str, str]:
+    """
+    Tạo bộ header CORS động nếu `Origin` của request nằm trong whitelist hoặc khớp regex LAN/Firebase.
+
+    - request: Đối tượng FastAPI `Request` hiện tại.
+    Trả về: Dict chứa các header `Access-Control-Allow-*`, hoặc `{}` nếu origin không hợp lệ.
+    """
     origin = request.headers.get("origin") or ""
     if origin and (origin in _EXACT_ALLOWED_ORIGINS or _ALLOWED_ORIGIN_REGEX.match(origin)):
         return {
@@ -179,7 +188,13 @@ def _cors_headers_for(request: Request) -> dict[str, str]:
 
 @app.middleware("http")
 async def localize_api_messages(request: Request, call_next):
-    """Set request language and attach HTTP security headers."""
+    """
+    Middleware gắn ngôn ngữ ưa thích (`vi`/`en`) vào `request.state` và bổ sung các header bảo mật HTTP.
+
+    - request: HTTP Request đi vào server.
+    - call_next: Hàm gọi middleware/route tiếp theo.
+    Trả về: Đối tượng `Response` đã gắn HSTS, CSP, X-Frame-Options,...
+    """
     request.state.language = normalize_language(request.headers.get("accept-language"))
     response = await call_next(request)
     response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
@@ -190,9 +205,11 @@ async def localize_api_messages(request: Request, call_next):
     return response
 
 
-# Xử lý ngoại lệ HTTPException, dịch thông báo lỗi theo ngôn ngữ và trả về JSON
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
+    """
+    Bộ xử lý ngoại lệ HTTPException toàn cục: dịch `exc.detail` theo ngôn ngữ request và gắn header CORS.
+    """
     language = getattr(request.state, "language", "vi")
     content = {"detail": exc.detail}
     # Dịch nội dung thông báo lỗi HTTPException theo ngôn ngữ yêu cầu, giữ nguyên thông báo gốc nếu dịch lỗi.
@@ -209,9 +226,11 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     )
 
 
-# Bắt lỗi kiểm tra dữ liệu RequestValidationError, ghi log và trả về thông báo lỗi 422
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """
+    Bộ xử lý lỗi validate Pydantic (HTTP 422): tóm tắt vị trí trường lỗi đầu tiên thành thông báo dễ hiểu kèm CORS.
+    """
     errors = exc.errors()
     logger.error("[422 Validation Error] Path: %s | Errors: %s", request.url.path, errors)
     first_err = errors[0] if errors else {}
@@ -228,9 +247,11 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 
-# Xử lý lỗi máy chủ chưa bắt, ghi log và trả về phản hồi 500 kèm CORS
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
+    """
+    Bộ xử lý ngoại lệ chưa lường trước (HTTP 500): ghi stack trace log và trả JSON lỗi an toàn kèm CORS.
+    """
     logger.exception("[App] Unhandled server error: %s", exc)
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

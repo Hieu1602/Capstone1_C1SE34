@@ -1,21 +1,37 @@
-// Thành phần lưới thẻ thống kê tổng số thông báo hệ thống theo các trạng thái đã phát hành, lên lịch, nháp và thu hồi.
+/**
+ * TỔNG QUAN FILE: NotificationStatsCards.tsx (web/components/notification-management)
+ * - Vai trò: Hiển thị lưới 5 thẻ KPI thống kê số lượng thông báo hệ thống (Tổng, Đã phát hành, Đã lên lịch, Bản nháp, Đã thu hồi).
+ * - Nơi sử dụng: Phần đầu trang Quản lý thông báo (`NotificationManagementPage.tsx`).
+ * - Luồng dữ liệu: Nhận object `stats` tổng hợp từ danh sách thông báo -> render các thẻ chỉ số đơn thuần không có state nội bộ.
+ */
 import React from 'react';
 import { Bell, CheckCircle2, Clock, FileEdit, RotateCcw } from 'lucide-react';
 
+/** Bộ số liệu thống kê thông báo hệ thống theo từng trạng thái. */
 interface NotificationStats {
+  /** Tổng số thông báo hiện có. */
   total: number;
+  /** Số thông báo đã phát hành. */
   published: number;
+  /** Số thông báo đang hẹn lịch gửi. */
   scheduled: number;
+  /** Số thông báo đang ở trạng thái nháp. */
   draft: number;
+  /** Số thông báo đã thu hồi. */
   revoked: number;
+  /** Tổng lượt gửi thành công tới người dùng. */
   totalDelivered: number;
 }
 
+/** Props đầu vào cho component lưới thẻ thống kê thông báo. */
 interface NotificationStatsCardsProps {
+  /** Dữ liệu thống kê số lượng thông báo truyền từ trang quản lý. */
   stats: NotificationStats;
 }
 
-// Component hiển thị lưới thẻ thống kê tổng quan về số lượng thông báo.
+/**
+ * Component hiển thị lưới thẻ thống kê tổng quan số lượng thông báo theo từng trạng thái.
+ */
 export const NotificationStatsCards: React.FC<NotificationStatsCardsProps> = ({ stats }) => {
   return (
     <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">

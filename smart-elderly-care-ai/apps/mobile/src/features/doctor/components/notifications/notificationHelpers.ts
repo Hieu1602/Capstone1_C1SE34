@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Bộ kiểu dữ liệu và hàm tiện ích cho thông báo Bác sĩ (`UnifiedNotification`, trích xuất sinh hiệu
+ * từ chuỗi sự cố, khớp bệnh nhân và tạo khuyến nghị lâm sàng).
+ */
 // Định nghĩa kiểu thông báo hợp nhất, khuyến nghị y tế, định dạng thời gian và gộp nguồn thông báo cho bác sĩ.
 import { Ionicons } from '@expo/vector-icons';
 import type { Incident } from '../../../../store/useAlertStore';

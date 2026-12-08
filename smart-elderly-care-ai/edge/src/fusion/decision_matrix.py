@@ -1,12 +1,8 @@
 """
-decision_matrix.py
-Sensor Fusion Decision Matrix – loại trừ báo động giả (False Positive).
-
-Logic:
-- Thu thập tín hiệu từ nhiều nguồn (camera AI, âm thanh, BLE, nhiệt độ)
-- Áp dụng ma trận quyết định để xác nhận alert thực sự
-- Debounce để tránh spam cảnh báo
-- Phân loại mức độ nghiêm trọng: LOW / MEDIUM / HIGH / CRITICAL
+TỔNG QUAN FILE: decision_matrix.py (edge/src/fusion)
+- Vai trò: Ma trận quyết định đa cảm biến (`DecisionMatrix`) kết hợp tín hiệu Camera AI, Âm thanh, Smartband BLE và Nhiệt độ để lọc báo động giả.
+- Ai gọi / Nơi sử dụng: `EdgeApp` (`app.py`) trước khi giao quyết định cảnh báo cho `AlertDispatcher`.
+- Luồng dữ liệu: Nhận `SensorSignals` -> kiểm tra đồng thuận đa nguồn, ngưỡng sinh hiệu & thời gian chống spam (`debounce_sec`) -> xuất `DecisionResult`.
 """
 
 import logging
@@ -23,14 +19,15 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 class AlertLevel(str, Enum):
+    """Các mức độ nghiêm trọng của cảnh báo Edge (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`)."""
     LOW      = "LOW"
     MEDIUM   = "MEDIUM"
     HIGH     = "HIGH"
     CRITICAL = "CRITICAL"
 
 
-# Định nghĩa enum các loại cảnh báo té ngã, bất động và sinh hiệu bất thường.
 class AlertType(str, Enum):
+    """Enum phân loại sự kiện cảnh báo té ngã, bất động, sinh hiệu bất thường và âm thanh khẩn cấp."""
     FALL_DETECTED         = "FALL_DETECTED"
     PROLONGED_IMMOBILITY  = "PROLONGED_IMMOBILITY"  # Cảnh báo bất động kéo dài / đột quỵ
     ABNORMAL_HR           = "ABNORMAL_HR"
@@ -96,8 +93,8 @@ class DecisionMatrix:
     - LOW:      Cảnh báo ngưỡng nhẹ (HR cao nhẹ, nhiệt độ hơi cao)
     """
 
-    # Khởi tạo ma trận quyết định với cấu hình ngưỡng sinh hiệu và thời gian chờ.
     def __init__(self, config: dict):
+        """Khởi tạo ma trận quyết định từ bộ ngưỡng sinh hiệu, số nguồn xác nhận tối thiểu và chu kỳ debounce."""
         self.min_sources: int = config.get("fall_detection_min_sources", 2)
         self.debounce_sec: float = config.get("alert_debounce_sec", 30.0)
         self.inactivity_timeout: float = config.get(

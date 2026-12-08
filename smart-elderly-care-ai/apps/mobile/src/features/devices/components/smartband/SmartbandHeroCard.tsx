@@ -1,24 +1,46 @@
-// Thẻ tổng quan vòng tay BLE hiển thị người đeo, pin, tiếp xúc da, nút đo ngay và tìm vòng tay.
+/**
+ * TỔNG QUAN FILE: SmartbandHeroCard.tsx (apps/mobile/src/features/devices/components/smartband/SmartbandHeroCard.tsx)
+ * - Vai trò: Thẻ tổng quan ở đầu màn hình chi tiết Vòng đeo tay BLE (`SmartbandDetailScreen`), hiển thị ảnh động nhịp tim,
+ *   tên người cao tuổi đang đeo (kèm nút gán/đổi người), phần trăm pin, trạng thái tiếp xúc da và 2 nút thao tác nhanh (`Đo ngay`, `Tìm vòng tay`).
+ * - Nơi sử dụng: Màn hình chi tiết thiết bị Smartband trong `apps/mobile`.
+ * - Luồng dữ liệu: Ưu tiên đọc pin live (`batteryValue`) từ store trước khi fallback về `deviceParam.battery_level`.
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Animated, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Shadows } from '../../../../theme/colors';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho thẻ tổng quan vòng đeo tay SmartbandHeroCard. */
 interface SmartbandHeroCardProps {
+  /** Giá trị `Animated.Value` điều khiển hiệu ứng sóng lan tỏa quanh icon đồng hồ. */
   pulseAnim: Animated.Value;
+  /** Object thông tin thiết bị truyền qua route params (`wearer_name`, `location`, `battery_level`,...). */
   deviceParam?: any;
+  /** Phần trăm pin cập nhật trực tiếp từ store BLE (ưu tiên hơn `deviceParam`). */
   batteryValue?: number | null;
+  /** Cờ báo đang đồng bộ dữ liệu sinh hiệu ngay lập tức. */
   isSyncing: boolean;
+  /** Cờ báo đang gửi lệnh rung tìm vòng đeo tay. */
   isFinding: boolean;
+  /** Callback kích hoạt đo và đồng bộ chỉ số ngay. */
   onSyncNow: () => void;
+  /** Callback gửi lệnh rung để tìm vị trí vòng đeo tay bị thất lạc. */
   onFindBand: () => void;
+  /** Callback mở modal gán hoặc đổi người cao tuổi đeo vòng tay này (tùy chọn). */
   onAssignWearer?: () => void;
+  /** Bảng token màu từ `useTheme()`. */
   colors?: any;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode?: boolean;
 }
 
-// Thẻ chính hiển thị trạng thái kết nối, pin, đồng bộ và tìm vòng tay.
+/**
+ * Thẻ tổng quan đầu trang chi tiết Vòng đeo tay BLE hiển thị pin, người đeo và các nút điều khiển tức thì.
+ *
+ * @param props Trạng thái pin, animation, thông số thiết bị và các callback thao tác.
+ * @returns Khối Hero Card của màn hình chi tiết Smartband.
+ */
 export const SmartbandHeroCard: React.FC<SmartbandHeroCardProps> = ({
   pulseAnim,
   deviceParam,
@@ -31,6 +53,7 @@ export const SmartbandHeroCard: React.FC<SmartbandHeroCardProps> = ({
   colors = {},
   isDarkMode = false,
 }) => {
+  // Ưu tiên phần trăm pin live truyền từ store, fallback về giá trị lưu trên tham số thiết bị
   const resolvedBattery =
     typeof batteryValue === 'number'
       ? batteryValue
@@ -65,6 +88,7 @@ export const SmartbandHeroCard: React.FC<SmartbandHeroCardProps> = ({
             </View>
           </View>
 
+          {/* Tên người đeo kèm nút Gán/Đổi người cao tuổi đeo vòng tay nếu được truyền callback */}
           <View style={styles.wearerRow}>
             <LocalizedText style={[styles.wearerInfoText, isDarkMode && { color: colors.textSecondary }]}>
               <Ionicons name="person" size={14} color="#64748B" /> Người đeo:{' '}
@@ -103,6 +127,7 @@ export const SmartbandHeroCard: React.FC<SmartbandHeroCardProps> = ({
 
       <View style={[styles.heroDivider, isDarkMode && { backgroundColor: colors.border }]} />
 
+      {/* Lưới 4 chỉ số phần cứng nhanh: Pin, chuẩn BLE 5.0, cường độ sóng và MAC ID */}
       {/* Hàng 4 thông số kỹ thuật nhanh */}
       <View style={styles.specsQuickGrid}>
         <View style={styles.specQuickItem}>
@@ -146,6 +171,7 @@ export const SmartbandHeroCard: React.FC<SmartbandHeroCardProps> = ({
         </View>
       </View>
 
+      {/* Hai nút điều khiển tức thì: Đo/đồng bộ ngay và gửi lệnh rung tìm vòng tay */}
       {/* 2 Nút hành động nhanh */}
       <View style={styles.heroActionRow}>
         <TouchableOpacity

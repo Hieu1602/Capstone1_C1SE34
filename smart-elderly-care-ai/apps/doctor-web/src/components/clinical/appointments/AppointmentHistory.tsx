@@ -1,18 +1,29 @@
-// Lịch sử thao tác của 1 lịch khám: dòng tóm tắt thao tác gần nhất + nút mở dòng thời gian đầy đủ.
+/**
+ * TỔNG QUAN FILE: AppointmentHistory.tsx (apps/doctor-web/src/components/clinical/appointments)
+ * - Vai trò: Hiển thị tóm tắt thao tác gần nhất của một lịch hẹn khám và cho phép xổ xuống xem toàn bộ lịch sử sự kiện từ API.
+ * - Ai gọi / Nơi sử dụng: Thẻ/dòng chi tiết lịch hẹn trong trang Lịch khám của Bác sĩ (`doctor-web`).
+ * - Luồng dữ liệu: Nhận `apt` (`AppointmentItem`) -> khi người dùng bấm mở lần đầu, gọi `doctorApi.getAppointmentEvents` để tải dòng thời gian sự kiện.
+ */
 import React, { useState } from 'react';
 import { History, ChevronDown, ChevronUp } from 'lucide-react';
 import type { AppointmentEvent, AppointmentItem } from '../../../types';
 import { doctorApi } from '../../../services/api';
 import { describeChanges, formatEventSummary, formatEventTime } from '../../../utils/appointmentHistory';
 
-// Thành phần xổ xuống tải và hiển thị lịch sử sự kiện của một lịch hẹn.
+/**
+ * Component xổ xuống hiển thị thao tác gần nhất và dòng thời gian lịch sử thay đổi của một lịch hẹn khám.
+ *
+ * @param props.apt - Đối tượng thông tin lịch hẹn cần xem lịch sử sự kiện.
+ */
 export const AppointmentHistory: React.FC<{ apt: AppointmentItem }> = ({ apt }) => {
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<AppointmentEvent[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
-  // Đảo trạng thái đóng mở lịch sử cuộc hẹn và tải lại danh sách thao tác mới nhất khi mở.
+  /**
+   * Bật hoặc tắt khung dòng thời gian lịch sử, đồng thời gọi API tải lại danh sách sự kiện mới nhất mỗi khi mở.
+   */
   const toggle = async () => {
     const next = !open;
     setOpen(next);

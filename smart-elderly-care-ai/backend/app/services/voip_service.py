@@ -1,11 +1,10 @@
 """
-voip_service.py – Dịch vụ Tổng đài Thoại Cloud (VoIP Cloud Gateway) cho SmartCare AI.
-
-Hỗ trợ:
-- Gọi thoại tự động (Outbound Emergency Voice Call) qua Twilio Voice API.
-- Tự động chuyển đổi số điện thoại Việt Nam sang định dạng E.164 (+84...).
-- Phát âm thông điệp cảnh báo giọng nói tiếng Việt (TwiML Text-to-Speech).
-- Chế độ Mock / Fallback: Tự động ghi nhận cuộc gọi và chuyển lệnh cho App Mobile quay số nếu chưa cấu hình Twilio.
+TỔNG QUAN FILE: voip_service.py (backend/app/services/voip_service.py)
+- Vai trò: Dịch vụ Tổng đài Thoại Cloud (VoIP Gateway) thực hiện cuộc gọi cảnh báo khẩn cấp tự động tới người thân
+  bằng Twilio Voice API (đọc thông điệp tiếng Việt qua TwiML), kèm chế độ Mock Gateway dự phòng nếu chưa cấu hình Twilio.
+- Ai gọi: Dịch vụ Leo thang Khẩn cấp (`escalation_service.py`) khi hết thời gian chờ mà sự cố vẫn nguy hiểm.
+- Luồng xử lý chính: Chuẩn hóa SĐT Việt Nam sang định dạng E.164 (`+84...`) -> kiểm tra credentials Twilio
+  -> gọi thật hoặc ghi log Mock Gateway để Mobile App phối hợp quay số.
 """
 
 import logging
@@ -16,7 +15,12 @@ logger = logging.getLogger("voip_service")
 
 
 def format_e164_vietnam(phone: str) -> str:
-    """Chuẩn hóa số điện thoại Việt Nam sang định dạng chuẩn quốc tế E.164 (+84...)."""
+    """
+    Chuẩn hóa số điện thoại Việt Nam về chuẩn quốc tế E.164 (`+84...`) để gửi qua Twilio API.
+
+    - phone: Chuỗi số điện thoại người dùng nhập (vd `'0898230852'`, `'84898...'`, `'+84...'`).
+    Trả về: Số điện thoại định dạng `'+84...'`.
+    """
     clean = "".join(c for c in phone if c.isdigit() or c == "+")
     if clean.startswith("+"):
         return clean
@@ -34,9 +38,13 @@ async def place_cloud_emergency_call(
     incident_id: Optional[str] = None,
 ) -> dict:
     """
-    Thực hiện cuộc gọi thoại khẩn cấp từ Cloud tới người giám hộ.
-    Nếu có Twilio: Gọi thoại thật qua Twilio Voice API.
-    Nếu không có Twilio: Chạy chế độ Mock Gateway & kích hoạt Fallback.
+    Thực hiện cuộc gọi thoại khẩn cấp từ Cloud tới người giám hộ (qua Twilio hoặc Mock Gateway dự phòng).
+
+    - target_phone: Số điện thoại người nhận cảnh báo.
+    - patient_name: Họ tên người cao tuổi gặp sự cố (được chèn vào lời đọc TwiML).
+    - reason: Mô tả lý do sự cố nguy kịch.
+    - incident_id: Mã sự cố liên quan dùng cho log đối soát (tùy chọn).
+    Trả về: Dict chứa `status` (`CALLED` hoặc `MOCK_CALLED`), `provider`, `target_phone` và `call_sid` (nếu qua Twilio).
     """
     e164_phone = format_e164_vietnam(target_phone)
     has_credentials = bool(settings.TWILIO_ACCOUNT_SID and settings.TWILIO_AUTH_TOKEN and getattr(settings, "TWILIO_PHONE_NUMBER", None))

@@ -1,12 +1,10 @@
-// ==============================================================================
-// TỆP: HealthDatePickerModal.tsx
-// PHÂN HỆ: Hộp thoại Chọn ngày Tra cứu Lịch sử Sinh hiệu (HealthDetailScreen)
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// MÔ TẢ CHỨC NĂNG:
-//   - Cho phép người dùng nhập ngày bất kỳ (định dạng chuẩn YYYY-MM-DD) hoặc chọn nhanh
-//     các mốc: Hôm nay, Hôm qua, 2 ngày trước, 3 ngày trước.
-//   - Kiểm tra tính hợp lệ (Validation) của chuỗi ngày trước khi truy vấn API Backend.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: HealthDatePickerModal.tsx (apps/mobile/src/features/health/components/HealthDatePickerModal.tsx)
+ * - Vai trò: Hộp thoại lịch chọn ngày để tra cứu lịch sử chỉ số sinh hiệu (Tác giả gốc: Phan Nguyễn Giáng My),
+ *   có đánh dấu các ngày có dữ liệu đo (`datesWithData`), chặn chọn ngày tương lai và hỗ trợ chuyển nhanh Tháng/Năm.
+ * - Nơi sử dụng: Màn hình Chi tiết Sức khỏe (`HealthDetailScreen`) trên `apps/mobile`.
+ * - Luồng dữ liệu: Người dùng chọn ngày trên lưới lịch -> cập nhật `draftDate` -> gọi `onConfirmDate(ymd)` và tự đóng modal.
+ */
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, ScrollView } from 'react-native';
@@ -14,24 +12,42 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../theme/colors';
 
+/** Props đầu vào cho modal chọn ngày tra cứu sức khỏe HealthDatePickerModal. */
 interface HealthDatePickerModalProps {
+  /** Bật/tắt hiển thị modal chọn ngày. */
   visible: boolean;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Chuỗi ngày nháp đang được chọn (`YYYY-MM-DD`). */
   draftDate: string;
+  /** Callback cập nhật chuỗi ngày nháp. */
   setDraftDate: (val: string) => void;
+  /** Callback xác nhận ngày đã chọn để màn hình cha tải lại dữ liệu sinh hiệu ngày đó. */
   onConfirmDate: (val: string) => void;
+  /** Chuỗi ngày hôm nay (`YYYY-MM-DD`) dùng để giới hạn không cho chọn ngày tương lai. */
   todayStr: string;
+  /** Chuỗi ngày hôm qua (tùy chọn). */
   yesterdayStr?: string;
+  /** Chuỗi 2 ngày trước (tùy chọn). */
   twoDaysAgoStr?: string;
+  /** Chuỗi 3 ngày trước (tùy chọn). */
   threeDaysAgoStr?: string;
+  /** Danh sách các ngày `YYYY-MM-DD` có dữ liệu đo sinh hiệu để gắn chấm đánh dấu trên lịch. */
   datesWithData?: string[];
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors: any;
 }
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-// Phân tích chuỗi ngày dạng YYYY-MM-DD thành đối tượng Date hợp lệ.
+/**
+ * Chuyển chuỗi ngày `"YYYY-MM-DD"` thành đối tượng `Date` (trả ngày hiện tại nếu chuỗi rỗng hoặc sai).
+ *
+ * @param ymd Chuỗi ngày định dạng `YYYY-MM-DD`.
+ * @returns Đối tượng `Date` tương ứng.
+ */
 const parseYMD = (ymd: string): Date => {
   const parts = (ymd || '').split('-').map(Number);
   if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
@@ -40,7 +56,12 @@ const parseYMD = (ymd: string): Date => {
   return new Date();
 };
 
-// Định dạng đối tượng Date thành chuỗi ngày dạng YYYY-MM-DD.
+/**
+ * Định dạng đối tượng `Date` thành chuỗi chuẩn `"YYYY-MM-DD"`.
+ *
+ * @param d Đối tượng ngày cần chuyển đổi.
+ * @returns Chuỗi `"YYYY-MM-DD"`.
+ */
 const toYMD = (d: Date): string => {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -48,7 +69,12 @@ const toYMD = (d: Date): string => {
   return `${y}-${m}-${day}`;
 };
 
-// Modal chọn ngày trên lịch có đánh dấu những ngày có dữ liệu sức khỏe.
+/**
+ * Modal lịch chọn ngày tra cứu sức khỏe có đánh dấu chấm các ngày có dữ liệu đo và chuyển nhanh tháng/năm.
+ *
+ * @param props Ngày đang chọn, ngày hôm nay, danh sách ngày có dữ liệu và callbacks xác nhận/đóng.
+ * @returns Giao diện Modal chọn ngày trên lịch.
+ */
 export const HealthDatePickerModal: React.FC<HealthDatePickerModalProps> = ({
   visible,
   onClose,
@@ -74,6 +100,7 @@ export const HealthDatePickerModal: React.FC<HealthDatePickerModalProps> = ({
 
   const dataSet = useMemo(() => new Set(datesWithData), [datesWithData]);
 
+  // Tạo lưới ô ngày cho tháng đang chọn kèm đánh dấu ngày có dữ liệu
   const calendarCells = useMemo(() => {
     const y = viewDate.getFullYear();
     const m = viewDate.getMonth();

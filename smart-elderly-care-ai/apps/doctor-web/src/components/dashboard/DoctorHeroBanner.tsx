@@ -1,22 +1,44 @@
-// Hiển thị banner chào mừng bác sĩ trên dashboard kèm ca khám kế tiếp, số bệnh nhân và nút thao tác nhanh.
+/**
+ * TỔNG QUAN FILE: DoctorHeroBanner.tsx (apps/doctor-web/src/components/dashboard/DoctorHeroBanner.tsx)
+ * - Vai trò: Hiển thị banner chào mừng ở đầu Dashboard bác sĩ, tóm tắt ca khám kế tiếp,
+ *   số bệnh nhân đang phụ trách, số cảnh báo cần chú ý và các nút thao tác nhanh.
+ * - Nơi sử dụng: Trang tổng quan Dashboard của cổng Bác sĩ (apps/doctor-web).
+ * - Luồng dữ liệu: Nhận thông tin bác sĩ + ca khám kế tiếp từ trang Dashboard -> hiển thị thẻ tóm tắt và gọi callback khi bấm nút.
+ */
 import React from 'react';
 import { Clock, Plus, Volume2, RefreshCw } from 'lucide-react';
 import { AppointmentItem } from '../../types';
 
+/** Props đầu vào cho component DoctorHeroBanner. */
 export interface DoctorHeroBannerProps {
+  /** Họ tên đầy đủ của bác sĩ đang đăng nhập. */
   doctorName: string;
+  /** Đường dẫn ảnh đại diện của bác sĩ (`null` nếu dùng chữ viết tắt). */
   doctorAvatar: string | null;
+  /** Ký tự đại diện hiển thị thay thế khi bác sĩ chưa có ảnh đại diện. */
   doctorInitial: string;
+  /** Thông tin ca khám sắp diễn ra gần nhất (`null` nếu chưa có lịch hẹn). */
   nextAppointment: AppointmentItem | null;
+  /** Tổng số bệnh nhân bác sĩ đang theo dõi. */
   patientCount: number;
+  /** Số lượng cảnh báo sức khỏe cần bác sĩ chú ý. */
   warningCount: number;
+  /** Cờ báo đang tải lại dữ liệu Dashboard. */
   loading: boolean;
+  /** Callback tải lại dữ liệu mới nhất khi bấm nút Làm mới. */
   onRefresh: () => void;
+  /** Callback mở hộp thoại tạo lịch khám mới. */
   onOpenCreateAppointment: () => void;
+  /** Callback chuyển sang trang danh sách lịch khám chi tiết. */
   onNavigateAppointments: () => void;
 }
 
-// Banner chào mừng bác sĩ kèm thông tin ca khám kế tiếp và thống kê nhanh.
+/**
+ * Render banner chào mừng bác sĩ kèm ca khám kế tiếp và thống kê nhanh.
+ *
+ * @param props Thông tin bác sĩ, ca khám sắp tới và các hàm xử lý nút thao tác nhanh.
+ * @returns Khối Hero Banner ở đầu trang Dashboard bác sĩ.
+ */
 export const DoctorHeroBanner: React.FC<DoctorHeroBannerProps> = ({
   doctorName,
   doctorAvatar,
@@ -42,6 +64,7 @@ export const DoctorHeroBanner: React.FC<DoctorHeroBannerProps> = ({
         <div className="absolute inset-0 bg-blue-600/10" />
       </div>
 
+      {/* Nội dung chính: trạng thái trực tuyến, lời chào bác sĩ, tóm tắt ca kế tiếp và nút thao tác */}
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 pr-0 md:pr-72 lg:pr-96">
         <div className="space-y-2 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -82,6 +105,7 @@ export const DoctorHeroBanner: React.FC<DoctorHeroBannerProps> = ({
             </div>
           </div>
 
+          {/* Hiển thị thông tin lịch hẹn kế tiếp nếu có, ngược lại hiển thị số hồ sơ và cảnh báo (kèm skeleton lúc tải) */}
           <p className="text-xs sm:text-sm text-blue-50/95 leading-relaxed">
             {nextAppointment ? (
               <>
@@ -113,6 +137,7 @@ export const DoctorHeroBanner: React.FC<DoctorHeroBannerProps> = ({
             )}
           </p>
 
+          {/* Nhóm nút thao tác nhanh: tạo lịch hẹn mới, mở nhắc nhở loa Edge Hub và làm mới dữ liệu */}
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               onClick={onOpenCreateAppointment}

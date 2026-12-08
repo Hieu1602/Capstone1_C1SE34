@@ -1,3 +1,4 @@
+// apps/web/playwright.config.ts – Cấu hình chạy kiểm thử E2E Playwright cho Web Admin.
 import { defineConfig, devices } from '@playwright/test';
 
 /**

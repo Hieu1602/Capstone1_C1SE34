@@ -1,17 +1,29 @@
-// Component bước đầu chọn danh mục thiết bị cần thêm gồm camera Wi-Fi hoặc đồng hồ Bluetooth.
+/**
+ * TỔNG QUAN FILE: StepCategorySelect.tsx (apps/mobile/src/features/devices/components/add-device)
+ * - Vai trò: Bước mở đầu của quy trình thêm thiết bị, cho phép chọn loại thiết bị muốn kết nối (`camera` Wi-Fi hoặc `watch` Bluetooth).
+ * - Ai gọi / Nơi sử dụng: Màn hình Thêm thiết bị (`AddDeviceScreen`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Nhận `isDarkMode`, `colors` và kích hoạt `onSelectCategory('camera' | 'watch')` khi chạm thẻ danh mục.
+ */
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho bước chọn loại thiết bị `StepCategorySelect`. */
 interface StepCategorySelectProps {
+  /** StyleSheet của luồng thêm thiết bị. */
   styles: any;
+  /** Bật/tắt giao diện nền tối. */
   isDarkMode: boolean;
+  /** Bảng màu theme hiện tại. */
   colors: any;
+  /** Callback khi người dùng chọn danh mục `camera` hoặc `watch`. */
   onSelectCategory: (category: 'camera' | 'watch') => void;
 }
 
-// Component bước chọn danh mục loại thiết bị cần thêm vào hệ thống.
+/**
+ * Hiển thị 2 thẻ lựa chọn danh mục thiết bị cần thêm (Thiết bị Camera hoặc Đồng hồ thông minh).
+ */
 export const StepCategorySelect: React.FC<StepCategorySelectProps> = ({
   styles,
   isDarkMode,

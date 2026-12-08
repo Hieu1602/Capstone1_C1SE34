@@ -1,5 +1,10 @@
-// DoctorPatientsScreen.tsx
-// Danh sách bệnh nhân người cao tuổi phụ trách - Bố cục Card lưới (Grid Layout) 2 cột kèm Skeleton Loading
+/**
+ * TỔNG QUAN FILE: DoctorPatientsScreen.tsx (apps/mobile/src/features/doctor/screens/DoctorPatientsScreen.tsx)
+ * - Vai trò: Màn hình Danh sách Bệnh nhân Người cao tuổi do Bác sĩ phụ trách, hiển thị dạng danh sách thẻ có lọc
+ *   theo trạng thái (`Tất cả`, `Nguy cấp`, `Cảnh báo`, `Bình thường`, `Ngoại tuyến`), tìm kiếm không dấu và đặt lịch khám nhanh.
+ * - Nơi sử dụng: Tab Bệnh nhân của phân hệ Bác sĩ trong `apps/mobile`.
+ * - Luồng dữ liệu: Tải từ `doctorApi.getPatients()` -> hiển thị `PatientSkeletonCard` khi đang tải -> điều hướng tới `DoctorPatientDetailScreen`.
+ */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -33,7 +38,7 @@ import { removeVietnameseTones } from '../utils/text';
 
 export type { PatientCardData };
 
-// Component Skeleton Loading cho Card bệnh nhân
+/** Component thẻ giữ chỗ (Skeleton Loading) nhấp nháy trong lúc chờ tải danh sách bệnh nhân. */
 const PatientSkeletonCard = ({ isDarkMode }: { isDarkMode: boolean }) => {
   const pulseAnim = useRef(new Animated.Value(0.35)).current;
 
@@ -108,7 +113,11 @@ const PatientSkeletonCard = ({ isDarkMode }: { isDarkMode: boolean }) => {
   );
 };
 
-// Màn hình danh sách bệnh nhân kèm tìm kiếm và truy cập nhanh thông tin khám
+/**
+ * Màn hình Danh sách Bệnh nhân phụ trách hỗ trợ tìm kiếm tên, lọc mức độ sức khỏe và đặt lịch khám nhanh.
+ *
+ * @returns Giao diện danh sách thẻ bệnh nhân và modal tạo lịch khám nhanh.
+ */
 export default function DoctorPatientsScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
@@ -137,6 +146,11 @@ export default function DoctorPatientsScreen() {
   const [recurrenceOccurrences, setRecurrenceOccurrences] = useState(1);
   const [isSubmittingApt, setIsSubmittingApt] = useState(false);
 
+  /**
+   * Tải và chuẩn hóa danh sách bệnh nhân từ API bác sĩ (chỉ hiện alert báo lỗi khi người dùng chủ động kéo làm mới).
+   *
+   * @param isManual Đặt `true` nếu thao tác xuất phát từ pull-to-refresh để báo lỗi khi mất mạng.
+   */
   const fetchPatients = useCallback(async (isManual = false) => {
     // Tải và chuẩn hóa danh sách bệnh nhân từ API, bắt lỗi mạng để chỉ cảnh báo khi người dùng kéo làm mới.
     try {

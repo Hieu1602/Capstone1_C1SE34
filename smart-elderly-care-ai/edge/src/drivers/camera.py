@@ -1,4 +1,9 @@
-"""OpenCV driver dùng chung cho AI edge và dịch vụ Tapo Docker."""
+"""
+TỔNG QUAN FILE: camera.py (edge/src/drivers)
+- Vai trò: Driver đọc luồng video RTSP/OpenCV (`CameraDriver`) kèm bộ đệm vòng `deque` chống frame cũ và pipetách âm thanh 16kHz song song từ `ffmpeg`.
+- Ai gọi / Nơi sử dụng: `EdgeApp` và các worker AI Vision / Audio Edge.
+- Luồng dữ liệu: Lấy URL RTSP từ config hoặc `tapo.rtsp_url()` -> chạy `_capture_loop` (ffmpeg/cv2) đẩy hình vào ring frame và PCM audio vào `_audio_chunks`.
+"""
 from collections import deque
 import logging
 import os
@@ -10,8 +15,8 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
-# Driver đọc luồng video OpenCV dùng chung với bộ đệm vòng và tự kết nối lại.
 class CameraDriver:
+    """Driver đọc luồng video OpenCV/RTSP dùng chung với bộ đệm vòng frame và hàng đợi audio 16kHz."""
     def __init__(self, config: dict):
         """Chuẩn bị nguồn ảnh, cấu hình đọc và bộ nhớ dùng chung.
 
@@ -197,7 +202,7 @@ class CameraDriver:
                 r_fd = None
                 # Thử lần lượt các luồng RTSP và OpenCV để đọc khung hình và bắt lỗi ngắt kết nối nhằm chuyển sang thử lại
                 try:
-                    if is_rtsp:
+                    if is_rtsp and isinstance(self.source, str):
                         sources = [self.source]
                         if "/stream1" in self.source:
                             sources.append(self.source.replace("/stream1", "/stream2"))

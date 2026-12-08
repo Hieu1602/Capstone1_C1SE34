@@ -1,20 +1,34 @@
-// Modal quản lý các phiên đăng nhập và thiết bị của bác sĩ đang hoạt động
+/**
+ * TỔNG QUAN FILE: DoctorDevicesModal.tsx (apps/doctor-web/src/components/settings)
+ * - Vai trò: Hộp thoại liệt kê các thiết bị / phiên đăng nhập đang mở của bác sĩ, hỗ trợ làm mới danh sách và thu hồi phiên từ xa.
+ * - Ai gọi / Nơi sử dụng: Trang Cài đặt / Bảo mật trên `doctor-web` (render qua `createPortal`).
+ * - Luồng dữ liệu: Nhận danh sách `DoctorTerminalItem[]` -> đánh dấu phiên hiện tại và gọi `onRevokeTerminal(id)` khi thu hồi thiết bị khác.
+ */
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Monitor, Smartphone, RefreshCw, X, Trash2 } from 'lucide-react';
 import { DoctorTerminalItem } from '../../types';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
-/** Props cho modal danh sách thiết bị đang đăng nhập */
+/** Props đầu vào cho modal danh sách thiết bị đang đăng nhập `DoctorDevicesModal`. */
 export interface DoctorDevicesModalProps {
+  /** Danh sách thiết bị / trình duyệt đang duy trì phiên đăng nhập. */
   terminals: DoctorTerminalItem[];
+  /** Cờ đang tải lại danh sách thiết bị. */
   loadingTerminals: boolean;
+  /** Callback làm mới danh sách phiên từ backend. */
   onRefresh: () => void;
+  /** Callback thu hồi (đăng xuất từ xa) một phiên theo ID. */
   onRevokeTerminal: (terminalId: string) => Promise<void>;
+  /** Callback đóng modal. */
   onClose: () => void;
 }
 
-/** Modal hiển thị danh sách thiết bị bác sĩ đang mở, hỗ trợ làm mới và thu hồi phiên từ xa */
+/**
+ * Modal hiển thị danh sách thiết bị bác sĩ đang đăng nhập, hỗ trợ làm mới và thu hồi phiên từ xa.
+ *
+ * @param props - Danh sách terminal, trạng thái tải và các callback làm mới/thu hồi/đóng.
+ */
 export const DoctorDevicesModal: React.FC<DoctorDevicesModalProps> = ({
   terminals,
   loadingTerminals,

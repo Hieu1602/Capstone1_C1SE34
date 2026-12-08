@@ -1,4 +1,10 @@
-# Định nghĩa mô hình bảng TimescaleDB lưu chỉ số sinh hiệu theo thời gian và cảnh báo té ngã.
+"""
+TỔNG QUAN FILE: vital_sign.py (models)
+- Vai trò: Định nghĩa ORM Model `VitalSign` (TimescaleDB hypertable `vital_signs` phân vùng theo cột `time`) lưu chuỗi thời gian chỉ số sinh hiệu và cờ té ngã.
+- Ai gọi / Nơi sử dụng: `mqtt_handlers.py`, `vital_state_machine.py`, `crud_vital.py`, `aggregator.py`, `pdf_builder.py`, `excel_builder.py`.
+- Luồng dữ liệu: Thiết bị đeo tay/camera gửi gói tin sinh hiệu -> ghi bản ghi theo `(id, time)` gắn `device_id` phục vụ biểu đồ, đánh giá ngưỡng và xuất báo cáo.
+"""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

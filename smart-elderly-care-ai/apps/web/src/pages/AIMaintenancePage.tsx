@@ -1,6 +1,10 @@
-// src/pages/AIMaintenancePage.tsx
-// Phân hệ 4: Bảo trì AI (AI Model Maintenance: YOLOv8-Pose, YAMNet, MobileFaceNet, Gemini RAG)
-// ui-ux-pro-max: Glassmorphism + Dark OLED · High-density AI pipeline calibration
+/**
+ * TỔNG QUAN FILE: AIMaintenancePage.tsx (apps/web/src/pages/AIMaintenancePage.tsx)
+ * - Vai trò: Trang Bảo trì & Hiệu chuẩn Mô hình AI trên Web Admin (`YOLOv8-Pose`, `YAMNet`, `MobileFaceNet`, `Gemini RAG`):
+ *   xem trạng thái, chỉnh thanh trượt ngưỡng tin cậy (confidence threshold) nạp xuống NPU Edge Hub và chạy kiểm thử mô phỏng.
+ * - Nơi sử dụng: Route `/ai-maintenance` trên `apps/web`.
+ * - Luồng dữ liệu: Tải danh sách mô hình từ `aiApi.getModels()` -> cập nhật ngưỡng qua `aiApi.updateThreshold()`.
+ */
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -23,7 +27,11 @@ import {
 import { AIModelStatus } from '../types';
 import { aiApi } from '../services/api';
 
-// Trang quản lý trạng thái, ngưỡng phát hiện và kiểm thử mô hình AI
+/**
+ * Trang Quản lý Bảo trì Mô hình AI cho phép điều chỉnh ngưỡng tin cậy và chạy kịch bản kiểm thử mô phỏng.
+ *
+ * @returns Giao diện hiệu chuẩn và kiểm thử pipeline AI trên Edge Hub & Cloud.
+ */
 export const AIMaintenancePage: React.FC = () => {
   const [models, setModels] = useState<AIModelStatus[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -38,7 +46,9 @@ export const AIMaintenancePage: React.FC = () => {
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [testResult, setTestResult] = useState<any>(null);
 
-  // Tải danh sách mô hình AI từ máy chủ và khởi tạo bản đồ ngưỡng tin cậy ban đầu cho từng mô hình.
+  /**
+   * Tải danh sách các mô hình AI từ máy chủ và khởi tạo map ngưỡng tin cậy ban đầu theo `model.id`.
+   */
   const fetchModels = async () => {
     setLoading(true);
     // Bắt lỗi tải danh sách mô hình AI từ backend để thông báo lỗi kết nối và dừng trạng thái loading.
@@ -62,13 +72,22 @@ export const AIMaintenancePage: React.FC = () => {
     fetchModels();
   }, []);
 
-  // Hiển thị thông báo kết quả cập nhật cấu hình AI trên giao diện và tự động ẩn sau 3,5 giây.
+  /**
+   * Hiển thị thông báo kết quả cập nhật cấu hình AI trên giao diện và tự ẩn sau 3,5 giây.
+   *
+   * @param type Loại thông báo (`success` hoặc `error`).
+   * @param message Nội dung thông báo.
+   */
   const showNotice = (type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
   };
 
-  // Gửi ngưỡng tin cậy mới của mô hình AI lên NPU Edge Hub và cập nhật lại state giao diện.
+  /**
+   * Gửi ngưỡng tin cậy mới của mô hình AI xuống NPU Edge Hub và cập nhật lại state trên giao diện.
+   *
+   * @param model Mô hình AI cần nạp ngưỡng mới.
+   */
   const handleUpdateThreshold = async (model: AIModelStatus) => {
     const val = thresholds[model.id];
     // Bắt lỗi API khi nạp ngưỡng tin cậy mới vào NPU Edge Hub để thông báo cập nhật thất bại.
@@ -86,14 +105,20 @@ export const AIMaintenancePage: React.FC = () => {
     }
   };
 
-  // Chọn mô hình AI cần kiểm thử, xóa kết quả mô phỏng cũ và mở modal chạy thử nghiệm.
+  /**
+   * Mở modal chạy thử nghiệm suy luận cho mô hình AI được chọn (xóa kết quả mô phỏng cũ).
+   *
+   * @param model Mô hình AI cần kiểm thử.
+   */
   const handleOpenTest = (model: AIModelStatus) => {
     setActiveTestModel(model);
     setTestResult(null);
     setTestModalOpen(true);
   };
 
-  // Giả lập suy luận theo từng mô hình YOLO Pose, YAMNet hoặc nhận diện khuôn mặt để trả kết quả test.
+  /**
+   * Chạy kịch bản kiểm thử mô phỏng suy luận theo từng loại mô hình (YOLO-Pose, YAMNet, FaceNet hoặc RAG).
+   */
   const runSimulation = () => {
     if (!activeTestModel) return;
     setIsSimulating(true);

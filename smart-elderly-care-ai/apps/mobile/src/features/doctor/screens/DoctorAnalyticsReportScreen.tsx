@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Màn hình báo cáo và phân tích biểu đồ sinh hiệu chuỗi thời gian dành cho Bác sĩ:
+ * chọn bệnh nhân, lọc theo khoảng ngày/chỉ số và xem chi tiết từng ngày kèm tóm tắt AI.
+ */
 // DoctorAnalyticsReportScreen.tsx
 // Phân tích đồ thị y khoa chuỗi thời gian, đánh giá sức khỏe AI dành cho Bác sĩ
 // Hỗ trợ chọn bệnh nhân từ danh sách toàn bộ người cao tuổi phụ trách

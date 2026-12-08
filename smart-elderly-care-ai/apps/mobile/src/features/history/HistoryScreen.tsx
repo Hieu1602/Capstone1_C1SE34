@@ -1,23 +1,34 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HistoryScreen.tsx (apps/mobile/src/features/history)
+ * ============================================================================
+ * - Vai trò: Màn hình placeholder hiển thị Lịch sử theo 2 tab (`Sức khỏe` và `Sự kiện`).
+ * - Ai gọi / Nơi sử dụng: Khai báo trong navigator lịch sử của ứng dụng Mobile (sẵn sàng mở rộng nối API sau).
+ * - Cách hoạt động: Quản lý state `activeTab` (`'vitals' | 'incidents'`), render 2 nút chuyển tab
+ *   và khung mô tả nội dung tương ứng trong `ScrollView`.
+ */
 // HistoryScreen.tsx – Xem lại nhật ký y tế & lịch sử sự kiện
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LocalizedText } from '../../i18n/LocalizedComponents';
 
-
+/** Hai nhóm tab lịch sử hỗ trợ hiển thị trên màn hình. */
 type Tab = 'vitals' | 'incidents';
 
-// Màn hình lịch sử hiển thị hai tab theo dõi sức khỏe và sự kiện.
+/** Màn hình lịch sử tổng quan cho phép chuyển đổi giữa tab chỉ số sức khỏe và tab sự kiện. */
 export default function HistoryScreen() {
+  // Lưu tab đang được người dùng chọn ('vitals' mặc định khi mở màn hình)
   const [activeTab, setActiveTab] = useState<Tab>('vitals');
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#0F172A' }}>
+      {/* Thanh tiêu đề màn hình Lịch sử */}
       <View style={styles.header}>
         <LocalizedText style={styles.title}>Lịch sử</LocalizedText>
       </View>
 
-      {/* Tabs */}
+      {/* Thanh chuyển đổi giữa 2 tab Sức khỏe và Sự kiện */}
       <View style={styles.tabs}>
         {(['vitals', 'incidents'] as Tab[]).map((tab) => (
           <TouchableOpacity
@@ -32,6 +43,7 @@ export default function HistoryScreen() {
         ))}
       </View>
 
+      {/* Vùng nội dung chờ nối dữ liệu lịch sử thực tế từ API */}
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <LocalizedText style={styles.placeholder}>
           {activeTab === 'vitals'

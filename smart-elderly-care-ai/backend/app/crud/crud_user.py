@@ -1,5 +1,8 @@
 """
-crud_user.py – CRUD / Repository cho User model.
+TỔNG QUAN FILE: crud_user.py (crud)
+- Vai trò: Tầng truy xuất dữ liệu (CRUD Repository) cho bảng `users` (tài khoản người cao tuổi, người thân, bác sĩ và admin) kèm chuẩn hóa số điện thoại Việt Nam.
+- Ai gọi / Nơi sử dụng: Các endpoint đăng nhập/đăng ký (`auth.py`), quản trị tài khoản (`admin_users.py`) và kiểm tra phiên.
+- Luồng dữ liệu: Số điện thoại/username -> `normalize_phone` quy đổi dạng `+84`/`0`/`84` -> tìm hoặc tạo `User` với mật khẩu đã băm bcrypt.
 """
 
 from typing import Optional
@@ -14,8 +17,8 @@ from app.models.user import User
 from app.schemas.user import UserCreate
 
 
-# Chuẩn hóa chuỗi số điện thoại về định dạng chuẩn bỏ khoảng trắng và ký tự thừa
 def normalize_phone(phone: str) -> str:
+    """Chuẩn hóa chuỗi số điện thoại (loại bỏ khoảng trắng/dấu gạch, quy đổi đầu `0`/`84`/`0084` về chuẩn `+84`)."""
     value = re.sub(r"[\s().-]", "", phone or "")
     if not value:
         return ""
@@ -34,11 +37,11 @@ def normalize_phone(phone: str) -> str:
     return value
 
 
-# Lớp CRUD quản lý tài khoản người dùng, truy vấn và cập nhật thông tin
 class CRUDUser:
+    """Lớp CRUD quản lý truy vấn, tạo mới, cập nhật và xóa tài khoản người dùng (`User`)."""
 
-    # Tìm người dùng theo số điện thoại hoặc tên đăng nhập quản trị hệ thống
     async def get_by_phone(self, db: AsyncSession, phone: str) -> Optional[User]:
+        """Tìm tài khoản theo số điện thoại đa biến thể (`+84`/`0`/`84`) hoặc tên đăng nhập quản trị (`admin`/`admin123`)."""
         clean_phone = (phone or "").strip()
         # Hỗ trợ đăng nhập tài khoản quản trị hệ thống bằng username Admin123 hoặc admin
         if clean_phone.lower() in ("admin123", "admin", "root"):
@@ -84,15 +87,15 @@ class CRUDUser:
         )
         return result.scalars().first()
 
-    # Lấy danh sách toàn bộ người dùng sắp xếp theo thời gian tạo mới nhất
     async def get_all(self, db: AsyncSession) -> list[User]:
+        """Lấy toàn bộ danh sách người dùng sắp xếp theo thời gian tạo mới nhất."""
         result = await db.execute(
             select(User).options(noload(User.devices)).order_by(User.created_at.desc())
         )
         return list(result.scalars().all())
 
-    # Truy vấn một người dùng theo ID không tải kèm các quan hệ nặng
     async def get_by_id(self, db: AsyncSession, user_id) -> Optional[User]:
+        """Truy vấn thông tin một tài khoản theo `user_id` (tắt nạp các quan hệ nặng `devices`, `terminals`, `login_histories`)."""
         result = await db.execute(
             select(User)
             .options(
@@ -105,8 +108,8 @@ class CRUDUser:
         )
         return result.scalars().first()
 
-    # Tạo mới tài khoản người dùng kèm các trường chuyên môn tùy chọn của bác sĩ
     async def create(self, db: AsyncSession, obj_in: UserCreate) -> User:
+        """Tạo mới tài khoản `User` (băm mật khẩu bằng bcrypt và giữ lại CCHN/chuyên khoa/nơi công tác nếu là bác sĩ)."""
         extra_fields = {}
         for f in ("cchn_number", "specialty", "workplace"):
             if hasattr(obj_in, f) and getattr(obj_in, f) is not None:
@@ -123,12 +126,12 @@ class CRUDUser:
         await db.flush()
         return db_obj
 
-    # Lấy thông tin người dùng theo ID thông qua phương thức get_by_id
     async def get(self, db: AsyncSession, user_id) -> Optional[User]:
+        """Alias ngắn của `get_by_id` dùng lấy thông tin người dùng theo `user_id`."""
         return await self.get_by_id(db, user_id)
 
-    # Cập nhật thông tin người dùng và đồng bộ trường ngôn ngữ ưu tiên
     async def update(self, db: AsyncSession, db_obj: User, obj_in: dict) -> User:
+        """Cập nhật các trường hồ sơ của `db_obj` từ dict `obj_in` (đồng bộ thêm `preferred_language` khi đổi `language`)."""
         if isinstance(obj_in, dict):
             if "language" in obj_in and "preferred_language" not in obj_in:
                 obj_in["preferred_language"] = obj_in["language"]
@@ -139,8 +142,8 @@ class CRUDUser:
         await db.refresh(db_obj)
         return db_obj
 
-    # Xóa bản ghi người dùng theo ID khỏi cơ sở dữ liệu và trả về kết quả
     async def delete(self, db: AsyncSession, user_id) -> bool:
+        """Xóa tài khoản người dùng theo `user_id`; trả về `True` nếu tìm thấy và xóa thành công, ngược lại `False`."""
         user = await self.get_by_id(db, user_id)
         if not user:
             return False

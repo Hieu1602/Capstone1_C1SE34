@@ -1,5 +1,9 @@
-// src/services/api.ts
-// Axios API Client cho Doctor Web Portal
+/**
+ * TỔNG QUAN FILE: api.ts (apps/doctor-web/src/services)
+ * - Vai trò: Cấu hình Axios client (`api`) với Bearer JWT interceptor + header `x-client-platform: DOCTOR_WEB` và tập hợp toàn bộ module REST API cho Bác sĩ.
+ * - Ai gọi / Nơi sử dụng: Toàn bộ pages, stores (`useDoctorAuthStore`, `useDoctorDataStore`) và clinical components trên `doctor-web`.
+ * - Luồng dữ liệu: Tự đính kèm token (`seca_doctor_token`), gỡ `Content-Type` khi gửi `FormData`, tự động đẩy về `/login` khi gặp HTTP 401.
+ */
 
 import axios from 'axios';
 import {

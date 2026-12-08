@@ -1,6 +1,10 @@
-// src/pages/SecurityManagementPage.tsx
-// Quản lý bảo mật hệ thống (Security Management & System Audit Controls)
-// Theme: Sky Blue & White · Full Dual Light/Dark Support
+/**
+ * TỔNG QUAN FILE: SecurityManagementPage.tsx (apps/web/src/pages/SecurityManagementPage.tsx)
+ * - Vai trò: Trang Quản trị Bảo mật Hệ thống gồm 4 phân mục: Chính sách bảo mật (bật/tắt), Phiên đăng nhập JWT
+ *   đang hoạt động (thu hồi từ xa), Nhật ký kiểm toán (`AuditLogsTab`) và Ma trận phân quyền RBAC.
+ * - Nơi sử dụng: Route `/security` trên `apps/web`.
+ * - Luồng dữ liệu: Tải song song policies/sessions/auditLogs từ `securityApi` -> hỗ trợ cập nhật lạc quan (optimistic) kèm hoàn tác nếu lỗi.
+ */
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -28,7 +32,11 @@ import { SessionsTab } from '../components/security/SessionsTab';
 import { AuditLogsTab } from '../components/security/AuditLogsTab';
 import { RbacMatrixTab } from '../components/security/RbacMatrixTab';
 
-// Trang quản lý chính sách bảo mật, phiên đăng nhập và nhật ký kiểm tra
+/**
+ * Trang Quản lý Bảo mật Hệ thống gồm các tab Chính sách, Phiên JWT, Nhật ký kiểm toán và Ma trận RBAC.
+ *
+ * @returns Giao diện Quản trị Bảo mật trên Web Admin.
+ */
 export const SecurityManagementPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'policies' | 'sessions' | 'audit' | 'rbac'>('policies');
   const [policies, setPolicies] = useState<SecurityPolicy[]>(INITIAL_POLICIES);
@@ -45,7 +53,9 @@ export const SecurityManagementPage: React.FC = () => {
   const warningSessionsCount = sessions.filter((s) => s.status === 'warning').length;
   const displaySessions = sessionFilter === 'WARNING' ? sessions.filter((s) => s.status === 'warning') : sessions;
 
-  // Tải song song chính sách bảo mật, phiên đăng nhập và nhật ký kiểm toán rồi chuẩn hóa vào state.
+  /**
+   * Tải đồng thời danh sách chính sách bảo mật, phiên đăng nhập và nhật ký kiểm toán rồi loại bỏ bản ghi trùng ID.
+   */
   const fetchSecurityData = async () => {
     setLoading(true);
     // Tải song song dữ liệu bảo mật kèm fallback mảng rỗng từng API và đảm bảo tắt loading trong finally.
@@ -77,13 +87,22 @@ export const SecurityManagementPage: React.FC = () => {
     fetchSecurityData();
   }, []);
 
-  // Hiển thị thông báo thành công hoặc lỗi trên giao diện bảo mật và tự động ẩn sau 3,5 giây.
+  /**
+   * Hiển thị thông báo kết quả thao tác bảo mật và tự động ẩn sau 3,5 giây.
+   *
+   * @param type Loại thông báo (`success` hoặc `error`).
+   * @param message Nội dung thông báo cho quản trị viên.
+   */
   const showNotice = (type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
   };
 
-  // Kiểm tra tính bất biến trước khi bật tắt chính sách bảo mật và đồng bộ thay đổi với API.
+  /**
+   * Bật/tắt một chính sách bảo mật (chặn chính sách bất biến `is_immutable`), cập nhật lạc quan và hoàn tác nếu API lỗi.
+   *
+   * @param id Mã chính sách bảo mật cần thay đổi trạng thái.
+   */
   const handleTogglePolicy = async (id: string) => {
     const target = policies.find((p) => p.id === id);
     if (!target) return;
@@ -115,7 +134,12 @@ export const SecurityManagementPage: React.FC = () => {
     }
   };
 
-  // Xác nhận thu hồi phiên đăng nhập của người dùng rồi xóa khỏi danh sách và gọi API xử lý.
+  /**
+   * Xác nhận và thu hồi phiên đăng nhập JWT của một người dùng từ xa qua `securityApi.revokeSession`.
+   *
+   * @param id Mã phiên làm việc cần thu hồi.
+   * @param userName Tên tài khoản hiển thị trong hộp thoại xác nhận.
+   */
   const handleRevokeSession = async (id: string, userName: string) => {
     if (confirm(`Bạn có chắc chắn muốn thu hồi phiên làm việc của [${userName}]?`)) {
       const prevSessions = [...sessions];

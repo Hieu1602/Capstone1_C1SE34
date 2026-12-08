@@ -1,5 +1,9 @@
-// DoctorProfileScreen.tsx
-// Hồ sơ Bác sĩ chuyên môn, đổi ảnh đại diện, giao diện & tài khoản
+/**
+ * TỔNG QUAN FILE: DoctorProfileScreen.tsx (features/doctor/screens)
+ * - Vai trò: Màn hình hồ sơ cá nhân của bác sĩ (ảnh đại diện, thông tin chuyên môn, thống kê, cài đặt và đăng xuất).
+ * - Nơi sử dụng: Tab Hồ sơ trong luồng điều hướng dành cho bác sĩ trên ứng dụng Mobile.
+ * - Luồng dữ liệu: Đọc hồ sơ đã lưu và tải thống kê tổng quan từ API/storage -> cho phép chỉnh sửa thông tin, đổi giao diện hoặc đăng xuất.
+ */
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -33,7 +37,10 @@ import {
 
 export type { DoctorProfileInfo };
 
-// Màn hình hồ sơ cá nhân, cài đặt giao diện và đăng xuất của bác sĩ
+/**
+ * Màn hình hồ sơ cá nhân của bác sĩ hiển thị thông tin chuyên môn, thống kê hoạt động và truy cập phần cài đặt tài khoản.
+ * @param props Props chứa đối tượng `navigation` để điều hướng giữa các màn hình.
+ */
 export default function DoctorProfileScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const { isDarkMode, colors, toggleTheme } = useTheme();
@@ -79,6 +86,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [certificateModalVisible, setCertificateModalVisible] = useState(false);
 
+  /** Tải các số liệu thống kê tổng quan (bệnh nhân, lịch hẹn, cảnh báo) cho hồ sơ bác sĩ. */
   const fetchDoctorStats = useCallback(async () => {
     // Gọi song song API lấy số lượng bệnh nhân và lịch hẹn bằng allSettled, giữ nguyên số cũ nếu gặp lỗi mạng.
     try {
@@ -104,6 +112,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
     fetchDoctorStats();
   }, [fetchDoctorStats]);
 
+  /** Nạp thông tin hồ sơ bác sĩ đã lưu từ bộ nhớ cục bộ hoặc đồng bộ lại từ API. */
   const loadSavedProfile = useCallback(async () => {
     let loadedFromBackend = false;
     let serverAvatar: string | null = null;

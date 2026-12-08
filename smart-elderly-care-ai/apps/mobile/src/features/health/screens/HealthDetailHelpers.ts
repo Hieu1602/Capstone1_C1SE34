@@ -1,7 +1,20 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HealthDetailHelpers.ts (apps/mobile/src/features/health/screens)
+ * ============================================================================
+ * - Vai trò: Tập hợp các hàm thuần tính toán dữ liệu và ánh xạ thiết bị cho màn hình `HealthDetailScreen`.
+ * - Ai gọi / Nơi sử dụng: `HealthDetailScreen.tsx`.
+ * - Các nhóm hàm chính:
+ *   1. Chuẩn hóa & ánh xạ vòng đeo tay 1-1: `normalizeStr`, `isSmartbandDevice`, `findAssignedBand`.
+ *   2. Trạng thái & tùy chọn ngày: `buildDateOptions`, `computeBandDisplayStatus`.
+ *   3. Tiền xử lý & tìm mốc tua timeline: `parseDayVitals`, `findClosestVital` (lệch <= ±180p, nối gói live <= 2p).
+ *   4. Tổng hợp biểu đồ & trung bình: `buildChartDataForDay` (giới hạn <= 30 điểm), `computeDailyAvgHR`,
+ *      `computeWeekData`, `computeDailySteps`.
+ */
 // Cung cấp các hàm tiện ích chuẩn hóa tiếng Việt, ghép đúng vòng đeo tay theo bệnh nhân và xử lý dữ liệu ngày.
 import { formatDateYMD, getTodayStr } from '../components/health/useHealthTabConfig';
 
-// Chuẩn hóa tên (bỏ dấu tiếng Việt, chữ thường)
+/** Chuẩn hóa chuỗi tiếng Việt về chữ thường không dấu (chuyển `đ -> d`) để đối chiếu tên người đeo. */
 export function normalizeStr(s: any) {
   return String(s || '')
     .trim()
@@ -11,7 +24,7 @@ export function normalizeStr(s: any) {
     .replace(/đ/g, 'd');
 }
 
-// Kiểm tra phần cứng Smartband / Watch
+/** Kiểm tra một thiết bị IoT có phải vòng đeo tay thông minh / smartwatch không dựa theo type, icon và tên. */
 export function isSmartbandDevice(d: any) {
   if (!d) return false;
   const type = String(d.type || '').toLowerCase();
@@ -34,8 +47,10 @@ export function isSmartbandDevice(d: any) {
   );
 }
 
-// Thiết bị vòng tay được gán cho người cao tuổi này (nếu có)
-// BẮT BUỘC: 1 đồng hồ chỉ kết nối với 1 cụ duy nhất. Cụ chưa gán vòng -> null
+/**
+ * Xác định duy nhất vòng đeo tay BLE được gán cho bệnh nhân đang chọn (ưu tiên `elderly_id`, sau đó `wearer_name`,
+ * cuối cùng chỉ fallback cho người cao tuổi đầu tiên nếu vòng chưa gán tên/ID để tránh trộn dữ liệu giữa các cụ).
+ */
 export function findAssignedBand(
   iotDevices: any[],
   selectedPatientId: any,
@@ -78,7 +93,7 @@ export function findAssignedBand(
   return null;
 }
 
-// Tạo danh sách 4 lựa chọn ngày gần nhất cho bộ lọc dữ liệu sức khỏe.
+/** Tạo 4 chip chọn ngày nhanh gần nhất (Hôm nay, Hôm qua, 2 ngày trước, 3 ngày trước) theo `YYYY-MM-DD`. */
 export function buildDateOptions() {
   const today = new Date();
   const yesterday = new Date(Date.now() - 86400000);
@@ -93,7 +108,7 @@ export function buildDateOptions() {
   ];
 }
 
-// Xác định trạng thái kết nối, mức pin hiển thị và cảnh báo ngã của vòng tay.
+/** Tính trạng thái khớp luồng WebSocket hiện tại, chuỗi hiển thị % pin và cờ phát hiện té ngã từ vòng tay. */
 export function computeBandDisplayStatus(assignedBand: any, currentVitals: any) {
   const isCurrentMatching = Boolean(
     assignedBand &&
@@ -113,7 +128,7 @@ export function computeBandDisplayStatus(assignedBand: any, currentVitals: any) 
   return { isCurrentMatching, batteryDisplay, isFallDetected };
 }
 
-// Tiền xử lý thời gian (phút trong ngày) một lần duy nhất khi danh sách dayVitals thay đổi
+/** Tiền xử lý mảng bản ghi trong ngày một lần để gắn sẵn `_minutes` (0..1439) và nhãn `_label` (`HH:MM`). */
 export function parseDayVitals(dayVitals: any[]) {
   if (!dayVitals || dayVitals.length === 0) return [];
   return dayVitals.map((v) => {
@@ -128,7 +143,10 @@ export function parseDayVitals(dayVitals: any[]) {
   });
 }
 
-// Tìm mốc đo gần nhất với giờ tua (chỉ so khớp số phút nguyên đã tiền xử lý)
+/**
+ * Tìm bản ghi sinh hiệu gần nhất với mốc phút đang tua (`scrubberMinutes`), giới hạn trong cửa sổ ±180 phút;
+ * tự động ghép/bổ sung bản tin WebSocket trực tiếp nếu bản tin còn mới dưới 2 phút.
+ */
 export function findClosestVital(
   parsedDayVitals: any[],
   scrubberMinutes: number,
@@ -205,7 +223,7 @@ export function findClosestVital(
   return best;
 }
 
-// Dữ liệu biểu đồ động theo ngày được chọn (giới hạn tối đa 30 điểm để 60fps mượt mà)
+/** Lấy mẫu đều tối đa 30 điểm dữ liệu trong ngày để vẽ biểu đồ đường mượt (60fps) và luôn giữ điểm cuối. */
 export function buildChartDataForDay(parsedDayVitals: any[]) {
   if (!parsedDayVitals || parsedDayVitals.length === 0) return [];
 
@@ -230,7 +248,7 @@ export function buildChartDataForDay(parsedDayVitals: any[]) {
   }));
 }
 
-// Tính nhịp tim trung bình trong ngày từ danh sách bản ghi sinh hiệu hợp lệ.
+/** Tính nhịp tim trung bình trong ngày (bpm) từ các bản ghi có `heart_rate` dạng số. */
 export function computeDailyAvgHR(dayVitals: any[]) {
   if (!dayVitals || dayVitals.length === 0) return '--';
   const valid = dayVitals.filter((v) => typeof v.heart_rate === 'number');
@@ -239,7 +257,7 @@ export function computeDailyAvgHR(dayVitals: any[]) {
   return `${Math.round(sum / valid.length)} bpm`;
 }
 
-// Tổng hợp giá trị trung bình nhịp tim, SpO2 và bước chân từ dữ liệu tuần.
+/** Tổng hợp chỉ số trung bình Nhịp tim, SpO2, Bước chân và mảng điểm biểu đồ cho chế độ xem 7/30 ngày. */
 export function computeWeekData(rangeVitals: any[]) {
   const list = rangeVitals && Array.isArray(rangeVitals) && rangeVitals.length > 0 ? rangeVitals : [];
   const validHR = list.map((v) => v.heartRate ?? v.heart_rate).filter((h) => typeof h === 'number' && h > 0);
@@ -269,7 +287,7 @@ export function computeWeekData(rangeVitals: any[]) {
   return { avgHR, avgSpO2, avgSteps, chart };
 }
 
-// Tính tổng số bước chân trong ngày kết hợp lịch sử và dữ liệu trực tiếp.
+/** Tính số bước chân cao nhất trong ngày (lấy `max` giữa lịch sử ngày và giá trị realtime hôm nay từ đúng vòng tay). */
 export function computeDailySteps(dayVitals: any[], selectedDate: string, assignedBand: any, currentVitals: any) {
   const dayStepValues = (dayVitals || [])
     .map((v: any) => v?.steps)

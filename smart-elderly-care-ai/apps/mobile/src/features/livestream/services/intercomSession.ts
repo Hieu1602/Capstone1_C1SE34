@@ -1,26 +1,67 @@
 /**
- * Quản lý một phiên WebRTC audio: SDP/ICE, track mic/loa, hủy tác vụ và giới hạn thời gian.
+ * ============================================================================
+ * TỔNG QUAN FILE: intercomSession.ts (apps/mobile/src/features/livestream/services/intercomSession.ts)
+ * ============================================================================
+ * - Vai trò: Bộ điều phối (state machine) quản lý vòng đời trọn vẹn của một phiên âm thanh WebRTC
+ *   giữa ứng dụng và camera giám sát (bao gồm nghe 1 chiều và đàm thoại 2 chiều).
+ * - Ai gọi / Nơi sử dụng:
+ *   + Custom hook `useCameraIntercom.ts` tạo `new IntercomSession(...)`, gọi `start()`,
+ *     `setMicEnabled()`, `setSpeakerEnabled()`, `setSpeakerVolume()` và `close()`.
+ *   + `intercomPlatform.ts` (Native) và `intercomPlatform.web.ts` (Web) triển khai interface `IntercomPlatform`
+ *     để cung cấp peer/microphone/loa phù hợp từng nền tảng.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. `start()`: Chuyển state sang `"connecting"`, đặt timeout 30s; nếu `mode === "talk"` thì xin mic
+ *      (nhưng tạm tắt track cho tới khi kết nối hoàn tất).
+ *   2. Tạo peer WebRTC, lắng nghe trạng thái kết nối (`connectionstatechange`, `iceconnectionstatechange`)
+ *      và luồng tiếng từ camera (`track`).
+ *   3. Đăng ký transceiver nhận (`recvonly`) trước transceiver gửi (`sendonly`) để tương thích go2rtc/Tapo,
+ *      tạo SDP offer, gom ICE candidate (`gatherIce`), trao đổi SDP qua `exchange()` và gắn SDP answer.
+ *   4. Khi peer chuyển sang `"connected"`, bật mic theo ý định UI (`micEnabled`), phát `"connected"` và đặt
+ *      giới hạn tự ngắt cuộc gọi sau 5 phút (`300000ms`) tránh giữ micro vô thời hạn.
+ *   5. `close()` / `fail()`: Hủy request HTTP qua `AbortController`, xóa mọi timer, dừng track mic/loa và đóng peer.
+ * ============================================================================
  */
+
+/** Chế độ phiên âm thanh: `"listen"` (chỉ nghe camera) hoặc `"talk"` (nghe + nói 2 chiều). */
 export type IntercomMode = "listen" | "talk";
+
+/** Trạng thái kết nối WebRTC hiện tại của phiên âm thanh dùng để đồng bộ giao diện. */
 export type IntercomState = "idle" | "connecting" | "connected" | "error";
 
+/**
+ * Giao diện trừu tượng hóa phần cứng âm thanh và WebRTC theo từng nền tảng (Native vs Web),
+ * giúp `IntercomSession` dùng chung một logic signaling cho cả Mobile và Trình duyệt.
+ */
 export interface IntercomPlatform {
+    /** Tạo một `RTCPeerConnection` mới để trao đổi SDP/ICE với server camera. */
     createPeer: () => RTCPeerConnection;
+    /** Xin quyền và trả về luồng âm thanh thu từ microphone của thiết bị. */
     getMicrophone: () => Promise<MediaStream>;
+    /** Phát track âm thanh nhận từ camera (tạo thẻ `<audio>` trên Web hoặc route ra loa ngoài trên Native). */
     playRemote: (track: MediaStreamTrack) => void;
+    /** Tắt hoặc bật tiếng phát lại ở tầng nền tảng (`true` = tắt tiếng). */
     mutePlayback: (muted: boolean) => void;
+    /** Tùy chọn chỉnh âm lượng phát lại chuẩn hóa `0..1` (hiện chủ yếu dùng cho `<audio>` trên Web). */
     setPlaybackVolume?: (volume: number) => void;
+    /** Dừng phát audio và giải phóng/khôi phục cấu hình âm thanh nền tảng khi đóng phiên. */
     closePlayback: () => void;
 }
 
+/** Cấu hình đầu vào truyền vào hàm khởi tạo `IntercomSession`. */
 interface Options {
+    /** Chế độ mở phiên (`"listen"` hoặc `"talk"`). */
     mode: IntercomMode;
+    /** Adapter nền tảng Native hoặc Web. */
     platform: IntercomPlatform;
+    /** Hàm callback gửi SDP Offer lên backend/go2rtc và trả về SDP Answer (có gắn `AbortSignal` để hủy). */
     exchange: (sdp: string, signal: AbortSignal) => Promise<string>;
+    /** Hàm callback thông báo khi trạng thái kết nối thay đổi hoặc phát sinh lỗi. */
     onState: (state: IntercomState, error?: unknown) => void;
 }
 
-/** Một phiên audio sở hữu toàn bộ peer, mic, timer và request đang chạy. */
+/**
+ * Một phiên âm thanh WebRTC độc lập, sở hữu trọn vẹn peer, microphone stream, các timer và request signaling đang chạy.
+ */
 export class IntercomSession {
     // Kết nối WebRTC duy nhất của phiên.
     private peer: RTCPeerConnection | null = null;
@@ -49,20 +90,23 @@ export class IntercomSession {
 
     /**
      * Lưu cấu hình một phiên audio chưa khởi động.
-     * @param options - Chế độ nghe/nói, adapter, hàm trao đổi SDP và callback trạng thái.
-     * @returns Đối tượng session; chưa mở mic hoặc kết nối.
+     * @param options - Chế độ nghe/nói, adapter nền tảng, hàm trao đổi SDP và callback trạng thái.
+     * @returns Đối tượng session mới; chưa mở mic hay tạo kết nối cho đến khi gọi `start()`.
      */
     constructor(private options: Options) {}
 
     /**
-     * Xin mic nếu cần, tạo peer và thương lượng audio với camera.
-     * @returns Promise hoàn tất bước signaling; trạng thái connected đến từ sự kiện peer.
-     * @remarks Tác động: Đăng ký listener/timer, gọi signaling; lỗi đóng phiên và báo qua onState.
+     * Xin quyền mic nếu ở chế độ nói, tạo peer WebRTC và thương lượng SDP/ICE với camera.
+     *
+     * @returns Promise hoàn tất bước signaling; sự kiện chuyển sang `"connected"` sẽ kích hoạt qua listener của peer.
+     * @remarks Tác động: Đăng ký listener/timer, gọi HTTP signaling; nếu có lỗi sẽ tự dọn phiên và báo qua `onState("error", err)`.
      */
     async start() {
+        // Chặn gọi start() trùng lặp hoặc gọi sau khi phiên đã bị đóng
         if (this.closed || this.started) return;
         this.started = true;
         this.options.onState("connecting");
+        // Đặt giới hạn 30 giây cho toàn bộ quá trình thiết lập kết nối; quá hạn sẽ báo lỗi cổng WebRTC 8555
         this.timeout = setTimeout(
             () =>
                 this.fail(
@@ -75,22 +119,29 @@ export class IntercomSession {
         // Thiết lập luồng mic, ICE, SDP với camera và gọi fail để dọn phiên nếu đàm thoại lỗi
         try {
             const platform = this.options.platform;
+            // Chỉ xin quyền microphone khi phiên cần truyền tiếng nói 2 chiều ("talk")
             if (this.options.mode === "talk") {
                 const stream = await platform.getMicrophone();
+                // Nếu người dùng đóng phiên trong lúc đang hiện hộp thoại xin quyền mic -> dừng track ngay lập tức
                 if (this.closed) {
                     stream.getTracks().forEach((track) => track.stop());
                     return;
                 }
                 this.microphone = stream;
+                // Tạm tắt thu mic cho đến khi WebRTC peer chuyển sang trạng thái connected
                 stream.getAudioTracks().forEach((track) => {
                     track.enabled = false;
                 });
             }
+            // Kiểm tra lại cờ đóng trước khi tạo peer mới
             if (this.closed) return;
             // Kết nối WebRTC duy nhất của phiên.
             const peer = platform.createPeer();
             this.peer = peer;
-            // Đánh dấu phiên đàm thoại đã kết nối, bật mic và đặt giới hạn tự ngắt sau 5 phút
+            /**
+             * Đánh dấu phiên đàm thoại đã kết nối thành công, áp dụng trạng thái mic đang chờ
+             * và đặt bộ đếm tự ngắt sau 5 phút (300.000ms) để tránh chiếm dụng mic/kênh camera vô thời hạn.
+             */
             const markConnected = () => {
                 if (this.closed || this.connected) return;
                 this.connected = true;
@@ -109,6 +160,7 @@ export class IntercomSession {
                 );
             };
 
+            // Lắng nghe thay đổi trạng thái chung của peer (chuẩn WebRTC mới)
             peer.addEventListener("connectionstatechange", () => {
                 if (this.closed) return;
                 if (peer.connectionState === "connected") {
@@ -122,6 +174,7 @@ export class IntercomSession {
                 }
             });
 
+            // Lắng nghe thêm trạng thái ICE (một số bản react-native-webrtc chỉ bắn sự kiện này thay cho connectionstatechange)
             peer.addEventListener("iceconnectionstatechange", () => {
                 if (this.closed) return;
                 if (
@@ -137,6 +190,7 @@ export class IntercomSession {
                     this.fail(new Error("Kết nối âm thanh đã bị ngắt."));
                 }
             });
+            // Khi nhận được remote audio track từ camera -> áp dụng trạng thái loa/âm lượng hiện tại và kích hoạt phát
             peer.addEventListener("track", (event) => {
                 if (this.closed) {
                     event.track.stop();
@@ -144,29 +198,33 @@ export class IntercomSession {
                 }
                 this.remoteTracks.push(event.track);
                 event.track.enabled = this.speakerEnabled;
+                // Áp dụng âm lượng qua phương thức nội bộ _setVolume nếu react-native-webrtc hỗ trợ
                 (event.track as { _setVolume?: (v: number) => void })._setVolume?.(this.speakerVolume);
                 platform.playRemote(event.track);
                 platform.mutePlayback(!this.speakerEnabled);
                 platform.setPlaybackVolume?.(this.speakerVolume);
             });
-            // Mở preview trước để go2rtc dành kết nối Tapo thứ hai cho backchannel.
+            // Mở transceiver nhận (preview) trước để go2rtc dành kết nối Tapo thứ hai cho backchannel gửi mic.
             peer.addTransceiver("audio", { direction: "recvonly" });
             this.microphone
                 ?.getAudioTracks()
                 .forEach((track) =>
                     peer.addTransceiver(track, { direction: "sendonly" }),
                 );
+            // Tạo SDP Offer cục bộ và gắn làm LocalDescription
             await peer.setLocalDescription(await peer.createOffer());
             if (this.closed) return;
+            // Chờ gom các địa chỉ mạng (ICE candidate) để nhúng thẳng vào SDP gửi qua 1 HTTP request duy nhất
             await this.gatherIce(peer);
             if (this.closed) return;
+            // Gửi SDP Offer lên backend/go2rtc và nhận về SDP Answer từ camera
             const answer = await this.options.exchange(
                 peer.localDescription!.sdp,
                 this.abort.signal,
             );
             if (this.closed) return;
             await peer.setRemoteDescription({ type: "answer", sdp: answer });
-            // Không báo thành công nếu camera từ chối kênh gửi microphone.
+            // Không báo thành công nếu camera từ chối kênh gửi microphone (phải có section m=audio hợp lệ với recvonly/sendrecv).
             if (
                 this.options.mode === "talk" &&
                 !answer
@@ -182,28 +240,32 @@ export class IntercomSession {
                 );
             }
         } catch (error) {
+            // Chỉ báo lỗi nếu phiên chưa bị chủ động đóng bởi người dùng
             if (!this.closed) this.fail(error);
         }
     }
 
     /**
-     * Ghi nhận yêu cầu truyền mic và áp dụng khi peer đã kết nối.
-     * @param enabled - true để cho phép truyền local audio track.
+     * Ghi nhận ý định truyền mic của người dùng và chỉ bật track khi peer đã kết nối thành công.
+     *
+     * @param enabled - `true` để cho phép truyền local audio track từ mic lên camera.
      * @returns Không có giá trị trả về.
-     * @remarks Tác động: Thay trạng thái enabled của track; không tự xin quyền mic.
+     * @remarks Tác động: Thay trạng thái `enabled` của các track mic; không tự xin quyền mic mới.
      */
     setMicEnabled(enabled: boolean) {
         this.micEnabled = enabled;
         this.microphone?.getAudioTracks().forEach((track) => {
+            // Chỉ mở mic thực tế khi UI muốn bật, peer đã kết nối và phiên chưa đóng
             track.enabled = enabled && this.connected && !this.closed;
         });
     }
 
     /**
-     * Áp dụng yêu cầu nghe cho remote track và adapter phát âm.
-     * @param enabled - true để nghe audio từ camera.
+     * Áp dụng yêu cầu bật/tắt nghe âm thanh camera cho các remote track và adapter phát âm.
+     *
+     * @param enabled - `true` để nghe tiếng từ camera, `false` để tắt tiếng.
      * @returns Không có giá trị trả về.
-     * @remarks Tác động: Thay enabled của remote track và trạng thái tắt tiếng của adapter.
+     * @remarks Tác động: Cập nhật `track.enabled` cho toàn bộ remote track và gọi `mutePlayback`.
      */
     setSpeakerEnabled(enabled: boolean) {
         this.speakerEnabled = enabled;
@@ -214,8 +276,9 @@ export class IntercomSession {
     }
 
     /**
-     * Điều chỉnh âm lượng phát lại (0..1) cho remote track và adapter.
-     * @param volume - Mức âm lượng chuẩn hóa từ 0 đến 1.
+     * Điều chỉnh âm lượng phát lại (0..1) cho toàn bộ remote track và adapter nền tảng.
+     *
+     * @param volume - Mức âm lượng chuẩn hóa từ `0` đến `1` (tự động kẹp biên nếu vượt quá).
      */
     setSpeakerVolume(volume: number) {
         const clamped = Math.max(0, Math.min(1, volume));
@@ -227,9 +290,10 @@ export class IntercomSession {
     }
 
     /**
-     * Đóng phiên một lần và giải phóng toàn bộ tài nguyên audio.
+     * Đóng phiên an toàn đúng một lần và giải phóng toàn bộ tài nguyên WebRTC/audio.
+     *
      * @returns Không có giá trị trả về.
-     * @remarks Tác động: Hủy request SDP, timer, track, peer và phần tử phát; không tự phát sự kiện lỗi.
+     * @remarks Tác động: Hủy request SDP đang bay, xóa timer, dừng track mic/remote, đóng peer và đóng loa; không gọi `onState("error")`.
      */
     close() {
         if (this.closed) return;
@@ -244,10 +308,11 @@ export class IntercomSession {
     }
 
     /**
-     * Dọn phiên lỗi rồi thông báo nguyên nhân cho hook.
-     * @param error - Lỗi kết nối, timeout hoặc signaling.
+     * Dọn phiên khi gặp sự cố rồi thông báo nguyên nhân lỗi ra ngoài cho hook.
+     *
+     * @param error - Đối tượng lỗi kết nối, timeout hoặc signaling.
      * @returns Không có giá trị trả về.
-     * @remarks Tác động: Đóng tài nguyên và gọi onState với trạng thái error.
+     * @remarks Tác động: Gọi `close()` giải phóng tài nguyên rồi kích hoạt `onState("error", error)`.
      */
     private fail(error: unknown) {
         this.close();
@@ -255,21 +320,22 @@ export class IntercomSession {
     }
 
     /**
-     * Chờ gom đủ ICE candidate để gửi SDP bằng một request HTTP.
-     * @param peer - Peer đang gom địa chỉ kết nối.
-     * @returns Promise hoàn tất khi ICE complete; bị reject nếu hủy hoặc quá hạn.
-     * @remarks Tác động: Tạo listener và timer tạm, dọn cả hai khi kết thúc.
+     * Chờ gom đủ ICE candidate để nhúng vào SDP Offer, giúp gửi toàn bộ bằng một HTTP request duy nhất (không dùng trickle ICE).
+     *
+     * @param peer - Kết nối `RTCPeerConnection` đang ở trạng thái thu thập ICE candidate.
+     * @returns Promise hoàn tất khi ICE xong hoặc đủ candidate ổn định; bị reject nếu phiên bị hủy hoặc quá 10 giây.
+     * @remarks Tác động: Đăng ký listener và timer tạm trên peer, tự động tháo gỡ sạch sẽ khi xong.
      */
     private gatherIce(peer: RTCPeerConnection): Promise<void> {
+        // Trả về ngay nếu ICE đã thu thập xong trước khi đăng ký listener
         if (peer.iceGatheringState === "complete") return Promise.resolve();
         return new Promise((resolve, reject) => {
-            /**
-             * Kết thúc bước gom ICE và dọn các listener/timer tạm.
-             * @param error - Có lỗi thì reject; bỏ trống để resolve.
-             * @returns Không có giá trị trả về.
-             */
+            // Timer ngắn 800ms sau khi có candidate đầu tiên để không bị kẹt chờ interface mạng chậm/ảo
             let settleTimer: ReturnType<typeof setTimeout> | undefined;
-            // Dọn toàn bộ timer, listener ICE và tín hiệu abort trước khi resolve hoặc reject kết nối
+            /**
+             * Kết thúc bước gom ICE và dọn toàn bộ timer, listener trên peer và tín hiệu abort.
+             * @param error - Truyền Error nếu muốn reject Promise; bỏ trống để resolve thành công.
+             */
             const finish = (error?: Error) => {
                 clearTimeout(timer);
                 clearTimeout(settleTimer);
@@ -280,13 +346,15 @@ export class IntercomSession {
                 else resolve();
             };
             /**
-             * Kiểm tra sự kiện ICE và kết thúc khi đã gom xong candidate.
-             * @returns Không có giá trị trả về.
+             * Kiểm tra sự kiện thay đổi trạng thái ICE và hoàn tất ngay khi đạt `"complete"`.
              */
             const changed = () => {
                 if (peer.iceGatheringState === "complete") finish();
             };
-            // Hoàn tất thu thập ICE ngay khi hết candidate hoặc đặt timeout 800ms tránh chờ quá lâu
+            /**
+             * Xử lý từng ICE candidate sinh ra: nếu `candidate` rỗng nghĩa là đã hết danh sách;
+             * nếu có candidate đầu tiên thì đặt mốc chờ tối đa 800ms để chốt SDP sớm.
+             */
             const onCandidate = (event: Event & { candidate?: unknown }) => {
                 if (!event.candidate) {
                     finish();
@@ -297,11 +365,11 @@ export class IntercomSession {
                 }
             };
             /**
-             * Chuyển tín hiệu hủy phiên thành lỗi của bước gom ICE.
-             * @returns Không có giá trị trả về.
+             * Chuyển tín hiệu hủy phiên (`AbortSignal`) thành lỗi để ngắt bước gom ICE ngay lập tức.
              */
             const cancelled = () =>
                 finish(new Error("Đã hủy kết nối âm thanh."));
+            // Giới hạn tối đa 10 giây cho việc thu thập ICE candidate
             const timer = setTimeout(
                 () =>
                     finish(new Error("Không lấy được địa chỉ kết nối WebRTC.")),
@@ -312,6 +380,7 @@ export class IntercomSession {
             this.abort.signal.addEventListener("abort", cancelled, {
                 once: true,
             });
+            // Kiểm tra ngay lúc đăng ký phòng trường hợp abort hoặc complete xảy ra đồng thời
             if (this.abort.signal.aborted) cancelled();
             else changed();
         });

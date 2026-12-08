@@ -1,5 +1,9 @@
-// src/components/layout/navbarNotifications.ts
-// Helpers tải và chuẩn hóa danh sách thông báo cho DoctorNavbar (tái sử dụng hằng số từ notificationBuilder)
+/**
+ * TỔNG QUAN FILE: navbarNotifications.ts (apps/doctor-web/src/components/layout)
+ * - Vai trò: Hàm helper tải song song và chuẩn hóa luồng thông báo cho thanh điều hướng `DoctorNavbar` (thông báo Admin, cảnh báo sức khỏe, lời mời gia đình, lịch khám).
+ * - Ai gọi / Nơi sử dụng: `DoctorNavbar` trong `apps/doctor-web`.
+ * - Luồng dữ liệu: Gọi `Promise.allSettled` tới `incidentsApi`, `doctorApi`, `householdApi`, `systemNotificationsApi` -> lọc chống nhiễu thiết bị và ánh xạ thành `UnifiedNotification[]`.
+ */
 
 import { doctorApi, householdApi, incidentsApi, systemNotificationsApi } from '../../services/api';
 import type { Incident, AppointmentItem, DoctorPatientCard, SystemNotification } from '../../types';
@@ -15,7 +19,7 @@ import {
 import { appointmentDeepLink, extractAppointmentId, isAppointmentOverdue } from '../../utils/appointmentHelpers';
 import { toLocalYMD } from '../../utils/dateFilter';
 
-// Định dạng thời gian hiển thị ngắn gọn trên thanh thông báo theo hôm nay hoặc ngày giờ.
+/** Định dạng mốc thời gian ngắn gọn cho item chuông thông báo trên Navbar (`Hôm nay, HH:mm` hoặc `D/M lúc HH:mm`). */
 function formatNavbarDate(dateStr?: string): string {
   if (!dateStr) return 'Vừa xong';
   // Parse ngày giờ thông báo theo múi giờ cục bộ và trả về 'Vừa xong' nếu chuỗi lỗi
@@ -32,7 +36,11 @@ function formatNavbarDate(dateStr?: string): string {
   }
 }
 
-// Tải song song và tổng hợp thông báo hệ thống, sự cố, lịch khám cho bác sĩ.
+/**
+ * Tải song song các nguồn thông báo và tổng hợp thành danh sách chuẩn hóa `UnifiedNotification[]` hiển thị trên `DoctorNavbar`.
+ *
+ * @param doctorUserId - ID bác sĩ hiện tại (tùy chọn, dùng để lọc lời mời/sự kiện liên quan).
+ */
 export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Promise<UnifiedNotification[]> {
   const [incRes, patRes, aptRes, , sysRes] = await Promise.allSettled([
     incidentsApi.list(undefined, 100),

@@ -1,7 +1,15 @@
-// ==============================================================================
-// TỆP: HouseDetailScreen.tsx
-// PHÂN HỆ: Màn hình Quản lý Không gian Nhà & Phân quyền Thành viên Gia đình
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: HouseDetailScreen.tsx
+ * - Vai trò: Màn hình Quản lý Không gian Nhà & Phân quyền Thành viên Gia đình.
+ * - Ai gọi / Nơi sử dụng: Được đăng ký trong Navigator ứng dụng, người dùng mở từ trang chủ, màn hình cài đặt nhà hoặc từ `HouseInviteScreen`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Đọc thông tin nhà từ `useVitalStore`, thông tin tài khoản/quyền hiện tại từ `useAuthStore` và giao diện sáng/tối từ `useTheme`.
+ *   + Mỗi lần màn hình được focus (`useFocusEffect`) hoặc nhận sự kiện `ALERT_NEW` liên quan thành viên qua `alertsWS`, tự động gọi `householdApi.getMembers` để đồng bộ danh sách thành viên.
+ *   + Phân nhánh giao diện theo trạng thái `hasLinkedHouse`:
+ *     - Nếu đã thuộc một căn nhà: hiển thị banner quyền hạn, danh sách thành viên (`HouseMemberRow`), lối vào mời thành viên mới (nếu là Chủ hộ) và liên kết sang trang quản lý phòng/thiết bị.
+ *     - Nếu chưa liên kết căn nhà nào: hiển thị trạng thái trống kèm nút làm mới kiểm tra lại và nút nhập mã mời tham gia nhà (`HouseJoinCodeModal`).
+ *   + Điều phối 6 Modal con (phân quyền/xóa thành viên, luồng mời 2 bước, mời qua SĐT, chia sẻ mã mời, sửa tên/địa chỉ nhà, nhập mã tham gia) cùng hệ thống Toast nổi.
+ */
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -37,11 +45,18 @@ import {
   generateHouseInviteCode30m,
 } from '../components/house';
 
-// Màn hình xem và chỉnh sửa thông tin nhà, quản lý thành viên và quyền hạn.
+/**
+ * Màn hình xem và chỉnh sửa thông tin nhà, quản lý danh sách thành viên và các quyền hạn chi tiết.
+ * @param props.navigation - Đối tượng điều hướng React Navigation.
+ * @param props.route - Thông tin route và tham số truyền vào màn hình (ví dụ `route.params.from`).
+ */
 export default function HouseDetailScreen({ navigation, route }: any) {
+  // Lấy thông tin căn nhà hiện tại và các hàm cập nhật/tải lại nhà từ Zustand store
   const { house, updateHouseAddress, updateHouseInfo, fetchHouseFromBackend } = useVitalStore();
+  // Lấy thông tin tài khoản, ID hộ gia đình và quyền hiện hành của người dùng đang đăng nhập
   const { full_name, userName, phone_number, userPhone, household_id, role, userRole, permissions, userId, user_id } = useAuthStore();
   const { isDarkMode } = useTheme();
+  // Chuẩn hóa user ID vì dữ liệu auth có thể trả về dạng camelCase hoặc snake_case
   const currentUserId = userId || user_id;
 
   // State chỉnh sửa tên nhà & địa chỉ
@@ -87,8 +102,10 @@ export default function HouseDetailScreen({ navigation, route }: any) {
   const [isDeletingMember, setIsDeletingMember] = useState(false);
   const [isAddingMember, setIsAddingMember] = useState(false);
 
+  // State lưu thông báo toast toàn màn hình (thành công hoặc lỗi)
   const [toastInfo, setToastInfo] = useState<{ message: string; type?: 'success' | 'error' } | null>(null);
 
+  // Xác định người dùng đã thuộc về một căn nhà hợp lệ hay chưa dựa trên ID hộ, dữ liệu nhà hoặc quyền OWNER
   const hasLinkedHouse = Boolean(
     household_id ||
     (house?.id && house?.hasHouse !== false && house?.name && house.name.trim() !== '') ||
@@ -96,6 +113,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     permissions?.is_owner === true
   );
 
+  // Xác định người dùng hiện tại có phải Chủ hộ hay không (dựa vào role hệ thống, cờ permissions hoặc đối chiếu trong danh sách thành viên)
   const isCurrentUserOwner =
     hasLinkedHouse &&
     (userRole === 'admin' ||
@@ -183,6 +201,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
 
 
 
+  // Tạo bản ghi thành viên mặc định để hiển thị khi danh sách từ API trống
   const getFallbackMember = useCallback(() => [
     {
       id: 'member-default-id',
@@ -201,8 +220,10 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     },
   ], [full_name, userName, phone_number, userPhone]);
 
+  // Cờ đang kéo để làm mới danh sách thành viên và dữ liệu nhà (pull-to-refresh)
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // Tải danh sách thành viên và quyền hạn của hộ gia đình hiện tại
   const loadMembers = useCallback(async () => {
     // Bắt lỗi API tải danh sách thành viên nhà để fallback về mảng rỗng và luôn tắt trạng thái loading.
     try {
@@ -235,6 +256,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     }
   };
 
+  // Tự động tải lại danh sách thành viên mỗi khi màn hình được focus (quay lại từ màn hình khác)
   useFocusEffect(
     useCallback(() => {
       loadMembers();
@@ -264,14 +286,20 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     };
   }, [loadMembers]);
 
-  // Kiểm tra quyền chủ hộ và chặn thao tác trên chính chủ hộ trước khi mở modal xử lý thành viên.
+  /**
+   * Mở modal xử lý thành viên khi người dùng chạm vào một dòng thành viên.
+   * Chỉ Chủ hộ mới có quyền thao tác, đồng thời chặn thao tác xóa chính Chủ hộ.
+   */
   const handleOpenPermissions = (member: any) => {
     if (!isCurrentUserOwner) return;
     if (member?.is_owner || member?.role_in_house === 'OWNER') return;
     handleRemoveMember(member);
   };
 
-  // Gửi API cập nhật vai trò và các quyền chi tiết của thành viên rồi đồng bộ lại state danh sách.
+  /**
+   * Gửi API cập nhật vai trò và 5 cờ quyền chi tiết của thành viên đang chọn,
+   * sau đó cập nhật ngay vào state `members` trên giao diện để không cần chờ reload.
+   */
   const executeSavePermissions = async () => {
     if (!selectedMember) return;
     // Bắt lỗi API cập nhật phân quyền thành viên để hiển thị detail lỗi từ server và tắt spinner đang lưu.
@@ -373,7 +401,10 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     setPermissionModalVisible(true);
   };
 
-  // Kiểm tra ID thành viên hợp lệ, gọi API xóa khỏi nhà, cập nhật danh sách cục bộ và tải lại dữ liệu.
+  /**
+   * Kiểm tra ID thành viên hợp lệ, gọi API xóa thành viên khỏi căn nhà,
+   * loại bỏ khỏi danh sách cục bộ ngay lập tức và đồng bộ lại từ server.
+   */
   const executeDeleteMember = async (member: any) => {
     if (!member) return;
     const targetMemberId = member.id || member.user_id;
@@ -450,7 +481,10 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     await loadMembers();
   };
 
-  // Kiểm tra hợp lệ số điện thoại, chống tự mời bản thân và gửi API mời thành viên hoặc bác sĩ vào nhà.
+  /**
+   * Kiểm tra tính hợp lệ của số điện thoại (đúng định dạng, không tự mời chính mình),
+   * sau đó gửi API mời thành viên gia đình hoặc bác sĩ vào nhà với bộ quyền mặc định.
+   */
   const executeAddMember = async () => {
     const phoneToSubmit = newMemberPhone.trim();
     if (!phoneToSubmit) {
@@ -515,6 +549,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     setIsAccountInviteModalVisible(false);
   };
 
+  // Khai báo bảng màu giao diện tương ứng theo chế độ Dark Mode hoặc Light Mode
   const bgScreen = isDarkMode ? '#0B0F19' : Colors.background;
   const bgCard = isDarkMode ? '#1E293B' : '#FFFFFF';
   const borderCol = isDarkMode ? '#334155' : '#E2E8F0';
@@ -524,8 +559,9 @@ export default function HouseDetailScreen({ navigation, route }: any) {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: bgScreen }]} edges={['top']}>
-      {/* 1. Top Header */}
+      {/* 1. Thanh tiêu đề trên cùng: nút quay lại, tên nhà, địa chỉ (bấm sửa nếu là Chủ hộ) và nút nhập mã nếu chưa có nhà */}
       <View style={styles.topHeader}>
+        {/* Nút quay lại màn hình trước hoặc về Home */}
         <TouchableOpacity
           style={[styles.backBtn, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9', borderColor: borderCol }]}
           onPress={() => handleHeaderBack(navigation, route, 'Home', true)}
@@ -533,6 +569,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         >
           <Ionicons name="chevron-back" size={24} color={textTitle} />
         </TouchableOpacity>
+        {/* Khối tên nhà và dòng địa chỉ có thể chạm để mở modal chỉnh sửa */}
         <View style={{ flex: 1 }}>
           <Text style={[styles.headerTitleText, { color: textTitle }]}>{house?.name || 'Nhà của tôi'}</Text>
           {hasLinkedHouse && (
@@ -563,6 +600,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           )}
         </View>
+        {/* Nút mở modal nhập mã tham gia nhà nhanh ở góc phải khi tài khoản chưa liên kết nhà */}
         {!hasLinkedHouse && (
           <TouchableOpacity
             style={[styles.backBtn, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9', borderColor: borderCol, marginLeft: 8 }]}
@@ -574,6 +612,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         )}
       </View>
 
+      {/* Rẽ nhánh nội dung chính: đã có nhà thì hiện danh sách thành viên & cài đặt, chưa có nhà thì hiện màn hình chờ tham gia */}
       {hasLinkedHouse ? (
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -587,7 +626,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
           />
         }
       >
-        {/* Banner thông tin phân quyền */}
+        {/* Banner thông tin giải thích quyền mặc định của thành viên trong nhà */}
         <View style={[styles.roleInfoBanner, { backgroundColor: isDarkMode ? '#172554' : '#EFF6FF', borderColor: '#3B82F6' }]}>
           <Ionicons name="shield-checkmark" size={22} color="#3B82F6" style={{ marginRight: 10, marginTop: 2 }} />
           <View style={{ flex: 1 }}>
@@ -600,7 +639,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
           </View>
         </View>
 
-        {/* 2. Section: Danh sách Thành viên & Phân quyền */}
+        {/* 2. Section: Danh sách Thành viên & Bác sĩ kèm huy hiệu đếm số lượng */}
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionLabel, { color: textSub }]}>Thành viên gia đình & Bác sĩ</Text>
           <Text style={[styles.memberCountBadge, { backgroundColor: isDarkMode ? '#334155' : '#E2E8F0', color: textTitle }]}>
@@ -608,6 +647,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
           </Text>
         </View>
 
+        {/* Thẻ danh sách thành viên: hiển thị spinner lúc tải hoặc danh sách HouseMemberRow */}
         <View style={[styles.cardContainer, { backgroundColor: bgCard, borderColor: borderCol }]}>
           {isLoadingMembers ? (
             <View style={{ paddingVertical: 24, alignItems: 'center' }}>
@@ -645,7 +685,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
           )}
         </View>
 
-        {/* 3. Section: Quản lý Phòng & Thiết bị */}
+        {/* 3. Section: Lối tắt điều hướng sang trang Quản lý Phòng & Thiết bị */}
         <Text style={[styles.sectionLabel, { color: textSub, marginTop: 24 }]}>Quản lý Không gian Nhà</Text>
         <View style={[styles.cardContainer, { backgroundColor: bgCard, borderColor: borderCol }]}>
           <TouchableOpacity
@@ -662,6 +702,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         </View>
       </ScrollView>
       ) : (
+        // Trạng thái trống khi tài khoản chưa tham gia căn nhà nào: hướng dẫn và cung cấp nút làm mới / nhập mã mời
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
           <View
             style={{
@@ -698,6 +739,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
           >
             Tài khoản của bạn là thành viên mới và chưa được liên kết với bất kỳ căn nhà nào. Hãy nhắc Chủ hộ thêm số điện thoại {userPhone || phone_number || 'của bạn'} vào gia đình để bắt đầu theo dõi.
           </Text>
+          {/* Nút đồng bộ lại dữ liệu nhà và thành viên từ server */}
           <TouchableOpacity
             style={{
               flexDirection: 'row',
@@ -717,6 +759,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
             <Ionicons name="refresh-outline" size={18} color="#FFF" style={{ marginRight: 6 }} />
             <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '700' }}>Kiểm tra & Làm mới</Text>
           </TouchableOpacity>
+          {/* Nút mở modal nhập mã mời hoặc dán link tham gia nhà */}
           <TouchableOpacity
             style={{
               flexDirection: 'row',
@@ -740,7 +783,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         </View>
       )}
 
-      {/* Modal 1: Cấp quyền cho thành viên */}
+      {/* Modal 1: Xem thông tin Chủ hộ hoặc xác nhận xóa thành viên (cùng props phân quyền) */}
       <HousePermissionModal
         visible={permissionModalVisible}
         member={selectedMember}
@@ -768,7 +811,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         colors={colors}
       />
 
-      {/* Modal 2: Quy trình mời gia đình 2 bước */}
+      {/* Modal 2: Quy trình mời thành viên gia đình 2 bước (chỉ dành cho Chủ hộ) */}
       <HouseInviteFlowModal
         visible={Boolean(inviteModalVisible && isCurrentUserOwner)}
         step={inviteStep}
@@ -784,7 +827,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         copySuccessToast={copySuccessToast}
       />
 
-      {/* Modal 3: Nhập SĐT mời qua tài khoản */}
+      {/* Modal 3: Nhập số điện thoại và họ tên để gửi lời mời trực tiếp qua tài khoản */}
       <HouseAccountInviteModal
         visible={Boolean(isAccountInviteModalVisible && isCurrentUserOwner)}
         selectedInviteRole={selectedInviteRole}
@@ -810,7 +853,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         toastInfo={toastInfo}
       />
 
-      {/* Modal 4: Popup chia sẻ trực tiếp trên app */}
+      {/* Modal 4: Tạo mã mời 10 phút và chia sẻ nhanh qua Zalo, SMS hoặc hệ thống */}
       <HouseShareModal
         visible={Boolean(isShareModalVisible && isCurrentUserOwner)}
         houseName={house?.name || 'Nhà của tôi'}
@@ -824,7 +867,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         colors={colors}
       />
 
-      {/* Modal 5: Cập nhật tên nhà & địa chỉ thực tế */}
+      {/* Modal 5: Chỉnh sửa tên gọi và địa chỉ thực tế của căn nhà */}
       <HouseEditAddressModal
         visible={isEditAddressModalVisible}
         houseName={editHouseNameInput}
@@ -838,7 +881,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         colors={colors}
       />
 
-      {/* IN-APP MOBILE FLOATING TOAST NOTIFICATION */}
+      {/* Thông báo Toast nổi ở phần trên màn hình (tự động ẩn sau 3.2 giây) */}
       {toastInfo && (
         <View style={styles.appToastContainer} pointerEvents="none">
           <View
@@ -857,7 +900,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
         </View>
       )}
 
-      {/* Modal 6: Nhập mã mời / dán liên kết tham gia nhà */}
+      {/* Modal 6: Nhập mã mời hoặc dán liên kết để thành viên mới xin tham gia nhà */}
       <HouseJoinCodeModal
         visible={isJoinCodeModalVisible}
         onClose={() => setIsJoinCodeModalVisible(false)}
@@ -872,6 +915,7 @@ export default function HouseDetailScreen({ navigation, route }: any) {
   );
 }
 
+// StyleSheet định nghĩa giao diện thanh tiêu đề, banner phân quyền, thẻ danh sách thành viên và toast thông báo.
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   appToastContainer: {

@@ -1,5 +1,9 @@
-// src/utils/notificationSync.ts
-// Quản lý đồng bộ trạng thái đọc/chưa đọc thông báo theo thời gian thực (0ms)
+/**
+ * TỔNG QUAN FILE: notificationSync.ts (apps/doctor-web/src/utils)
+ * - Vai trò: Đồng bộ trạng thái đã đọc/chưa đọc và mốc thời gian đọc thông báo tức thời giữa `localStorage` (theo từng ID bác sĩ) và máy chủ Backend (`notificationReadsApi`).
+ * - Ai gọi / Nơi sử dụng: Navbar chuông thông báo (`navbarNotifications.ts`), trang thông báo (`NotificationsPage`) và handler WebSocket `NOTIFICATIONS_READ`.
+ * - Luồng dữ liệu: Chuẩn hóa khóa đọc chung `inc_<id>`/`apt_<id>`/`sys_<id>` -> lưu cache cục bộ, phát event `NOTIFS_SYNC_EVENT` cho UI cập nhật 0ms và đồng bộ bất đồng bộ lên server.
+ */
 
 import { useDoctorAuthStore } from '../store/useDoctorAuthStore';
 import { incidentsApi, notificationReadsApi } from '../services/api';
@@ -10,7 +14,7 @@ export const NOTIFS_SYNC_EVENT = 'seca_notifications_sync';
 
 /** Khóa lưu "đã đọc" theo từng tài khoản – tránh 2 bác sĩ dùng chung trình duyệt dùng chung trạng thái */
 const readStorageKey = () => `${READ_STORAGE_KEY}:${useDoctorAuthStore.getState().user?.id || 'anonymous'}`;
-// Tạo khóa localStorage lưu thời điểm đọc thông báo theo ID bác sĩ hiện tại.
+/** Tạo khóa `localStorage` lưu thời điểm đọc thông báo riêng cho từng ID bác sĩ. */
 const readAtStorageKey = () => `${READ_AT_STORAGE_KEY}:${useDoctorAuthStore.getState().user?.id || 'anonymous'}`;
 
 // ===================== Đồng bộ "đã đọc" với server (kèm giờ đọc) =====================
@@ -19,7 +23,7 @@ const readAtStorageKey = () => `${READ_AT_STORAGE_KEY}:${useDoctorAuthStore.getS
 /** Mã chuẩn gửi lên server cho 1 thông báo */
 export const canonicalReadKey = (id: string, rawIncidentId?: string) => (rawIncidentId ? `inc_${rawIncidentId}` : id);
 
-// Đọc bản đồ thời điểm đọc thông báo từ localStorage của người dùng hiện tại.
+/** Đọc bản đồ `{ [notificationKey]: readAtIso }` từ `localStorage` (fallback `{}` nếu lỗi JSON). */
 function getReadAtMap(): Record<string, string> {
   // Bắt lỗi parse JSON thời điểm đọc thông báo từ localStorage bị hỏng, fallback về object rỗng.
   try {
@@ -29,7 +33,7 @@ function getReadAtMap(): Record<string, string> {
   }
 }
 
-// Lưu bản đồ thời điểm đọc thông báo vào localStorage theo khóa tài khoản.
+/** Lưu bản đồ thời điểm đọc thông báo xuống `localStorage` theo khóa tài khoản. */
 function saveReadAtMap(map: Record<string, string>): void {
   // Bắt lỗi ghi bản đồ thời điểm đọc vào localStorage khi đầy dung lượng hoặc bị trình duyệt chặn.
   try {
@@ -51,7 +55,7 @@ function addServerKey(set: Set<string>, key: string): void {
   if (key.startsWith('inc_')) set.add(key.slice(4));
 }
 
-// Xóa khóa thông báo và mã sự cố tương ứng khỏi tập ID đã đọc.
+/** Xóa khóa server và phần ID rút gọn (nếu có tiền tố `inc_`) khỏi tập đã đọc. */
 function removeServerKey(set: Set<string>, key: string): void {
   set.delete(key);
   if (key.startsWith('inc_')) set.delete(key.slice(4));

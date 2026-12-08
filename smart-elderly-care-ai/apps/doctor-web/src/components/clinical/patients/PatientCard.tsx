@@ -1,20 +1,34 @@
-// Component thẻ bệnh nhân hiển thị ảnh đại diện, mã hồ sơ, trạng thái trực tuyến và phân tầng cảnh báo lâm sàng.
+/**
+ * TỔNG QUAN FILE: PatientCard.tsx (doctor-web/components/clinical/patients)
+ * - Vai trò: Hiển thị thẻ tóm tắt một bệnh nhân trong danh sách quản lý của bác sĩ (avatar, mã hồ sơ, trạng thái thiết bị, phân tầng cảnh báo lâm sàng và nút gọi người nhà).
+ * - Nơi sử dụng: Danh sách bệnh nhân trên Web Bác sĩ (`DoctorPatientsPage`).
+ * - Luồng dữ liệu: Nhận `patient`, `mrCode` và cờ cảnh báo `isDanger`/`isWarning` -> render badge mức độ ưu tiên -> gọi `onSelect` khi bấm vào thẻ hoặc `onContactFamily` khi liên hệ gia đình.
+ */
 import React from 'react';
 import { Home, Heart, Activity, PhoneCall, ChevronRight } from 'lucide-react';
 import { DoctorPatientCard } from '../../../types';
 import { getPatientAvatar } from '../../../utils/patientAvatar';
 import { formatGender } from '../../../utils/formatters';
 
+/** Props đầu vào cho thẻ tóm tắt bệnh nhân trên cổng Web Bác sĩ. */
 export interface PatientCardProps {
+  /** Dữ liệu tóm tắt của bệnh nhân (tên, tuổi, giới tính, sinh hiệu mới nhất, hộ gia đình). */
   patient: DoctorPatientCard;
+  /** Mã hồ sơ bệnh án hiển thị nhanh (ví dụ: `MR-001`). */
   mrCode: string;
+  /** Cờ báo bệnh nhân đang ở trạng thái khẩn cấp (đỏ). */
   isDanger: boolean;
+  /** Cờ báo bệnh nhân đang ở trạng thái cần chú ý/cảnh báo (vàng). */
   isWarning: boolean;
+  /** Callback mở ngăn kéo chi tiết hồ sơ khi bấm vào thẻ bệnh nhân. */
   onSelect: (patientId: string) => void;
+  /** Callback mở modal liên hệ người thân trong gia đình bệnh nhân. */
   onContactFamily: (patient: DoctorPatientCard) => void;
 }
 
-// Thẻ tóm tắt thông tin, mã hồ sơ, trạng thái trực tuyến và cảnh báo của bệnh nhân.
+/**
+ * Thẻ tóm tắt thông tin bệnh nhân kèm ảnh đại diện, trạng thái Smartband trực tuyến và mức độ cảnh báo lâm sàng.
+ */
 export const PatientCard: React.FC<PatientCardProps> = ({
   patient,
   mrCode,

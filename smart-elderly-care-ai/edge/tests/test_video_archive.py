@@ -1,4 +1,10 @@
-"""Archive tests run without AWS credentials, camera hardware or external network."""
+"""
+TỔNG QUAN FILE:
+Bộ unit test cho hệ thống lưu trữ video ngoại tuyến (`VideoArchive`) và điều phối cảnh báo (`AlertDispatcher`).
+Kiểm thử hàng đợi không chặn, xoay vòng đoạn 2s, backoff manifest khi mất mạng, giữ nguyên bằng chứng khi đầy đĩa/lỗi S3 và nén H.264 bằng FFmpeg.
+
+Archive tests run without AWS credentials, camera hardware or external network.
+"""
 import json
 import os
 from pathlib import Path

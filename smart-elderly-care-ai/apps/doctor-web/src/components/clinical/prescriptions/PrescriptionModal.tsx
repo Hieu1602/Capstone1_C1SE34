@@ -1,5 +1,9 @@
-// src/components/clinical/PrescriptionModal.tsx
-// Modal Kê Đơn Thuốc Mới (mở thẳng PrescriptionForm vì danh sách đơn đã hiển thị & chỉnh sửa ngay trong Drawer)
+/**
+ * TỔNG QUAN FILE: PrescriptionModal.tsx (doctor-web/components/clinical/prescriptions)
+ * - Vai trò: Hộp thoại bọc biểu mẫu kê đơn thuốc mới (`PrescriptionForm`) kèm thông báo tự động phát loa nhắc nhở trên Edge Hub Orange Pi.
+ * - Nơi sử dụng: Mở từ ngăn kéo chi tiết bệnh nhân (`PatientDetailDrawer`) khi bác sĩ nhấn "Kê đơn mới".
+ * - Luồng dữ liệu: Nhận `patientId` và `patientName` -> render qua `document.body` portal -> hứng lỗi từ `PrescriptionForm` và kích hoạt `onRefresh` + `onClose` khi lưu xong.
+ */
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -8,15 +12,23 @@ import { Pill, Volume2, X, AlertCircle } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { PrescriptionForm } from './PrescriptionForm';
 
+/** Props đầu vào cho hộp thoại kê đơn thuốc mới trên Web Bác sĩ. */
 interface PrescriptionModalProps {
+  /** ID bệnh nhân được kê đơn. */
   patientId: string;
+  /** Họ tên bệnh nhân hiển thị trên phần đầu hộp thoại. */
   patientName: string;
+  /** Danh sách đơn thuốc hiện tại (giữ lại cho tương thích props mở rộng). */
   prescriptions?: PrescriptionItem[];
+  /** Callback đóng hộp thoại. */
   onClose: () => void;
+  /** Callback tải lại danh sách đơn thuốc sau khi kê đơn thành công. */
   onRefresh: () => void;
 }
 
-// Hộp thoại chứa biểu mẫu kê đơn thuốc mới cho bệnh nhân được chọn.
+/**
+ * Hộp thoại portal chứa biểu mẫu kê đơn thuốc mới cho bệnh nhân được chọn.
+ */
 export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
   patientId,
   patientName,

@@ -1,8 +1,9 @@
 /**
- * AddDeviceScreen.tsx
- * Màn hình Thêm thiết bị mới (Onboarding Wizard đa giao thức)
- * Nghiệp vụ: Điều khiển máy trạng thái hữu hạn (FSM) hỗ trợ cài đặt thiết bị qua Camera IP / RTSP / AI,
- * ghép nối BLE (Smartband nhịp tim/SpO2/MPU6050) và Gateway MQTT (Orange Pi 5).
+ * TỔNG QUAN FILE: AddDeviceScreen.tsx (apps/mobile/src/features/devices/screens/AddDeviceScreen.tsx)
+ * - Vai trò: Màn hình Thêm Thiết bị Mới (Onboarding Wizard) điều khiển luồng từng bước cài đặt Camera AI (RTSP/IP/QR),
+ *   quét và ghép nối Vòng đeo tay Bluetooth BLE hoặc cảm biến IoT khác.
+ * - Nơi sử dụng: Điều hướng từ nút Thêm thiết bị trên Trang chủ hoặc Màn hình Thiết bị trong `apps/mobile`.
+ * - Luồng dữ liệu: Kiểm tra quyền `canManageDevices` -> chọn loại thiết bị (`CATEGORY_SELECT`) hoặc quét QR -> cấu hình/quét BLE -> `SETUP_SUCCESS`.
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -34,7 +35,12 @@ import {
 import { DeviceQrScannerModal } from '../components/devices/DeviceQrScannerModal';
 import { ScannedDevice } from '../utils/deviceQr';
 
-// Màn hình hướng dẫn từng bước thêm camera AI, vòng đeo tay BLE và cảm biến.
+/**
+ * Màn hình hướng dẫn từng bước thêm Camera AI, Vòng đeo tay BLE hoặc Cảm biến IoT vào hộ gia đình.
+ *
+ * @param props Props điều hướng `navigation` và `route` (tùy chọn `initialStep`, `scannedData`).
+ * @returns Giao diện Wizard thêm thiết bị đa bước kèm scanner QR và hộp thoại lỗi BLE.
+ */
 export default function AddDeviceScreen({ navigation, route }: any) {
   const initialStep = route?.params?.initialStep as FlowStep | undefined;
   const scannedData = route?.params?.scannedData;
@@ -65,6 +71,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
   }, [canManageDevices, navigation]);
 
   const { isDarkMode, colors } = useTheme();
+  // Tạo bộ style theo chế độ sáng/tối cho toàn bộ luồng thêm thiết bị
   const styles = useMemo(
     () => createThemeStyles(baseStyles, isDarkMode, colors),
     [isDarkMode, colors],
@@ -78,7 +85,13 @@ export default function AddDeviceScreen({ navigation, route }: any) {
   const [showScanModal, setShowScanModal] = useState<boolean>(false);
   const [activeScannedData, setActiveScannedData] = useState<any>(scannedData);
 
-  // Nhận kết quả quét QR để điền sẵn thông tin camera qua bước cấu hình RTSP hoặc chuyển sang quét BLE.
+  /**
+   * Nhận kết quả sau khi quét mã QR thiết bị để chuyển thẳng sang bước cấu hình Camera RTSP hoặc quét BLE đồng hồ.
+   *
+   * @param type Loại thiết bị quét được (`camera` hoặc `watch`).
+   * @param deviceId Mã định danh thiết bị từ QR.
+   * @param metadata Thông tin điền sẵn từ QR (tùy chọn).
+   */
   const handleScannerResult = (type: 'camera' | 'watch', deviceId: string, metadata?: ScannedDevice) => {
     setShowScanModal(false);
     if (type === 'camera') {
@@ -148,7 +161,9 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     }
   }, [currentStep, isBleScanning]);
 
-  // Handle Back Button navigation
+  /**
+   * Xử lý nút Quay lại trên tiêu đề theo bản đồ bước trước đó (`PREVIOUS_STEP_MAP`) hoặc thoát màn hình.
+   */
   const handleBack = () => {
     if (currentStep === 'CATEGORY_SELECT') {
       navigation.goBack();

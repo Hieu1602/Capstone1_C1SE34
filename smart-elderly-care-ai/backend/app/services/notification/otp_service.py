@@ -1,13 +1,8 @@
 """
-otp_service.py
-Quản lý tạo mã OTP, gửi qua SMS (eSMS / Twilio / Mock), lưu trữ và xác thực.
-Hỗ trợ cả quy trình Đăng ký tài khoản (register) và Quên / Đặt lại mật khẩu (reset_password).
-
-Tính năng:
-- Rate-limiting: Chống spam gửi OTP liên tục (mặc định 60 giây giữa 2 lần gửi).
-- Giới hạn số lần nhập sai: Khóa tạm sau 5 lần nhập sai liên tiếp.
-- Template ID cấu hình qua biến môi trường (ESMS_OTP_REGISTER_TEMPLATE_ID, ESMS_OTP_RESET_TEMPLATE_ID).
-- Hỗ trợ lưu trữ OTP qua Redis (ưu tiên) hoặc In-memory cache (dự phòng).
+TỔNG QUAN FILE: otp_service.py (services/notification)
+- Vai trò: Sinh mã OTP 6 số an toàn, kiểm soát giới hạn tần suất (rate-limit 60s), khóa tạm sau 5 lần nhập sai, gửi SMS qua eSMS/Twilio/Mock và lưu trữ trên Redis (fallback RAM).
+- Ai gọi / Nơi sử dụng: Các endpoint đăng ký tài khoản, quên mật khẩu và xác thực 2FA (`auth.py`).
+- Luồng dữ liệu: `send_otp` kiểm tra khóa/rate-limit -> sinh OTP 6 số & lưu TTL 5 phút -> gửi SMS; `verify_otp` đối chiếu an toàn hằng thời gian và ghi trạng thái đã xác thực 10 phút.
 """
 
 import hmac
@@ -67,13 +62,13 @@ def _get_redis_client():
     return None
 
 
-# Lấy thời gian khóa OTP tính bằng giây từ cấu hình hệ thống.
 def _get_lock_seconds() -> int:
+    """Đọc thời gian khóa tạm khi nhập sai quá số lần OTP cho phép (tính bằng giây) từ cấu hình."""
     return int(getattr(settings, "OTP_LOCK_SECONDS", OTP_LOCK_SECONDS) or 600)
 
 
-# Lấy số lần thử nhập OTP tối đa từ cấu hình hệ thống.
 def _get_max_attempts() -> int:
+    """Đọc số lần nhập sai OTP tối đa cho phép trước khi khóa tạm từ cấu hình."""
     return int(getattr(settings, "OTP_MAX_ATTEMPTS", 5) or 5)
 
 
@@ -266,15 +261,13 @@ def clear_verified_status(phone: str) -> None:
 
 
 def send_otp(phone: str, purpose: str = "register") -> str:
-    """
-    Tạo mã OTP và gửi qua kênh cấu hình (eSMS, Twilio, hoặc Mock).
-    - purpose: 'register' (đăng ký) hoặc 'reset_password' (quên/đổi mật khẩu).
+    """Tạo mã OTP 6 số mới, lưu Redis/RAM và gửi SMS theo kênh cấu hình (`esms`, `twilio`, `mock`), có chặn khóa tạm và rate-limit 60s.
 
-    Bao gồm:
-    - Chặn gửi mã nếu SĐT đang bị khóa 10 phút do nhập sai OTP quá 5 lần.
-    - Rate-limiting: Chống gửi liên tục (mặc định 60s/lần).
-    - Lưu mã OTP vào Redis / In-memory cache.
-    - Gửi SMS qua cổng eSMS với Template Brandname đã đăng ký.
+    Tham số:
+        phone: Số điện thoại nhận OTP (tự chuẩn hóa `+84`).
+        purpose: Mục đích gửi mã (`"register"` hoặc `"reset_password"`).
+    Trả về:
+        Chuỗi mã OTP 6 chữ số vừa tạo và gửi đi.
     """
     clean_phone = normalize_phone(phone)
     mode = (getattr(settings, "OTP_MODE", "esms") or "esms").strip().lower()
@@ -359,10 +352,14 @@ def send_otp(phone: str, purpose: str = "register") -> str:
 
 
 def verify_otp(phone: str, code: str, allow_recent_verified: bool = True) -> bool:
-    """
-    Kiểm tra mã OTP do người dùng nhập vào.
-    - Khóa tạm 10 phút nếu nhập sai 5 lần liên tiếp (raise OTPLockoutError).
-    - Tham số `allow_recent_verified=False` dùng cho 2FA để luôn bắt buộc kiểm tra OTP mới.
+    """Xác thực mã OTP người dùng nhập cho số điện thoại `phone`, tự đếm số lần sai và khóa tạm sau 5 lần sai.
+
+    Tham số:
+        phone: Số điện thoại cần xác minh.
+        code: Mã OTP 6 số người dùng nhập.
+        allow_recent_verified: Cho phép dùng cờ đã xác thực gần đây (đặt `False` với 2FA để luôn đòi OTP mới).
+    Trả về:
+        `True` nếu OTP hợp lệ, ngược lại `False` (hoặc ném `OTPLockoutError` khi bị khóa).
     """
     clean_phone = normalize_phone(phone)
     clean_code = (code or "").strip()

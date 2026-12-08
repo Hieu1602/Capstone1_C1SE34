@@ -1,6 +1,9 @@
-// ==============================================================================
-// NotificationSettingsModal – Modal thiết lập thông báo, âm thanh & leo thang SOS
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: NotificationSettingsModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Modal quản lý bật/tắt thông báo cảnh báo sức khỏe, âm thanh cảnh báo, cảnh báo nguy kịch và tự động gọi cấp cứu SOS.
+ * - Ai gọi / Nơi sử dụng: Màn hình Cài đặt (`ProfileScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Nhận props công tắc thông báo từ cha và đọc/ghi cấu hình auto-call từ `useEscalationStore`.
+ */
 
 import React from "react";
 import {

@@ -1,4 +1,9 @@
-"""patients.py – Mixin truy vấn danh sách, chi tiết và cập nhật hồ sơ bệnh nhân."""
+"""
+TỔNG QUAN FILE: patients.py (crud/doctor)
+- Vai trò: Mixin truy xuất danh sách bệnh nhân được phân công cho bác sĩ, chi tiết bệnh án + sinh hiệu live và cập nhật hồ sơ lâm sàng.
+- Ai gọi / Nơi sử dụng: Kế thừa bởi lớp tổng hợp CRUD bác sĩ (`crud_doctor.py`); gọi bởi REST endpoints `/doctor/*`.
+- Luồng dữ liệu: Đọc nhanh từ Redis cache (<1ms) hoặc truy vấn `HouseMember`/`ElderlyProfile`/`Device`/`VitalSign` -> hợp nhất sinh hiệu live từ vòng tay -> trả về `DoctorPatientCard` / `DoctorPatientDetail`.
+"""
 
 from datetime import datetime, timedelta, timezone
 import json
@@ -52,9 +57,13 @@ class DoctorPatientsMixin:
     async def get_assigned_patients(
         self, db: AsyncSession, doctor_user: User
     ) -> List[DoctorPatientCard]:
-        """
-        Lấy danh sách tất cả người cao tuổi trong các căn nhà mà Bác sĩ được mời tham gia (house_members).
-        Tích hợp Redis In-Memory Cache (độ trễ < 1ms), tự động làm mới sinh hiệu thời gian thực từ RAM.
+        """Lấy danh sách toàn bộ người cao tuổi thuộc các ngôi nhà mà bác sĩ tham gia, ưu tiên đọc cache Redis và cập nhật sinh hiệu live từ RAM.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            doctor_user: Đối tượng `User` của bác sĩ đang đăng nhập.
+        Trả về:
+            Danh sách `DoctorPatientCard` phục vụ danh sách bệnh nhân của bác sĩ.
         """
         from app.services.redis import redis_service
 

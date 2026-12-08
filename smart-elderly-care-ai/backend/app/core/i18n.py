@@ -1,4 +1,10 @@
-"""Request-scoped language selection and translations for backend messages."""
+"""
+TỔNG QUAN FILE: i18n.py (backend/app/core/i18n.py)
+- Vai trò: Quản lý đa ngôn ngữ Việt / Anh (`vi` / `en`) theo từng request HTTP cho các thông báo lỗi và phản hồi API của Backend.
+- Ai gọi: Middleware / exception handler của FastAPI và các endpoint cần đọc ngôn ngữ người dùng.
+- Luồng xử lý chính: Xác định ngôn ngữ ưu tiên từ header `Accept-Language` hoặc cấu hình user -> chuẩn hóa về `vi`/`en`
+  -> dịch đệ quy các trường thông báo (`detail`, `message`, `error`, `msg`, `title`) mà không làm sai lệch tên riêng hoặc ID.
+"""
 
 import re
 from typing import Any
@@ -61,6 +67,7 @@ TRANSLATIONS: dict[str, str] = {
     "Cuộc trò chuyện": "Conversation",
 }
 
+# Bảng tra ngược Anh -> Việt phục vụ chuẩn hóa phản hồi về tiếng Việt
 REVERSE_TRANSLATIONS = {translated: source for source, translated in TRANSLATIONS.items()}
 # Một số thông báo do framework tạo ra không nằm trong bảng dịch chung.
 ENGLISH_TO_VIETNAMESE = {
@@ -71,15 +78,27 @@ ENGLISH_TO_VIETNAMESE = {
 
 
 def normalize_language(value: str | None) -> str:
-    """Chuẩn hóa locale vi/en; mặc định tiếng Việt với giá trị thiếu hoặc không hỗ trợ."""
+    """
+    Chuẩn hóa chuỗi locale bất kỳ (ví dụ `'en-US,en;q=0.9'`) về `'vi'` hoặc `'en'`.
+
+    - value: Chuỗi ngôn ngữ từ header hoặc hồ sơ người dùng.
+    Trả về: `'en'` hoặc `'vi'` (mặc định `'vi'` nếu thiếu hoặc không nằm trong danh sách hỗ trợ).
+    """
     if not value:
         return "vi"
+    # Tách mã ngôn ngữ chính từ chuỗi kiểu 'en-US,en;q=0.9'
     language = value.split(",", 1)[0].split("-", 1)[0].strip().lower()
     return language if language in {"vi", "en"} else "vi"
 
 
 def get_request_language(request: Request, user_language: str | None = None) -> str:
-    """Ưu tiên Accept-Language của request; nếu thiếu thì dùng ngôn ngữ đã lưu."""
+    """
+    Xác định ngôn ngữ trả về cho request hiện tại (ưu tiên header `Accept-Language`).
+
+    - request: Đối tượng FastAPI `Request` hiện tại.
+    - user_language: Ngôn ngữ dự phòng đã lưu trong tài khoản người dùng.
+    Trả về: `'vi'` hoặc `'en'`.
+    """
     header_language = request.headers.get("accept-language")
     if header_language:
         return normalize_language(header_language)
@@ -87,7 +106,13 @@ def get_request_language(request: Request, user_language: str | None = None) -> 
 
 
 def translate_text(value: str, language: str) -> str:
-    """Dịch thông báo đã biết và giữ nguyên các giá trị động trong mẫu thông báo."""
+    """
+    Dịch một chuỗi thông báo sang tiếng Anh hoặc tiếng Việt theo từ điển tĩnh và các mẫu regex có tham số động.
+
+    - value: Chuỗi thông báo gốc.
+    - language: Ngôn ngữ đích (`'en'` hoặc `'vi'`).
+    Trả về: Chuỗi đã dịch (giữ nguyên nếu không khớp mẫu nào để tránh dịch sai dữ liệu).
+    """
     if language == "en":
         # Dùng mẫu regex cho thông báo có dữ liệu động như tên nhóm hoặc mã thiết bị.
         match = re.fullmatch(
@@ -121,6 +146,7 @@ def translate_text(value: str, language: str) -> str:
         if match:
             return f"Đã xóa thiết bị '{match.group(1)}' thành công."
         return TRANSLATIONS.get(value, value)
+    # Ngôn ngữ đích là tiếng Việt: ưu tiên lỗi khung Pydantic/FastAPI, sau đó khớp các mẫu động và từ điển ngược
     if value in ENGLISH_TO_VIETNAMESE:
         return ENGLISH_TO_VIETNAMESE[value]
     match = re.fullmatch(r"Invalid mode '([^']+)'\. Must be one of: (.+)\.", value)
@@ -151,7 +177,14 @@ def translate_text(value: str, language: str) -> str:
 
 
 def translate_payload(payload: Any, language: str, key: str | None = None) -> Any:
-    """Dịch đệ quy các trường thông báo, không dịch tên người dùng hay dữ liệu thiết bị."""
+    """
+    Dịch đệ quy JSON phản hồi, chỉ tác động vào các khóa thông báo chuẩn (`detail`, `message`, `error`, `msg`, `title`).
+
+    - payload: Dữ liệu phản hồi dạng dict, list hoặc giá trị cơ bản.
+    - language: Ngôn ngữ đích (`'vi'` hoặc `'en'`).
+    - key: Tên khóa cha hiện tại dùng để quyết định có được phép dịch hay không.
+    Trả về: Bản sao dữ liệu đã dịch phần thông báo, giữ nguyên toàn bộ tên bệnh nhân, ID và chỉ số thiết bị.
+    """
     if isinstance(payload, dict):
         return {
             item_key: translate_payload(item, language, item_key)
@@ -159,6 +192,7 @@ def translate_payload(payload: Any, language: str, key: str | None = None) -> An
         }
     if isinstance(payload, list):
         return [translate_payload(item, language, key) for item in payload]
+    # Chỉ dịch các key mang nội dung thông báo UI/lỗi để giữ nguyên dữ liệu tên, ID và thông số thiết bị
     if isinstance(payload, str) and key in {"detail", "message", "error", "msg", "title"}:
         return translate_text(payload, language)
     return payload

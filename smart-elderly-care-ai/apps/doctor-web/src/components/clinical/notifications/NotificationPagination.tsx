@@ -1,18 +1,32 @@
-// src/components/clinical/NotificationPagination.tsx
-// Thanh phân trang cho danh sách thông báo
-
+/**
+ * TỔNG QUAN FILE: NotificationPagination.tsx (apps/doctor-web/src/components/clinical/notifications)
+ * - Vai trò: Thanh điều hướng phân trang (Trước / số trang rút gọn / Sau) cho danh sách thông báo lâm sàng của bác sĩ.
+ * - Ai gọi / Nơi sử dụng: Trang Trung tâm thông báo trên `doctor-web`.
+ * - Luồng dữ liệu: Nhận `page`, `totalPages`, khoảng index và tổng số bản ghi -> gọi `onPageChange` khi bác sĩ chuyển trang.
+ */
 import React from 'react';
 
+/** Props đầu vào cho thanh phân trang thông báo. */
 interface NotificationPaginationProps {
+  /** Số trang hiện tại (bắt đầu từ 1). */
   page: number;
+  /** Tổng số trang hiện có. */
   totalPages: number;
+  /** Chỉ số bắt đầu (0-based) của trang hiện tại. */
   startIdx: number;
+  /** Chỉ số kết thúc của trang hiện tại. */
   endIdx: number;
+  /** Tổng số thông báo sau lọc. */
   totalCount: number;
+  /** Callback khi chọn sang trang mới. */
   onPageChange: (nextPage: number) => void;
 }
 
-// Thanh phân trang danh sách thông báo và tự ẩn khi chỉ có một trang.
+/**
+ * Thanh phân trang danh sách thông báo lâm sàng; tự động ẩn nếu chỉ có 1 trang.
+ *
+ * @param props - Thông số trang hiện tại, tổng số trang/mục và callback đổi trang.
+ */
 export const NotificationPagination: React.FC<NotificationPaginationProps> = ({
   page,
   totalPages,

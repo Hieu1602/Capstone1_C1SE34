@@ -1,4 +1,10 @@
-// Thành phần hiển thị biểu đồ vùng theo dõi chỉ số sinh hiệu và nguy cơ ngã kèm bộ chọn chu kỳ và lọc chỉ số.
+/**
+ * TỔNG QUAN FILE: TelemetryChartCard.tsx (apps/web/src/components/dashboard/TelemetryChartCard.tsx)
+ * - Vai trò: Hiển thị thẻ biểu đồ vùng đa chuỗi (Recharts) theo dõi Nhịp tim, SpO2, Huyết áp, Nguy cơ ngã và Thân nhiệt,
+ *   kèm bộ chọn khung thời gian (`Trực tiếp` / `Tuần` / `Tháng`) và các nút pill bật/tắt từng chỉ số.
+ * - Nơi sử dụng: Trang Tổng quan `DashboardPage.tsx` của Web Admin (`apps/web`).
+ * - Luồng dữ liệu: Nhận `telemetryData`, `activeMetrics`, `timeRange` và các callback điều khiển từ `DashboardPage`.
+ */
 import React from 'react';
 import { Activity } from 'lucide-react';
 import {
@@ -20,12 +26,19 @@ import {
   TimeRange,
 } from '../../utils/telemetryUtils';
 
+/** Props đầu vào cho component biểu đồ TelemetryChartCard. */
 interface TelemetryChartCardProps {
+  /** Mảng điểm dữ liệu telemetry đã chuẩn hóa theo khung thời gian. */
   telemetryData: TelemetryPoint[];
+  /** Khung thời gian đang xem (`live`, `week`, hoặc `month`). */
   timeRange: TimeRange;
+  /** Callback thay đổi khung thời gian khi bấm nút chọn. */
   onTimeRangeChange: (range: TimeRange) => void;
+  /** Trạng thái bật/tắt hiển thị của từng chỉ số sinh hiệu trên biểu đồ. */
   activeMetrics: ActiveMetricsState;
+  /** Callback bật/tắt một đường chỉ số khi bấm vào pill chú thích. */
   onToggleMetric: (key: MetricKey) => void;
+  /** Cờ bật/tắt giao diện tối (Black Metallic). */
   isDark: boolean;
 }
 
@@ -35,7 +48,9 @@ const TIME_RANGE_SUBTITLES: Record<TimeRange, string> = {
   month: 'Chỉ số trung bình các chỉ số sinh hiệu theo từng ngày trong 30 ngày qua',
 };
 
-// Định dạng giá trị và đơn vị hiển thị trong tooltip của biểu đồ sinh hiệu.
+/**
+ * Định dạng giá trị kèm đơn vị (`bpm`, `%`, `mmHg`, `°C`, `điểm`) hiển thị trong Tooltip biểu đồ.
+ */
 const formatTooltipValue = (value: any, name: string, item: any) => {
   if (value === null || value === undefined) return ['Chưa có dữ liệu', name];
   if (name.includes('Nhịp tim')) return [`${value} bpm`, name];
@@ -50,7 +65,12 @@ const formatTooltipValue = (value: any, name: string, item: any) => {
   return [value, name];
 };
 
-// Component hiển thị biểu đồ chỉ số sinh hiệu và nguy cơ ngã kèm bộ lọc.
+/**
+ * Thẻ biểu đồ vùng theo dõi tổng hợp các chỉ số sinh hiệu và nguy cơ té ngã kèm bộ lọc trực quan.
+ *
+ * @param props Chuỗi dữ liệu telemetry, khung thời gian, trạng thái các đường và callback tương tác.
+ * @returns Thẻ biểu đồ vùng Recharts trên Dashboard Web Admin.
+ */
 export const TelemetryChartCard: React.FC<TelemetryChartCardProps> = ({
   telemetryData,
   timeRange,

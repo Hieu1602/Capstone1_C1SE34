@@ -236,6 +236,7 @@ async def test_same_day_different_hour_no_conflict():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử chuẩn hóa schema loại khám, thời lượng, yêu cầu hoàn tất và bỏ hẳn bộ nhớ đệm cũ.
 def test_schema_visit_type_duration_and_complete_request():
     future_time = datetime.now(timezone.utc) + timedelta(days=2)
     m_home = AppointmentCreate.model_validate({
@@ -321,6 +322,7 @@ async def test_broadcast_alert_ws_prunes_dead_sockets():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử ma trận kiểm tra xung đột giờ khám và quy tắc hai khung giờ sát nhau.
 @pytest.mark.asyncio
 async def test_check_conflict_overlap_and_back_to_back_matrix():
     existing_start = datetime(2026, 11, 21, 9, 0, tzinfo=timezone.utc)
@@ -435,6 +437,7 @@ async def test_crud_scoping_and_validation_errors():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử acknowledge sự cố vẫn bảo toàn thẻ metadata APT và APPOINTMENT_REQUESTED.
 @pytest.mark.asyncio
 async def test_crud_incident_acknowledge_preserves_apt_and_requested_tags():
     apt_id = uuid.uuid4()
@@ -526,6 +529,7 @@ async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache()
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử hồi quy ASGI các endpoint lịch hẹn về UUID, RBAC, tên bệnh nhân và đồng bộ vòng đời.
 @pytest.mark.asyncio
 async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
     app = FastAPI()
@@ -754,6 +758,7 @@ async def test_main_app_validation_handler_returns_422_on_value_error():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử ChatbotContextBuilder chỉ lấy lịch hẹn thuộc nhà người dùng và định dạng giờ VN.
 @pytest.mark.asyncio
 async def test_context_builder_scopes_appointments_and_formats_vn_dt():
     builder = ChatbotContextBuilder()

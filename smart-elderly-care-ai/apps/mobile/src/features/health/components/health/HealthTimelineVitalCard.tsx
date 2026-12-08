@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HealthTimelineVitalCard.tsx (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Hiển thị thẻ chỉ số sinh hiệu khớp với mốc giờ đang chọn trên thanh tua thời gian (`TimelineScrubber`),
+ *   hoặc hiển thị thẻ trạng thái trống giải thích rõ lý do (mốc tương lai / không có bản ghi ±45p / ngày chưa có dữ liệu).
+ * - Ai gọi / Nơi sử dụng: Thanh tua lịch sử sức khỏe trong `HealthDetailScreen`.
+ * - Cách hoạt động: Cung cấp 3 helper định dạng thời gian (`formatTimeHM`, `formatDisplayDateVN`, `resolveVitalTimeLabel`)
+ *   và rẽ nhánh UI theo thứ tự `vital != null` -> `isFutureScrubber` -> `hasData` -> `!isLoadingVitals`.
+ */
 // Component hiển thị thẻ chỉ số sinh hiệu theo mốc thanh trượt và trạng thái trống khi chưa có dữ liệu đo.
 import React from 'react';
 import { View } from 'react-native';
@@ -5,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import { timelineScrubberStyles as styles } from './timelineScrubberStyles';
 
-// Chuyển đổi số phút trong ngày sang chuỗi giờ:phút (HH:MM)
+/** Chuyển đổi số phút trong ngày (0..1439) sang chuỗi giờ:phút chuẩn `HH:MM`. */
 export const formatTimeHM = (minutes: number): string => {
   const safe = Number.isFinite(minutes) ? Math.max(0, Math.min(1439, Math.round(minutes))) : 0;
   const h = Math.floor(safe / 60).toString().padStart(2, '0');
@@ -13,14 +23,14 @@ export const formatTimeHM = (minutes: number): string => {
   return `${h}:${m}`;
 };
 
-// Chuyển đổi chuỗi YYYY-MM-DD sang định dạng ngày Việt Nam DD/MM/YYYY
+/** Chuyển đổi chuỗi ngày chuẩn `YYYY-MM-DD` sang định dạng hiển thị Việt Nam `DD/MM/YYYY`. */
 export const formatDisplayDateVN = (ymd: string): string => {
   if (!ymd) return '';
   const parts = ymd.split('-');
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : ymd;
 };
 
-// Trích xuất hoặc định dạng nhãn giờ phút từ bản ghi sinh hiệu.
+/** Trích xuất nhãn `HH:MM` từ trường `_label` hoặc timestamp của bản ghi sinh hiệu, fallback về `fallbackMinutes`. */
 const resolveVitalTimeLabel = (vital: any, fallbackMinutes: number): string => {
   if (vital._label) return vital._label;
   const vitalTime = vital.recorded_at || vital.time || vital.created_at;
@@ -32,6 +42,7 @@ const resolveVitalTimeLabel = (vital: any, fallbackMinutes: number): string => {
   return formatTimeHM(fallbackMinutes);
 };
 
+/** Cấu hình nội dung & kích thước cho hộp trạng thái trống khi không có bản ghi khớp mốc giờ. */
 interface EmptyStateConfig {
   icon: keyof typeof Ionicons.glyphMap;
   iconSize: number;
@@ -41,6 +52,7 @@ interface EmptyStateConfig {
   subtitle: string;
 }
 
+/** Props truyền vào thẻ sinh hiệu gắn liền thanh tua thời gian. */
 interface HealthTimelineVitalCardProps {
   vital: any;
   displayMinutes: number;
@@ -53,7 +65,10 @@ interface HealthTimelineVitalCardProps {
   colors: any;
 }
 
-// Thẻ hiển thị chỉ số sinh hiệu theo mốc thời gian đang chọn trên thanh trượt.
+/**
+ * Thẻ hiển thị 4 chỉ số (Nhịp tim, SpO2, Bước chân, Âm thanh) tại mốc giờ đang tua,
+ * hoặc thông báo giải thích trạng thái trống tương ứng.
+ */
 export const HealthTimelineVitalCard: React.FC<HealthTimelineVitalCardProps> = ({
   vital,
   displayMinutes,
@@ -65,6 +80,7 @@ export const HealthTimelineVitalCard: React.FC<HealthTimelineVitalCardProps> = (
   isDarkMode,
   colors,
 }) => {
+  // Nhánh 1: Có bản ghi sinh hiệu thực tế khớp với mốc đang chọn -> hiển thị lưới 4 chỉ số nổi bật
   if (vital) {
     const statItems = [
       { label: 'Nhịp tim', value: `${vital.heart_rate ?? '--'} bpm`, color: '#EF4444' },
@@ -114,6 +130,7 @@ export const HealthTimelineVitalCard: React.FC<HealthTimelineVitalCardProps> = (
     );
   }
 
+  // Nhánh 2: Không có bản ghi tại mốc đang tua -> chọn thông báo giải thích phù hợp (tương lai / lệch khung giờ / rỗng ngày)
   let emptyConfig: EmptyStateConfig | null = null;
   if (isFutureScrubber) {
     emptyConfig = {

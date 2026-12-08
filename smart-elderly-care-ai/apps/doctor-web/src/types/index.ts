@@ -1,6 +1,7 @@
 // src/types/index.ts
 // Các kiểu dữ liệu cốt lõi cho Doctor Web Portal
 
+// Thông tin tài khoản bác sĩ đang đăng nhập kèm chứng chỉ hành nghề (CCHN)
 export interface DoctorUser {
   id: string;
   phone: string;
@@ -12,6 +13,7 @@ export interface DoctorUser {
   cchn_number?: string;
 }
 
+// Trạng thái sức khỏe tổng hợp và thẻ tóm tắt bệnh nhân trên danh sách bác sĩ
 export type HealthStatus = 'NORMAL' | 'WARNING' | 'DANGER' | string;
 
 export interface DoctorPatientCard {
@@ -38,6 +40,7 @@ export interface DoctorPatientCard {
   last_updated?: string;
 }
 
+// Bệnh lý nền, đơn thuốc hiện hành và payload kê đơn hàng loạt đồng bộ nhắc loa Edge
 export interface ConditionItem {
   id: string;
   name: string;
@@ -80,6 +83,7 @@ export interface BatchPrescriptionPayload {
   }>;
 }
 
+// Hồ sơ bệnh án chi tiết gồm chỉ số sinh hiệu, dị ứng, dinh dưỡng và ngưỡng cảnh báo
 export interface DoctorPatientDetail {
   id: string;
   name?: string;
@@ -108,6 +112,7 @@ export interface DoctorPatientDetail {
   spo2_threshold_low?: number;
 }
 
+// Thông tin lịch khám, loại thao tác và nhật ký lịch sử thay đổi từng trường
 export interface AppointmentItem {
   id: string;
   doctor_id?: string;
@@ -159,6 +164,7 @@ export interface AppointmentEvent {
   created_at: string;
 }
 
+// Chuỗi dữ liệu phân tích xu hướng sinh hiệu theo giờ, ngày và điểm ổn định nhịp tim
 export interface TrendHourlyItem {
   time: string;
   heart_rate?: number;
@@ -192,6 +198,7 @@ export interface AnalyticsData {
   spo2_drops_count?: number;
 }
 
+// Lời mời tham gia hộ gia đình dành cho bác sĩ và nhật ký sự cố/cảnh báo y tế
 export interface HouseInvite {
   id: string;
   house_id: string;
@@ -229,6 +236,7 @@ export interface Incident {
 }
 
 
+// Hồ sơ cá nhân bác sĩ, danh sách thiết bị đăng nhập và thông báo broadcast hệ thống
 export interface DoctorProfileInfo {
   name: string;
   degree: string;

@@ -1,10 +1,9 @@
 """
-vitals.py – API lấy và cập nhật dữ liệu nhịp tim, SpO2, nhiệt độ chuỗi thời gian (REST).
-Hỗ trợ:
-- Lấy sinh hiệu hiện tại chuẩn hóa cho Dashboard (/vitals/current).
-- Tra cứu chỉ số mới nhất, lịch sử và thống kê theo mã phần cứng (VD: 'BLE_BAND_001') hoặc UUID.
-- Tiếp nhận dữ liệu đo mới (POST) và tự động đồng bộ sang TimescaleDB, Redis và WebSocket.
-Vị trí: backend/app/api/rest/endpoints/vitals.py
+TỔNG QUAN FILE: vitals.py (backend/app/api/rest/endpoints/care/vitals.py)
+- Vai trò: Bộ REST API tiếp nhận, truy vấn và thống kê dữ liệu Sinh hiệu chuỗi thời gian (Nhịp tim, SpO2, Nhiệt độ da, Số bước):
+  lấy chỉ số tức thì `/current`, tổng hợp ngày `/daily-summary`, lịch sử `/history`, nạp đơn/lô (backfill) và kiểm tra mất kết nối.
+- Ai gọi: Mobile App (`apps/mobile`), Web Admin (`apps/web`) và thiết bị Edge Hub / Smartband.
+- Luồng chính: Đọc/ghi qua `crud_vital` kết hợp TimescaleDB + Redis RAM; kiểm tra quyền `can_view_health` ở `/current`.
 """
 
 from datetime import datetime
@@ -30,8 +29,11 @@ async def get_current_vitals(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Lấy chỉ số sinh hiệu hiện tại phục vụ hiển thị tức thì trên Dashboard Mobile.
-    Nếu người dùng đã đăng nhập, tự động lấy dữ liệu từ thiết bị Smartband trong căn nhà.
+    Lấy chỉ số sinh hiệu mới nhất và trạng thái kết nối Smartband/Edge Hub để hiển thị trên Dashboard.
+
+    - current_user: Tài khoản đang đăng nhập (kiểm tra quyền `can_view_health` nếu không phải admin/owner).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: `VitalCurrentOut` (trả về các trường rỗng/offline nếu người dùng chưa có căn nhà).
     """
     user_id = current_user.id if current_user else UUID("640e3d97-b4e1-4b08-b2d3-d949a0eb075c")
     if current_user and current_user.role not in ("admin", "owner"):
@@ -68,7 +70,12 @@ async def get_daily_vital_summary(
     device_id: Optional[str] = Query(default=None, description="Mã thiết bị hoặc UUID"),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lấy dữ liệu tổng hợp chỉ số sinh hiệu trung bình từng ngày (cho biểu đồ 7 ngày / 30 ngày)."""
+    """
+    Lấy dữ liệu tổng hợp sinh hiệu trung bình theo từng ngày cho biểu đồ 7 ngày / 30 ngày.
+
+    - days: Số ngày cần tổng hợp (1..90, mặc định 30).
+    - device_id: Mã phần cứng hoặc UUID thiết bị (tùy chọn).
+    """
     return await crud_vital.get_daily_summary(db, days=days, device_id=device_id)
 
 
@@ -98,7 +105,13 @@ async def get_vital_history_query(
     end_time: Optional[datetime] = Query(default=None, description="Thời điểm kết thúc (ISO 8601)"),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lấy lịch sử chỉ số sinh hiệu qua Query parameter (tương thích trực tiếp với mobile client)."""
+    """
+    Tra cứu lịch sử chỉ số sinh hiệu theo ngày hoặc khoảng thời gian qua query parameter (phục vụ biểu đồ & thanh tua Mobile).
+
+    - device_id: Mã phần cứng hoặc UUID thiết bị.
+    - limit, offset: Tham số phân trang (tối đa 5000 mẫu).
+    - target_date, start_time, end_time: Lọc theo ngày `YYYY-MM-DD` hoặc khoảng thời gian ISO 8601.
+    """
     return await crud_vital.get_history(
         db,
         device_id=device_id,
@@ -165,8 +178,10 @@ async def create_vital_signs_batch(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Tiếp nhận danh sách đo lường sinh hiệu hàng loạt (phục vụ Data Backfill khi vòng tay kết nối lại).
-    Tự động khử trùng lặp và đồng bộ vào TimescaleDB.
+    Tiếp nhận danh sách mẫu đo sinh hiệu theo lô để bù dữ liệu (backfill) khi vòng đeo tay kết nối lại.
+
+    - payload: Danh sách các bản ghi `VitalCreate`.
+    - db: Phiên làm việc cơ sở dữ liệu.
     """
     data_list = [item.model_dump(exclude_unset=True) for item in payload]
     return await crud_vital.create_batch(db, items=data_list)

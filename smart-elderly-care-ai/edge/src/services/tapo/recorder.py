@@ -1,11 +1,20 @@
-"""recorder.py – Ghi và dọn dẹp bản ghi MP4 từ luồng RTSP qua FFmpeg."""
+"""
+TỔNG QUAN FILE: recorder.py (edge/src/services/tapo)
+- Vai trò: Bộ ghi luồng RTSP sang tệp MP4 (`Recorder`) bằng FFmpeg copy stream (không encode lại) kèm tác vụ nền tự dọn bản ghi cũ quá hạn/vượt dung lượng.
+- Ai gọi / Nơi sử dụng: `edge/src/services/tapo/app.py` và các endpoint ghi hình camera Tapo.
+- Luồng dữ liệu: Khởi tạo tiến trình `ffmpeg -c copy` ghi tệp MP4 theo thời lượng chỉ định -> chạy `_cleanup_loop` dọn tệp vượt `CAMERA_RETENTION_HOURS` hoặc `MAX_RECORDING_STORAGE_GB`.
+"""
 
 import asyncio
 import logging
 import os
 from pathlib import Path
 import re
+import signal
 import time
+import uuid
+
+from aiohttp import web
 
 LOG = logging.getLogger(__name__)
 
@@ -32,6 +41,7 @@ class Recorder:
         self.process = None
         self.stopping = False
         self.cleanup_task = None
+        self._sd_syncing = False
 
     def cleanup_old_recordings(self, retention_hours: float | None = None, max_bytes: int | None = None) -> int:
         """Xóa các bản ghi MP4 cũ hơn retention_hours hoặc khi tổng dung lượng vượt max_bytes.
@@ -85,8 +95,8 @@ class Recorder:
             LOG.error("Lỗi dọn dẹp bản ghi camera: %s", exc)
         return deleted_count
 
-    # Vòng lặp bất đồng bộ định kỳ gọi dọn dẹp các bản ghi video cũ.
     async def _cleanup_loop(self, interval_seconds: float = 1800):
+        """Vòng lặp nền bất đồng bộ định kỳ gọi `cleanup_old_recordings` theo chu kỳ `interval_seconds`."""
         while True:
             # Chạy dọn bản ghi cũ trên luồng riêng; dừng vòng lặp khi bị hủy hoặc ghi log nếu lỗi.
             try:
@@ -101,8 +111,8 @@ class Recorder:
             except asyncio.CancelledError:
                 break
 
-    # Khởi chạy tác vụ nền dọn dẹp bản ghi cũ nếu chưa có tác vụ chạy.
     def start_cleanup(self, interval_seconds: float = 1800):
+        """Khởi chạy tác vụ nền dọn dẹp bản ghi cũ nếu chưa có tác vụ nào đang hoạt động."""
         if self.cleanup_task and not self.cleanup_task.done():
             return
         self.cleanup_task = asyncio.create_task(self._cleanup_loop(interval_seconds))

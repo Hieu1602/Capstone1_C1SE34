@@ -1,3 +1,5 @@
+// src/features/doctor/components/appointments/appointmentComponents.styles.ts
+// Định nghĩa style dùng chung cho thẻ lịch hẹn và bộ chọn ngày khám của Bác sĩ
 import { StyleSheet } from 'react-native';
 
 const actionButtonBase = {

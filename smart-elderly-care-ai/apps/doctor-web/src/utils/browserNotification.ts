@@ -1,7 +1,11 @@
-// src/utils/browserNotification.ts
-// Quản lý Thông báo đẩy trên Trình duyệt (Browser Desktop Notifications) & Còi báo động lâm sàng Web Audio API
-// Đảm bảo Bác sĩ nhận được thông báo âm thanh và pop-up hệ thống của máy tính (Windows/macOS) ngay cả khi chuyển tab hoặc thu nhỏ trình duyệt
+/**
+ * TỔNG QUAN FILE: browserNotification.ts (apps/doctor-web/src/utils)
+ * - Vai trò: Quản lý Desktop Notifications (Web Notification API) và phát còi báo động y tế 2 tông tần số qua Web Audio API cho bác sĩ.
+ * - Ai gọi / Nơi sử dụng: Root layout / Navbar và trình nghe sự kiện cảnh báo WebSocket trong `doctor-web`.
+ * - Luồng dữ liệu: Xin quyền trình duyệt (`requestBrowserNotificationPermission`), bắn pop-up hệ thống (`showBrowserNotification`) và phát chuông cảnh báo (`playEmergencyAlarmSound`).
+ */
 
+/** Cấu hình nội dung và hành động khi click cho thông báo đẩy Desktop. */
 export interface BrowserNotificationOptions {
   title: string;
   body: string;
@@ -16,7 +20,7 @@ export interface BrowserNotificationOptions {
 let sharedAudioCtx: AudioContext | null = null;
 let activeAlarmTimeout: any = null;
 
-// Khởi tạo hoặc khôi phục AudioContext dùng chung để phát âm thanh thông báo.
+/** Khởi tạo hoặc đánh thức `AudioContext` dùng chung để phát âm thanh còi báo động lâm sàng. */
 function getAudioContext(): AudioContext | null {
   // Bắt lỗi khởi tạo Web AudioContext trên trình duyệt bị chặn hoặc không hỗ trợ, trả về null an toàn.
   try {

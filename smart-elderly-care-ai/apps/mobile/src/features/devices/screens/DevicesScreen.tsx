@@ -1,8 +1,8 @@
 /**
- * DevicesScreen.tsx
- * Màn hình Quản lý phần cứng và Thiết bị IoT (Tab 2 - Thiết bị)
- * Nghiệp vụ: Quản lý danh mục thiết bị ngoại vi (Camera AI, Vòng đeo tay BLE, Edge Hub),
- * hỗ trợ phân vùng phòng, ghép nối nhanh qua QR Code và điều phối nhóm giám sát an toàn.
+ * TỔNG QUAN FILE: DevicesScreen.tsx (features/devices/screens)
+ * - Vai trò: Màn hình Quản lý Thiết bị IoT (Tab Thiết bị) hiển thị danh sách Camera AI, Vòng đeo tay BLE, Edge Hub, phân vùng nhóm phòng và quét mã QR.
+ * - Nơi sử dụng: Tab Thiết bị trong thanh điều hướng chính của ứng dụng Mobile gia đình.
+ * - Luồng dữ liệu: Đọc danh sách thiết bị & nhóm từ `useVitalStore` và quyền từ `useAuthStore` -> đồng bộ lại với backend mỗi khi focus -> mở modal thêm/sửa/xóa hoặc điều hướng tới chi tiết từng thiết bị.
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -25,7 +25,10 @@ import { DeviceAddMenuModal } from '../components/devices/DeviceAddMenuModal';
 import { DeviceCardItem } from '../components/devices/DeviceCardItem';
 import { DeviceGroupCard } from '../components/devices/DeviceGroupCard';
 
-// Màn hình quản lý danh sách thiết bị IoT, nhóm thiết bị và quét mã QR.
+/**
+ * Màn hình quản lý toàn bộ thiết bị IoT, nhóm phòng trong nhà và quy trình quét mã QR thêm thiết bị mới.
+ * @param props Props gồm `navigation` và `route` (có thể nhận `openQr` hoặc tham số điều hướng).
+ */
 export default function DevicesScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
   const {
@@ -87,7 +90,7 @@ export default function DevicesScreen({ navigation, route }: any) {
     }, [])
   );
 
-  // Kéo để làm mới danh sách thiết bị và nhóm bằng cách đồng bộ lại toàn bộ dữ liệu với máy chủ backend.
+  /** Kéo xuống để đồng bộ lại toàn bộ danh sách thiết bị và nhóm thiết bị từ máy chủ backend. */
   const handleRefresh = async () => {
     setIsRefreshing(true);
     // Đảm bảo luôn tắt biểu tượng xoay làm mới sau khi đồng bộ dữ liệu thiết bị từ backend xong hoặc gặp lỗi.

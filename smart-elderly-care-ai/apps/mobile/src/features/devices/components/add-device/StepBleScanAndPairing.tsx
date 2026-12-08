@@ -1,26 +1,52 @@
-// Component giao diện bước quét radar Bluetooth BLE, liệt kê thiết bị tìm thấy và xác nhận ghép nối.
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: StepBleScanAndPairing.tsx (apps/mobile/src/features/devices/components/add-device/)
+ * ============================================================================
+ * - Vai trò: Vẽ giao diện cho 2 bước cuối khi thêm thiết bị Bluetooth BLE (như vòng đeo tay):
+ *   1) `BLE_SCAN`: Hiệu ứng radar quét thiết bị xung quanh và danh sách thiết bị tìm thấy.
+ *   2) `BLE_PAIRING`: Màn hình chờ kết nối/ghép nối và báo kết quả Thành công hoặc Thất bại.
+ * - Ai dùng: Màn hình Thêm thiết bị (AddDeviceScreen).
+ * ============================================================================
+ */
 import React from 'react';
 import { View, TouchableOpacity, Animated, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { FlowStep, DiscoveredBleItem } from './types';
 
+/** Đầu vào (Props) màn hình AddDeviceScreen truyền cho component quét & ghép nối BLE */
 interface StepBleScanAndPairingProps {
+  /** Bước hiện tại ('BLE_SCAN' để quét hoặc 'BLE_PAIRING' để ghép nối) */
   currentStep: FlowStep;
+  /** Bộ style từ màn hình cha */
   styles: any;
+  /** Giá trị animation phóng to/thu nhỏ vòng tròn radar */
   pulseAnim: Animated.Value;
+  /** True khi đang quét Bluetooth xung quanh */
   isBleScanning: boolean;
+  /** Danh sách các thiết bị Bluetooth tìm thấy (tên, dịch vụ, cường độ sóng RSSI) */
   discoveredBleList: DiscoveredBleItem[];
+  /** Hàm kích hoạt quét lại Bluetooth */
   onTriggerBleScan: () => void;
+  /** Hàm gọi khi người dùng bấm chọn 1 thiết bị để bắt đầu ghép nối */
   onSelectBleDevice: (item: DiscoveredBleItem) => void;
+  /** True khi đang gửi lệnh kết nối/ghép nối */
   isBlePairing: boolean;
+  /** True nếu ghép nối thành công, false nếu lỗi */
   isBlePairingSuccess: boolean;
+  /** Thông báo lỗi chi tiết khi ghép nối thất bại */
   bleErrorMessage: string;
+  /** Hàm xác nhận hoàn tất ghép nối và chuyển bước xem kết quả */
   onConfirmPairing: () => void;
+  /** Hàm quay lại màn hình radar để quét lại nếu kết nối lỗi */
   onBackToScan: () => void;
 }
 
-// Component giao diện bước quét và ghép nối thiết bị qua Bluetooth BLE.
+/**
+ * Component StepBleScanAndPairing: Vẽ UI radar quét BLE và màn hình trạng thái ghép nối.
+ * - Đầu vào: state quét/ghép nối và các hàm xử lý từ màn hình cha.
+ * - Đầu ra: Giao diện bước BLE_SCAN hoặc BLE_PAIRING tương ứng `currentStep`.
+ */
 export const StepBleScanAndPairing: React.FC<StepBleScanAndPairingProps> = ({
   currentStep,
   styles,

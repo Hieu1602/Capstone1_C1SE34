@@ -1,9 +1,8 @@
 """
-mqtt_subscriber.py
-MQTT Subscriber – Nhận telemetry & alert từ EMQX Broker và dispatch vào hệ thống.
-
-Luồng:
-EMQX → (paho-mqtt) → MQTTSubscriber → [DB save + WS broadcast + FCM notify]
+TỔNG QUAN FILE: mqtt_subscriber.py (services/mqtt)
+- Vai trò: Dịch vụ chạy nền kết nối EMQX MQTT Broker bằng `paho-mqtt`, lắng nghe các topic telemetry, alert và heartbeat từ Edge Hub rồi điều phối sang handler xử lý.
+- Ai gọi / Nơi sử dụng: Khởi tạo và start/stop trong `app/main.py` lifespan.
+- Luồng dữ liệu: Broker EMQX (`care/+/telemetry`, `care/+/alert`, `care/+/heartbeat`) -> thread riêng `MQTTSubscriber` -> tự động reconnect mỗi 5s nếu mất mạng -> kích hoạt `_telemetry_handlers` / `_alert_handlers`.
 """
 
 import json
@@ -27,8 +26,8 @@ class MQTTSubscriber:
     - care/+/heartbeat  → Cập nhật device online status
     """
 
-    # Khởi tạo cấu hình broker MQTT và định danh client duy nhất theo tiến trình.
     def __init__(self):
+        """Nạp cấu hình MQTT broker từ `settings` và tạo `client_id` duy nhất theo PID để tránh xung đột khi reload/đa worker."""
         from app.core.config import settings
         self.broker_host = settings.MQTT_BROKER_HOST
         self.broker_port = settings.MQTT_BROKER_PORT
@@ -51,7 +50,7 @@ class MQTTSubscriber:
     # ------------------------------------------------------------------
 
     def start(self) -> None:
-        """Khởi chạy MQTT subscriber trong daemon thread."""
+        """Khởi chạy vòng lắng nghe MQTT trong một daemon thread riêng biệt."""
         self._running = True
         self._thread = threading.Thread(
             target=self._run, daemon=True, name="MQTTSubscriber"
@@ -60,7 +59,7 @@ class MQTTSubscriber:
         logger.info("[MQTTSub] Subscriber thread started.")
 
     def stop(self) -> None:
-        """Dừng subscriber."""
+        """Dừng vòng lặp MQTT và đóng kết nối broker an toàn khi server shutdown."""
         self._running = False
         if self._client:
             # Dừng vòng lặp và ngắt kết nối MQTT client an toàn khi tắt service, bỏ qua lỗi ngắt kết nối.
@@ -76,11 +75,11 @@ class MQTTSubscriber:
     # ------------------------------------------------------------------
 
     def on_telemetry(self, handler: Callable) -> None:
-        """Đăng ký callback được gọi khi nhận telemetry."""
+        """Đăng ký hàm callback xử lý mỗi khi nhận được bản tin sinh hiệu `telemetry`."""
         self._telemetry_handlers.append(handler)
 
     def on_alert(self, handler: Callable) -> None:
-        """Đăng ký callback được gọi khi nhận alert."""
+        """Đăng ký hàm callback xử lý mỗi khi nhận được bản tin cảnh báo `alert`."""
         self._alert_handlers.append(handler)
 
     # ------------------------------------------------------------------
@@ -96,8 +95,8 @@ class MQTTSubscriber:
                 logger.error("[MQTTSub] Lỗi: %s. Reconnect sau 5s...", exc)
                 time.sleep(5)
 
-    # Thiết lập MQTT client, gắn các callback và chạy vòng lặp kết nối broker.
     def _connect_and_loop(self) -> None:
+        """Khởi tạo đối tượng `paho.mqtt.client`, gắn callback kết nối/nhận tin và chạy vòng lặp giữ kết nối broker."""
         import paho.mqtt.client as mqtt  # type: ignore
 
         client = mqtt.Client(client_id=self.client_id, clean_session=True)

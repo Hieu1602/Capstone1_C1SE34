@@ -1,13 +1,17 @@
-// ============================================================================
-// MÀN HÌNH TRỢ LÝ SỨC KHỎE AI (AI ASSISTANT SCREEN) - REFACTORED & OPTIMIZED
-// Hệ thống: Smart Elderly Care AI (SECA)
-// Tối ưu hóa:
-//   - Tải tức thì trên Expo Go: Loại bỏ top-level native modules & Modal window lag
-//   - Memoized Components: ChatMessageRow & Markdown Renderer không re-render khi gõ chữ
-//   - Zero-Modal Drawer: Sidebar trượt mượt mà 60fps qua Animated.View in-tree
-//   - Tích hợp giọng đọc AI tiếng Việt (TTS qua expo-speech)
-//   - Tuân thủ nghiêm ngặt React Hook Rules (không gọi hook trong try/catch)
-// ============================================================================
+/**
+ * TỔNG QUAN FILE: AIAssistantScreen.tsx (apps/mobile/src/features/ai-assistant/screens/AIAssistantScreen.tsx)
+ * - Vai trò: Màn hình Trợ lý Sức khỏe AI (Chatbot SmartCare) trên ứng dụng di động, cho phép hỏi đáp bằng chữ hoặc
+ *   giọng nói, xem lại các phiên trò chuyện cũ qua thanh Sidebar trượt mượt, và nghe AI đọc phản hồi bằng tiếng Việt (TTS).
+ * - Nơi sử dụng: Tab Trợ lý AI trong `apps/mobile`.
+ * - Luồng dữ liệu: Gọi `chatbotApi` (`/chatbot/sessions`, `/chatbot/chat`, `/chatbot/transcribe-audio`) ->
+ *   render từng tin nhắn qua các sub-component `memo` (`ChatMessageRow`, `FormattedAIMarkdown`) để tránh lag khi gõ phím.
+ * - Tối ưu hóa gốc:
+ *   - Tải tức thì trên Expo Go: Loại bỏ top-level native modules & Modal window lag
+ *   - Memoized Components: ChatMessageRow & Markdown Renderer không re-render khi gõ chữ
+ *   - Zero-Modal Drawer: Sidebar trượt mượt mà 60fps qua Animated.View in-tree
+ *   - Tích hợp giọng đọc AI tiếng Việt (TTS qua expo-speech)
+ *   - Tuân thủ nghiêm ngặt React Hook Rules (không gọi hook trong try/catch)
+ */
 
 import React, { useState, useRef, useEffect, useCallback, useMemo, memo } from 'react';
 import {
@@ -38,21 +42,31 @@ import { useTheme } from '../../../store/useThemeStore';
 import { chatbotApi, usersApi } from '../../../services/api';
 import { resolveAvatarUrl } from '../../auth/hooks/useProfileManager';
 
-// Cấu trúc dữ liệu cho tin nhắn chat
+/** Cấu trúc dữ liệu cho một tin nhắn trong khung chat Trợ lý AI. */
 export interface ChatMessage {
+  /** ID duy nhất của tin nhắn. */
   id: string;
+  /** Người gửi tin nhắn (`'user'` là người dùng, `'ai'` là Trợ lý SmartCare). */
   sender: 'user' | 'ai';
+  /** Nội dung văn bản hoặc Markdown của tin nhắn. */
   text: string;
+  /** Chuỗi thời gian hiển thị dưới bong bóng chat. */
   timestamp: string;
+  /** Đánh dấu tin nhắn báo lỗi kết nối AI (ẩn nút đọc giọng nói). */
   isError?: boolean;
 }
 
-// Lịch sử các cuộc trò chuyện
+/** Cấu trúc một phiên trò chuyện cũ hiển thị trong Sidebar lịch sử chat. */
 export interface HistoryChat {
+  /** UUID của phiên chat trên backend. */
   id: string;
+  /** Tiêu đề tóm tắt phiên chat (thường là 30 ký tự đầu của câu hỏi đầu tiên). */
   title: string;
+  /** Danh sách tin nhắn thuộc phiên chat này. */
   messages: ChatMessage[];
+  /** Thời điểm cập nhật gần nhất. */
   updated_at?: string;
+  /** Thời điểm tạo phiên. */
   created_at?: string;
 }
 
@@ -74,7 +88,12 @@ interface FormattedAIMarkdownProps {
   textPrimary: string;
 }
 
+/**
+ * Component render văn bản Markdown nhẹ (`**in đậm**`, `*in nghiêng*`) cho câu trả lời của AI,
+ * được bọc `React.memo` để tránh phân tích lại regex khi người dùng đang gõ tin nhắn mới.
+ */
 const FormattedAIMarkdown = memo(({ content, isDarkMode, textPrimary }: FormattedAIMarkdownProps) => {
+  // Tách nội dung phản hồi Markdown thành từng dòng và đoạn nhấn mạnh (**bold**, *italic*)
   const renderedLines = useMemo(() => {
     const lines = content.split('\n');
     return lines.map((line, lIdx) => {
@@ -137,6 +156,10 @@ interface ChatMessageRowProps {
   isSpeaking?: boolean;
 }
 
+/**
+ * Component hiển thị một dòng bong bóng tin nhắn (Người dùng bên phải, Trợ lý AI bên trái kèm nút đọc TTS),
+ * được bọc `React.memo` để tối ưu hiệu năng cuộn danh sách dài.
+ */
 const ChatMessageRow = memo(
   ({ message, isDarkMode, colors, onSpeak, isSpeaking }: ChatMessageRowProps) => {
     const isUser = message.sender === 'user';
@@ -201,14 +224,18 @@ const ChatMessageRow = memo(
   }
 );
 
-// ----------------------------------------------------------------------------
-// Component Chính: AIAssistantScreen
-// ----------------------------------------------------------------------------
+/**
+ * Màn hình chính của Trợ lý Sức khỏe AI (hỗ trợ hỏi đáp văn bản, ghi âm giọng nói, đọc phản hồi và lịch sử phiên chat).
+ *
+ * @param props Props điều hướng React Navigation (`navigation`).
+ * @returns Giao diện màn hình Trợ lý AI hoàn chỉnh kèm Sidebar lịch sử trò chuyện.
+ */
 export default function AIAssistantScreen({ navigation }: any) {
   const { isDarkMode, colors } = useTheme();
   const { userName, full_name, avatarUrl, avatar_url, setProfile, setAvatar } = useAuthStore();
   const displayName = full_name || userName || 'Người dùng';
   const [avatarError, setAvatarError] = useState(false);
+  // Chuẩn hóa đường dẫn ảnh đại diện hợp lệ từ store (bỏ qua URL blob tạm thời)
   const userAvatarUri = useMemo(() => {
     const raw = avatarUrl || avatar_url;
     return raw && !raw.startsWith('blob:') ? resolveAvatarUrl(raw) : null;
@@ -246,6 +273,7 @@ export default function AIAssistantScreen({ navigation }: any) {
   const currentSessionIdRef = useRef<string | null>(null);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
 
+  // Cập nhật đồng thời ref và state lưu ID phiên trò chuyện AI hiện tại
   const setSessionId = useCallback((id: string | null) => {
     currentSessionIdRef.current = id;
     setCurrentSessionId(id);
@@ -559,6 +587,7 @@ export default function AIAssistantScreen({ navigation }: any) {
     });
   }, []);
 
+  // Xác nhận xóa hẳn phiên chat lịch sử đang chọn và đóng hộp thoại xác nhận
   const confirmDeleteHistoryChat = useCallback(async () => {
     if (!deleteConfirmChat || isDeletingChat) return;
     setIsDeletingChat(true);

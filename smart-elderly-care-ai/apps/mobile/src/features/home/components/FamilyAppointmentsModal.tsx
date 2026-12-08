@@ -1,4 +1,10 @@
-// Modal quản lý lịch khám gia đình hỗ trợ xem danh sách, xác nhận đón tiếp, đặt mới, dời và hủy lịch hẹn.
+/**
+ * TỔNG QUAN FILE: FamilyAppointmentsModal.tsx (apps/mobile/src/features/home/components/FamilyAppointmentsModal.tsx)
+ * - Vai trò: Modal quản lý toàn diện Lịch khám cho Gia đình/Người chăm sóc trên Mobile:
+ *   xem danh sách & lịch sử thay đổi, xác nhận đón tiếp bác sĩ, đặt lịch hẹn mới (tránh trùng khung giờ bận), dời lịch và hủy lịch.
+ * - Nơi sử dụng: Màn hình Trang chủ (`HomeScreen.tsx`), Cảnh báo (`AlertsListScreen.tsx`) và Hồ sơ bệnh nhân (`apps/mobile`).
+ * - Luồng dữ liệu: Gọi `patientApi.getAppointments(patientId)` -> kiểm tra slot bận (`busySlots`) -> gọi `onAppointmentChanged` sau khi thao tác.
+ */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
@@ -31,18 +37,29 @@ import {
   SLOT_CONFLICT_LABEL,
 } from '../utils/familyAppointments';
 
+/** Props đầu vào cho modal lịch khám gia đình FamilyAppointmentsModal. */
 interface FamilyAppointmentsModalProps {
+  /** Bật/tắt hiển thị modal lịch khám. */
   visible: boolean;
+  /** ID hồ sơ người cao tuổi cần xem hoặc đặt lịch. */
   patientId: string | number;
+  /** Họ tên người cao tuổi hiển thị trên tiêu đề modal (tùy chọn). */
   patientName?: string;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Chế độ mở ban đầu: `'LIST'` (danh sách lịch hẹn) hoặc `'BOOK'` (mở thẳng form đặt lịch). */
   initialMode?: 'LIST' | 'BOOK';
+  /** Tên bác sĩ phụ trách mặc định (tùy chọn). */
   doctorName?: string;
+  /** Địa chỉ phòng khám mặc định khi chọn hình thức khám tại phòng khám. */
   defaultClinicLocation?: string;
+  /** Cờ quyền cho phép gia đình đặt/dời/hủy lịch khám (mặc định `true`). */
   canManageRecords?: boolean;
+  /** Callback báo cho màn hình cha đồng bộ lại dữ liệu sau khi lịch hẹn thay đổi. */
   onAppointmentChanged?: () => void;
 }
 
+/** Cấu trúc một lịch hẹn khám trả về cho giao diện gia đình. */
 interface FamilyAppointmentItem {
   id: string;
   doctor_id?: string | null;
@@ -64,7 +81,12 @@ interface FamilyAppointmentItem {
   last_event?: AppointmentEventItem | null;
 }
 
-// Định dạng chuỗi thời gian lịch hẹn theo mẫu giờ phút và ngày tháng năm
+/**
+ * Định dạng chuỗi ISO thời gian lịch hẹn thành `"HH:mm - dd/mm/yyyy"` (trả chuỗi gốc nếu sai định dạng).
+ *
+ * @param dateStr Chuỗi ngày giờ lịch hẹn.
+ * @returns Chuỗi thời gian hiển thị dễ đọc hoặc `'--:--'` nếu rỗng.
+ */
 function formatAppointmentTime(dateStr?: string): string {
   if (!dateStr) return '--:--';
   // Bắt lỗi phân tích chuỗi ngày giờ lịch hẹn không hợp lệ và trả về nguyên chuỗi gốc để tránh sập giao diện.
@@ -81,7 +103,12 @@ function formatAppointmentTime(dateStr?: string): string {
   }
 }
 
-// Chuyển đổi mã loại hình khám thành chuỗi mô tả tiếng Việt tương ứng.
+/**
+ * Chuyển đổi mã loại hình khám (`CLINIC`, `HOME_VISIT`) sang chuỗi mô tả tiếng Việt.
+ *
+ * @param type Mã loại hình khám.
+ * @returns Chuỗi mô tả tiếng Việt thân thiện.
+ */
 function formatExamType(type?: string | null): string {
   if (!type) return 'Khám sức khỏe định kỳ';
   if (type === 'CLINIC') return 'Khám tại phòng khám';
@@ -89,7 +116,12 @@ function formatExamType(type?: string | null): string {
   return type;
 }
 
-// Modal hiển thị, đặt mới và quản lý lịch hẹn khám bệnh cho gia đình.
+/**
+ * Modal hiển thị danh sách, đặt mới, xác nhận đón tiếp, dời ngày và hủy lịch hẹn khám cho phía Gia đình.
+ *
+ * @param props ID người cao tuổi, chế độ mở ban đầu, quyền thao tác và callbacks đóng/cập nhật.
+ * @returns Giao diện Modal quản lý lịch khám gia đình.
+ */
 export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = ({
   visible,
   patientId,
@@ -127,6 +159,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
   const [editingAppointment, setEditingAppointment] = useState<FamilyAppointmentItem | null>(null);
   const userPickedSlotRef = useRef<boolean>(false);
 
+  // Trả về địa điểm mặc định theo hình thức khám tại nhà hoặc tại phòng khám
   const defaultLocationForVisit = useCallback(
     (vt: 'HOME_VISIT' | 'CLINIC') =>
       vt === 'HOME_VISIT'
@@ -135,6 +168,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     [defaultClinicLocation]
   );
 
+  // Tải danh sách lịch hẹn hiện có của người cao tuổi
   const fetchAppointments = useCallback(async () => {
     if (!normalizedPatientId) {
       setAppointments([]);
@@ -157,6 +191,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     }
   }, [normalizedPatientId]);
 
+  // Tải danh sách khung giờ bác sĩ đã bận để tránh đặt trùng lịch
   const fetchBusySlots = useCallback(async (): Promise<BusySlotItem[]> => {
     if (!normalizedPatientId) {
       setBusySlots([]);
@@ -177,6 +212,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     }
   }, [normalizedPatientId]);
 
+  // Khởi tạo biểu mẫu đặt lịch khám mới và chọn tự động khung giờ trống gần nhất
   const openBookForm = useCallback(
     (currentBusy: BusySlotItem[]) => {
       userPickedSlotRef.current = false;
@@ -193,6 +229,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     [dateOptions, defaultLocationForVisit]
   );
 
+  // Khởi tạo biểu mẫu dời lịch từ lịch hẹn hiện tại và giữ ghi chú lâm sàng sạch
   const openRescheduleForm = useCallback(
     (apt: FamilyAppointmentItem) => {
       userPickedSlotRef.current = true;
@@ -243,6 +280,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
     });
   }, [visible, initialMode, normalizedPatientId, canManageRecords]);
 
+  // Lấy đối tượng Date tương ứng với ngày đang chọn trong danh sách tùy chọn
   const selectedDateObj = useMemo(
     () => dateOptions.find((d) => d.key === selectedDateKey)?.date || dateOptions[0]?.date || new Date(),
     [dateOptions, selectedDateKey]

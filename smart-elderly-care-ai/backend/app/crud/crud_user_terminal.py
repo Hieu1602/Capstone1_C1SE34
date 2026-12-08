@@ -1,5 +1,12 @@
 """
-crud_user_terminal.py – CRUD & nghiệp vụ cho Quản lý đầu cuối và Lịch sử đăng nhập.
+================================================================================
+TỔNG QUAN FILE: crud_user_terminal.py (backend/app/crud/)
+================================================================================
+- Vai trò: Lớp CRUD theo dõi "Thiết bị đang đăng nhập" (`UserTerminal`) và "Lịch sử đăng nhập"
+  (`UserLoginHistory`) cho từng tài khoản trên Web Admin, Doctor Web và Mobile App.
+- Ai gọi: Endpoint đăng nhập `auth.py` (gọi `record_login`), endpoint bảo mật/tài khoản
+  (gọi `get_terminals_for_user`, `delete_terminal`, `get_login_history_for_user`).
+================================================================================
 """
 
 from __future__ import annotations
@@ -23,11 +30,12 @@ def parse_device_info(
     custom_location: Optional[str] = None,
 ) -> dict[str, str]:
     """
-    Phân tích User-Agent và IP để trích xuất tên thiết bị, hệ điều hành và vị trí.
-    Ví dụ:
-    - Android app / mobile: "Samsung Galaxy SM-A127F", "Android 14", "mobile"
-    - iOS app / mobile: "iPhone 15 Pro", "iOS 17.4", "mobile"
-    - Chrome on Windows: "Chrome Web (Windows 11)", "Windows 11", "desktop"
+    Phân tích chuỗi `User-Agent`, gợi ý nền tảng (`DOCTOR_WEB`/`MOBILE_APP`) và IP để suy ra thiết bị + vị trí.
+    - `user_agent`: Chuỗi HTTP User-Agent của trình duyệt hoặc app.
+    - `client_ip`: Địa chỉ IP của client (nếu là IP nội bộ sẽ gắn vị trí nội bộ, IP public tra GeoIP).
+    - `custom_device_name`: Tên thiết bị hoặc nhãn nền tảng client gửi kèm.
+    - `custom_location`: Vị trí tùy chỉnh client gửi lên (ưu tiên cao nhất nếu có).
+    - Trả về: Dict `{device_name, device_type, os, browser, ip_address, location}`.
     """
     ua = (user_agent or "").strip()
     clean_ip = client_ip.strip() if client_ip else "127.0.0.1"
@@ -122,6 +130,7 @@ def parse_device_info(
         os_name = "Android 14"
         browser = "SECA Mobile App"
 
+    # Ưu tiên ghi đè theo hint nền tảng gửi từ client (Doctor Web, tên máy cụ thể, hoặc Mobile App)
     if platform_hint == "DOCTOR_WEB":
         device_type = "desktop"
         os_label = os_name if os_name not in ("Android 14", "iOS") else "macOS / Windows"
@@ -182,7 +191,13 @@ class CRUDUserTerminal:
         custom_location: Optional[str] = None,
     ) -> tuple[Optional[UserTerminal], UserLoginHistory]:
         """
-        Ghi nhận tự động thiết bị đầu cuối và thêm bản ghi vào lịch sử đăng nhập.
+        Ghi lại một lượt đăng nhập vào `user_login_history`; nếu thành công thì tạo/cập nhật thêm ở `user_terminals`.
+        - `db`: Phiên PostgreSQL.
+        - `user_id`: UUID người dùng đăng nhập.
+        - `ip_address`, `user_agent`: Thông tin mạng & trình duyệt/app.
+        - `login_method`: Phương thức đăng nhập (vd: 'Mật khẩu', 'OTP').
+        - `status`: `'success'` hoặc `'failed'`.
+        - Trả về: Cặp `(UserTerminal | None, UserLoginHistory)`.
         """
         info = parse_device_info(user_agent, ip_address, custom_device_name, custom_location)
 
@@ -198,6 +213,7 @@ class CRUDUserTerminal:
         )
         db.add(login_record)
 
+        # Chỉ tạo/cập nhật thiết bị đầu cuối khi đăng nhập thành công; thất bại chỉ ghi lịch sử
         terminal_record: Optional[UserTerminal] = None
         if status == "success":
             stmt = (
@@ -247,9 +263,9 @@ class CRUDUserTerminal:
         custom_device_name: Optional[str] = None,
     ) -> list[dict]:
         """
-        Lấy danh sách thiết bị đầu cuối của người dùng.
-        Gắn nhãn is_current cho thiết bị đang thực hiện yêu cầu.
-        Tự động đồng bộ thiết bị hiện tại (Web máy tính hoặc App di động) nếu đang mở phiên hoạt động.
+        Lấy danh sách các thiết bị đầu cuối đang hoạt động của `user` và đánh dấu `is_current=True` cho thiết bị đang gọi API.
+        - Tự cập nhật hoặc thêm mới thiết bị hiện tại nếu chưa khớp bản ghi nào.
+        - Trả về: Danh sách dict chứa thông tin thiết bị và cờ `is_current`.
         """
         stmt = (
             select(UserTerminal)
@@ -277,6 +293,7 @@ class CRUDUserTerminal:
                 break
 
         if matched_terminal:
+            # Cập nhật thông tin thiết bị khớp và làm mới dấu thời gian hoạt động
             matched_terminal.device_name = parsed_current["device_name"]
             matched_terminal.device_type = parsed_current["device_type"]
             matched_terminal.os = parsed_current["os"]
@@ -289,6 +306,7 @@ class CRUDUserTerminal:
             await db.commit()
             await db.refresh(matched_terminal)
         elif current_ip or current_user_agent or custom_device_name or not terminals:
+            # Chưa có thiết bị trùng khớp -> tự đăng ký đầu cuối mới cho phiên đang gọi
             new_terminal = UserTerminal(
                 user_id=user.id,
                 device_name=parsed_current["device_name"],
@@ -306,6 +324,7 @@ class CRUDUserTerminal:
             terminals.insert(0, new_terminal)
             matched_terminal = new_terminal
 
+        # Đánh dấu tối đa một thiết bị đầu tiên trùng với phiên request là is_current=True
         out_list = []
         has_current = False
         for t in terminals:
@@ -344,7 +363,10 @@ class CRUDUserTerminal:
         terminal_id: uuid.UUID,
     ) -> bool:
         """
-        Xóa / thu hồi quyền thiết bị đầu cuối khỏi tài khoản.
+        Xóa / thu hồi quyền một thiết bị đầu cuối của người dùng.
+        - `user_id`: Chỉ cho phép xóa thiết bị thuộc đúng chủ sở hữu này.
+        - `terminal_id`: UUID bản ghi thiết bị cần thu hồi.
+        - Trả về: `True` nếu tìm thấy và xóa; `False` nếu không tồn tại.
         """
         stmt = select(UserTerminal).where(
             UserTerminal.id == terminal_id,
@@ -366,8 +388,8 @@ class CRUDUserTerminal:
         limit: int = 20,
     ) -> list[dict]:
         """
-        Lấy lịch sử các lần đăng nhập của người dùng.
-        Nếu chưa có, tự động tạo các bản ghi mẫu thực tế cho tài khoản.
+        Lấy `limit` lần đăng nhập gần nhất của `user` (nếu tài khoản mới chưa có lịch sử thì tạo bản ghi khởi đầu).
+        - Trả về: Danh sách dict lịch sử đăng nhập sắp xếp mới nhất ở trên cùng (`is_current=True` cho dòng đầu).
         """
         stmt = (
             select(UserLoginHistory)
@@ -379,6 +401,7 @@ class CRUDUserTerminal:
         histories = list(res.scalars().all())
 
         if not histories:
+            # Tài khoản mới chưa có lịch sử -> khởi tạo bản ghi đầu tiên dựa trên last_login_at
             base_time = user.last_login_at or datetime.now(timezone.utc)
             initial_history = UserLoginHistory(
                 user_id=user.id,

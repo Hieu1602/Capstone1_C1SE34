@@ -1,4 +1,9 @@
-// Modal xác nhận chấp nhận hoặc từ chối lời mời tham gia nhà và phê duyệt yêu cầu gia nhập từ thành viên
+/**
+ * TỔNG QUAN FILE: HouseActionModal.tsx (features/alerts/components)
+ * - Vai trò: Modal xác nhận chấp nhận hoặc từ chối lời mời tham gia ngôi nhà và phê duyệt yêu cầu gia nhập hộ gia đình từ thành viên khác.
+ * - Nơi sử dụng: Màn hình Cảnh báo & Thông báo (`AlertsListScreen`).
+ * - Luồng dữ liệu: Nhận `mode` (`'invite'` hoặc `'join_request'`) và bản ghi thông báo `item` -> tra cấu hình `MODAL_CONFIG[mode]` -> gọi `onRespond(item, 'accept' | 'reject')`.
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,17 +11,23 @@ import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 
 export type HouseModalMode = 'invite' | 'join_request';
 
-/**
- * Modal xác nhận lời mời tham gia nhà hoặc phê duyệt yêu cầu gia nhập nhà.
- */
+/** Props đầu vào cho modal xác nhận thao tác tham gia hoặc duyệt thành viên vào hộ gia đình. */
 interface HouseActionModalProps {
+  /** Cờ bật/tắt hiển thị modal. */
   visible: boolean;
+  /** Chế độ ngữ cảnh: nhận lời mời vào nhà (`'invite'`) hay duyệt đơn xin gia nhập (`'join_request'`). */
   mode: HouseModalMode;
+  /** Bản ghi thông báo liên quan chứa nội dung tin nhắn `item.message`. */
   item: any;
+  /** Cờ báo API phản hồi đang chạy (vô hiệu hóa nút bấm chống gửi trùng). */
   isResponding: boolean;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback gửi phản hồi chấp nhận hoặc từ chối lên backend. */
   onRespond: (item: any, action: 'accept' | 'reject') => void;
 }
 
@@ -56,7 +67,9 @@ const MODAL_CONFIG: Record<
   },
 };
 
-// Modal xác nhận lời mời vào nhà hoặc duyệt yêu cầu gia nhập
+/**
+ * Modal hiển thị chi tiết lời mời tham gia nhà hoặc yêu cầu phê duyệt thành viên mới với 2 nút Từ chối / Chấp nhận.
+ */
 export const HouseActionModal: React.FC<HouseActionModalProps> = ({
   visible,
   mode,
