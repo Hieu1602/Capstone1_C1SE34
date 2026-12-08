@@ -8,6 +8,25 @@ import { Navbar } from './Navbar';
 import { adminWebSocket } from '../../services/websocket';
 import { AlertTriangle, X } from 'lucide-react';
 
+const NON_ADMIN_ALERT_RE = /MEDICATION|PRESCRIPTION|APPOINTMENT|REMINDER|VITAL|HEART_RATE|SPO2|FALL|SOS/i;
+const NON_ADMIN_MSG_RE = /uống thuốc|đơn thuốc|tái khám|lịch hẹn|nhắc lại|nhịp tim|spo2|té ngã/i;
+const ADMIN_SYSTEM_ALERT_RE = /SYSTEM|ERROR|FAIL|OFFLINE|DISCONNECT|SECURITY|LOCK|ANOMALY|SERVICE|DB_|REDIS|MQTT|CRASH|TIMEOUT/i;
+
+function isAdminSystemAlert(event: any): boolean {
+  const payloadData = event?.data || {};
+  const alertType = String(payloadData.alert_type || event?.alert_type || event?.type || '');
+  const message = String(payloadData.message || event?.message || '');
+  const level = String(payloadData.alert_level || event?.alert_level || '').toUpperCase();
+
+  if (NON_ADMIN_ALERT_RE.test(alertType) || NON_ADMIN_MSG_RE.test(message)) {
+    return false;
+  }
+  if (ADMIN_SYSTEM_ALERT_RE.test(alertType) || ADMIN_SYSTEM_ALERT_RE.test(message)) {
+    return true;
+  }
+  return level === 'CRITICAL' || level === 'ERROR';
+}
+
 // Bố cục chính trang quản trị kết nối WebSocket nhận và hiển thị cảnh báo tức thì.
 export const MainLayout: React.FC = () => {
   const [latestAlert, setLatestAlert] = useState<{
