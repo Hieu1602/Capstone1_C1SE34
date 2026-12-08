@@ -121,8 +121,8 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useDoctorAuthStore();
 
-  const [phone, setPhone] = useState('0905111222');
-  const [password, setPassword] = useState('12345678');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -205,7 +205,7 @@ export const LoginPage: React.FC = () => {
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="0905111222"
+              placeholder="09***"
               className="h-12 w-full rounded-xl border border-[#DBEAFE] bg-white pl-10 pr-4 text-sm font-medium text-[#0F172A] placeholder:text-slate-400 shadow-xs transition-all focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-blue-500/20"
             />
           </div>
