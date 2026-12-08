@@ -10,7 +10,7 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI
 
-from app.api.v1.endpoints.mobile import camera
+from app.api.rest.endpoints.camera import camera
 from app.services import camera_speaker
 from app.services.scheduler.voice_reminder_scheduler import (
     VoiceReminderSchedulerService,

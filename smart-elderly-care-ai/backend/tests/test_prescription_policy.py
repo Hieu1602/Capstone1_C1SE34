@@ -155,7 +155,7 @@ async def test_date_only_prescription_inclusive_until_end_of_vn_day():
     from datetime import datetime, timedelta, timezone
     from types import SimpleNamespace
     from fastapi import BackgroundTasks
-    from app.api.v1.endpoints.mobile.reminders import (
+    from app.api.rest.endpoints.care.reminders import (
         MedicationItemIn,
         PrescriptionCreateIn,
         create_prescription,

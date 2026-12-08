@@ -24,7 +24,7 @@ import pytest
 from sqlalchemy import delete
 
 from app.api.deps import get_current_user_optional
-from app.api.v1.api import api_router
+from app.api.rest.api import api_router
 from app.api.websockets.vitals_ws import alert_clients
 from app.core.database import AsyncSessionFactory, engine, get_db, get_redis
 from app.crud import crud_doctor
@@ -599,9 +599,9 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         mock_db.execute.return_value = MagicMock(scalar_one_or_none=MagicMock(return_value=uuid.uuid4()))
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_apt, 1, 2))),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache,
         ):
             res_post = await client.post(
                 "/api/v1/doctor/appointments",
@@ -639,8 +639,8 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=up_apt)),
             patch.object(crud_appointment, "mark_completed", AsyncMock(return_value=fin_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_done,
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_done,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_done,
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_done,
         ):
             res_comp = await client.post(f"/api/v1/doctor/appointments/{apt_id}/complete")
             assert res_comp.status_code == 200
@@ -660,8 +660,8 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=up_apt)),
             patch.object(crud_appointment, "delete_appointment", AsyncMock(return_value=True)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_del,
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_del,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_del,
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_del,
         ):
             res_del = await client.delete(f"/api/v1/doctor/appointments/{apt_id}")
             assert res_del.status_code == 200

@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import BackgroundTasks, HTTPException
 
-from app.api.v1.endpoints.mobile import auth as auth_ep
+from app.api.rest.endpoints.auth import auth as auth_ep
 from app.core.config import settings
 from app.core.security import hash_password
 from app.services.notification import otp_service

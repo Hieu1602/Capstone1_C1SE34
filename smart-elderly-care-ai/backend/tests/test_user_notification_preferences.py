@@ -9,7 +9,8 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.endpoints.web_admin import users
+from app.api.rest.endpoints.admin import users
+from app.api.rest.endpoints.admin.users import profile as users_profile
 from app.models.user import User
 from app.schemas.user import NotificationPreferenceUpdate, UserUpdate
 
@@ -56,7 +57,7 @@ def test_update_notification_preferences_endpoint(monkeypatch):
         return db_obj
 
     fake_crud_user = SimpleNamespace(update=fake_update)
-    monkeypatch.setattr(users, "crud_user", fake_crud_user)
+    monkeypatch.setattr(users_profile, "crud_user", fake_crud_user)
 
     payload = NotificationPreferenceUpdate(
         notifications_enabled=False,

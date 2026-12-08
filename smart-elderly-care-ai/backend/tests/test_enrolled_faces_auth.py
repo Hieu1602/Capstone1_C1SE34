@@ -9,7 +9,7 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI
 
-from app.api.v1.endpoints.mobile import patients
+from app.api.rest.endpoints.care import patients
 
 
 # Lớp kiểm thử xác thực và phân quyền API lấy danh sách khuôn mặt đã đăng ký.

@@ -14,12 +14,12 @@ from sqlalchemy import literal, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.endpoints.mobile.camera import viewer
+from app.api.rest.endpoints.camera.camera import viewer
 from app.core.database import get_db
 from app.models.camera_recording import CameraRecording
 from app.models.device import Device
 from app.models.incident import Incident
-from app.api.v1.endpoints.mobile.camera_hls import router as hls_router
+from app.api.rest.endpoints.camera.camera_hls import router as hls_router
 from app.services.storage import video_storage
 
 router = APIRouter()
@@ -218,12 +218,12 @@ async def coverage(start: AwareDatetime, end: AwareDatetime,
         raise HTTPException(400, "Use a time range up to 24 hours")
     # Ưu tiên lấy dải bản ghi trực tiếp từ thẻ nhớ MicroSD của camera qua upstream
     import time as _time
-    from app.api.v1.endpoints.mobile.camera_hls import _edge_unreachable_until
+    from app.api.rest.endpoints.camera.camera_hls import _edge_unreachable_until
     cam_key = str(context[1][0].id)
     if _time.monotonic() >= _edge_unreachable_until.get(cam_key, 0.0):
         # Thử lấy dải bản ghi từ thẻ nhớ camera và chuyển sang truy vấn S3 khi lỗi kết nối.
         try:
-            from app.api.v1.endpoints.mobile.camera import forward_camera
+            from app.api.rest.endpoints.camera.camera import forward_camera
             res = await forward_camera(context, "/coverage", params={"start": start.isoformat(), "end": end.isoformat()})
             # Xóa cờ tạm ngắt kết nối camera và trả ngay dải bản ghi khi upstream có dữ liệu.
             if isinstance(res, dict) and "items" in res and res["items"]:
@@ -305,7 +305,7 @@ async def delete_archive_recording(
 
 # Tải dữ liệu nhị phân trực tiếp từ dịch vụ camera theo đường dẫn tài nguyên.
 async def _fetch_edge_bytes(device: Device, resource_path: str) -> bytes:
-    from app.api.v1.endpoints.mobile.camera import client as cam_client, extra_sources
+    from app.api.rest.endpoints.camera.camera import client as cam_client, extra_sources
     dev_id = str(device.id)
     params = {}
     dev_config = getattr(device, "config", None)

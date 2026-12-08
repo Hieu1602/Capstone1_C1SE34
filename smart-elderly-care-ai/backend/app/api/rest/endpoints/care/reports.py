@@ -1,6 +1,6 @@
 """
 reports.py – API Báo cáo Sức khỏe tổng hợp (PDF, Excel và JSON Summary).
-Vị trí: backend/app/api/v1/endpoints/mobile/reports.py
+Vị trí: backend/app/api/rest/endpoints/care/reports.py
 """
 
 import io

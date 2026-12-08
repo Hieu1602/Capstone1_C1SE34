@@ -18,7 +18,7 @@ from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.endpoints.mobile.camera import access, viewer
+from app.api.rest.endpoints.camera.camera import access, viewer
 from app.core.config import settings
 from app.core.database import get_db
 from app.crud.crud_user import crud_user
@@ -99,7 +99,7 @@ async def create_session(start: AwareDatetime, end: AwareDatetime, response: Res
     if time.monotonic() >= _edge_unreachable_until.get(cam_key, 0.0):
         # Thử tạo phiên phát lại từ thẻ nhớ camera trước khi chuyển sang luồng HLS trên S3.
         try:
-            from app.api.v1.endpoints.mobile.camera import forward_camera
+            from app.api.rest.endpoints.camera.camera import forward_camera
             res = await forward_camera(context, "/archive/session", params={"start": start.isoformat(), "end": end.isoformat()})
             if isinstance(res, dict) and "file" in res:
                 _edge_unreachable_until.pop(cam_key, None)

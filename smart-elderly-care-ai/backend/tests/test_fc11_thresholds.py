@@ -25,7 +25,7 @@ backend_dir = Path(__file__).resolve().parent.parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
-from app.api.v1.endpoints.mobile.devices import update_device_config
+from app.api.rest.endpoints.care.devices import update_device_config
 from app.crud.crud_device import crud_device
 from app.crud.crud_incident import crud_incident
 from app.crud.crud_vital import crud_vital
@@ -85,7 +85,7 @@ def test_fc11_11_server_validation_and_persistence():
     # 1. Valid payload -> succeeds (200 behavior)
     valid_payload = DeviceConfigUpdate(hr_threshold_low=50, hr_threshold_high=110, spo2_threshold_low=92)
     with (
-        patch("app.api.v1.endpoints.mobile.devices._get_device_or_404", AsyncMock(return_value=device)),
+        patch("app.api.rest.endpoints.care.devices._get_device_or_404", AsyncMock(return_value=device)),
         patch.object(crud_device, "update_config", AsyncMock(side_effect=fake_update_config)),
     ):
         saved = asyncio.run(update_device_config("BLE_BAND_001", valid_payload, user, db))

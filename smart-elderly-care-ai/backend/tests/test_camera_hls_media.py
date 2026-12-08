@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from app.api.v1.endpoints.mobile import camera_hls as hls
+from app.api.rest.endpoints.camera import camera_hls as hls
 
 
 # Lớp kiểm thử tích hợp phát và tua luồng HLS kết hợp nhiều đoạn video

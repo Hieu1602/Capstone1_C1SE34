@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 reminders.py – API quản lý lịch nhắc nhở uống thuốc, đo sinh hiệu & sinh hoạt trong ngày.
-Vị trí: backend/app/api/v1/endpoints/mobile/reminders.py
+Vị trí: backend/app/api/rest/endpoints/care/reminders.py
 
 Nguyên tắc:
 - Zero Fake Data: Tuyệt đối không hardcode dữ liệu thuốc hoặc lịch nhắc nhở ảo.

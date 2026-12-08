@@ -361,7 +361,7 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
 import asyncio, types
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import BackgroundTasks, HTTPException
-from app.api.v1.endpoints.mobile import auth as auth_ep
+from app.api.rest.endpoints.auth import auth as auth_ep
 
 async def check():
     db = MagicMock()
@@ -596,7 +596,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from app.core.database import get_db, _async_database_url
 from app.core.config import settings
-from app.api.v1.endpoints.mobile.auth import router as auth_router
+from app.api.rest.endpoints.auth.auth import router as auth_router
 
 one_engine = create_async_engine(_async_database_url(settings.DATABASE_URL), pool_size=1, max_overflow=0)
 OneSession = async_sessionmaker(one_engine, class_=AsyncSession, expire_on_commit=True)
@@ -1280,7 +1280,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
 import time
 from app.services.notification import otp_service
 from app.core.config import settings
-from app.api.v1.endpoints.mobile.auth import normalize_phone
+from app.api.rest.endpoints.auth.auth import normalize_phone
 otp_service._LOCAL_OTP_STORE.clear()
 otp_service._LOCAL_RATE_LIMIT_STORE.clear()
 otp_service._LOCAL_FAILED_ATTEMPTS.clear()

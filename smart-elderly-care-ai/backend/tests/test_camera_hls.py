@@ -11,7 +11,7 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI
 
-from app.api.v1.endpoints.mobile import camera_hls as hls
+from app.api.rest.endpoints.camera import camera_hls as hls
 
 
 # Bộ test bất đồng bộ cho phiên phát HLS, manifest M3U8 và phân đoạn .ts.

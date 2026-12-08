@@ -26,7 +26,7 @@ import httpx
 import pytest
 
 from app.api.deps import get_current_user, get_current_user_optional
-from app.api.v1.api import api_router
+from app.api.rest.api import api_router
 from app.core.database import get_db
 from app.crud import crud_house
 from app.crud.crud_appointment import crud_appointment
@@ -213,9 +213,9 @@ async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_typ
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             with (
                 patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_apt, 1, 2))),
-                patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
-                patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()) as m_fcm,
-                patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()),
+                patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
+                patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()) as m_fcm,
+                patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()),
             ):
                 payload = {
                     "patient_id": str(pat_id),
@@ -334,7 +334,7 @@ async def test_recurring_series_persists_exam_fields_and_returns_created_appoint
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(root_ns, 2, 4))),
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             res = await client.post(
                 "/api/v1/doctor/appointments",
@@ -413,7 +413,7 @@ async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_gua
         created_doc = _make_apt(doctor_id=doc_id, patient_id=pat_id, house_id=house_id, created_by=doc_id)
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_doc, 1, 2))),
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             r_assigned = await client.post(
                 "/api/v1/doctor/appointments",
@@ -447,7 +447,7 @@ async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_gua
         created_admin = _make_apt(doctor_id=target_doc_id, patient_id=pat_id, house_id=house_id, created_by=admin_id)
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_admin, 1, 2))) as m_create,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             r_admin_ok = await client.post(
                 "/api/v1/doctor/appointments",
@@ -465,7 +465,7 @@ async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_gua
         ]
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_admin, 1, 2))) as m_create_hh,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             r_admin_hh = await client.post(
                 "/api/v1/doctor/appointments",
@@ -806,10 +806,10 @@ async def test_doctor_can_update_and_complete_confirmed_appointment():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=confirmed_apt)),
             patch.object(crud_appointment, "update_appointment", AsyncMock(return_value=confirmed_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ An", house_id))),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_device_id", AsyncMock(return_value=None)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()),
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ An", house_id))),
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_device_id", AsyncMock(return_value=None)),
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             r_put = await client.put(
                 f"/api/v1/doctor/appointments/{apt_id}",
@@ -820,8 +820,8 @@ async def test_doctor_can_update_and_complete_confirmed_appointment():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=confirmed_apt)),
             patch.object(crud_appointment, "mark_completed", AsyncMock(return_value=completed_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ An", house_id))),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ An", house_id))),
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()),
         ):
             r_comp = await client.post(
                 f"/api/v1/doctor/appointments/{apt_id}/complete",
@@ -835,7 +835,7 @@ async def test_doctor_can_update_and_complete_confirmed_appointment():
 @pytest.mark.anyio
 async def test_acknowledge_all_skips_house_invite_and_doctor_ack_skips_family_confirm():
     import uuid
-    from app.api.v1.endpoints.mobile.incidents import acknowledge_incident
+    from app.api.rest.endpoints.care.incidents import acknowledge_incident
 
     doc_id = uuid.uuid4()
     db = AsyncMock()
@@ -1033,10 +1033,10 @@ async def test_doctor_confirm_and_family_member_rbac():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=fam_apt)),
             patch.object(crud_appointment, "confirm_appointment", AsyncMock(return_value=confirmed_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ Thọ", house_id))),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_device_id", AsyncMock(return_value=None)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()) as m_fcm,
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ Thọ", house_id))),
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_device_id", AsyncMock(return_value=None)),
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()) as m_fcm,
         ):
             r_conf = await client.post(f"/api/v1/doctor/appointments/{apt_id}/confirm")
             assert r_conf.status_code == 200
@@ -1058,7 +1058,7 @@ async def test_doctor_confirm_and_family_member_rbac():
         ):
             # Read busy slots -> 200 (after _resolve_assigned_doctor)
             with patch(
-                "app.api.v1.endpoints.mobile.patients._resolve_assigned_doctor",
+                "app.api.rest.endpoints.care.patients._resolve_assigned_doctor",
                 AsyncMock(return_value=(None, None)),
             ):
                 r_read = await client.get(f"/api/v1/patients/{pat_id}/appointments/busy-slots")
@@ -1086,7 +1086,7 @@ async def test_doctor_confirm_and_family_member_rbac():
         mock_db.get.side_effect = [eld, house]
         with (
             patch.object(crud_house.crud_house, "get_member_by_user", AsyncMock(return_value=caregiver_membership)),
-            patch("app.api.v1.endpoints.mobile.patients._resolve_assigned_doctor", AsyncMock(return_value=(doc_id, "BS. Nam"))),
+            patch("app.api.rest.endpoints.care.patients._resolve_assigned_doctor", AsyncMock(return_value=(doc_id, "BS. Nam"))),
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(fam_apt, 1, 2))),
             patch("app.services.notification.appointment_notify.broadcast_alert_ws", AsyncMock()),
             patch("app.services.notification.appointment_notify.send_appointment_fcm", AsyncMock()),

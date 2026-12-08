@@ -10,7 +10,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from jose import jwt
 
-from app.api.v1.endpoints.mobile import camera
+from app.api.rest.endpoints.camera import camera
 from app.core.config import settings
 
 
