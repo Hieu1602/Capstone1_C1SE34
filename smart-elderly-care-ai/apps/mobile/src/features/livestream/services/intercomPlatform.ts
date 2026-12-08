@@ -3,6 +3,7 @@
  */
 import { NativeModules } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
+import { setAudioModeAsync } from "expo-audio";
 import type { IntercomPlatform } from "./intercomSession";
 
 /**
@@ -37,40 +38,57 @@ export function createIntercomPlatform(): IntercomPlatform {
             "Đàm thoại cần development build có react-native-webrtc; Expo Go không hỗ trợ.",
         );
     }
+    const routeToSpeaker = () => {
+        void setAudioModeAsync({
+            playsInSilentMode: true,
+            allowsRecording: true,
+            shouldRouteThroughEarpiece: false,
+            interruptionMode: "doNotMix",
+        }).catch(() => {});
+    };
+
     return {
         /**
          * Tạo peer native dùng các ICE candidate trong LAN.
          * @returns RTCPeerConnection dùng chung giao diện với session.
          */
-        createPeer: () =>
-            new rtc.RTCPeerConnection({
+        createPeer: () => {
+            routeToSpeaker();
+            return new rtc.RTCPeerConnection({
                 iceServers: [],
-            }) as unknown as RTCPeerConnection,
+            }) as unknown as RTCPeerConnection;
+        },
         /**
          * Xin microphone và lấy audio stream native, không lấy camera điện thoại.
          * @returns Promise chứa local MediaStream.
          * @remarks Tác động: Có thể hiện hộp thoại quyền và bắt đầu thu mic; session chịu trách nhiệm dừng track.
          */
-        getMicrophone: async () =>
-            (await rtc.mediaDevices.getUserMedia({
+        getMicrophone: async () => {
+            routeToSpeaker();
+            return (await rtc.mediaDevices.getUserMedia({
                 audio: true,
                 video: false,
-            })) as unknown as MediaStream,
-        // WebRTC native tự phát remote audio; bật/tắt qua remote track trong session.
+            })) as unknown as MediaStream;
+        },
         /**
-         * Giữ giao diện adapter; WebRTC native tự phát remote audio.
-         * @returns Không có giá trị trả về.
+         * Đảm bảo audio WebRTC phát ra loa ngoài (không rơi vào loa trong/earpiece).
          */
-        playRemote: () => {},
+        playRemote: () => {
+            routeToSpeaker();
+        },
         /**
          * Giữ giao diện adapter; session tắt/bật remote track trên native.
          * @returns Không có giá trị trả về.
          */
         mutePlayback: () => {},
         /**
-         * Giữ giao diện adapter; peer và track native được session dọn.
-         * @returns Không có giá trị trả về.
+         * Khôi phục chế độ audio mặc định sau khi đóng phiên đàm thoại.
          */
-        closePlayback: () => {},
+        closePlayback: () => {
+            void setAudioModeAsync({
+                allowsRecording: false,
+                shouldRouteThroughEarpiece: false,
+            }).catch(() => {});
+        },
     };
 }

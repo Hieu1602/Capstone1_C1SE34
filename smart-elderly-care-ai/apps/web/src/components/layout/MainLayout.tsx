@@ -20,10 +20,10 @@ export const MainLayout: React.FC = () => {
   useEffect(() => {
     adminWebSocket.connect();
     const unsubscribe = adminWebSocket.subscribe((event) => {
-      if (event.type === 'ALERT_NEW' || event.alert_type || event.message) {
+      if ((event.type === 'ALERT_NEW' || event.alert_type || event.message) && isAdminSystemAlert(event)) {
         const payloadData = event.data || {};
-        const msg = payloadData.message || event.message || 'Phát hiện sự cố bất thường từ thiết bị!';
-        const loc = payloadData.location || event.location || 'Trong nhà';
+        const msg = payloadData.message || event.message || 'Phát hiện sự cố bất thường từ hệ thống!';
+        const loc = payloadData.location || event.location || 'Hệ thống';
         setLatestAlert({
           id: payloadData.id || event.id,
           message: msg,

@@ -272,6 +272,10 @@ class RedisService:
             info = await r.info()
             dbsize = await r.dbsize()
             online_devs = await self.get_online_devices()
+            hits = int(info.get("keyspace_hits", 0) or 0)
+            misses = int(info.get("keyspace_misses", 0) or 0)
+            total_ops = hits + misses
+            hit_rate = round((hits / total_ops) * 100, 1) if total_ops > 0 else 0.0
 
             return {
                 "status": "connected",
@@ -282,6 +286,7 @@ class RedisService:
                 "redis_version": info.get("redis_version", "N/A"),
                 "online_devices_count": len(online_devs),
                 "online_devices": online_devs,
+                "hit_rate": hit_rate,
             }
         except Exception as exc:
             logger.error("[Redis] Lỗi khi get_system_stats: %s", exc)
