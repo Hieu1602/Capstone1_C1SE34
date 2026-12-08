@@ -362,11 +362,14 @@ async def lifespan(app: FastAPI):
             logger.warning("[Lifespan] Avatar cloud sync warning: %s", e)
 
     asyncio.create_task(_sync_local_avatars_to_cloud())
+    from app.services.aws_backup_service import aws_backup_service
+    aws_backup_service.start()
 
     yield
 
     # ---- Shutdown ----
     logger.info("🛑 Shutting down...")
+    await aws_backup_service.stop()
     from app.services.scheduler import appointment_scheduler_service, voice_reminder_scheduler_service
     await voice_reminder_scheduler_service.stop()
     await appointment_scheduler_service.stop()

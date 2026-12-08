@@ -22,22 +22,31 @@ export const InfrastructurePage: React.FC = () => {
   const [redisInfo, setRedisInfo] = useState<RedisDiagnostics | null>(null);
   const [dbStatus, setDbStatus] = useState<any>(null);
   const [backups, setBackups] = useState<any[]>([]);
+  const [backupSchedule, setBackupSchedule] = useState<{
+    enabled: boolean;
+    interval_hours: number;
+    bucket?: string;
+    last_run_at?: string | null;
+    next_run_at?: string | null;
+  }>({ enabled: true, interval_hours: 24 });
   const [loading, setLoading] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const fetchInfrastructureData = async () => {
     setLoading(true);
     try {
-      const [servicesData, redisData, dbData, backupsData] = await Promise.all([
+      const [servicesData, redisData, dbData, backupsData, scheduleData] = await Promise.all([
         systemApi.getServicesHealth().catch(() => []),
         systemApi.getRedisStatus().catch(() => null),
         systemApi.getDatabaseStatus().catch(() => null),
         systemApi.getBackups().catch(() => []),
+        systemApi.getBackupSchedule().catch(() => null),
       ]);
       if (servicesData) setServices(servicesData);
       if (redisData) setRedisInfo(redisData);
       if (dbData) setDbStatus(dbData);
       if (backupsData) setBackups(backupsData);
+      if (scheduleData) setBackupSchedule(scheduleData);
     } catch {
       showNotice('error', 'Không thể kết nối đến hệ thống giám sát hạ tầng');
     } finally {
@@ -90,13 +99,28 @@ export const InfrastructurePage: React.FC = () => {
   };
 
   const handleTriggerBackup = async () => {
-    showNotice('success', 'Đang kích hoạt quy trình tạo bản sao lưu dữ liệu toàn hệ thống...');
+    showNotice('success', 'Đang sao lưu CSDL lên AWS S3...');
     try {
       const res = await systemApi.triggerBackup();
-      showNotice('success', res.data?.message || 'Bản sao lưu CSDL TimescaleDB đã được mã hóa AES-256 và lưu lên MinIO!');
+      showNotice('success', res.data?.message || 'Đã sao lưu CSDL lên AWS S3 (AES-256) thành công!');
       fetchInfrastructureData();
     } catch {
-      showNotice('error', 'Lỗi khi kích hoạt sao lưu cơ sở dữ liệu lên MinIO.');
+      showNotice('error', 'Lỗi khi kích hoạt sao lưu cơ sở dữ liệu lên AWS S3.');
+    }
+  };
+
+  const handleUpdateSchedule = async (patch: { enabled?: boolean; interval_hours?: number }) => {
+    try {
+      const updated = await systemApi.updateBackupSchedule(patch);
+      setBackupSchedule(updated);
+      showNotice(
+        'success',
+        updated.enabled
+          ? `Đã bật sao lưu tự động lên AWS S3 (mỗi ${updated.interval_hours} giờ).`
+          : 'Đã tắt chế độ sao lưu tự động.'
+      );
+    } catch {
+      showNotice('error', 'Không thể cập nhật lịch sao lưu tự động.');
     }
   };
 
@@ -227,16 +251,42 @@ export const InfrastructurePage: React.FC = () => {
                 </div>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-[#202329] dark:text-[#A1A7B1] dark:border dark:border-[#454A53]">
-                On-Demand & MinIO
+                AWS S3 & Auto-Backup
               </span>
             </div>
 
             <p className="mt-3 text-xs text-slate-600 dark:text-[#A1A7B1] leading-relaxed font-sans">
-              Sao lưu định kỳ dữ liệu người dùng, cấu hình y tế và bảng chuỗi thời gian hypertables sinh hiệu vào MinIO Object Storage.
+              Sao lưu thủ công hoặc tự động theo lịch dữ liệu người dùng, cấu hình y tế và thiết bị lên AWS S3 ({backupSchedule.bucket || 'elderly-care-incidents-c1se34'}, mã hóa AES-256).
             </p>
+
+            {/* Chế độ sao lưu tự động */}
+            <div className="mt-3 p-2.5 rounded-xl bg-slate-50 dark:bg-[#202329] border border-slate-200 dark:border-[#454A53] flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-[#F1F3F7] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={backupSchedule.enabled}
+                  onChange={(e) => handleUpdateSchedule({ enabled: e.target.checked })}
+                  className="rounded accent-[#FF6B35] cursor-pointer"
+                />
+                <span>Sao lưu tự động</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <select
+                  value={backupSchedule.interval_hours}
+                  disabled={!backupSchedule.enabled}
+                  onChange={(e) => handleUpdateSchedule({ interval_hours: Number(e.target.value) })}
+                  className="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-[#17191E] border border-slate-200 dark:border-[#454A53] text-slate-700 dark:text-[#F1F3F7] disabled:opacity-50"
+                >
+                  <option value={6}>Mỗi 6 giờ</option>
+                  <option value={12}>Mỗi 12 giờ</option>
+                  <option value={24}>Mỗi 24 giờ</option>
+                  <option value={168}>Hàng tuần</option>
+                </select>
+              </div>
+            </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-sky-100 dark:border-[#454A53] flex items-center justify-between">
+          <div className="mt-4 pt-3 border-t border-sky-100 dark:border-[#454A53] flex items-center justify-between gap-2">
             <span className="text-[11px] font-mono text-slate-400 dark:text-[#727984]">
               {backups && backups.length > 0
                 ? `Bản lưu gần nhất: ${backups[0].created_at} (${backups[0].size_mb} MB)`
@@ -245,7 +295,7 @@ export const InfrastructurePage: React.FC = () => {
             <div className="flex items-center gap-2">
               <button
                 onClick={handleTriggerBackup}
-                className="btn-primary py-1 px-3 text-xs"
+                className="btn-primary py-1 px-3 text-xs whitespace-nowrap"
               >
                 Sao lưu ngay
               </button>

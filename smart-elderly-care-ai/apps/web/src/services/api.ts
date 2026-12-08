@@ -192,6 +192,9 @@ export const systemApi = {
     return res.data;
   },
   triggerBackup: () => api.post('/system/backup'),
+  getBackupSchedule: () => api.get('/system/backup/schedule').then((r) => r.data),
+  updateBackupSchedule: (data: { enabled?: boolean; interval_hours?: number }) =>
+    api.post('/system/backup/schedule', data).then((r) => r.data),
   restoreBackup: (backupId: string) => api.post('/system/restore', { backup_id: backupId }),
   getTechnicalConfig: () => api.get('/system/technical-config'),
   flushRedis: () => api.post('/system/redis/flush'),
