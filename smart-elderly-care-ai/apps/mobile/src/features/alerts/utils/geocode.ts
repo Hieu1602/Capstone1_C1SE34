@@ -1,3 +1,4 @@
+// Tiện ích chuyển tọa độ GPS thành địa chỉ tiếng Việt qua Photon Komoot, API backend và fallback BigDataCloud
 import { emergencyApi } from '../../../services/api';
 
 export type PhotonReverseGeocodeResult = {

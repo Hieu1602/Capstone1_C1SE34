@@ -37,6 +37,7 @@ export type { PatientCardData };
 const PatientSkeletonCard = ({ isDarkMode }: { isDarkMode: boolean }) => {
   const pulseAnim = useRef(new Animated.Value(0.35)).current;
 
+  // Khởi chạy hiệu ứng nhấp nháy vô hạn cho thẻ skeleton để tạo phản hồi trực quan khi đang tải danh sách.
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
@@ -137,10 +138,12 @@ export default function DoctorPatientsScreen() {
   const [isSubmittingApt, setIsSubmittingApt] = useState(false);
 
   const fetchPatients = useCallback(async (isManual = false) => {
+    // Tải và chuẩn hóa danh sách bệnh nhân từ API, bắt lỗi mạng để chỉ cảnh báo khi người dùng kéo làm mới.
     try {
       const res = await doctorApi.getPatients();
       setPatients(normalizePatientsList(res.data));
     } catch {
+      // Chỉ hiện thông báo lỗi kết nối khi người dùng chủ động kéo tải lại, tránh làm phiền lúc tự động tải nền.
       if (isManual) {
         LocalizedAlert.alert('Không thể tải lại', 'Vui lòng kiểm tra kết nối mạng và thử lại.');
       }
@@ -150,6 +153,7 @@ export default function DoctorPatientsScreen() {
     }
   }, []);
 
+  // Tự động tải danh sách bệnh nhân ngay khi màn hình khởi tạo lần đầu tiên.
   useEffect(() => {
     fetchPatients();
   }, [fetchPatients]);
@@ -168,6 +172,7 @@ export default function DoctorPatientsScreen() {
     }
   }, [route.params?.autoFocus]);
 
+  // Xử lý thao tác kéo làm mới danh sách bệnh nhân và chặn gọi trùng khi đang tải lại.
   const onRefresh = () => {
     if (refreshing) return;
     setRefreshing(true);
@@ -192,8 +197,11 @@ export default function DoctorPatientsScreen() {
       if (!matchesName && !matchesHouse && !matchesCondition && !matchesPhone) return false;
     }
 
+    // Lọc chỉ giữ các bệnh nhân đang trực tuyến và có trạng thái sức khỏe mức nguy hiểm khi chọn tab DANGER.
     if (filterTab === 'DANGER') return Boolean(p.is_online) && p.health_status === 'DANGER';
+    // Lọc chỉ giữ các bệnh nhân đang trực tuyến và có cảnh báo sức khỏe khi chọn tab WARNING.
     if (filterTab === 'WARNING') return Boolean(p.is_online) && p.health_status === 'WARNING';
+    // Lọc chỉ giữ các bệnh nhân đang trực tuyến và có chỉ số bình thường khi chọn tab NORMAL.
     if (filterTab === 'NORMAL') return p.health_status === 'NORMAL' && Boolean(p.is_online);
     if (filterTab === 'OFFLINE') return !p.is_online;
     return true;
@@ -205,10 +213,12 @@ export default function DoctorPatientsScreen() {
   const normalCount = patients.filter((p) => p.health_status === 'NORMAL' && Boolean(p.is_online)).length;
   const offlineCount = patients.filter((p) => !p.is_online).length;
 
+  // Điều hướng đến màn hình hồ sơ chi tiết y tế của bệnh nhân theo mã định danh được chọn.
   const handleViewDetail = (patientId: string) => {
     navigation.navigate('DoctorPatientDetail', { patientId });
   };
 
+  // Tìm thông tin bệnh nhân trong danh sách và chuyển sang màn hình phân tích sinh hiệu kèm dữ liệu sẵn có.
   const handleViewAnalytics = (patientId: string) => {
     const p = patients.find((item) => String(item.id) === String(patientId));
     navigation.navigate('DoctorAnalytics', {
@@ -232,6 +242,7 @@ export default function DoctorPatientsScreen() {
     });
   };
 
+  // Thiết lập giờ hẹn mặc định sau hai tiếng, điền địa chỉ nhà và mở modal đặt lịch khám cho bệnh nhân.
   const handleOpenAppointmentModal = (patient: PatientCardData) => {
     setSelectedPatientForApt(patient);
     const d = new Date();
@@ -241,13 +252,16 @@ export default function DoctorPatientsScreen() {
     setAppointmentModalVisible(true);
   };
 
+  // Kiểm tra thời gian hẹn hợp lệ ở tương lai rồi tạo lịch khám mới và đồng bộ vào store dùng chung.
   const handleSaveAppointment = async () => {
     if (!selectedPatientForApt) return;
     const parsed = new Date(scheduledAt);
+    // Chặn đặt lịch khám nếu thời gian không hợp lệ hoặc nằm trong quá khứ để tránh tạo lịch sai.
     if (isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
       LocalizedAlert.alert('Thời gian không hợp lệ', 'Vui lòng chọn thời gian hẹn ở tương lai.');
       return;
     }
+    // Gửi yêu cầu tạo lịch khám kèm tùy chọn lặp lại và bắt lỗi trùng lịch HTTP 409 hoặc lỗi máy chủ.
     try {
       setIsSubmittingApt(true);
       const finalIso = parsed.toISOString();

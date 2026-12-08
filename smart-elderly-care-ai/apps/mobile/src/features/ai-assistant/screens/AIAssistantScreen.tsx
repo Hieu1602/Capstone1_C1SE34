@@ -214,10 +214,12 @@ export default function AIAssistantScreen({ navigation }: any) {
     return raw && !raw.startsWith('blob:') ? resolveAvatarUrl(raw) : null;
   }, [avatarUrl, avatar_url]);
 
+  // Đặt lại cờ lỗi tải ảnh đại diện mỗi khi đường dẫn ảnh của người dùng thay đổi.
   useEffect(() => {
     setAvatarError(false);
   }, [userAvatarUri]);
 
+  // Gọi API lấy thông tin hồ sơ người dùng hiện tại để đồng bộ tên và ảnh đại diện.
   useEffect(() => {
     usersApi
       .getMe()
@@ -313,6 +315,7 @@ export default function AIAssistantScreen({ navigation }: any) {
       Speech.stop().catch(() => {});
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
       if (recorderRef.current) {
+        // Dừng bộ ghi âm an toàn khi thoát màn hình để tránh rò rỉ micro và bỏ qua lỗi nếu đã dừng
         try {
           recorderRef.current.stop();
         } catch (_) {}
@@ -323,6 +326,7 @@ export default function AIAssistantScreen({ navigation }: any) {
   // Điều khiển đọc giọng nói AI (TTS tiếng Việt)
   const handleSpeak = useCallback(
     async (msgId: string, text: string) => {
+      // Kiểm tra trạng thái đọc TTS hiện tại để dừng phát khi bấm lại cùng tin nhắn và bắt lỗi phát âm
       try {
         const isSpeaking = await Speech.isSpeakingAsync();
         if (isSpeaking && speakingMessageId === msgId) {
@@ -355,6 +359,7 @@ export default function AIAssistantScreen({ navigation }: any) {
 
   // Tải danh sách phiên chat từ Database (PostgreSQL) - Tự động loại bỏ trùng lặp
   const fetchSessions = useCallback(async () => {
+    // Gọi API lấy danh sách phiên chat từ DB, lọc trùng theo ID và bắt lỗi khi tải lịch sử thất bại
     try {
       const res = await chatbotApi.getSessions();
       if (Array.isArray(res.data)) {
@@ -379,11 +384,13 @@ export default function AIAssistantScreen({ navigation }: any) {
 
   // Khôi phục phiên chat gần nhất khi mở màn hình để tiếp tục cuộc trò chuyện trong cùng 1 phiên
   const hasLoadedInitialSessionRef = useRef(false);
+  // Khôi phục phiên chat gần nhất đúng một lần khi mở màn hình để tiếp tục cuộc trò chuyện cũ
   useEffect(() => {
     if (hasLoadedInitialSessionRef.current) return;
     hasLoadedInitialSessionRef.current = true;
 
     (async () => {
+      // Tải danh sách phiên cùng chi tiết hội thoại mới nhất và bắt lỗi khi khôi phục phiên chat từ máy chủ
       try {
         const res = await chatbotApi.getSessions();
         if (Array.isArray(res.data) && res.data.length > 0) {
@@ -480,6 +487,7 @@ export default function AIAssistantScreen({ navigation }: any) {
 
       // Tải tin nhắn chi tiết từ Database
       setIsLoading(true);
+      // Tải chi tiết tin nhắn của phiên chat đã chọn từ DB, lưu cache và bắt lỗi kết nối máy chủ
       try {
         const res = await chatbotApi.getSessionDetail(chat.id);
         if (res.data?.messages) {
@@ -521,6 +529,7 @@ export default function AIAssistantScreen({ navigation }: any) {
   // Xoá cuộc trò chuyện khỏi DB và danh sách hiển thị
   const executeDeleteHistoryChat = useCallback(
     async (sessionId: string) => {
+      // Gọi API xóa phiên chat trên máy chủ, cập nhật danh sách và hiển thị thông báo lỗi nếu xóa thất bại
       try {
         await chatbotApi.deleteSession(sessionId);
         setHistoryChats((prev) => prev.filter((c) => c.id !== sessionId));
@@ -531,6 +540,7 @@ export default function AIAssistantScreen({ navigation }: any) {
       } catch (err: any) {
         console.warn('[Chatbot] Lỗi xoá cuộc trò chuyện:', err);
         const errMsg = err?.response?.data?.detail || 'Không thể xoá cuộc trò chuyện. Vui lòng thử lại sau.';
+        // Phân nhánh hiển thị cảnh báo lỗi xóa phiên chat bằng window.alert trên web hoặc Alert trên thiết bị di động
         if (Platform.OS === 'web') {
           if (typeof window !== 'undefined') window.alert(errMsg);
         } else {
@@ -552,6 +562,7 @@ export default function AIAssistantScreen({ navigation }: any) {
   const confirmDeleteHistoryChat = useCallback(async () => {
     if (!deleteConfirmChat || isDeletingChat) return;
     setIsDeletingChat(true);
+    // Thực thi xóa phiên chat đã xác nhận, đóng hộp thoại và luôn mở khóa trạng thái đang xóa trong finally
     try {
       await executeDeleteHistoryChat(deleteConfirmChat.id);
       setDeleteConfirmChat(null);
@@ -578,6 +589,7 @@ export default function AIAssistantScreen({ navigation }: any) {
       setQuickSuggestions([]);
 
       setIsLoading(true);
+      // Gửi câu hỏi kèm ngữ cảnh lên AI backend và bắt lỗi 503 hoặc mất mạng để hiển thị thông báo thay thế
       try {
         const activeSessionId = currentSessionIdRef.current;
         const response = await chatbotApi.chat({
@@ -647,6 +659,7 @@ export default function AIAssistantScreen({ navigation }: any) {
 
       if (!rec) return;
 
+      // Dừng ghi âm, đóng gói tệp âm thanh gửi lên API chuyển giọng nói và bắt lỗi nhận diện STT
       try {
         await rec.stop();
         const uri = rec.uri;
@@ -663,6 +676,7 @@ export default function AIAssistantScreen({ navigation }: any) {
 
         const res = await chatbotApi.transcribeAudio(formData);
 
+        // Kiểm tra kết quả STT thành công để tự động gửi câu hỏi hoặc báo người dùng thử nói rõ hơn
         if (res.data?.status === 'success' && res.data?.text) {
           const transcribedText = res.data.text.trim();
           handleSend(transcribedText);
@@ -692,6 +706,7 @@ export default function AIAssistantScreen({ navigation }: any) {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (SpeechRecognition) {
+        // Khởi tạo Web Speech API nhận diện giọng nói tiếng Việt trên trình duyệt và bắt lỗi để tắt trạng thái ghi âm
         try {
           const recognition = new SpeechRecognition();
           recognition.lang = 'vi-VN';
@@ -726,6 +741,7 @@ export default function AIAssistantScreen({ navigation }: any) {
     // 2. Mobile App (Android / iOS): Sử dụng AudioRecorder của expo-audio
     try {
       const perm = await requestRecordingPermissionsAsync();
+      // Chặn ghi âm và nhắc người dùng cấp quyền micro trong Cài đặt khi thiết bị chưa cho phép truy cập
       if (!perm?.granted) {
         Alert.alert(
           'Quyền Microphone',

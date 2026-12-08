@@ -204,6 +204,7 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
 
         spoken_texts: list[str] = []
 
+        # Giả lập hàm phát giọng nói để thu thập nội dung câu nhắc được kích hoạt bởi bộ lập lịch.
         async def fake_speak(_dev, text, force=False):
             spoken_texts.append(text)
             return {"ok": True}

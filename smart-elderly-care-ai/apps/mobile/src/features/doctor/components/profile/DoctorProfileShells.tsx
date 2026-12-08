@@ -1,3 +1,4 @@
+// Các khung hộp thoại modal dùng chung cho khu vực hồ sơ và cài đặt của bác sĩ.
 import React from 'react';
 import { View, Text, TouchableOpacity, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

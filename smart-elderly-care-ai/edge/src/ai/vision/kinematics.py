@@ -107,6 +107,7 @@ class KinematicFallEngine:
                 if alt_p.is_file():
                     p = alt_p
         if p.is_file():
+            # Bắt lỗi thiếu joblib hoặc file model ML hỏng để vẫn chạy phát hiện ngã bằng quy tắc động học.
             try:
                 import joblib
                 self.ml_classifier = joblib.load(p)
@@ -314,6 +315,7 @@ class KinematicFallEngine:
         # 3.5. Đánh giá bằng mô hình Machine Learning (Random Forest) nếu có
         ml_fall_prob: Optional[float] = None
         if self.ml_classifier is not None and len(history) >= 2 and len(curr_snap.keypoints) >= 15:
+            # Bắt lỗi trích xuất 8 đặc trưng đầu vào cho model ML để không gián đoạn phân tích tư thế.
             try:
                 prev_snap = history[-2]
                 dt = max(curr_snap.timestamp - prev_snap.timestamp, 1e-3)

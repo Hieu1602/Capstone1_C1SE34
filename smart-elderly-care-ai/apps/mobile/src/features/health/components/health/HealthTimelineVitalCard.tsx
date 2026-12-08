@@ -1,3 +1,4 @@
+// Component hiển thị thẻ chỉ số sinh hiệu theo mốc thanh trượt và trạng thái trống khi chưa có dữ liệu đo.
 import React from 'react';
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -143,6 +144,7 @@ export const HealthTimelineVitalCard: React.FC<HealthTimelineVitalCardProps> = (
     };
   }
 
+  // Bỏ qua render hộp trạng thái trống khi dữ liệu sinh hiệu đang tải dở và chưa xác định được thông báo.
   if (!emptyConfig) return null;
 
   return (

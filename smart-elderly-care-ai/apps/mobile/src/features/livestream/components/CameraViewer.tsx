@@ -89,6 +89,7 @@ export default function CameraViewer({
     const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const isVisible = useRef(true);
 
+    // Đặt bộ đếm 4 giây để tự động làm mờ và ẩn thanh công cụ trên khung xem camera.
     const resetTimer = () => {
         if (hideTimer.current) clearTimeout(hideTimer.current);
         hideTimer.current = setTimeout(() => {
@@ -103,6 +104,7 @@ export default function CameraViewer({
         }, 4000);
     };
 
+    // Hiển thị thanh công cụ camera bằng hiệu ứng mờ dần rồi khởi động lại bộ đếm tự ẩn.
     const showToolbar = () => {
         if (!isVisible.current) {
             isVisible.current = true;
@@ -116,6 +118,7 @@ export default function CameraViewer({
         resetTimer();
     };
 
+    // Giữ thanh công cụ camera luôn hiển thị khi mở bảng tùy chọn và tự đếm ẩn khi đóng lại.
     useEffect(() => {
         if (sheet) {
             if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -127,12 +130,14 @@ export default function CameraViewer({
         }
     }, [sheet]);
 
+    // Khởi động bộ đếm tự ẩn thanh công cụ lúc mount và dọn dẹp timer khi component bị gỡ bỏ.
     useEffect(() => {
         resetTimer();
         return () => {
             if (hideTimer.current) clearTimeout(hideTimer.current);
         };
     }, []);
+    // Tự động nhả nút giữ để nói khi rời hoặc đóng toàn màn hình tránh kẹt micro
     useEffect(
         () => () => {
             // Nhả PTT kể cả khi modal biến mất mà native không gửi onPressOut.
@@ -140,6 +145,7 @@ export default function CameraViewer({
         },
         [fullscreen.fullscreen],
     );
+    // Đưa camera đang chọn vào tối đa 4 ô lưới và đặt lại mức thu phóng về 1
     useEffect(() => {
         if (activeId)
             setSlots((current) =>
@@ -149,12 +155,14 @@ export default function CameraViewer({
             );
         setZoom(1);
     }, [activeId]);
+    // Đóng bảng chọn và điều khiển xoay PTZ khi màn hình mất focus hoặc xuống nền
     useEffect(() => {
         if (!connection.active) {
             setSheet(null);
             setShowPan(false);
         }
     }, [connection.active]);
+    // Tải danh sách nguồn camera từ backend, fallback về store nội bộ và loại bỏ request cũ
     const loadSources = () => {
         const request = ++sourceRequest.current;
         setLoading(true);
@@ -191,10 +199,12 @@ export default function CameraViewer({
             });
     };
 
+    // Gọi tải danh sách nguồn camera ngay khi component CameraViewer được gắn lần đầu
     useEffect(() => {
         loadSources();
     }, []);
 
+    // Làm mới danh sách camera mỗi khi người dùng mở bảng chọn nguồn camera
     useEffect(() => {
         if (sheet === "sources") {
             loadSources();
@@ -520,6 +530,7 @@ export default function CameraViewer({
             )}
         </>
     );
+    // Dừng giữ để nói, đóng các bảng phụ, đặt lại zoom và thoát chế độ toàn màn hình
     const closeFullscreen = () => {
         intercom.endTalk();
         setSheet(null);

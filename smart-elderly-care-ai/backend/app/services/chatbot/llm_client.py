@@ -164,14 +164,17 @@ class MultiModelLLMClient:
                 "max_tokens": max_tokens,
             }
 
+            # Bọc lời gọi HTTP tới LLM để bắt timeout và ngoại lệ mạng rồi tự động xoay vòng model dự phòng.
             try:
                 resp = await client.post(endpoint, headers=headers, json=payload)
+                # Chỉ chấp nhận phản hồi LLM mã HTTP 200 khi mảng choices có nội dung và vượt qua kiểm định sạch.
                 if resp.status_code == 200:
                     data = resp.json()
                     choices = data.get("choices", [])
                     if choices:
                         raw_content = choices[0].get("message", {}).get("content") or ""
                         sanitized = self._sanitize_response(raw_content)
+                        # Trả về ngay câu trả lời đã làm sạch hoặc ghi log cảnh báo nếu đầu ra bị cụt hay bẩn.
                         if sanitized:
                             return sanitized, current_model
                         logger.warning("Phản hồi từ model %s không vượt qua kiểm định làm sạch.", current_model)
@@ -180,6 +183,7 @@ class MultiModelLLMClient:
                     break
                 elif resp.status_code == 429:
                     logger.warning("Mô hình %s chạm giới hạn tần suất (Rate limit 429)...", current_model)
+                    # Phát hiện lỗi 429 hết quota để đánh dấu cạn hạn mức OpenAI và chuyển luồng dự phòng sang Gemini.
                     if "insufficient_quota" in resp.text or "quota" in resp.text.lower():
                         logger.warning("Tài khoản hết hạn mức Quota (429 Insufficient Quota), chuyển ngay sang Gemini.")
                         if "openai.com" in active_base:

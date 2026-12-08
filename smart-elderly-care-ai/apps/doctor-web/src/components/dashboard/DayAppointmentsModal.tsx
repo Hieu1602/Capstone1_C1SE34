@@ -43,6 +43,7 @@ export const DayAppointmentsModal: React.FC<DayAppointmentsModalProps> = ({
   // Đóng bằng phím Escape
   useEffect(() => {
     if (!isOpen) return;
+    // Lắng nghe phím Escape trên cửa sổ trình duyệt để đóng nhanh modal danh sách lịch khám trong ngày.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -52,11 +53,13 @@ export const DayAppointmentsModal: React.FC<DayAppointmentsModalProps> = ({
 
   useBodyScrollLock(isOpen);
 
+  // Không render nội dung modal lịch khám vào DOM khi trạng thái mở đang tắt để tránh thừa giao diện.
   if (!isOpen) return null;
 
   // Format ngày hiển thị
   const formattedDate = (() => {
     if (!dateStr) return '';
+    // Chuyển đổi chuỗi ngày YYYY-MM-DD sang DD/MM/YYYY và giữ nguyên chuỗi gốc nếu tách định dạng gặp sự cố.
     try {
       const [y, m, d] = dateStr.split('-');
       return `${d}/${m}/${y}`;
@@ -68,6 +71,7 @@ export const DayAppointmentsModal: React.FC<DayAppointmentsModalProps> = ({
   // Tính thứ trong tuần và kiểm tra có phải hôm nay
   const dayInfo = (() => {
     if (!dateStr) return { dayOfWeek: '', isToday: false };
+    // Tính thứ trong tuần và cờ hôm nay từ chuỗi ngày, trả về giá trị rỗng an toàn nếu parse ngày lỗi.
     try {
       const [y, m, d] = dateStr.split('-').map(Number);
       const dt = new Date(y, m - 1, d);
@@ -162,6 +166,7 @@ export const DayAppointmentsModal: React.FC<DayAppointmentsModalProps> = ({
                 // Format thời gian
                 const timeStr = (() => {
                   if (!apt.scheduled_at) return '--:--';
+                  // Định dạng giờ khám HH:mm theo chuẩn Việt Nam và fallback cắt chuỗi hoặc --:-- nếu dữ liệu thời gian lỗi.
                   try {
                     const d = new Date(apt.scheduled_at);
                     return d.toLocaleTimeString('vi-VN', {

@@ -53,6 +53,7 @@ class FCMService:
             logger.warning("[FCM] Credentials file không tồn tại: %s. FCM push disabled.", service_account_path)
             return
 
+        # Khởi tạo Firebase Admin SDK hoặc lấy app sẵn có và chặn crash nếu thiếu thư viện
         try:
             import firebase_admin  # type: ignore
             from firebase_admin import credentials
@@ -100,10 +101,12 @@ class FCMService:
         if not self._initialized:
             self.initialize()
 
+        # Bỏ qua gửi push và trả về toàn bộ thất bại nếu FCM chưa khởi tạo được
         if not self._initialized:
             logger.warning("[FCM] Chưa initialized. Bỏ qua push notification.")
             return {"success_count": 0, "failure_count": len(fcm_tokens)}
 
+        # Dựng thông báo FCM phân kênh khẩn cấp hoặc thường và gửi hàng loạt tới các thiết bị
         try:
             from firebase_admin import messaging  # type: ignore
 

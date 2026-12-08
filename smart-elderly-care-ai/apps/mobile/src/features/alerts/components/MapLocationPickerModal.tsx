@@ -1,3 +1,4 @@
+// Modal bản đồ tương tác hỗ trợ định vị GPS, tìm kiếm địa điểm và dịch ngược tọa độ để chọn vị trí chính xác
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
     View,
@@ -66,6 +67,7 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
         if (!visible) return;
 
         let isMounted = true;
+        // Khởi tạo tọa độ ban đầu từ props hoặc xin quyền lấy GPS hiện tại với phương án dự phòng tọa độ mặc định
         const initLocation = async () => {
             if (initialCoordinates) {
                 setCoords(initialCoordinates);
@@ -80,10 +82,12 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
                 return;
             }
 
+            // Xin quyền vị trí, lấy tọa độ GPS giới hạn ba giây và bắt lỗi phần cứng để rơi về vị trí mặc định
             try {
                 const { status } =
                     await Location.getForegroundPermissionsAsync();
                 let permStatus = status;
+                // Kiểm tra nếu chưa có quyền vị trí thì chủ động xin quyền foreground trước khi gọi API lấy tọa độ GPS
                 if (permStatus !== "granted") {
                     const req = await Location.requestForegroundPermissionsAsync();
                     permStatus = req.status;
@@ -139,6 +143,7 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
 
             setIsResolving(true);
             debounceTimerRef.current = setTimeout(async () => {
+                // Dịch ngược tọa độ sang tên địa chỉ, hiển thị tọa độ thô nếu gọi API lỗi và tắt cờ đang phân giải
                 try {
                     const resolved = await resolveAddressFromCoords(lat, lng);
                     setAddress(
@@ -158,7 +163,9 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
     useEffect(() => {
         if (Platform.OS !== "web" || !visible) return undefined;
 
+        // Xử lý sự kiện postMessage từ iframe bản đồ trên web khi kéo ghim để cập nhật tọa độ và tìm lại địa chỉ
         const handleWebMessage = (event: MessageEvent) => {
+            // Phân tích JSON dữ liệu postMessage từ iframe bản đồ web và bỏ qua lỗi nếu gặp thông điệp sai định dạng
             try {
                 const data =
                     typeof event.data === "string"
@@ -183,6 +190,7 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
 
     // Lắng nghe message từ Native WebView
     const handleNativeMessage = (event: any) => {
+        // Giải mã JSON tọa độ ghim gửi từ WebView trên thiết bị di động và bỏ qua lỗi nếu dữ liệu không hợp lệ
         try {
             const data = JSON.parse(event.nativeEvent.data);
             if (data && data.type === "PIN_MOVED") {
@@ -210,6 +218,7 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
 
         setIsSearching(true);
         searchDebounceRef.current = setTimeout(async () => {
+            // Gọi API Photon Komoot tìm kiếm gợi ý địa điểm, bắt lỗi mạng và luôn tắt trạng thái đang tìm trong finally
             try {
                 const res = await fetch(
                     `https://photon.komoot.io/api/?q=${encodeURIComponent(text.trim())}&limit=5&lang=vi`,
@@ -268,6 +277,7 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
 
     // Nhấn nút GPS quay về vị trí hiện tại của thiết bị
     const handleCurrentGPS = async () => {
+        // Lấy tọa độ GPS độ chính xác cao để đưa bản đồ về vị trí hiện tại và tắt loading khi xong hoặc lỗi
         try {
             setIsResolving(true);
             const pos = await Location.getCurrentPositionAsync({

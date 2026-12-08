@@ -80,14 +80,17 @@ export default function DoctorProfileScreen({ navigation }: any) {
   const [certificateModalVisible, setCertificateModalVisible] = useState(false);
 
   const fetchDoctorStats = useCallback(async () => {
+    // Gọi song song API lấy số lượng bệnh nhân và lịch hẹn bằng allSettled, giữ nguyên số cũ nếu gặp lỗi mạng.
     try {
       const [patientsRes, appointmentsRes] = await Promise.allSettled([
         doctorApi.getPatients(),
         doctorApi.getAppointments(),
       ]);
+      // Chỉ cập nhật số lượng bệnh nhân lên giao diện khi API trả về thành công và dữ liệu là mảng hợp lệ.
       if (patientsRes.status === 'fulfilled' && Array.isArray(patientsRes.value.data)) {
         setPatientCount(patientsRes.value.data.length);
       }
+      // Chỉ cập nhật tổng số lịch hẹn khi API hoàn thành hợp lệ và dữ liệu trả về đúng định dạng mảng.
       if (appointmentsRes.status === 'fulfilled' && Array.isArray(appointmentsRes.value.data)) {
         setAppointmentCount(appointmentsRes.value.data.length);
       }
@@ -96,6 +99,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
     }
   }, []);
 
+  // Gọi hàm thống kê số lượng bệnh nhân và lịch hẹn của bác sĩ khi màn hình hồ sơ được gắn.
   useEffect(() => {
     fetchDoctorStats();
   }, [fetchDoctorStats]);
@@ -103,6 +107,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
   const loadSavedProfile = useCallback(async () => {
     let loadedFromBackend = false;
     let serverAvatar: string | null = null;
+    // Lấy thông tin tài khoản và ảnh đại diện bác sĩ từ backend, bỏ qua âm thầm để fallback sang bộ nhớ cục bộ.
     try {
       const meRes = await usersApi.getMe();
       if (meRes?.data) {
@@ -128,6 +133,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
         }
       }
     } catch {}
+    // Đọc hồ sơ tùy chỉnh từ AsyncStorage để khôi phục thông tin bác sĩ và đồng bộ avatar cục bộ khi mất mạng.
     try {
       const raw = await AsyncStorage.getItem('doctor_profile_custom');
       if (raw) {
@@ -156,6 +162,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
     }, [fetchDoctorStats, loadSavedProfile])
   );
 
+  // Theo dõi thay đổi URL ảnh đại diện từ store để chuẩn hóa đường dẫn hiển thị và bỏ qua dạng blob.
   useEffect(() => {
     const raw = avatarUrl || avatar_url;
     if (!raw) {
@@ -168,14 +175,19 @@ export default function DoctorProfileScreen({ navigation }: any) {
     }
   }, [avatarUrl, avatar_url]);
 
+  // Tự động tải hồ sơ bác sĩ từ máy chủ và bộ nhớ cục bộ ngay khi màn hình được khởi tạo.
   useEffect(() => {
     loadSavedProfile();
   }, [loadSavedProfile]);
 
+  // Chọn ảnh đại diện bác sĩ từ thư viện thiết bị, chuyển data URI và đồng bộ lên máy chủ.
   const pickImage = async () => {
+    // Bắt lỗi truy cập thư viện ảnh hoặc tải ảnh đại diện thất bại để hiện thông báo cho người dùng.
     try {
+      // Chỉ xin quyền truy cập thư viện ảnh trên thiết bị di động, bỏ qua bước này khi chạy web.
       if (Platform.OS !== 'web') {
         const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        // Chặn mở thư viện ảnh và cảnh báo nếu người dùng từ chối cấp quyền truy cập thư viện.
         if (!permission.granted) {
           Alert.alert('Quyền bị từ chối', 'Ứng dụng cần quyền truy cập thư viện để chọn ảnh đại diện.');
           return;
@@ -197,10 +209,12 @@ export default function DoctorProfileScreen({ navigation }: any) {
         setProfile({ avatar_url: selectedUri });
         if (selectedUri.startsWith('data:image')) {
           let finalAvatar = selectedUri;
+          // Thử tải ảnh đại diện base64 lên endpoint chuyên biệt, nếu lỗi sẽ chuyển sang API dự phòng updateMe.
           try {
             const upRes = await usersApi.uploadAvatarBase64(selectedUri);
             if (upRes?.data?.avatar_url) finalAvatar = upRes.data.avatar_url;
           } catch {
+            // Gửi ảnh đại diện qua updateMe khi API upload riêng lỗi, bỏ qua ngoại lệ để giữ ảnh cục bộ.
             try {
               const meRes = await usersApi.updateMe({ avatar_url: selectedUri });
               if (meRes?.data?.avatar_url) finalAvatar = meRes.data.avatar_url;
@@ -218,6 +232,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
     }
   };
 
+  // Nạp thông tin chuyên môn và ảnh đại diện hiện tại của bác sĩ vào form trước khi mở modal sửa.
   const handleOpenEditModal = () => {
     setEditName(docInfo.name);
     setEditGender(docInfo.gender || 'Nam');
@@ -230,8 +245,10 @@ export default function DoctorProfileScreen({ navigation }: any) {
     setEditModalVisible(true);
   };
 
+  // Cập nhật hồ sơ chuyên môn, đồng bộ ảnh đại diện với backend và lưu cấu hình bác sĩ vào AsyncStorage.
   const executeSaveProfile = async () => {
     setIsSavingProfile(true);
+    // Bao bọc quá trình lưu hồ sơ bác sĩ để đảm bảo luôn tắt cờ đang lưu trong khối finally.
     try {
       const updated: DoctorProfileInfo = {
         name: editName.trim(),
@@ -250,9 +267,11 @@ export default function DoctorProfileScreen({ navigation }: any) {
         setProfile({ avatar_url: editAvatarUri });
         // Đồng bộ ảnh đại diện lên backend
         if (editAvatarUri.startsWith('data:image')) {
+          // Thử tải ảnh đại diện mới dạng base64 lên backend, nếu thất bại sẽ fallback sang cập nhật qua updateMe.
           try {
             await usersApi.uploadAvatarBase64(editAvatarUri);
           } catch {
+            // Dự phòng lưu chuỗi ảnh đại diện qua updateMe khi uploadAvatarBase64 lỗi, tránh làm gián đoạn quá trình lưu hồ sơ.
             try {
               await usersApi.updateMe({ avatar_url: editAvatarUri });
             } catch {}
@@ -262,14 +281,17 @@ export default function DoctorProfileScreen({ navigation }: any) {
         setAvatarUri(null);
         setAvatar('');
         setProfile({ avatar_url: null });
+        // Thử gọi API xóa ảnh đại diện trên server khi ảnh trống, fallback sang updateMe nếu endpoint xóa lỗi.
         try {
           await usersApi.deleteAvatar();
         } catch {
+          // Đặt avatar_url về null qua updateMe khi deleteAvatar thất bại để giữ đồng bộ trạng thái xóa ảnh với backend.
           try {
             await usersApi.updateMe({ avatar_url: null });
           } catch {}
         }
       }
+      // Gửi họ tên, chuyên khoa và nơi công tác lên backend rồi cập nhật store, bỏ qua lỗi mạng tạm thời.
       try {
         await usersApi.updateMe({
           full_name: editName.trim(),
@@ -278,6 +300,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
         });
         setProfile({ full_name: editName.trim() });
       } catch {}
+      // Lưu bản sao hồ sơ bác sĩ vào AsyncStorage và bỏ qua lỗi bộ nhớ cục bộ nếu lưu thất bại.
       try {
         await AsyncStorage.setItem('doctor_profile_custom', JSON.stringify(updated));
       } catch {}
@@ -288,19 +311,23 @@ export default function DoctorProfileScreen({ navigation }: any) {
     }
   };
 
+  // Xóa ảnh đại diện tùy chỉnh trên UI, AsyncStorage và backend để khôi phục ảnh chữ M mặc định.
   const handleResetAvatar = async () => {
     setEditAvatarUri(null);
     setAvatarUri(null);
     setAvatar('');
     setProfile({ avatar_url: null });
+    // Bắt lỗi đọc hoặc ghi AsyncStorage khi xóa trường avatarUri để không chặn thao tác đặt lại ảnh đại diện.
     try {
       const raw = await AsyncStorage.getItem('doctor_profile_custom');
       const parsed = raw ? JSON.parse(raw) : {};
       await AsyncStorage.setItem('doctor_profile_custom', JSON.stringify({ ...parsed, avatarUri: null }));
     } catch {}
+    // Gọi API xóa ảnh đại diện trên backend và tự động chuyển sang updateMe nếu endpoint xóa gặp lỗi.
     try {
       await usersApi.deleteAvatar();
     } catch {
+      // Đặt avatar_url về null qua updateMe khi deleteAvatar lỗi, bỏ qua ngoại lệ để hoàn tất đặt lại ảnh.
       try {
         await usersApi.updateMe({ avatar_url: null });
       } catch {}
@@ -308,7 +335,9 @@ export default function DoctorProfileScreen({ navigation }: any) {
     Alert.alert('Thành công', 'Đã đặt lại ảnh đại diện mặc định (Chữ M nền xanh y tế).');
   };
 
+  // Kiểm tra họ tên bác sĩ không để trống trước khi gọi hàm lưu hồ sơ chuyên môn lên hệ thống.
   const handleSaveProfile = () => {
+    // Chặn lưu hồ sơ và báo lỗi khi người dùng bỏ trống hoặc chỉ nhập khoảng trắng cho họ tên bác sĩ.
     if (!editName.trim()) {
       Alert.alert('Lỗi', 'Vui lòng nhập họ tên bác sĩ.');
       return;
@@ -316,11 +345,14 @@ export default function DoctorProfileScreen({ navigation }: any) {
     executeSaveProfile();
   };
 
+  // Đóng modal chỉnh sửa thông tin hồ sơ chuyên môn của bác sĩ.
   const handleCloseEditModal = () => {
     setEditModalVisible(false);
   };
 
+  // Gửi yêu cầu đổi mật khẩu lên API, xóa sạch các ô nhập khi thành công hoặc hiện lỗi chi tiết.
   const executeSavePassword = async () => {
+    // Bắt lỗi từ API đổi mật khẩu, trích xuất thông báo detail từ backend và luôn tắt spinner trong finally.
     try {
       setIsChangingPassword(true);
       await usersApi.changePassword({
@@ -352,15 +384,19 @@ export default function DoctorProfileScreen({ navigation }: any) {
     }
   };
 
+  // Xác thực độ dài, độ mạnh và tính khớp của mật khẩu mới trước khi gửi yêu cầu đổi mật khẩu.
   const handleSavePassword = () => {
+    // Ngăn gửi yêu cầu đổi mật khẩu và cảnh báo nếu bác sĩ chưa nhập mật khẩu hiện tại.
     if (!oldPassword.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập mật khẩu hiện tại.');
       return;
     }
+    // Ngăn tiếp tục đổi mật khẩu và nhắc nhập mật khẩu mới khi trường này còn trống.
     if (!newPassword.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập mật khẩu mới.');
       return;
     }
+    // Chặn mật khẩu mới ngắn hơn 8 hoặc dài quá 16 ký tự theo chính sách bảo mật tài khoản.
     if (newPassword.length < 8 || newPassword.length > 16) {
       Alert.alert('Mật khẩu không hợp lệ', 'Mật khẩu mới phải từ 8 đến 16 ký tự.');
       return;
@@ -369,6 +405,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
     const hasLower = /[a-z]/.test(newPassword);
     const hasDigit = /[0-9]/.test(newPassword);
     const hasSpecial = /[^A-Za-z0-9]/.test(newPassword);
+    // Bắt buộc mật khẩu mới có đủ chữ hoa, chữ thường, chữ số và ký tự đặc biệt trước khi lưu.
     if (!hasUpper || !hasLower || !hasDigit || !hasSpecial) {
       Alert.alert(
         'Mật khẩu chưa đủ mạnh',
@@ -376,10 +413,12 @@ export default function DoctorProfileScreen({ navigation }: any) {
       );
       return;
     }
+    // Chặn gửi API khi mật khẩu xác nhận không trùng khớp với mật khẩu mới vừa nhập.
     if (newPassword !== confirmPassword) {
       Alert.alert('Mật khẩu không khớp', 'Mật khẩu xác nhận không trùng khớp với mật khẩu mới.');
       return;
     }
+    // Chặn đặt lại mật khẩu mới trùng hệt mật khẩu cũ đang sử dụng trước khi gọi API.
     if (oldPassword === newPassword) {
       Alert.alert('Mật khẩu trùng lặp', 'Mật khẩu mới phải khác mật khẩu hiện tại.');
       return;
@@ -389,6 +428,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
     executeSavePassword();
   };
 
+  // Xóa trắng các trường mật khẩu đang nhập dở và đóng modal đổi mật khẩu bác sĩ.
   const handleClosePasswordModal = () => {
     setOldPassword('');
     setNewPassword('');
@@ -396,7 +436,9 @@ export default function DoctorProfileScreen({ navigation }: any) {
     setPasswordModalVisible(false);
   };
 
+  // Đóng modal xác nhận, xóa phiên đăng nhập cùng token cục bộ rồi điều hướng về màn hình Login.
   const performLogout = async () => {
+    // Bắt lỗi khi xóa trạng thái auth và khóa token trong AsyncStorage để vẫn tiếp tục điều hướng đăng xuất.
     try {
       setLogoutModalVisible(false);
       logout();
@@ -412,6 +454,7 @@ export default function DoctorProfileScreen({ navigation }: any) {
       console.warn('Lỗi khi đăng xuất tài khoản Bác sĩ:', e);
     }
 
+    // Bắt lỗi reset stack điều hướng về màn hình Login nhằm tránh văng ứng dụng nếu navigator chưa sẵn sàng.
     try {
       if (navigation?.getParent()) {
         navigation.getParent()?.reset({

@@ -1,3 +1,4 @@
+// Hộp thoại xác nhận thu hồi thông báo hệ thống kèm cảnh báo giới hạn push notification, nhập lý do audit và tạo đính chính.
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { RotateCcw } from 'lucide-react';
@@ -21,6 +22,7 @@ export const RevokeNotificationModal: React.FC<RevokeNotificationModalProps> = (
   onConfirm,
   onCreateCorrection,
 }) => {
+  // Trả về null khi chưa chọn thông báo cần thu hồi để tránh render portal rỗng hoặc lỗi đọc tiêu đề thông báo.
   if (!notification) return null;
 
   return createPortal(

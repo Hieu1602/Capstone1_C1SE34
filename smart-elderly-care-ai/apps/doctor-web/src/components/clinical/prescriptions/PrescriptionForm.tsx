@@ -91,15 +91,18 @@ export const PrescriptionForm: React.FC<PrescriptionFormProps> = ({
   const [customTimeTargetId, setCustomTimeTargetId] = useState<string | null>(null);
   const [customTimeInput, setCustomTimeInput] = useState('');
 
+  // Tính nhanh ngày kết thúc đơn thuốc bằng cách cộng số ngày điều trị vào ngày bắt đầu hoặc hôm nay.
   const handleSetDuration = (days: number) => {
     const base = startDate || getTodayYMD();
     setEndDate(addDays(base, days));
   };
 
+  // Cập nhật từng phần thuộc tính của một thuốc trong danh sách nháp theo ID mà không ảnh hưởng thuốc khác.
   const updateMed = (id: string, patch: Partial<MedicationDraft>) => {
     setMedications((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   };
 
+  // Bật hoặc tắt một khung giờ uống thuốc trong bản nháp và giữ danh sách giờ luôn sắp xếp tăng dần.
   const toggleMedTime = (id: string, time: string) => {
     setMedications((prev) =>
       prev.map((m) => {
@@ -113,6 +116,7 @@ export const PrescriptionForm: React.FC<PrescriptionFormProps> = ({
     );
   };
 
+  // Kiểm tra định dạng giờ uống thuốc tùy chỉnh rồi báo lỗi hoặc thêm vào lịch uống thuốc của mục tương ứng.
   const handleAddCustomTime = (id: string) => {
     const parsed = parseCustomTime(customTimeInput);
     if (parsed.error) {
@@ -132,6 +136,7 @@ export const PrescriptionForm: React.FC<PrescriptionFormProps> = ({
     setCustomTimeTargetId(null);
   };
 
+  // Xác thực khoảng ngày điều trị và thông tin bắt buộc của từng thuốc trước khi gửi API tạo đơn hàng loạt.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (startDate && endDate && endDate < startDate) {
@@ -149,6 +154,7 @@ export const PrescriptionForm: React.FC<PrescriptionFormProps> = ({
 
     setSaving(true);
     onError(null);
+    // Gửi yêu cầu tạo đơn thuốc hàng loạt, reset form khi thành công và bắt lỗi API để hiển thị chi tiết.
     try {
       await doctorApi.createBatchPrescriptions(patientId, {
         diagnosis: diagnosis.trim() || 'Đơn thuốc điều trị',

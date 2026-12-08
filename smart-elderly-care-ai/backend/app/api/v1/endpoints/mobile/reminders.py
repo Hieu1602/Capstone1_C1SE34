@@ -126,6 +126,7 @@ async def get_today_reminders(
     meals: List[Dict[str, Any]] = []
     hydrations: List[Dict[str, Any]] = []
 
+    # Đọc và parse danh sách thuốc, bữa ăn, uống nước hôm nay từ Redis, ghi cảnh báo nếu cache lỗi.
     try:
         raw_data = await redis.get(redis_key)
         if raw_data:
@@ -230,6 +231,7 @@ async def get_today_reminders(
         "meals": meals,
         "hydrations": hydrations,
     }
+    # Lưu danh sách nhắc nhở thuốc đã hợp nhất vào Redis với hạn 7 ngày và bỏ qua nếu lỗi.
     try:
         await redis.set(redis_key, json.dumps(data_to_store), ex=7 * 86400)
     except Exception as store_err:
@@ -269,6 +271,7 @@ async def create_reminder(
     meals: List[Dict[str, Any]] = []
     hydrations: List[Dict[str, Any]] = []
 
+    # Đọc lịch nhắc nhở cũ từ Redis và bỏ qua lỗi kết nối để tránh gián đoạn thao tác tạo cữ mới
     try:
         raw_data = await redis.get(redis_key)
         if raw_data:
@@ -326,11 +329,13 @@ async def create_prescription(
     if not prescription_in.patient_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Thiếu ID người cao tuổi.")
     patient_uuid = await ensure_can_edit_prescriptions(db, current_user, prescription_in.patient_id)
+    # Phân tích ngày bắt đầu đơn thuốc sang múi giờ UTC và tự lấy giờ hiện tại nếu chuỗi ngày sai định dạng
     try:
         s_vn = datetime.strptime(prescription_in.start_date, "%Y-%m-%d").replace(tzinfo=VN_TZ)
         s_date = s_vn.astimezone(timezone.utc)
     except Exception:
         s_date = datetime.now(timezone.utc)
+    # Chuyển đổi ngày kết thúc đơn thuốc đến cuối ngày theo UTC và gán rỗng nếu không có hoặc sai định dạng
     try:
         e_vn = datetime.strptime(prescription_in.end_date, "%Y-%m-%d").replace(
             hour=23, minute=59, second=59, microsecond=999999, tzinfo=VN_TZ
@@ -401,7 +406,9 @@ async def create_prescription(
     if len(prescription_in.medications) > 3:
         med_summary += f" và {len(prescription_in.medications) - 3} thuốc khác"
 
+    # Tác vụ nền mở phiên CSDL riêng gửi thông báo đơn thuốc mới cho gia đình tránh làm chậm API
     async def _bg_notify_prescription() -> None:
+        # Bắt ngoại lệ khi mở phiên CSDL nền gửi thông báo đơn thuốc mới để tránh làm sập tác vụ nền của server
         try:
             from app.core.database import AsyncSessionLocal
             from app.crud.crud_doctor import crud_doctor
@@ -438,11 +445,13 @@ async def delete_prescription_reminder(
     """Xóa một đơn thuốc khỏi PostgreSQL và dọn cữ thuốc liên quan trong Redis."""
     from app.crud.crud_doctor import crud_doctor
 
+    # Kiểm tra bắt buộc có ID người cao tuổi khi xóa đơn thuốc, trả về lỗi 400 nếu bị thiếu
     if not patient_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Thiếu ID người cao tuổi.")
     patient_uuid = await ensure_can_edit_prescriptions(db, current_user, patient_id)
 
     deleted = await crud_doctor.delete_prescription_db(db, str(patient_uuid), rx_id, redis=redis)
+    # Xác nhận kết quả xóa đơn thuốc từ CSDL, trả về lỗi 404 nếu không tìm thấy bản ghi cần xóa
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy đơn thuốc cần xóa")
 
@@ -460,14 +469,17 @@ async def toggle_reminder(
 ) -> Dict[str, Any]:
     """Cập nhật trạng thái đã uống thuốc / hoàn thành một cữ nhắc nhở."""
     patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id)
+    # Chặn thao tác đánh dấu uống thuốc với lỗi 404 khi không xác định được hồ sơ người cao tuổi hợp lệ
     if patient_uuid is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_now = _now_vn()
     today_str = today_now.strftime("%Y-%m-%d")
     redis_key = _get_redis_key(str(patient_uuid), today_str)
 
+    # Bắt lỗi tổng quát trong quá trình đổi trạng thái uống thuốc trên Redis để ghi log và trả lỗi 500
     try:
         raw_data = None
+        # Thử đọc lịch nhắc nhở từ Redis và ghi cảnh báo nếu mất kết nối để dùng dữ liệu rỗng dự phòng
         try:
             raw_data = await redis.get(redis_key)
         except Exception as exc:
@@ -511,6 +523,7 @@ async def toggle_reminder(
             medications.append(new_item)
             found = True
 
+        # Báo lỗi 404 nếu không tìm thấy cữ thuốc cần cập nhật trong Redis và không thuộc mã đơn thuốc bác sĩ
         if not found:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy mục nhắc nhở tương ứng")
 
@@ -519,6 +532,7 @@ async def toggle_reminder(
         else:
             parsed = {"medications": medications}
 
+        # Lưu trạng thái uống thuốc đã cập nhật vào Redis với hạn 7 ngày và ghi cảnh báo nếu lỗi kết nối
         try:
             await redis.set(redis_key, json.dumps(parsed), ex=7 * 86400)
         except Exception as exc:
@@ -554,8 +568,10 @@ async def delete_reminder(
     today_str = _now_vn().strftime("%Y-%m-%d")
     redis_key = _get_redis_key(str(patient_uuid), today_str)
 
+    # Lấy và xóa cữ thuốc khỏi Redis theo ID, trả lỗi 404 nếu không thấy hoặc 500 khi lỗi hệ thống
     try:
         raw_data = await redis.get(redis_key)
+        # Trả về lỗi 404 khi không có dữ liệu lịch nhắc nhở trong ngày trên Redis để thực hiện xóa cữ thuốc
         if not raw_data:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch nhắc nhở")
 
@@ -565,6 +581,7 @@ async def delete_reminder(
         initial_len = len(medications)
         medications = [m for m in medications if m.get("id") != reminder_id]
 
+        # Kiểm tra độ dài danh sách sau khi lọc để báo lỗi 404 nếu không tìm thấy cữ thuốc cần xóa
         if len(medications) == initial_len:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy mục nhắc nhở để xóa")
 
@@ -596,12 +613,14 @@ async def create_hydration_reminder(
 ) -> Dict[str, Any]:
     """Thêm một mốc nhắc nhở uống nước trong ngày cho người cao tuổi."""
     patient_uuid = await resolve_accessible_patient_id(db, current_user, item_in.patient_id, require_manage_records=True)
+    # Từ chối thêm mốc uống nước bằng lỗi 404 nếu tài khoản không có quyền hoặc thiếu hồ sơ người cao tuổi
     if patient_uuid is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_str = _now_vn().strftime("%Y-%m-%d")
     redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     data: Dict[str, Any] = {"medications": [], "meals": [], "hydrations": []}
+    # Đọc dữ liệu nhắc nhở từ Redis và khởi tạo khóa uống nước nếu thiếu, bỏ qua lỗi kết nối để ghi mới
     try:
         raw_data = await redis.get(redis_key)
         if raw_data:
@@ -635,12 +654,14 @@ async def create_standard_hydration_template(
 ) -> Dict[str, Any]:
     """Tự động tạo lịch uống nước 4 cữ chuẩn y tế lão khoa (1.5 - 2L/ngày)."""
     patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id, require_manage_records=True)
+    # Chặn tạo lịch uống nước chuẩn bằng lỗi 404 khi thiếu hồ sơ người cao tuổi hoặc không đủ quyền quản lý
     if patient_uuid is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_str = _now_vn().strftime("%Y-%m-%d")
     redis_key = _get_redis_key(str(patient_uuid), today_str)
 
     data: Dict[str, Any] = {"medications": [], "meals": [], "hydrations": []}
+    # Đọc lịch nhắc nhở hiện có trên Redis để giữ lại thuốc và bữa ăn khi tạo mẫu uống nước chuẩn
     try:
         raw_data = await redis.get(redis_key)
         if raw_data:
@@ -671,13 +692,16 @@ async def toggle_hydration(
 ) -> Dict[str, Any]:
     """Cập nhật trạng thái đã bổ sung nước cho một mốc giờ."""
     patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id)
+    # Trả về lỗi 404 khi không tìm thấy hồ sơ người cao tuổi hợp lệ lúc cập nhật trạng thái uống nước
     if patient_uuid is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_str = _now_vn().strftime("%Y-%m-%d")
     redis_key = _get_redis_key(str(patient_uuid), today_str)
 
+    # Đọc Redis và đảo trạng thái hoàn thành mốc uống nước, báo lỗi 404 nếu thiếu dữ liệu hoặc 500 khi lỗi
     try:
         raw_data = await redis.get(redis_key)
+        # Báo lỗi 404 nếu khóa lịch nhắc nhở trong ngày chưa tồn tại trên Redis khi người dùng đánh dấu uống nước
         if not raw_data:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch nhắc nhở")
         parsed = json.loads(raw_data)
@@ -690,6 +714,7 @@ async def toggle_hydration(
                 new_state = h["done"]
                 found = True
                 break
+        # Trả về lỗi 404 khi mã mốc uống nước cần đổi trạng thái không tồn tại trong danh sách trên Redis
         if not found:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy mốc nước tương ứng")
         await redis.set(redis_key, json.dumps(parsed), ex=7 * 86400)
@@ -711,19 +736,23 @@ async def delete_hydration(
 ) -> Dict[str, Any]:
     """Xóa một mốc nhắc nhở uống nước."""
     patient_uuid = await resolve_accessible_patient_id(db, current_user, patient_id, require_manage_records=True)
+    # Báo lỗi 404 khi không tìm thấy hồ sơ người cao tuổi hoặc thiếu quyền quản lý lúc xóa mốc uống nước
     if patient_uuid is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ người cao tuổi.")
     today_str = _now_vn().strftime("%Y-%m-%d")
     redis_key = _get_redis_key(str(patient_uuid), today_str)
 
+    # Tải dữ liệu từ Redis và lọc bỏ mốc uống nước theo ID, bắt lỗi 404 khi thiếu hoặc 500 lúc lưu
     try:
         raw_data = await redis.get(redis_key)
+        # Chặn thao tác xóa mốc uống nước bằng lỗi 404 nếu chưa có dữ liệu lịch nhắc nhở trong ngày trên Redis
         if not raw_data:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lịch nhắc nhở")
         parsed = json.loads(raw_data)
         hydrations = parsed.get("hydrations", [])
         initial_len = len(hydrations)
         parsed["hydrations"] = [h for h in hydrations if h.get("id") != hydration_id]
+        # Đối chiếu số lượng mốc uống nước sau khi lọc để trả về lỗi 404 nếu không tìm thấy mục cần xóa
         if len(parsed["hydrations"]) == initial_len:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy mốc nước để xóa")
         await redis.set(redis_key, json.dumps(parsed), ex=7 * 86400)

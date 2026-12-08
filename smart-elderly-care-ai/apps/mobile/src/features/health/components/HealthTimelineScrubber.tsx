@@ -87,6 +87,7 @@ export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = Rea
     }, delayMs);
   }, []);
 
+  // Đồng bộ mốc phút hiển thị với prop bên ngoài khi người dùng không kéo và không có timer debounce.
   useEffect(() => {
     if (!isDraggingRef.current && !debounceTimerRef.current) {
       setDisplayMinutes(scrubberMinutes);
@@ -94,6 +95,7 @@ export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = Rea
     }
   }, [scrubberMinutes]);
 
+  // Hủy animation frame và timer debounce đang chờ khi component unmount để tránh rò rỉ bộ nhớ.
   useEffect(() => {
     return () => {
       if (rafIdRef.current) {
@@ -110,6 +112,7 @@ export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = Rea
   // Tìm mốc đo thực tế cục bộ trong bộ nhớ RAM cho thẻ nổi bật
   const localClosestVital = useMemo(() => {
     if (!parsedDayVitals || parsedDayVitals.length === 0) return closestVital;
+    // Trả về null khi thanh tua đang kéo vượt quá thời điểm hiện tại của ngày hôm nay.
     if (isToday && displayMinutes > nowMinutes) return null;
 
     let best: any = null;
@@ -129,6 +132,7 @@ export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = Rea
     return best ?? closestVital;
   }, [parsedDayVitals, displayMinutes, isToday, nowMinutes, closestVital]);
 
+  // Quy đổi tọa độ ngang chạm trên thanh tua thành số phút làm tròn bội 5 và giới hạn biên.
   const calcMinutesFromLocationX = (rawLocX: any): number => {
     const w = trackWidthRef.current > 0 ? trackWidthRef.current : 280;
     if (typeof rawLocX !== 'number' || !Number.isFinite(rawLocX)) {
@@ -140,6 +144,7 @@ export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = Rea
   };
 
   const panResponder = useMemo(() => {
+    // Kết thúc kéo thanh tua, hủy frame animation chờ và trì hoãn một giây trước khi đồng bộ biểu đồ.
     const finishScrub = (mins: number) => {
       isDraggingRef.current = false;
       onScrubbingChangeRef.current?.(false);

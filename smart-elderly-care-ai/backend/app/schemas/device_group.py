@@ -24,6 +24,7 @@ class DeviceGroupBase(BaseModel):
     @classmethod
     def validate_name_not_empty(cls, v: str) -> str:
         trimmed = v.strip()
+        # Chặn tên nhóm thiết bị chỉ chứa khoảng trắng khi tạo mới bằng lỗi ValueError ngay ở validator.
         if not trimmed:
             raise ValueError("Tên nhóm không được để trống.")
         return trimmed
@@ -49,8 +50,10 @@ class DeviceGroupUpdate(BaseModel):
     @field_validator("name")
     @classmethod
     def validate_update_name(cls, v: Optional[str]) -> Optional[str]:
+        # Chỉ cắt khoảng trắng và kiểm tra tên nhóm khi payload cập nhật thực sự gửi trường name.
         if v is not None:
             trimmed = v.strip()
+            # Chặn người dùng xóa trắng tên nhóm thiết bị khi cập nhật một phần trường name trong payload.
             if not trimmed:
                 raise ValueError("Tên nhóm không được để trống.")
             return trimmed

@@ -1,3 +1,4 @@
+// Thanh công cụ tìm kiếm theo tiêu đề, nội dung và lọc danh sách thông báo hệ thống theo trạng thái, loại và đối tượng.
 import React from 'react';
 import { Search, Filter } from 'lucide-react';
 

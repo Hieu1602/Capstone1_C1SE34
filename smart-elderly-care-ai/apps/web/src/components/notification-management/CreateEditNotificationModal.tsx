@@ -1,3 +1,4 @@
+// Hộp thoại tạo mới hoặc chỉnh sửa thông báo hệ thống với cấu hình phân loại, đối tượng nhận, lịch gửi và thời hạn.
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -67,6 +68,7 @@ export const CreateEditNotificationModal: React.FC<CreateEditNotificationModalPr
   onTestSend,
   onSubmit,
 }) => {
+  // Không render portal hộp thoại tạo hoặc sửa thông báo khi modal đang đóng để giữ sạch DOM và tránh render thừa.
   if (!isOpen) return null;
 
   return createPortal(

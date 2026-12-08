@@ -18,8 +18,11 @@ def create_mqtt_handlers(
 ) -> tuple[Callable[[dict], None], Callable[[dict], None]]:
     """Tạo cặp callback (handle_telemetry, handle_alert) chạy trên event loop chính."""
 
+    # Tiếp nhận payload telemetry từ thread MQTT và đẩy coroutine lưu chỉ số sinh hiệu vào event loop chính.
     def handle_telemetry(payload: dict) -> None:
+        # Mở phiên DB bất đồng bộ để lưu bản ghi telemetry vào database và commit giao dịch an toàn.
         async def _save():
+            # Lưu dữ liệu telemetry MQTT vào database và ghi log lỗi nếu ghi DB thất bại để không sập subscriber.
             try:
                 from app.core.database import AsyncSessionFactory
                 from app.crud.crud_vital import crud_vital
@@ -32,8 +35,11 @@ def create_mqtt_handlers(
 
         asyncio.run_coroutine_threadsafe(_save(), loop)
 
+    # Tiếp nhận payload cảnh báo từ thread MQTT và đẩy coroutine xử lý sự cố khẩn cấp vào event loop chính.
     def handle_alert(payload: dict) -> None:
+        # Xử lý toàn bộ luồng lưu sự cố MQTT gồm chuẩn hóa thiết bị, upload media, phát WS và gửi FCM.
         async def _save_alert():
+            # Thực thi toàn bộ luồng lưu cảnh báo MQTT và bắt ngoại lệ tổng nhằm bảo vệ callback khỏi văng lỗi.
             try:
                 from app.core.database import AsyncSessionFactory
                 from app.crud.crud_incident import crud_incident
@@ -46,11 +52,12 @@ def create_mqtt_handlers(
                         if dev_uuid:
                             payload["device_id"] = dev_uuid
 
-                    # Chỉ upload trực tiếp từ backend khi file tồn tại local trên backend và có cấu hình MINIO_ENDPOINT;
+                    # Chỉ upload trực tiếp từ backend khi file tồn tại local trên backend và có cấu hình AWS S3;
                     # luồng camera Docker dùng VideoArchive (Edge -> S3 -> /api/v1/camera/archive).
-                    if settings.MINIO_ENDPOINT:
+                    if settings.AWS_S3_BUCKET_INCIDENTS and (settings.AWS_ACCESS_KEY_ID or settings.AWS_S3_ENDPOINT):
                         clip_path = payload.get("clip_path")
                         if clip_path and Path(clip_path).is_file():
+                            # Upload file video clip sự cố lên Object Storage ngoài thread chính và ghi cảnh báo nếu upload thất bại.
                             try:
                                 from app.services.storage.object_storage import object_storage
 
@@ -68,6 +75,7 @@ def create_mqtt_handlers(
                             snapshots[0] if isinstance(snapshots, list) and snapshots else None
                         )
                         if thumb_path and Path(thumb_path).is_file():
+                            # Upload ảnh thumbnail sự cố lên Object Storage ngoài thread chính và tiếp tục lưu incident dù upload lỗi.
                             try:
                                 from app.services.storage.object_storage import object_storage
 
@@ -81,6 +89,7 @@ def create_mqtt_handlers(
                                 logger.warning("[Lifespan] Không thể upload ảnh lên Object Storage: %s", up_err)
 
                     if payload.get("alert_type") in ("FALL_DETECTED", "AI_FALL_DETECTED"):
+                        # Kết hợp cảnh báo té ngã camera với sinh hiệu đồng hồ và xóa cảnh báo trùng trong 15 giây gần nhất.
                         try:
                             from app.services.vitals.fall_watch_fusion import fuse_fall_with_watch
 
@@ -111,6 +120,7 @@ def create_mqtt_handlers(
 
                     incident = await crud_incident.create_from_edge(session, payload)
                     await session.commit()
+                    # Làm mới cache danh sách sự cố trên Redis sau khi tạo incident và bỏ qua nếu Redis không sẵn sàng.
                     try:
                         from app.services.redis import redis_service
 
@@ -122,6 +132,7 @@ def create_mqtt_handlers(
                         incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED")
                         and incident.alert_level == "CRITICAL"
                     ):
+                        # Gửi lệnh kích hoạt còi hú tới camera khi té ngã CRITICAL và bỏ qua nếu camera không phản hồi.
                         try:
                             from app.api.v1.endpoints.mobile.camera import extra_sources, forward
 
@@ -167,6 +178,7 @@ def create_mqtt_handlers(
                         await manager.broadcast_to_device(str(incident.device_id), ws_data)
 
                         inc_house_id = None
+                        # Truy vấn house_id từ thiết bị phát sự cố để định tuyến WebSocket và bỏ qua nếu đọc DB lỗi.
                         try:
                             from app.models.device import Device
 
@@ -202,6 +214,7 @@ def create_mqtt_handlers(
                             ensure_ascii=False,
                         )
                         for client_ws in list(alert_clients):
+                            # Gửi JSON ALERT_NEW qua WebSocket từng client và loại bỏ kết nối chết khỏi alert_clients khi gửi lỗi.
                             try:
                                 await client_ws.send_text(alert_new_payload)
                             except Exception:
@@ -214,6 +227,7 @@ def create_mqtt_handlers(
                     if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL") or (
                         incident.alert_level in ("HIGH", "CRITICAL")
                     ):
+                        # Chờ Edge upload video/ảnh té ngã rồi gửi thông báo đẩy FCM khẩn cấp kèm ảnh tới người nhà.
                         try:
                             from uuid import UUID
                             from sqlalchemy import or_, select
@@ -247,6 +261,7 @@ def create_mqtt_handlers(
                                 and incident.thumbnail_url.startswith("/api/v1/camera/archive/")
                                 and incident.thumbnail_url.endswith("/playback")
                             ):
+                                # Tạo presigned URL S3 cho ảnh thumbnail sự cố để đính kèm FCM và bỏ qua nếu đường dẫn sai.
                                 try:
                                     rec_id = UUID(incident.thumbnail_url.split("/")[5])
                                     rec = await session.get(CameraRecording, rec_id)
@@ -286,6 +301,7 @@ def create_mqtt_handlers(
                                         and getattr(u, "critical_alert_enabled", True)
                                     )
                                 )
+                                # Chỉ nạp chứng chỉ Firebase và gửi thông báo đẩy té ngã khi tìm thấy ít nhất một FCM token.
                                 if tokens:
                                     fcm = FCMService()
                                     cred_path = Path(settings.FCM_SERVICE_ACCOUNT_PATH)

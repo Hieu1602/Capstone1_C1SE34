@@ -55,6 +55,7 @@ const TYPE_CONFIGS: Record<AlertType, TypeConfig> = {
 export const InAppAlertModal: React.FC = () => {
   const { visible, alertData, hideAlert } = useInAppAlertStore();
 
+  // Không render modal thông báo nội bộ khi trạng thái ẩn hoặc thiếu dữ liệu nội dung cảnh báo.
   if (!visible || !alertData) {
     return null;
   }
@@ -62,6 +63,7 @@ export const InAppAlertModal: React.FC = () => {
   const { title, message, buttons = [], type = 'info' } = alertData;
   const config = TYPE_CONFIGS[type] || TYPE_CONFIGS.info;
 
+  // Đóng modal thông báo trước rồi mới chạy callback của nút sau 50ms để tránh xung đột đóng mở.
   const handleButtonPress = (btn: AlertButton) => {
     hideAlert();
     if (btn.onPress) {

@@ -335,6 +335,7 @@ async def test_state_machine_transition_and_episode_close():
     """Kiểm thử chu kỳ hoàn chỉnh: NORMAL -> SUSPECT -> EPISODE -> RECOVERY -> close_episode."""
     sm = VitalStateMachine()
     fake_redis = FakeRedis()
+    # Cung cấp Redis giả lập cho state machine sinh hiệu để kiểm thử chuyển trạng thái mà không cần Redis thật.
     async def fake_get_redis():
         return fake_redis
     sm._get_redis = fake_get_redis

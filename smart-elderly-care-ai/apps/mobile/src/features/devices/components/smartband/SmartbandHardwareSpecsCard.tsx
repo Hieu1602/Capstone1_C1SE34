@@ -1,3 +1,4 @@
+// Thẻ hiển thị thông số kỹ thuật phần cứng vòng tay CooSpo HW706 và lối tắt cài đặt ngưỡng AI.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

@@ -55,9 +55,12 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
   const cleanDisplayName = (cameraDisplayName || camera?.name || 'Camera').replace(/^Camera\s+Camera\s+/i, 'Camera ');
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
 
+  // Tải ảnh chụp nhanh camera khi card mount và dùng cờ tránh cập nhật state sau unmount.
   useEffect(() => {
     let isMounted = true;
+    // Gọi API lấy URL ảnh snapshot mới nhất của camera và cập nhật state hiển thị.
     const fetchSnapshot = async () => {
+      // Bắt lỗi khi tải ảnh snapshot camera để fallback mượt mà về ảnh mặc định không sập UI.
       try {
         const url = await cameraApi.media('snapshot.jpg', camera?.id);
         if (isMounted && url) {
@@ -77,6 +80,7 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
     }
   }, [camera?.id]);
 
+  // Điều hướng sang màn hình chi tiết camera kèm thông tin phòng, luồng phát và tab phát lại.
   const handleOpenDetail = (tab?: 'playback') => {
     navigation.navigate('CameraDetail', {
       cameraId: camera?.id,
@@ -199,7 +203,7 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
           </View>
           <View>
             <Text style={[styles.playbackTitle, isDarkMode && { color: colors.textPrimary }]}>Xem lại 24/48h</Text>
-            <Text style={[styles.playbackSub, isDarkMode && { color: colors.textSecondary }]}>Bộ đệm RAM Edge Hub &amp; lưu trữ MinIO Cloud</Text>
+            <Text style={[styles.playbackSub, isDarkMode && { color: colors.textSecondary }]}>Bộ đệm RAM Edge Hub &amp; lưu trữ AWS S3 Cloud</Text>
           </View>
         </View>
         <View style={styles.playbackRightAction}>

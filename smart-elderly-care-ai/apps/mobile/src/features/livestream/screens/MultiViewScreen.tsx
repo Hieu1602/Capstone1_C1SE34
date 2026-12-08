@@ -67,6 +67,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
 
     const { house, iotDevices, fetchDevicesFromBackend } = useDeviceStore();
 
+    // Gọi tải danh sách thiết bị IoT từ backend một lần ngay khi mở màn hình xem nhiều camera
     useEffect(() => {
         fetchDevicesFromBackend?.();
     }, []);

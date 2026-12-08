@@ -55,6 +55,7 @@ class ChatbotContextBuilder:
 
         effective_user_id = user_id
         if not effective_user_id:
+            # Bắt lỗi truy vấn lấy user_id mặc định đầu tiên từ DB để chatbot vẫn dựng ngữ cảnh tiếp tục.
             try:
                 res = await db.execute(select(User.id).limit(1))
                 effective_user_id = res.scalar_one_or_none()
@@ -63,6 +64,7 @@ class ChatbotContextBuilder:
 
         # 1. Sinh hiệu thực tế từ TimescaleDB
         if effective_user_id:
+            # Bọc truy vấn sinh hiệu từ TimescaleDB để gán None an toàn khi DB lỗi, không làm sập chatbot.
             try:
                 v_data = await crud_vital.get_current_for_user(db, user_id=effective_user_id)
                 # Chỉ coi là có dữ liệu khi có giá trị đo thực tế hoặc thiết bị báo có kết nối

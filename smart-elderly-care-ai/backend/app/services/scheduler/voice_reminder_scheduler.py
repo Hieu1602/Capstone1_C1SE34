@@ -45,6 +45,7 @@ logger = logging.getLogger("voice_reminder_scheduler")
 
 def _minutes_since(now_vn: datetime, hhmm: str) -> Optional[int]:
     """Tính số phút trôi qua kể từ mốc HH:MM trong ngày hôm nay (âm nếu chưa tới)."""
+    # Bắt lỗi tách chuỗi hoặc chuyển đổi giờ phút HH:MM sai định dạng, trả về None để bỏ qua mốc nhắc không hợp lệ.
     try:
         h_str, m_str = hhmm.strip().split(":", 1)
         target = now_vn.replace(hour=int(h_str), minute=int(m_str), second=0, microsecond=0)
@@ -80,6 +81,7 @@ class VoiceReminderSchedulerService:
         self._running = False
         if self._task:
             self._task.cancel()
+            # Chờ tác vụ vòng lặp nhắc nhở kết thúc hẳn khi dừng worker, bỏ qua lỗi CancelledError do hủy task.
             try:
                 await self._task
             except asyncio.CancelledError:
@@ -89,10 +91,12 @@ class VoiceReminderSchedulerService:
     # Chạy vòng lặp định kỳ xử lý các nhắc nhở giọng nói đến hạn.
     async def _run_loop(self) -> None:
         while self._running:
+            # Thực thi chu kỳ kiểm tra nhắc nhở đến hạn, bắt và ghi log mọi ngoại lệ để vòng lặp không sập.
             try:
                 await self.process_due_voice_reminders()
             except Exception as exc:
                 logger.error("VoiceReminderSchedulerService loop error: %s", exc, exc_info=True)
+            # Tạm nghỉ giữa các chu kỳ kiểm tra và thoát vòng lặp ngay khi nhận tín hiệu hủy CancelledError.
             try:
                 await asyncio.sleep(self.poll_interval)
             except asyncio.CancelledError:
@@ -100,6 +104,7 @@ class VoiceReminderSchedulerService:
 
     # Lấy kết nối Redis an toàn và trả về None nếu gặp lỗi.
     async def _get_redis_safe(self):
+        # Bắt lỗi lấy kết nối Redis cho bộ lập lịch nhắc nhở giọng nói và trả về None để dịch vụ chạy tiếp an toàn.
         try:
             return await get_redis()
         except Exception:
@@ -109,6 +114,7 @@ class VoiceReminderSchedulerService:
     async def _already_spoken(self, redis, key: str) -> bool:
         if not redis:
             return False
+        # Bắt lỗi đọc khóa chống lặp trên Redis, trả False nếu Redis lỗi để không bỏ sót thông báo nhắc nhở giọng nói.
         try:
             return bool(await redis.get(key))
         except Exception:
@@ -118,6 +124,7 @@ class VoiceReminderSchedulerService:
     async def _mark_spoken(self, redis, key: str) -> None:
         if not redis:
             return
+        # Ghi cờ đã phát nhắc nhở vào Redis TTL 48 giờ, bỏ qua nếu lỗi kết nối để không chặn lịch nhắc.
         try:
             await redis.set(key, "1", ex=48 * 3600)
         except Exception:
@@ -127,6 +134,7 @@ class VoiceReminderSchedulerService:
     async def _load_redis_day_state(self, redis, target_id: str, today_str: str) -> dict[str, Any]:
         if not redis:
             return {"medications": [], "hydrations": []}
+        # Đọc và phân tích JSON lịch thuốc, uống nước trong ngày từ Redis, trả cấu trúc rỗng nếu lỗi định dạng.
         try:
             raw = await redis.get(f"reminders:{target_id}:{today_str}")
             if not raw:
@@ -165,6 +173,7 @@ class VoiceReminderSchedulerService:
             patient_ids: set[uuid.UUID] = {rx.patient_id for rx in active_rxs}
             extra_target_ids: set[str] = set()
             if redis and (hasattr(redis, "scan_iter") or hasattr(redis, "keys")):
+                # Quét các khóa reminders trong ngày trên Redis để gom thêm bệnh nhân có lịch uống nước hoặc thuốc thủ công.
                 try:
                     raw_keys = (
                         [k async for k in redis.scan_iter(match=f"reminders:*:{today_str}")]
@@ -176,6 +185,7 @@ class VoiceReminderSchedulerService:
                         parts = k_str.split(":")
                         if len(parts) == 3:
                             tid = parts[1]
+                            # Phân loại khóa mục tiêu từ Redis thành UUID bệnh nhân hoặc ID tùy chỉnh, bỏ qua nếu parse UUID lỗi.
                             try:
                                 patient_ids.add(uuid.UUID(tid))
                             except ValueError:
@@ -234,6 +244,7 @@ class VoiceReminderSchedulerService:
                 gender = profile.gender if profile else None
                 house_id = profile.house_id if profile else None
 
+                # Chuyển đổi mã bệnh nhân sang UUID trước khi tìm camera cho lịch thuốc, gán None nếu chuỗi ID không hợp lệ.
                 try:
                     pid_uuid: Optional[uuid.UUID] = uuid.UUID(pid_str)
                 except ValueError:
@@ -338,6 +349,7 @@ class VoiceReminderSchedulerService:
                 patient_name = profile.full_name if profile else None
                 gender = profile.gender if profile else None
                 house_id = profile.house_id if profile else None
+                # Chuyển đổi mã bệnh nhân sang UUID trước khi tìm camera cho lịch uống nước, gán None nếu không phải UUID.
                 try:
                     pid_uuid = uuid.UUID(pid_str)
                 except ValueError:
@@ -395,6 +407,7 @@ class VoiceReminderSchedulerService:
         extra_note: str = "",
     ) -> None:
         """Tạo Incident + phát WebSocket + gửi FCM để thanh thông báo Android luôn hiển thị."""
+        # Tìm thiết bị dự phòng, lưu sự cố nhắc nhở và đẩy thông báo WebSocket, FCM, ghi cảnh báo nếu gửi lỗi.
         try:
             device_id = fallback_device_id
             if not device_id and house_id:
@@ -460,6 +473,7 @@ class VoiceReminderSchedulerService:
 
     # Phát văn bản qua loa camera an toàn và bắt lỗi nếu thất bại.
     async def _safe_speak(self, camera_dev, text: str) -> bool:
+        # Phát câu nhắc qua loa camera an toàn, ghi log cảnh báo và trả False nếu kết nối loa thất bại.
         try:
             res = await speak_to_camera(camera_dev, text, force=False)
             return bool(res.get("ok"))

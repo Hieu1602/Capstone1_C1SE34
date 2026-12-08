@@ -43,6 +43,7 @@ export const DeviceMonitoringPage: React.FC = () => {
 
   const fetchDevices = useCallback(async () => {
     setLoading(true);
+    // Bắt lỗi kết nối máy chủ IoT khi tải danh sách thiết bị để hiện cảnh báo và tắt trạng thái loading.
     try {
       const data = await devicesApi.list();
       setDevices(data);
@@ -53,6 +54,7 @@ export const DeviceMonitoringPage: React.FC = () => {
     }
   }, [showNotice]);
 
+  // Gọi hàm tải danh sách thiết bị giám sát ngay khi trang khởi tạo hoặc tham chiếu hàm fetch thay đổi.
   useEffect(() => {
     fetchDevices();
   }, [fetchDevices]);
@@ -116,6 +118,7 @@ export const DeviceMonitoringPage: React.FC = () => {
       updated_at: new Date().toISOString(),
     };
 
+    // Bỏ qua lỗi đồng bộ API cấu hình để giữ cập nhật lạc quan ngưỡng và màn trập riêng tư trên UI.
     try {
       await devicesApi.updateConfig(selectedDevice.device_id, newConfig);
     } catch {
@@ -152,6 +155,7 @@ export const DeviceMonitoringPage: React.FC = () => {
       return;
     }
     setRebootingId(device.id);
+    // Bỏ qua lỗi gọi API reboot thiết bị để fallback sang mô phỏng phản hồi khởi động lại từ thiết bị Edge.
     try {
       await devicesApi.rebootDevice(device.device_id);
     } catch {

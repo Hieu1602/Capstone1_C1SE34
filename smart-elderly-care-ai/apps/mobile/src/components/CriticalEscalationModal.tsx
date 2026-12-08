@@ -1,3 +1,4 @@
+// Modal cảnh báo khẩn cấp đếm ngược thời gian, tự động gọi cấp cứu 115 hoặc cho người nhà xác nhận hỗ trợ.
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
@@ -31,6 +32,7 @@ export const CriticalEscalationModal: React.FC = () => {
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
+  // Đặt lại bộ đếm ngược và cờ đã tự động gọi mỗi khi chuyển sang sự cố khẩn cấp mới.
   useEffect(() => {
     if (!activeEscalation) {
       setHasAutoCalled(false);
@@ -40,6 +42,7 @@ export const CriticalEscalationModal: React.FC = () => {
     setHasAutoCalled(false);
   }, [activeEscalation?.incidentId]);
 
+  // Chạy hoạt ảnh phóng to thu nhỏ liên tục cho biểu tượng cảnh báo khi modal khẩn cấp đang mở.
   useEffect(() => {
     if (!activeEscalation) return;
     const loop = Animated.loop(
@@ -81,9 +84,11 @@ export const CriticalEscalationModal: React.FC = () => {
   useEffect(() => {
     if (!activeEscalation || !autoCallEnabled || isDoctorSession()) return;
     const isTimeToCall = secondsLeft === 0 || activeEscalation.status === 'ESCALATED';
+    // Chặn gọi cấp cứu trùng lặp và đồng bộ trạng thái ESCALATED lên server khi hết giờ đếm ngược.
     if (isTimeToCall && !hasAutoCalled) {
       setHasAutoCalled(true);
       notificationService.stopEmergencyAlarm();
+      // Chỉ cập nhật trạng thái sự cố sang ESCALATED trên store nếu sự cố chưa được nâng cấp trước đó.
       if (activeEscalation.status !== 'ESCALATED') {
         markEscalated(activeEscalation.incidentId);
       }
@@ -99,6 +104,7 @@ export const CriticalEscalationModal: React.FC = () => {
     }
   }, [secondsLeft, activeEscalation?.status, activeEscalation?.incidentId, autoCallEnabled, hasAutoCalled, markEscalated]);
 
+  // Giải mã URL ảnh chụp sự cố bất đồng bộ và tránh cập nhật state nếu component đã unmount.
   useEffect(() => {
     let active = true;
     resolveIncidentMediaUrl(activeEscalation?.thumbnailUrl).then((url) => {
@@ -107,10 +113,12 @@ export const CriticalEscalationModal: React.FC = () => {
     return () => { active = false; };
   }, [activeEscalation?.incidentId, activeEscalation?.thumbnailUrl]);
 
+  // Ẩn hoàn toàn modal gọi cấp cứu tự động khi không có sự cố hoặc đang trong phiên bác sĩ.
   if (!activeEscalation || isDoctorSession()) {
     return null;
   }
 
+  // Dừng còi báo động, ghi nhận trạng thái ESCALATED lên API và thực hiện gọi ngay số khẩn cấp 115.
   const handleCallNow = async () => {
     setHasAutoCalled(true);
     notificationService.stopEmergencyAlarm();
@@ -118,15 +126,18 @@ export const CriticalEscalationModal: React.FC = () => {
     incidentsApi
       .escalate(activeEscalation.incidentId, 'Người dùng đã nhấn Gọi ngay 115')
       .catch(() => {});
+    // Bắt lỗi mở trình quay số khẩn cấp trên thiết bị không hỗ trợ để không văng ngoại lệ UI.
     try {
       await dialEmergencyNumber(EMERGENCY_TEST_PHONE);
     } catch {}
   };
 
+  // Tắt còi báo động và gửi xác nhận người nhà đã hỗ trợ để hủy luồng gọi khẩn cấp.
   const handleCancelAndSupport = async () => {
     setIsCancelling(true);
     notificationService.stopEmergencyAlarm();
     const handlerName = useAuthStore.getState().userName || 'Người nhà';
+    // Bắt lỗi gọi API xác nhận xử lý sự cố khẩn cấp từ người nhà khi gửi qua store cảnh báo.
     try {
       await useAlertStore
         .getState()

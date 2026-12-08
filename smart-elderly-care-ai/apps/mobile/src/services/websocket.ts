@@ -103,6 +103,7 @@ class AlertsWebSocket {
     this.isConnecting = true;
 
     const wsUrl = `${WS_BASE_URL}/alerts`;
+    // Khởi tạo kết nối WebSocket cảnh báo thời gian thực và bắt lỗi mở socket để bảo vệ luồng chạy nền
     try {
       this.socket = new WebSocket(wsUrl);
 
@@ -119,6 +120,7 @@ class AlertsWebSocket {
       };
 
       this.socket.onmessage = (event: MessageEvent) => {
+        // Giải mã gói tin JSON từ WebSocket để cập nhật Zustand store và bắt lỗi dữ liệu sai định dạng tránh crash
         try {
           if (event.data === 'pong') return;
           const msg: WebSocketAlertEvent = JSON.parse(event.data);
@@ -385,6 +387,7 @@ class AlertsWebSocket {
       }
 
       if (alertType === 'HOUSE_MEMBER_REMOVED') {
+        // Gọi đồng bộ lại thông tin nhà khi có thành viên bị xóa, bỏ qua lỗi mạng tránh gián đoạn xử lý sự kiện
         try {
           useVitalStore.getState().fetchHouseFromBackend?.();
         } catch { }
@@ -555,6 +558,7 @@ class AlertsWebSocket {
     // 0.7. Thông báo toàn hệ thống từ Ban Quản trị (SYSTEM_NOTIFICATION) -> Bắn lên thanh thông báo Android
     if (event.type === 'SYSTEM_NOTIFICATION' || event.alert_type === 'SYSTEM_NOTIFICATION') {
       const notifData = event.data || {};
+      // Bỏ qua thông báo hệ thống chưa ở trạng thái published nhằm chặn hiển thị nhầm bản nháp từ quản trị viên
       if (notifData.status && notifData.status !== 'published') {
         return;
       }
@@ -611,6 +615,7 @@ class AlertsWebSocket {
 
       const alertType = incData.type || event.alert_type || 'FALL_DETECTED';
       const isBatteryAlert = alertType === 'LOW_BATTERY' || alertType === 'DEVICE_BATTERY_DEAD';
+      // Ánh xạ mã loại cảnh báo pin yếu, sinh hiệu bất thường hoặc té ngã sang nội dung thông báo tiếng Việt mặc định
       const getDefaultAlertMessage = (type: string) => {
         switch (type) {
           case 'DEVICE_BATTERY_DEAD':
@@ -773,6 +778,7 @@ class AlertsWebSocket {
       const remainingCritical = useVitalStore.getState().incidents.some(
         (i: any) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || (!i.alert_level && i.alert_type === 'FALL_DETECTED'))
       );
+      // Tắt cờ té ngã, trạng thái âm thanh bất thường và còi hú khi không còn sự cố nghiêm trọng chưa xử lý
       if (!remainingCritical) {
         store.setVitals({ fall_detected: false, acoustic_status: 'Bình thường' });
         store.setSirenActive(false);

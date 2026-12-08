@@ -104,6 +104,7 @@ export const ClinicalWarningsSection: React.FC<ClinicalWarningsSectionProps> = (
   onViewPatient,
   onBookAppointment,
 }) => {
+  // Ẩn hoàn toàn khu vực cảnh báo bệnh nhân khẩn cấp khi danh sách bệnh nhân cảnh báo trống.
   if (warningPatients.length === 0) return null;
 
   return (
@@ -198,6 +199,7 @@ export const PatientQuickStrip: React.FC<PatientQuickStripProps> = ({
   onSeeAll,
   onSelectPatient,
 }) => {
+  // Ẩn thanh chọn bệnh nhân đang theo dõi khi bác sĩ chưa quản lý bệnh nhân nào.
   if (patients.length === 0) return null;
 
   return (
@@ -267,6 +269,7 @@ interface HeroHealthCardProps {
 
 /** Thẻ Hero tổng quan sức khỏe bệnh nhân gồm điểm an toàn (/100), nhịp tim, SpO2 và thiết bị Smartband */
 export const HeroHealthCard: React.FC<HeroHealthCardProps> = ({ patient, nowMs, onPress }) => {
+  // Trả về null để tránh lỗi render thẻ tổng quan khi chưa chọn bệnh nhân cụ thể.
   if (!patient) return null;
   // Tính điểm an toàn và nhãn trạng thái dựa trên tín hiệu trực tuyến
   const activeOnline = isPatientOnline(patient, nowMs);

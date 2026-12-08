@@ -16,9 +16,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 # Hàm chuẩn hóa chuỗi loại lịch khám, chuyển HOME thành HOME_VISIT và kiểm tra hợp lệ
 def _normalize_visit_type(value: str) -> str:
     norm = str(value).strip().upper()
+    # Chuẩn hóa bí danh cũ HOME thành HOME_VISIT để giữ tương thích ngược cho API đặt lịch khám.
     if norm == "HOME":
         norm = VisitTypeEnum.HOME_VISIT.value
     valid = {e.value for e in VisitTypeEnum}
+    # Chặn giá trị visit_type nằm ngoài tập hợp lệ CLINIC, HOME_VISIT, TELEHEALTH bằng lỗi ValueError ngay tầng schema.
     if norm not in valid:
         raise ValueError(f"visit_type phải thuộc: {', '.join(sorted(valid))}")
     return norm
@@ -92,6 +94,7 @@ class AppointmentCreate(BaseModel):
             return RecurrencePatternEnum.NONE.value
         norm = str(v).strip().upper()
         valid = {e.value for e in RecurrencePatternEnum}
+        # Từ chối chu kỳ lặp recurrence_pattern không thuộc danh sách cho phép để tránh lưu sai lịch tái khám.
         if norm not in valid:
             raise ValueError(f"recurrence_pattern phải thuộc: {', '.join(sorted(valid))}")
         return norm

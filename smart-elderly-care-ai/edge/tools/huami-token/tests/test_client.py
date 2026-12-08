@@ -1,3 +1,4 @@
+# Kiểm thử đơn vị ZeppClient bằng mock requests cho luồng lấy danh sách thiết bị và tải dữ liệu GPS.
 import json
 from unittest.mock import MagicMock, patch
 

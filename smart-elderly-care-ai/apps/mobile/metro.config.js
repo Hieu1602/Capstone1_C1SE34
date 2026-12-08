@@ -1,3 +1,4 @@
+// Cấu hình Metro bundler nạp biến môi trường chung và mock các module native-only để chạy ổn định trên web.
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
 const { load } = require('@expo/env');

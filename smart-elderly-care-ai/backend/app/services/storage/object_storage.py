@@ -1,9 +1,8 @@
 """
 object_storage.py
-Upload clip 5s / ảnh lên Cloud Object Storage (MinIO / AWS S3).
+Upload clip 5s / ảnh lên Cloud Object Storage (AWS S3).
 """
 
-import io
 import logging
 from pathlib import Path
 from typing import Optional
@@ -13,52 +12,54 @@ logger = logging.getLogger(__name__)
 
 class ObjectStorageService:
     """
-    MinIO / S3 compatible object storage client.
+    Client lưu trữ đối tượng trên AWS S3 (sử dụng boto3).
 
     Usage:
         storage = ObjectStorageService()
         url = storage.upload_file(file_path, object_name)
     """
 
-    # Khởi tạo cấu hình kết nối MinIO hoặc S3 từ thiết lập hệ thống.
+    # Khởi tạo cấu hình kết nối AWS S3 từ thiết lập hệ thống.
     def __init__(self):
         from app.core.config import settings
-        self.endpoint   = settings.MINIO_ENDPOINT
-        self.access_key = settings.MINIO_ACCESS_KEY
-        self.secret_key = settings.MINIO_SECRET_KEY
-        self.bucket     = settings.MINIO_BUCKET_INCIDENTS
-        self.secure     = settings.MINIO_SECURE
-        self.region     = getattr(settings, "MINIO_REGION", "")
+        self.endpoint   = settings.AWS_S3_ENDPOINT
+        self.access_key = settings.AWS_ACCESS_KEY_ID
+        self.secret_key = settings.AWS_SECRET_ACCESS_KEY
+        self.bucket     = settings.AWS_S3_BUCKET_INCIDENTS
+        self.secure     = settings.AWS_S3_SECURE
+        self.region     = getattr(settings, "AWS_REGION", "ap-southeast-2")
         self._client    = None
 
-    # Tạo đường dẫn URL công khai cho tệp lưu trữ trên S3 hoặc MinIO.
+    # Tạo đường dẫn URL công khai cho tệp lưu trữ trên AWS S3.
     def _get_url(self, object_name: str) -> str:
         scheme = "https" if self.secure else "http"
-        if "amazonaws.com" in self.endpoint:
-            return f"{scheme}://{self.bucket}.{self.endpoint}/{object_name}"
-        return f"{scheme}://{self.endpoint}/{self.bucket}/{object_name}"
+        if self.endpoint:
+            ep = self.endpoint.removeprefix("https://").removeprefix("http://")
+            if "amazonaws.com" in ep:
+                return f"{scheme}://{self.bucket}.{ep}/{object_name}"
+            return f"{scheme}://{ep}/{self.bucket}/{object_name}"
+        region_part = f".{self.region}" if self.region else ""
+        return f"https://{self.bucket}.s3{region_part}.amazonaws.com/{object_name}"
 
     def initialize(self) -> None:
-        """Khởi tạo Storage client (MinIO hoặc AWS S3) và đảm bảo bucket tồn tại."""
+        """Khởi tạo AWS S3 client qua boto3."""
+        # Khởi tạo boto3 S3 client kèm endpoint và thông tin xác thực, ghi log lỗi nếu thiếu thư viện hoặc cấu hình sai.
         try:
-            from minio import Minio  # type: ignore
-            kwargs = {
-                "endpoint": self.endpoint,
-                "access_key": self.access_key,
-                "secret_key": self.secret_key,
-                "secure": self.secure,
-            }
-            if self.region:
-                kwargs["region"] = self.region
-            self._client = Minio(**kwargs)
-            if not self._client.bucket_exists(self.bucket):
-                self._client.make_bucket(self.bucket)
-                logger.info("[Storage] Bucket tạo mới: %s", self.bucket)
-            logger.info("[Storage] Storage initialized: %s (bucket: %s)", self.endpoint, self.bucket)
-        except ImportError:
-            logger.warning("[Storage] minio-py chưa cài. Storage disabled.")
+            import boto3
+
+            kwargs = {"region_name": self.region or "ap-southeast-2"}
+            if self.endpoint:
+                ep = self.endpoint
+                if not ep.startswith("http"):
+                    ep = f"{'https' if self.secure else 'http'}://{ep}"
+                kwargs["endpoint_url"] = ep
+            if self.access_key and self.secret_key:
+                kwargs["aws_access_key_id"] = self.access_key
+                kwargs["aws_secret_access_key"] = self.secret_key
+            self._client = boto3.client("s3", **kwargs)
+            logger.info("[Storage] AWS S3 initialized (bucket: %s)", self.bucket)
         except Exception as exc:  # noqa: BLE001
-            logger.error("[Storage] Khởi tạo thất bại: %s", exc)
+            logger.error("[Storage] Khởi tạo S3 thất bại: %s", exc)
 
     def upload_file(
         self,
@@ -67,7 +68,7 @@ class ObjectStorageService:
         content_type: str = "video/mp4",
     ) -> Optional[str]:
         """
-        Upload file lên MinIO bucket.
+        Upload file lên AWS S3 bucket.
 
         Args:
             file_path: Đường dẫn file local
@@ -75,7 +76,7 @@ class ObjectStorageService:
             content_type: MIME type
 
         Returns:
-            Public URL của object, hoặc None nếu lỗi
+            URL của object, hoặc None nếu lỗi
         """
         if self._client is None:
             self.initialize()
@@ -89,15 +90,16 @@ class ObjectStorageService:
 
         obj_name = object_name or path.name
 
+        # Tải tệp từ ổ đĩa lên S3 với mã hóa AES-256, ghi log lỗi và trả None nếu upload thất bại.
         try:
-            self._client.fput_object(
+            self._client.upload_file(
+                file_path,
                 self.bucket,
                 obj_name,
-                file_path,
-                content_type=content_type,
+                ExtraArgs={"ContentType": content_type, "ServerSideEncryption": "AES256"},
             )
             url = self._get_url(obj_name)
-            logger.info("[Storage] Đã upload: %s → %s", file_path, url)
+            logger.info("[Storage] Đã upload: %s -> %s", file_path, url)
             return url
         except Exception as exc:  # noqa: BLE001
             logger.error("[Storage] Upload thất bại: %s", exc)
@@ -110,26 +112,26 @@ class ObjectStorageService:
         content_type: str = "image/jpeg",
     ) -> Optional[str]:
         """
-        Upload bytes trực tiếp (ảnh thumbnail từ memory).
+        Upload bytes trực tiếp (ảnh thumbnail từ memory) lên AWS S3.
 
         Returns:
-            Public URL của object, hoặc None nếu lỗi
+            URL của object, hoặc None nếu lỗi
         """
         if self._client is None:
             self.initialize()
         if self._client is None:
             return None
 
+        # Đẩy trực tiếp dữ liệu bytes như ảnh thumbnail lên S3 mã hóa AES-256, trả None nếu gặp lỗi kết nối.
         try:
             self._client.put_object(
-                self.bucket,
-                object_name,
-                io.BytesIO(data),
-                length=len(data),
-                content_type=content_type,
+                Bucket=self.bucket,
+                Key=object_name,
+                Body=data,
+                ContentType=content_type,
+                ServerSideEncryption="AES256",
             )
-            url = self._get_url(object_name)
-            return url
+            return self._get_url(object_name)
         except Exception as exc:  # noqa: BLE001
             logger.error("[Storage] Upload bytes thất bại: %s", exc)
             return None
@@ -139,24 +141,22 @@ class ObjectStorageService:
         object_name: str,
         expires_seconds: int = 3600,
     ) -> Optional[str]:
-        """Tạo presigned URL tạm thời cho download."""
+        """Tạo presigned URL tạm thời cho download từ AWS S3."""
         if self._client is None:
             self.initialize()
         if self._client is None:
             return None
 
-        from datetime import timedelta
-
+        # Tạo presigned URL có thời hạn để tải tệp riêng tư từ S3, ghi log lỗi và trả None nếu ký URL thất bại.
         try:
-            url = self._client.presigned_get_object(
-                self.bucket, object_name,
-                expires=timedelta(seconds=expires_seconds),
+            return self._client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self.bucket, "Key": object_name},
+                ExpiresIn=expires_seconds,
             )
-            return url
         except Exception as exc:  # noqa: BLE001
             logger.error("[Storage] Presigned URL thất bại: %s", exc)
             return None
 
 
 object_storage = ObjectStorageService()
-

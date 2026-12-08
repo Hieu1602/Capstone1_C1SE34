@@ -56,6 +56,7 @@ class AppointmentSchedulerService:
         self._running = False
         if self._task:
             self._task.cancel()
+            # Chờ tác vụ nền scheduler kết thúc và bắt CancelledError khi tắt dịch vụ nhằm đảm bảo dừng tiến trình êm đẹp.
             try:
                 await self._task
             except asyncio.CancelledError:
@@ -65,11 +66,13 @@ class AppointmentSchedulerService:
     async def _run_loop(self):
         """Vòng lặp định kỳ kiểm tra các mốc nhắc nhở đã đến hạn."""
         while self._running:
+            # Bắt mọi ngoại lệ khi xử lý các mốc nhắc lịch đến hạn trong chu kỳ hiện tại để vòng lặp nền không bị chết.
             try:
                 await self.process_due_reminders()
             except Exception as e:
                 logger.error(f"Error in AppointmentSchedulerService worker loop: {e}", exc_info=True)
 
+            # Bắt CancelledError trong lúc chờ giữa các chu kỳ kiểm tra nhắc lịch để thoát vòng lặp nền ngay khi hủy task.
             try:
                 await asyncio.sleep(self.poll_interval)
             except asyncio.CancelledError:
@@ -101,6 +104,7 @@ class AppointmentSchedulerService:
             logger.info(f"Processing {len(due_reminders)} due appointment reminders...")
 
             for reminder in due_reminders:
+                # Cô lập lỗi gửi từng bản ghi nhắc lịch đến hạn để một nhắc nhở hỏng không chặn các nhắc nhở khác trong lô.
                 try:
                     await self._dispatch_reminder(db, reminder)
                 except Exception as ex:
@@ -109,6 +113,7 @@ class AppointmentSchedulerService:
     async def _dispatch_reminder(self, db: AsyncSession, reminder: AppointmentReminder):
         """Tạo thông báo đẩy FCM tới Bác sĩ và Gia đình người cao tuổi."""
         apt = reminder.appointment
+        # Hủy bản ghi nhắc lịch và dừng gửi thông báo nếu cuộc hẹn không tồn tại hoặc không còn ở trạng thái UPCOMING.
         if not apt or apt.status != "UPCOMING":
             # Cuộc hẹn đã hủy hoặc đã khám xong -> Hủy nhắc nhở
             reminder.status = ReminderStatusEnum.CANCELLED.value
@@ -142,6 +147,7 @@ class AppointmentSchedulerService:
             f"Title: '{title}' | Body: '{body}'"
         )
 
+        # Bắt lỗi phát thông báo nhắc lịch qua WebSocket và FCM để luồng vẫn tiếp tục phát loa camera và chốt trạng thái.
         try:
             await broadcast_alert_ws(
                 {
@@ -179,6 +185,7 @@ class AppointmentSchedulerService:
 
         # Phát giọng nói tiếng Việt qua loa camera nếu được bật
         if getattr(apt, "enable_speaker_reminder", True):
+            # Bắt lỗi tìm camera hoặc phát giọng nói nhắc lịch qua loa để vẫn đánh dấu nhắc nhở đã gửi và lưu DB.
             try:
                 camera_dev = await find_camera_for_patient(db, apt.patient_id, target_house_id)
                 if camera_dev:

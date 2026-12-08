@@ -51,6 +51,7 @@ export const isSameLocalDay = (
 // Định dạng chuỗi thời gian lịch hẹn sang giờ phút địa phương kiểu 24 giờ.
 export const formatAptTimeLocal = (dateStr?: string | null): string => {
   if (!dateStr) return '--:--';
+  // Chuyển chuỗi ngày thành giờ phút định dạng 24h, trả về dấu gạch ngang nếu chuỗi thời gian lỗi.
   try {
     const d = new Date(dateStr);
     return isNaN(d.getTime())
@@ -92,6 +93,7 @@ export const isAppointmentOverdue = (
   status?: string | null,
   nowMs: number = Date.now()
 ): boolean => {
+  // Loại trừ các lịch hẹn không ở trạng thái sắp tới hoặc đã xác nhận và thiếu ngày trước khi tính quá giờ.
   if ((status !== 'UPCOMING' && status !== 'CONFIRMED') || !dateStr) return false;
   const t = new Date(dateStr).getTime();
   if (isNaN(t)) return false;

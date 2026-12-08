@@ -68,12 +68,14 @@ def test_fc11_11_server_validation_and_persistence():
     db.commit = AsyncMock()
     db.rollback = AsyncMock()
 
+    # Hàm giả lập db.refresh tự điền mốc updated_at khi còn None để đối tượng DeviceConfig hợp lệ sau khi cập nhật.
     async def fake_refresh(target):
         if getattr(target, "updated_at", None) is None:
             target.updated_at = datetime.now(timezone.utc)
 
     db.refresh = AsyncMock(side_effect=fake_refresh)
 
+    # Hàm giả lập crud_device.update_config chỉ ghi đè các ngưỡng được gửi lên vào cấu hình cfg hiện tại trong bộ nhớ.
     async def fake_update_config(db_arg, device, config_in):
         data = config_in.model_dump(exclude_unset=True)
         for k, v in data.items():
@@ -130,6 +132,7 @@ def _run_vital_create(
     db.commit = AsyncMock()
     db.get = AsyncMock(return_value=device)
 
+    # Hàm giả lập db.refresh tự gán UUID và thời gian now cho bản ghi VitalSign mới trước khi đánh giá ngưỡng.
     async def fake_refresh(target):
         if getattr(target, "id", None) is None:
             target.id = uuid4()
@@ -137,6 +140,7 @@ def _run_vital_create(
             target.time = now
 
     db.refresh = AsyncMock(side_effect=fake_refresh)
+    # Giả lập hàm thực thi truy vấn DB để trả dữ liệu sinh hiệu theo cửa sổ thời gian hoặc bản ghi gần nhất.
     async def fake_execute(stmt, *args, **kwargs):
         sql_txt = str(stmt)
         if "vital_signs" in sql_txt and "vital_signs.time >=" in sql_txt:
@@ -149,6 +153,7 @@ def _run_vital_create(
 
     captured_incidents: list[dict] = []
 
+    # Giả lập hàm tạo sự cố nhằm ghi lại dữ liệu cảnh báo đầu vào để đối chiếu trong kiểm thử ngưỡng.
     async def capture_incident(db_arg, data):
         captured_incidents.append(data)
         return SimpleNamespace(id=uuid4(), **data)

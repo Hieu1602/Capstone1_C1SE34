@@ -1,3 +1,4 @@
+// Màn hình cài đặt hồ sơ bác sĩ quản lý thông báo, thiết bị đăng nhập, giao diện tối và chính sách bảo mật.
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TouchableOpacity, Switch, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -46,6 +47,7 @@ export const DoctorProfileSettings: React.FC<DoctorProfileSettingsProps> = ({
   const [devicesVisible, setDevicesVisible] = useState(false);
   const [terminals, setTerminals] = useState<any[]>([]);
 
+  // Nạp cấu hình bật tắt thông báo khẩn cấp, cảnh báo ngã và lịch khám đã lưu từ AsyncStorage khi mở trang.
   useEffect(() => {
     Promise.all([
       AsyncStorage.getItem('@doctor_notify_emergency'),
@@ -60,26 +62,31 @@ export const DoctorProfileSettings: React.FC<DoctorProfileSettingsProps> = ({
       .catch(() => {});
   }, []);
 
+  // Cập nhật state và lưu cấu hình nhận thông báo khẩn cấp của bác sĩ xuống bộ nhớ cục bộ AsyncStorage.
   const handleToggleEmergency = (val: boolean) => {
     setNotifyEmergency(val);
     AsyncStorage.setItem('@doctor_notify_emergency', String(val)).catch(() => {});
   };
+  // Cập nhật state và lưu tùy chọn bật tắt cảnh báo phát hiện té ngã xuống bộ nhớ máy AsyncStorage.
   const handleToggleFallAlert = (val: boolean) => {
     setNotifyFallAlert(val);
     AsyncStorage.setItem('@doctor_notify_fall_alert', String(val)).catch(() => {});
   };
+  // Cập nhật state và lưu tùy chọn nhận thông báo nhắc lịch khám xuống bộ nhớ cục bộ AsyncStorage.
   const handleToggleAppt = (val: boolean) => {
     setNotifyAppt(val);
     AsyncStorage.setItem('@doctor_notify_appt', String(val)).catch(() => {});
   };
 
   const loadTerminals = useCallback(async () => {
+    // Gọi API lấy danh sách thiết bị đang đăng nhập và âm thầm bỏ qua lỗi mạng để không gián đoạn cài đặt.
     try {
       const res = await usersApi.getTerminals();
       if (Array.isArray(res.data)) setTerminals(res.data);
     } catch {}
   }, []);
 
+  // Tự động tải danh sách thiết bị đã đăng nhập của bác sĩ khi khởi tạo màn hình cài đặt.
   useEffect(() => {
     loadTerminals();
   }, [loadTerminals]);

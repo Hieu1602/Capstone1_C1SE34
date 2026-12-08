@@ -50,12 +50,14 @@ class Recorder:
 
         deleted_count = 0
         cutoff = time.time() - (retention_hours * 3600)
+        # Bắt lỗi đọc hoặc xóa tệp MP4 cũ quá hạn và vượt dung lượng tối đa để vòng lặp dọn dẹp không bị dừng.
         try:
             mp4_files = [p for p in self.directory.glob("*.mp4") if p.is_file() and p.name != self.active]
             mp4_files.sort(key=lambda p: p.stat().st_mtime)
 
             remaining = []
             for path in mp4_files:
+                # Kiểm tra thời gian sửa đổi để xóa bản ghi hết hạn, bỏ qua lỗi OSError khi tệp đang bận hoặc đã mất.
                 try:
                     if path.stat().st_mtime < cutoff:
                         path.unlink(missing_ok=True)
@@ -70,6 +72,7 @@ class Recorder:
             for path in remaining:
                 if total_size <= max_bytes:
                     break
+                # Xóa bớt bản ghi cũ nhất khi tổng dung lượng vượt ngưỡng, bỏ qua OSError nếu tệp không còn tồn tại.
                 try:
                     size = path.stat().st_size
                     path.unlink(missing_ok=True)
@@ -85,12 +88,14 @@ class Recorder:
     # Vòng lặp bất đồng bộ định kỳ gọi dọn dẹp các bản ghi video cũ.
     async def _cleanup_loop(self, interval_seconds: float = 1800):
         while True:
+            # Chạy dọn bản ghi cũ trên luồng riêng; dừng vòng lặp khi bị hủy hoặc ghi log nếu lỗi.
             try:
                 await asyncio.to_thread(self.cleanup_old_recordings)
             except asyncio.CancelledError:
                 break
             except Exception as e:
                 LOG.error("Lỗi trong vòng lặp dọn dẹp bản ghi: %s", e)
+            # Chờ giữa các chu kỳ dọn dẹp bản ghi và thoát vòng lặp ngay khi tác vụ bị hủy.
             try:
                 await asyncio.sleep(interval_seconds)
             except asyncio.CancelledError:
@@ -112,6 +117,7 @@ class Recorder:
         Returns:
             Tên MP4. Tác động: tạo asyncio task; báo 409 nếu đang ghi.
         """
+        # Kiểm tra nếu đang có tác vụ ghi hình chạy thì trả lỗi 409 Conflict nhằm chặn mở trùng tiến trình FFmpeg.
         if self.task and not self.task.done():
             raise web.HTTPConflict(text="Một bản ghi đang chạy")
         name = f"{uuid.uuid4().hex}.mp4"
@@ -140,6 +146,7 @@ class Recorder:
         temporary = self.directory / (name + ".part")
         process = None
         self.stopping = False
+        # Bắt lỗi chạy FFmpeg ghi luồng RTSP sang tệp tạm và trả thông báo chung nhằm che giấu URL chứa mật khẩu camera.
         try:
             process = await asyncio.create_subprocess_exec(
                 "ffmpeg", "-hide_banner", "-loglevel", "error",
@@ -152,6 +159,7 @@ class Recorder:
             self.process = process
             code = await asyncio.wait_for(process.wait(), seconds + 20)
             ok = (code == 0 or self.stopping) and temporary.exists() and temporary.stat().st_size > 0
+            # Kiểm tra quá trình ghi FFmpeg thành công và tệp tạm có dữ liệu trước khi đổi tên sang MP4 chính thức.
             if not ok:
                 raise RuntimeError("record failed")
             temporary.replace(self.directory / name)
@@ -178,6 +186,7 @@ class Recorder:
         self.stopping = True
         if self.process and self.process.returncode is None:
             if self.process.stdin:
+                # Gửi lệnh 'q' qua stdin để FFmpeg đóng MP4 chuẩn, bỏ qua ngoại lệ nếu pipe đã đóng.
                 try:
                     self.process.stdin.write(b"q\n")
                     await self.process.stdin.drain()
@@ -185,10 +194,12 @@ class Recorder:
                 except Exception:
                     pass
             else:
+                # Gửi tín hiệu SIGINT dừng FFmpeg khi không có stdin, bỏ qua ProcessLookupError nếu tiến trình đã thoát.
                 try:
                     self.process.send_signal(signal.SIGINT)
                 except ProcessLookupError:
                     pass
+        # Chờ tác vụ ghi FFmpeg kết thúc tối đa 15 giây; nếu quá hạn thì buộc kill tiến trình tránh treo.
         try:
             await asyncio.wait_for(self.task, timeout=15)
         except asyncio.TimeoutError:

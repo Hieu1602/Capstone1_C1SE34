@@ -20,6 +20,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 EDGE_DIR = SCRIPT_DIR.parent
 sys.path.insert(0, str(EDGE_DIR))
 
+# Đọc cấu hình BLE từ config.yaml và tự động dùng MAC cùng UUID mặc định nếu thiếu file hoặc lỗi YAML.
 try:
     import yaml
     CONFIG_PATH = EDGE_DIR / "config" / "config.yaml"
@@ -46,6 +47,7 @@ def _send_to_backend(hr: int, battery: int | None):
     """Gửi dữ liệu nhịp tim thời gian thực lên FastAPI Backend."""
     import json
     import urllib.request
+    # Gửi nhịp tim và pin lên backend qua HTTP POST với timeout 0.8s, bỏ qua lỗi mạng để không nghẽn BLE.
     try:
         payload = json.dumps({
             "heart_rate": hr,
@@ -128,6 +130,7 @@ def handle_hr_data(sender, data: bytearray):
 # Kết nối liên tục thiết bị BLE HW706, đọc pin và nhận dữ liệu nhịp tim.
 async def main():
     global current_battery
+    # Kiểm tra thư viện bleak trước khi kết nối BLE và thoát kèm hướng dẫn cài đặt nếu bị thiếu.
     try:
         from bleak import BleakClient
     except ImportError:
@@ -145,6 +148,7 @@ async def main():
         print(f"\n🔍 [1/3] Đang tìm kiếm và kết nối tới {DEVICE_NAME} ({DEVICE_MAC})...", flush=True)
 
         client = None
+        # Kết nối HW706, đọc pin và nhận nhịp tim liên tục, tự thử kết nối lại sau 4 giây nếu gặp sự cố.
         try:
             client = BleakClient(DEVICE_MAC, disconnected_callback=on_disconnected, timeout=10.0)
             await client.connect()
@@ -175,6 +179,7 @@ async def main():
                 bat_counter += 1
                 if bat_counter >= 60:
                     bat_counter = 0
+                    # Đọc định kỳ phần trăm pin qua GATT mỗi 60 giây và bỏ qua lỗi đọc tạm thời để giữ stream ổn định.
                     try:
                         bat_raw = await client.read_gatt_char(BATTERY_UUID)
                         current_battery = bat_raw[0]
@@ -184,6 +189,7 @@ async def main():
         except asyncio.CancelledError:
             print("\n🛑 Đang dừng stream...")
             if client and client.is_connected:
+                # Hủy đăng ký nhận nhịp tim và ngắt kết nối BLE khi dừng tiến trình, bỏ qua lỗi dọn dẹp kết nối.
                 try:
                     await client.stop_notify(HR_UUID)
                     await client.disconnect()
@@ -197,6 +203,7 @@ async def main():
 
 
 if __name__ == "__main__":
+    # Khởi chạy vòng lặp stream BLE chính và bắt Ctrl+C để dừng an toàn kèm thống kê số bản tin.
     try:
         asyncio.run(main())
     except KeyboardInterrupt:

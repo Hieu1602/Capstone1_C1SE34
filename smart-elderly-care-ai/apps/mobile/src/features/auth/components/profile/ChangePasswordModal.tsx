@@ -132,6 +132,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
     setIsChangingPassword(true);
     setFeedback(null);
+    // Gọi API đổi mật khẩu và bắt lỗi thất bại để hiển thị thông báo thành công trước khi tự đóng modal
     try {
       const success = await onSubmit(currentPassword, newPassword, confirmPassword);
       if (success) {

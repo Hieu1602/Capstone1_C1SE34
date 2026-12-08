@@ -1,3 +1,4 @@
+// Bảng quản lý danh sách thông báo hệ thống hiển thị đối tượng, trạng thái, lịch gửi, hạn dùng và các nút điều phối.
 import React from 'react';
 import {
   Bell,

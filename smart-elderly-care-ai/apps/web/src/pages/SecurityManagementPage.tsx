@@ -45,8 +45,10 @@ export const SecurityManagementPage: React.FC = () => {
   const warningSessionsCount = sessions.filter((s) => s.status === 'warning').length;
   const displaySessions = sessionFilter === 'WARNING' ? sessions.filter((s) => s.status === 'warning') : sessions;
 
+  // Tải song song chính sách bảo mật, phiên đăng nhập và nhật ký kiểm toán rồi chuẩn hóa vào state.
   const fetchSecurityData = async () => {
     setLoading(true);
+    // Tải song song dữ liệu bảo mật kèm fallback mảng rỗng từng API và đảm bảo tắt loading trong finally.
     try {
       const [policiesData, sessionsData, logsData] = await Promise.all([
         securityApi.getPolicies().catch(() => []),
@@ -70,15 +72,18 @@ export const SecurityManagementPage: React.FC = () => {
     }
   };
 
+  // Gọi tải dữ liệu chính sách, phiên hoạt động và nhật ký bảo mật ngay khi trang khởi tạo.
   useEffect(() => {
     fetchSecurityData();
   }, []);
 
+  // Hiển thị thông báo thành công hoặc lỗi trên giao diện bảo mật và tự động ẩn sau 3,5 giây.
   const showNotice = (type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
   };
 
+  // Kiểm tra tính bất biến trước khi bật tắt chính sách bảo mật và đồng bộ thay đổi với API.
   const handleTogglePolicy = async (id: string) => {
     const target = policies.find((p) => p.id === id);
     if (!target) return;
@@ -92,6 +97,7 @@ export const SecurityManagementPage: React.FC = () => {
       prev.map((p) => (p.id === id ? { ...p, enabled: newState } : p))
     );
 
+    // Gọi API cập nhật trạng thái chính sách bảo mật và hoàn tác công tắc UI nếu gặp lỗi mạng.
     try {
       await securityApi.updatePolicy(id, { enabled: newState });
       showNotice(
@@ -109,10 +115,12 @@ export const SecurityManagementPage: React.FC = () => {
     }
   };
 
+  // Xác nhận thu hồi phiên đăng nhập của người dùng rồi xóa khỏi danh sách và gọi API xử lý.
   const handleRevokeSession = async (id: string, userName: string) => {
     if (confirm(`Bạn có chắc chắn muốn thu hồi phiên làm việc của [${userName}]?`)) {
       const prevSessions = [...sessions];
       setSessions((prev) => prev.filter((s) => s.id !== id));
+      // Gọi API thu hồi phiên làm việc và khôi phục phiên vào danh sách kèm thông báo nếu thất bại.
       try {
         await securityApi.revokeSession(id);
         showNotice('success', `Đã thu hồi phiên làm việc của ${userName} thành công!`);

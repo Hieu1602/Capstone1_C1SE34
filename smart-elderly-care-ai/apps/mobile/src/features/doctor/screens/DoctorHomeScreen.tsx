@@ -106,6 +106,7 @@ export default function DoctorHomeScreen() {
   );
   const nextAppointment = useMemo(() => {
     const cutoff = nowMs - 30 * 60 * 1000;
+    // Kiểm tra trạng thái lịch hẹn có phải UPCOMING hoặc CONFIRMED để ưu tiên hiển thị lịch khám còn hiệu lực trên trang chủ.
     const isActiveStatus = (s?: string) => s === 'UPCOMING' || s === 'CONFIRMED';
     const activeToday = todayAppointments.find(
       (a) => isActiveStatus(a.status) && new Date(a.scheduled_at).getTime() >= cutoff
@@ -146,11 +147,14 @@ export default function DoctorHomeScreen() {
 
   // Đọc ở Doctor Web / thiết bị khác -> tính lại chấm "chưa đọc"
   const [readVersion, setReadVersion] = useState(0);
+  // Đăng ký lắng nghe thay đổi trạng thái đã đọc thông báo toàn cục để ép giao diện tính lại số lượng tin chưa đọc.
   useEffect(() => subscribeReadState(() => setReadVersion((v) => v + 1)), []);
+  // Đồng bộ trạng thái đã đọc thông báo của bác sĩ từ máy chủ ngay khi userId thay đổi hoặc khi đăng nhập xong.
   useEffect(() => {
     syncReadsFromServer(userId);
   }, [userId]);
 
+  // Tổng hợp danh sách thông báo từ sự cố, bệnh nhân cảnh báo và lịch hẹn để cập nhật chấm đỏ chưa đọc.
   useEffect(() => {
     loadReadState(userId)
       .then(({ ids: readSet }) => {
@@ -172,6 +176,7 @@ export default function DoctorHomeScreen() {
   }, [incidents, patients, appointments, upcomingAppointments, userId, readVersion]);
 
   const fetchData = useCallback(async () => {
+    // Gọi đồng thời API bệnh nhân, lịch hẹn, hồ sơ bác sĩ và sự cố với timeout 5s, giữ cache nếu mất mạng.
     try {
       const [patRes, aptRes, meRes] = await Promise.allSettled([
         withTimeout(fetchSharedPatients(), 5000),
@@ -180,6 +185,7 @@ export default function DoctorHomeScreen() {
         withTimeout(fetchIncidents(), 5000),
       ]);
 
+      // Cập nhật họ tên và ảnh đại diện bác sĩ vào AuthStore chỉ khi yêu cầu lấy hồ sơ cá nhân trả về thành công.
       if (meRes.status === 'fulfilled' && meRes.value?.data) {
         const u = meRes.value.data;
         useAuthStore.getState().setProfile({ avatar_url: u.avatar_url, full_name: u.full_name });
@@ -188,6 +194,7 @@ export default function DoctorHomeScreen() {
 
       let nextPatients: PatientCardData[] | null = null;
       let nextSelId: string | null = null;
+      // Kiểm tra danh sách bệnh nhân trả về hợp lệ và không rỗng để giữ nguyên hoặc tự chọn bệnh nhân cảnh báo ưu tiên.
       if (patRes.status === 'fulfilled' && Array.isArray(patRes.value) && patRes.value.length > 0) {
         const normalized = patRes.value;
         nextPatients = normalized;
@@ -229,7 +236,9 @@ export default function DoctorHomeScreen() {
     }
   }, [fetchIncidents, fetchSharedAppointments, fetchSharedPatients, userId]);
 
+  // Xử lý bác sĩ chấp nhận hoặc từ chối lời mời vào nhà, xác nhận sự cố liên quan và tải lại danh sách bệnh nhân.
   const handleRespondHouseInvite = async (incident: any, action: 'accept' | 'reject') => {
+    // Gửi phản hồi lời mời vào nhà kèm xác nhận sự cố qua API, bắt lỗi mạng hoặc quyền để báo thử lại.
     try {
       setRespondingInviteId(incident.id);
       const memberIdMatch = (incident.notes || incident.note || '')?.match(/MEMBER_ID:([a-fA-F0-9-]+)/);
@@ -258,6 +267,7 @@ export default function DoctorHomeScreen() {
     }
   };
 
+  // Tải dữ liệu trang chủ và kết nối WebSocket lắng nghe sự kiện sinh hiệu thời gian thực để cập nhật trạng thái bệnh nhân.
   useEffect(() => {
     fetchData();
     alertsWS.connect();
@@ -342,6 +352,7 @@ export default function DoctorHomeScreen() {
         (i.message || '').toLowerCase().includes('lời mời bạn tham gia căn nhà'))
   );
 
+  // Đóng modal danh sách thông báo trước rồi mới thực thi callback điều hướng để tránh xung đột chuyển màn hình.
   const closeNotifAndRun = (cb?: () => void) => {
     setNotifModalVisible(false);
     cb?.();

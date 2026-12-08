@@ -107,6 +107,7 @@ class CRUDDevice:
         """
         Tìm kiếm thiết bị linh hoạt theo UUID hoặc mã định danh chuỗi (SECA_001, BLE_BAND_001).
         """
+        # Thử tra cứu thiết bị theo UUID khóa chính và fallback tìm theo mã device_id chuỗi nếu ép kiểu lỗi
         try:
             device = await self.get_by_id(db, UUID(id_or_device_id))
             if device:

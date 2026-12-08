@@ -195,6 +195,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
     async def test_recording_failure_and_validation(self):
         self.assertEqual((await self.client.post("/recordings", json={"seconds": 0}, auth=self.auth)).status, 400)
         release = asyncio.Event()
+        # Hàm giả lập bất đồng bộ chờ tín hiệu release rồi ném OSError mô phỏng thiếu FFmpeg khi gọi endpoint tạo bản ghi.
         async def fail_start(*args, **kwargs):
             await release.wait()
             raise OSError("FFmpeg unavailable")

@@ -52,7 +52,9 @@ export default function AddDeviceScreen({ navigation, route }: any) {
   const isMemberInLinkedHouse = hasLinkedHouse && !isOwnerOrAdmin;
   const canManageDevices = !isMemberInLinkedHouse || Boolean(permissions?.can_manage_devices);
 
+  // Kiểm tra quyền quản lý thiết bị khi mở màn hình để chặn thành viên không đủ quyền và điều hướng quay lại.
   useEffect(() => {
+    // Chặn tài khoản thành viên chưa được cấp quyền thêm thiết bị bằng hộp thoại cảnh báo và quay lại màn trước.
     if (!canManageDevices) {
       LocalizedAlert.alert(
         'Quyền truy cập bị giới hạn',
@@ -76,6 +78,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
   const [showScanModal, setShowScanModal] = useState<boolean>(false);
   const [activeScannedData, setActiveScannedData] = useState<any>(scannedData);
 
+  // Nhận kết quả quét QR để điền sẵn thông tin camera qua bước cấu hình RTSP hoặc chuyển sang quét BLE.
   const handleScannerResult = (type: 'camera' | 'watch', deviceId: string, metadata?: ScannedDevice) => {
     setShowScanModal(false);
     if (type === 'camera') {
@@ -151,6 +154,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
       navigation.goBack();
       return;
     }
+    // Điều hướng thẳng về tab danh sách thiết bị nếu người dùng bấm quay lại tại màn hình hoàn tất cài đặt.
     if (currentStep === 'SETUP_SUCCESS') {
       navigation.navigate('Main', { screen: 'Devices' });
       return;
@@ -158,7 +162,9 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     setCurrentStep(PREVIOUS_STEP_MAP[currentStep] || 'CATEGORY_SELECT');
   };
 
+  // Thoát luồng thêm thiết bị bằng cách quay lại màn trước hoặc điều hướng về tab Devices khi không còn stack.
   const handleExit = () => {
+    // Kiểm tra lịch sử điều hướng để gọi goBack an toàn hoặc chuyển fallback về tab Devices tránh lỗi stack rỗng.
     if (navigation.canGoBack?.()) {
       navigation.goBack();
     } else {
@@ -192,6 +198,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
       macAddress: activeScannedData?.mac || scannedData?.mac,
     };
 
+    // Lưu camera RTSP lên hệ thống, đặt làm camera mặc định nếu chọn và bắt lỗi liên kết để báo người dùng.
     try {
       const createdId = await addIoTDevice(newDevice);
       const finalId = createdId || newDevice.id;
@@ -240,7 +247,9 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     }
   };
 
+  // Mở trang cài đặt quyền Google Health Connect trên Android qua module native và ghi log cảnh báo nếu lỗi.
   const handleOpenHealthConnectSettings = async () => {
+    // Nạp động module Health Kits để mở cài đặt Health Connect và bắt lỗi nếu thiết bị không hỗ trợ.
     try {
       const mod = require('@mbdayo/react-native-health-kits');
       const HealthKits = mod.default || mod;
@@ -252,6 +261,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     }
   };
 
+  // Kiểm tra nền tảng Android, xin quyền Health Connect, đọc chỉ số sinh hiệu gần nhất và đồng bộ thiết bị.
   const handleConnectHealthConnect = async () => {
     if (Platform.OS !== 'android') {
       setBleErrorMessage('Google Health Connect chỉ hỗ trợ trên điện thoại Android.');
@@ -260,6 +270,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     }
 
     let HealthKits: any = null;
+    // Nạp động thư viện react-native-health-kits và bắt lỗi an toàn nếu module native chưa được đóng gói trên thiết bị.
     try {
       const mod = require('@mbdayo/react-native-health-kits');
       HealthKits = mod.default || mod;
@@ -275,6 +286,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
       return;
     }
 
+    // Xác minh Health Connect khả dụng, xin quyền đọc dữ liệu, đồng bộ thiết bị và bắt lỗi hiện dialog.
     try {
       const isAvailable = await HealthKits.isAvailable?.();
       if (!isAvailable) {
@@ -304,6 +316,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
       const now = new Date();
       const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
+      // Đọc nhịp tim 24 giờ qua từ Health Connect và bỏ qua lỗi riêng để không chặn luồng đồng bộ.
       try {
         const hrRecords = await HealthKits.readData({
           type: 'heartRate',
@@ -320,6 +333,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
         console.log('[HealthConnect] Chưa có dữ liệu nhịp tim:', hrErr);
       }
 
+      // Đọc dữ liệu SpO2 24 giờ qua từ Health Connect và bắt lỗi riêng khi thiết bị chưa có bản ghi oxy.
       try {
         const spo2Records = await HealthKits.readData({
           type: 'oxygenSaturation',
@@ -336,6 +350,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
         console.log('[HealthConnect] Chưa có dữ liệu SpO2:', spo2Err);
       }
 
+      // Đọc dữ liệu thân nhiệt 24 giờ qua từ Health Connect và bắt lỗi riêng khi chưa có bản ghi nhiệt độ.
       try {
         const tempRecords = await HealthKits.readData({
           type: 'bodyTemperature',
@@ -370,6 +385,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
 
       await addIoTDevice(newWatch);
 
+      // Tải bộ chỉ số sinh hiệu ban đầu từ Health Connect lên server và ghi cảnh báo nếu upload thất bại.
       try {
         await processAndUploadVital({
           heartRate: activeHr,
@@ -402,6 +418,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     }
   };
 
+  // Đóng modal xin quyền, cập nhật trạng thái đã cấp quyền Bluetooth và chuyển ngay sang bước quét BLE.
   const handleGrantBlePermission = () => {
     setShowPermRequestModal(false);
     setHasBlePermission(true);
@@ -409,6 +426,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     triggerBleScan();
   };
 
+  // Kiểm tra bộ quản lý và trạng thái nguồn Bluetooth rồi quét thiết bị BLE xung quanh trong 12 giây.
   const triggerBleScan = async () => {
     setIsBleScanning(true);
     setDiscoveredBleList([]);
@@ -422,6 +440,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
       return;
     }
 
+    // Kiểm tra Bluetooth đã bật nguồn hay chưa trước khi quét BLE và ghi cảnh báo nếu đọc trạng thái thất bại.
     try {
       const state = await bleManager.state();
       if (state !== 'PoweredOn') {
@@ -478,6 +497,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     }, 12000);
   };
 
+  // Lưu thiết bị BLE người dùng chọn, đặt lại trạng thái ghép đôi và chuyển sang bước xác nhận kết nối.
   const handleSelectBleDevice = (device: DiscoveredBleItem) => {
     setSelectedBleDevice(device);
     setCurrentStep('BLE_PAIRING');
@@ -485,11 +505,13 @@ export default function AddDeviceScreen({ navigation, route }: any) {
     setIsBlePairingSuccess(false);
   };
 
+  // Thực hiện ghép đôi GATT với vòng tay BLE, khởi chạy pipeline sinh hiệu và lưu thiết bị vào store.
   const handleConfirmPairing = async () => {
     if (!selectedBleDevice) return;
     setIsBlePairing(true);
     setBleErrorMessage('');
 
+    // Kết nối BLE nhận dữ liệu sinh hiệu trực tiếp, lưu thiết bị mới và bắt lỗi kết nối GATT để báo dialog.
     try {
       let isConnected = false;
       if (selectedBleDevice.rawDevice) {

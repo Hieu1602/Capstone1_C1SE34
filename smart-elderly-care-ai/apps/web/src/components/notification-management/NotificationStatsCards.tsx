@@ -1,3 +1,4 @@
+// Thành phần lưới thẻ thống kê tổng số thông báo hệ thống theo các trạng thái đã phát hành, lên lịch, nháp và thu hồi.
 import React from 'react';
 import { Bell, CheckCircle2, Clock, FileEdit, RotateCcw } from 'lucide-react';
 

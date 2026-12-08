@@ -32,7 +32,9 @@ export default function CreateGroupScreen({ navigation }: any) {
   const isMemberInLinkedHouse = hasLinkedHouse && !isOwnerOrAdmin;
   const canManageDevices = !isMemberInLinkedHouse || Boolean(permissions?.can_manage_devices);
 
+  // Kiểm tra quyền quản lý thiết bị khi mở màn hình để chặn thành viên thiếu quyền tạo nhóm.
   useEffect(() => {
+    // Chặn thành viên không có quyền tạo nhóm thiết bị bằng hộp thoại thông báo và quay lại màn hình trước.
     if (!canManageDevices) {
       LocalizedAlert.alert(
         'Quyền truy cập bị giới hạn',
@@ -90,6 +92,7 @@ export default function CreateGroupScreen({ navigation }: any) {
     dev.name.includes('SECA') ||
     dev.name.includes('Ranger');
 
+  // Nhận diện thiết bị là vòng đeo tay hoặc đồng hồ thông minh dựa trên type, device_type và từ khóa tên.
   const checkIsWatch = (dev: IoTDeviceItem) => {
     const type = String(dev.type || '').toLowerCase();
     const name = String(dev.name || '').toLowerCase();
@@ -133,12 +136,14 @@ export default function CreateGroupScreen({ navigation }: any) {
     currentTabDeviceIds.length > 0 &&
     currentTabDeviceIds.every((id) => selectedDeviceIds.includes(id));
 
+  // Bật hoặc bỏ chọn một thiết bị theo ID trong danh sách thiết bị được chọn để tạo nhóm.
   const toggleDeviceSelection = (id: string) => {
     setSelectedDeviceIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
 
+  // Chọn tất cả hoặc bỏ chọn toàn bộ thiết bị thuộc tab đang lọc mà vẫn giữ lựa chọn ở tab khác.
   const handleToggleSelectAll = () => {
     if (isAllCurrentTabSelected) {
       setSelectedDeviceIds((prev) =>
@@ -205,6 +210,7 @@ export default function CreateGroupScreen({ navigation }: any) {
 
   // Bước 2 -> Bước 3: Chuyển sang Xác nhận
   const handleProceedToConfirm = () => {
+    // Chặn chuyển sang bước xác nhận nếu tên nhóm rỗng, trùng lặp hoặc chưa chọn thiết bị, rồi quay lại bước chọn.
     if (isNameEmpty || isDuplicateName || !hasSelectedDevices) {
       LocalizedAlert.alert('Thông báo', 'Dữ liệu nhóm không hợp lệ, vui lòng kiểm tra lại');
       setCurrentStep('SELECT');
@@ -215,6 +221,7 @@ export default function CreateGroupScreen({ navigation }: any) {
 
   // Bước 3 -> Hoàn tất tạo nhóm
   const handleConfirmCreate = async () => {
+    // Kiểm tra lại tên nhóm và danh sách thiết bị trước khi gọi API tạo nhóm để tránh gửi dữ liệu không hợp lệ.
     if (isNameEmpty || isDuplicateName || !hasSelectedDevices) {
       LocalizedAlert.alert(
         'Không thể tạo nhóm',
@@ -227,6 +234,7 @@ export default function CreateGroupScreen({ navigation }: any) {
     setCreatedGroupName(trimmedName);
     setIsSubmitting(true);
 
+    // Gửi yêu cầu tạo nhóm thiết bị lên server, bắt lỗi API để báo chi tiết và luôn tắt trạng thái đang gửi.
     try {
       await addDeviceGroup(trimmedName, selectedDeviceIds);
       setCurrentStep('SUCCESS');

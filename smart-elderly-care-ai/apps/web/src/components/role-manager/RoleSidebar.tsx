@@ -1,3 +1,4 @@
+// Thanh bên liệt kê các vai trò, đánh dấu vai trò hệ thống và cung cấp nút tạo mới, xóa hoặc quay lại.
 import React from 'react';
 import { ArrowLeft, Plus, Shield, Lock, Trash2 } from 'lucide-react';
 import { SystemRole } from './types';
@@ -79,6 +80,7 @@ export const RoleSidebar: React.FC<RoleSidebarProps> = ({
       {/* Footer Cột Trái: Nút xóa vai trò nếu không phải system role */}
       {(() => {
         const selected = roles.find((r) => r.id === selectedRoleId);
+        // Ẩn nút xóa ở chân sidebar khi không tìm thấy vai trò đang chọn hoặc đó là vai trò mặc định hệ thống.
         if (!selected || selected.is_system) return null;
         return (
           <div className="pt-3 border-t border-slate-200 dark:border-[#454A53]">

@@ -88,6 +88,7 @@ async def get_policies(
     current_user: User = Depends(get_current_admin),
 ) -> List[Dict[str, Any]]:
     """Trả về danh sách 6 chính sách an ninh mạng và bảo vệ dữ liệu y tế."""
+    # Bắt lỗi truy vấn bảng chính sách bảo mật để fallback về danh sách cấu hình mặc định khi DB lỗi.
     try:
         res = await db.execute(text("SELECT id, name, description, category, enabled, value FROM security_policies ORDER BY id;"))
         rows = res.fetchall()
@@ -118,6 +119,7 @@ async def update_policy(
     """Admin bật/tắt hoặc điều chỉnh thông số chính sách an ninh."""
     enabled = payload.get("enabled")
     value = payload.get("value")
+    # Bắt lỗi cập nhật bảng chính sách bảo mật để tránh sập API khi bảng chưa tồn tại hoặc lỗi SQL.
     try:
         await db.execute(
             text("""
@@ -366,6 +368,7 @@ async def get_audit_logs(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """Trả về danh sách nhật ký an ninh hệ thống trong 24 giờ qua (1 ngày), hỗ trợ phân trang và đếm tổng."""
+    # Bắt lỗi truy vấn và lọc nhật ký kiểm toán theo thời gian, mức độ để fallback trả về mảng rỗng.
     try:
         from datetime import datetime, timezone, timedelta
         import math
@@ -450,6 +453,7 @@ async def cleanup_old_audit_logs(
     current_user: User = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Chính sách retention: giữ log nóng 30 ngày, xóa log cũ hơn để DB luôn gọn gàng và truy vấn nhanh."""
+    # Bắt lỗi xóa bản ghi audit log quá hạn lưu trữ và trả về thông báo lỗi thay vì văng 500.
     try:
         from datetime import datetime, timezone, timedelta
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
@@ -560,6 +564,7 @@ async def get_abnormal_access(
     current_user: User = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Phát hiện các dấu hiệu tấn công Brute-force hoặc quét cổng bất thường."""
+    # Bắt lỗi thống kê IP tấn công từ audit log để fallback trả về cảnh báo mẫu khi truy vấn thất bại.
     try:
         res = await db.execute(
             text("""

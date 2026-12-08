@@ -23,6 +23,7 @@ async def main():
     
     # 1. Xóa dữ liệu trong bảng vital_signs và incidents của PostgreSQL
     async with AsyncSessionFactory() as db:
+        # Xóa sạch dữ liệu trong hai bảng vital_signs và incidents rồi commit, rollback ngay nếu lỗi truy vấn SQL.
         try:
             # Xóa toàn bộ bản ghi trong bảng vital_signs
             await db.execute(text("DELETE FROM vital_signs;"))

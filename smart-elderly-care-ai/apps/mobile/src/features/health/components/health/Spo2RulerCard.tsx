@@ -1,3 +1,4 @@
+// Thẻ hiển thị chỉ số oxy máu SpO2 kèm thước đo ngang ngưỡng 90-100 phần trăm và huy hiệu cảnh báo.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

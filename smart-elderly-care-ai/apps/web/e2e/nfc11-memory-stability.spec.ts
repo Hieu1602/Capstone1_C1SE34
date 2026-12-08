@@ -1,3 +1,4 @@
+// Bộ kiểm thử Playwright NFC11 chạy suite pytest ổn định bộ nhớ RAM thiết bị biên và xuất ảnh báo cáo
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,6 +44,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Đọc và parse file JSON kết quả NFC11 hiện có, dùng mảng rỗng nếu file lỗi để không hỏng báo cáo
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -129,6 +131,7 @@ test.describe.serial('SECA NFC11 — RAM Buffer Memory Stability (Laptop)', () =
     test.setTimeout(240_000);
     fs.mkdirSync(SHOT_DIR, { recursive: true });
 
+    // Chạy đồng bộ pytest kiểm thử ổn định RAM và bắt lỗi tiến trình con để ném thông báo stdout, stderr rõ ràng
     try {
       execFileSync(
         PYTHON_EXE,
@@ -159,6 +162,7 @@ test.describe.serial('SECA NFC11 — RAM Buffer Memory Stability (Laptop)', () =
     rawMetrics = JSON.parse(fs.readFileSync(RAW_METRICS_JSON, 'utf8'));
   });
 
+  // Kiểm thử TC-NFC11-01 xác nhận dung lượng RAM RSS duy trì dưới 2 GB sau 1000 lần cắt bộ đệm
   test('TC-NFC11-01: RAM usage stays below 2 GB after 1,000 buffer cuts', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC11-01'];
     expect(m).toBeTruthy();
@@ -178,6 +182,7 @@ test.describe.serial('SECA NFC11 — RAM Buffer Memory Stability (Laptop)', () =
     await renderCaseShot(page, testInfo, row, m, 'tc-nfc11-01.png');
   });
 
+  // Kiểm thử TC-NFC11-02 kiểm tra độ dốc tăng trưởng bộ nhớ dưới 1 MB mỗi 100 lần cắt qua 1000 lượt
   test('TC-NFC11-02: No upward memory growth trend across 1,000 cuts', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC11-02'];
     expect(m).toBeTruthy();
@@ -197,6 +202,7 @@ test.describe.serial('SECA NFC11 — RAM Buffer Memory Stability (Laptop)', () =
     await renderCaseShot(page, testInfo, row, m, 'tc-nfc11-02.png');
   });
 
+  // Kiểm thử TC-NFC11-03 xác minh không rò rỉ đối tượng GC và ring buffer giữ nguyên kích thước tối đa
   test('TC-NFC11-03: Zero memory/object leaks across 1,000 write cycles', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC11-03'];
     expect(m).toBeTruthy();
@@ -217,6 +223,7 @@ test.describe.serial('SECA NFC11 — RAM Buffer Memory Stability (Laptop)', () =
     await renderCaseShot(page, testInfo, row, m, 'tc-nfc11-03.png');
   });
 
+  // Kiểm thử TC-NFC11-04 kiểm tra hàng đợi sự kiện và khung hình vẫn bị chặn ngưỡng, RAM dưới 2 GB khi upload lỗi
   test('TC-NFC11-04: Memory stability and bounded queues when uploads fail', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC11-04'];
     expect(m).toBeTruthy();
@@ -238,6 +245,7 @@ test.describe.serial('SECA NFC11 — RAM Buffer Memory Stability (Laptop)', () =
     await renderCaseShot(page, testInfo, row, m, 'tc-nfc11-04.png');
   });
 
+  // Kiểm thử TC-NFC11-05 xác nhận mức RAM đỉnh dưới 2 GB trong bài test tải nén tương đương 24 giờ
   test('TC-NFC11-05: Compressed 24h-equivalent soak stability on laptop', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC11-05'];
     expect(m).toBeTruthy();

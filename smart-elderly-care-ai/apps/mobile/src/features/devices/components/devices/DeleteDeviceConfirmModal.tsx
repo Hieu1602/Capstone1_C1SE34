@@ -1,3 +1,4 @@
+// Modal xác nhận thao tác xóa một thiết bị IoT khỏi danh sách quản lý của hệ thống.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, TouchableWithoutFeedback } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +27,7 @@ export const DeleteDeviceConfirmModal: React.FC<DeleteDeviceConfirmModalProps> =
   isDarkMode = false,
   colors = {},
 }) => {
+  // Ngăn render modal xác nhận xóa khi chưa có đối tượng thiết bị nào được chọn.
   if (!device) return null;
 
   return (

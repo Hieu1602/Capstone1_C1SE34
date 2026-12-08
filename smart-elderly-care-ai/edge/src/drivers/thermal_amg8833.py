@@ -52,6 +52,7 @@ class ThermalAMG8833Driver:
 
     def initialize(self) -> None:
         """Khởi tạo I2C bus và cấu hình cảm biến."""
+        # Khởi tạo giao tiếp I2C và cấu hình cảm biến nhiệt AMG8833, tự động chuyển sang chế độ mock nếu thiếu smbus2
         try:
             import smbus2  # type: ignore
             self._bus = smbus2.SMBus(self.bus_id)
@@ -82,9 +83,11 @@ class ThermalAMG8833Driver:
             (grid_celsius, max_temp) hoặc (None, None) nếu lỗi.
             grid_celsius: numpy float32 array shape (8, 8)
         """
+        # Chuyển sang sinh ma trận nhiệt giả lập 8x8 khi chưa có bus I2C phần cứng thực tế
         if self._bus is None:
             return self._mock_read()
 
+        # Đọc và giải mã 64 điểm ảnh nhiệt từ thanh ghi I2C AMG8833, trả về None nếu lỗi phần cứng
         try:
             raw = self._bus.read_i2c_block_data(
                 self.address, AMG8833_PIXEL_BASE, self.PIXEL_COUNT * 2
@@ -110,9 +113,11 @@ class ThermalAMG8833Driver:
 
     def read_device_temperature(self) -> Optional[float]:
         """Đọc nhiệt độ thermistor nội bộ của AMG8833 (°C)."""
+        # Trả về nhiệt độ thermistor mặc định 25 độ C khi cảm biến đang chạy ở chế độ giả lập
         if self._bus is None:
             return 25.0  # Mock
 
+        # Đọc và chuyển đổi giá trị nhiệt độ thermistor nội bộ từ thanh ghi I2C, trả về None khi lỗi giao tiếp
         try:
             raw = self._bus.read_i2c_block_data(self.address, AMG8833_TTHL_REG, 2)
             low  = raw[0]

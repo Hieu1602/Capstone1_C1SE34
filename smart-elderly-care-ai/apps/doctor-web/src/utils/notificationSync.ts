@@ -21,6 +21,7 @@ export const canonicalReadKey = (id: string, rawIncidentId?: string) => (rawInci
 
 // Đọc bản đồ thời điểm đọc thông báo từ localStorage của người dùng hiện tại.
 function getReadAtMap(): Record<string, string> {
+  // Bắt lỗi parse JSON thời điểm đọc thông báo từ localStorage bị hỏng, fallback về object rỗng.
   try {
     return JSON.parse(localStorage.getItem(readAtStorageKey()) || '{}');
   } catch {
@@ -30,6 +31,7 @@ function getReadAtMap(): Record<string, string> {
 
 // Lưu bản đồ thời điểm đọc thông báo vào localStorage theo khóa tài khoản.
 function saveReadAtMap(map: Record<string, string>): void {
+  // Bắt lỗi ghi bản đồ thời điểm đọc vào localStorage khi đầy dung lượng hoặc bị trình duyệt chặn.
   try {
     localStorage.setItem(readAtStorageKey(), JSON.stringify(map));
   } catch {
@@ -76,6 +78,7 @@ export function applyServerReads(items: { key: string; read_at?: string }[], rea
 /** Tải trạng thái đã đọc từ server (gọi khi mở app & khi thiết bị khác vừa đọc) */
 export async function syncReadsFromServer(): Promise<void> {
   if (!useDoctorAuthStore.getState().user?.id) return;
+  // Bắt lỗi mạng hoặc HTTP khi tải trạng thái đã đọc từ server để không làm sập luồng đồng bộ.
   try {
     applyServerReads(await notificationReadsApi.list());
   } catch (e) {
@@ -134,6 +137,7 @@ export interface SyncPayload {
  * Lấy danh sách ID đã đọc từ localStorage
  */
 export function getStoredReadIds(): Set<string> {
+  // Bắt lỗi đọc hoặc parse danh sách ID đã đọc trong localStorage, fallback về Set rỗng.
   try {
     const raw = localStorage.getItem(readStorageKey());
     return raw ? new Set<string>(JSON.parse(raw)) : new Set<string>();
@@ -146,6 +150,7 @@ export function getStoredReadIds(): Set<string> {
  * Lưu danh sách ID đã đọc, đồng thời phát CustomEvent để mọi component (Navbar, Page) cập nhật 0ms
  */
 export function broadcastReadIds(nextIds: Set<string>): void {
+  // Bắt lỗi lưu tập ID thông báo đã đọc vào localStorage để luồng đồng bộ server vẫn tiếp tục.
   try {
     localStorage.setItem(readStorageKey(), JSON.stringify(Array.from(nextIds)));
   } catch (e) {

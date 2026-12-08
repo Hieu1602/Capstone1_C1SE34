@@ -57,6 +57,7 @@ export const RegisterVerifyOtpStep: React.FC<RegisterVerifyOtpStepProps> = ({
     const inputRef = useRef<any>(null);
     const [isFocused, setIsFocused] = useState(false);
 
+    // Tự động focus vào ô nhập OTP sau 150ms khi bước xác minh đăng ký mount và hủy timer khi rời đi
     useEffect(() => {
         // Tự động focus sau khi component mount
         const timer = setTimeout(() => {

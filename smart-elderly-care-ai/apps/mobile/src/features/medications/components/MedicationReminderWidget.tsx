@@ -47,6 +47,7 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
   const [confirmModalVisible, setConfirmModalVisible] = useState(false);
   const [isPlayingSpeaker, setIsPlayingSpeaker] = useState(false);
 
+  // Ẩn widget nhắc thuốc khi không có dữ liệu cữ thuốc kế tiếp hoặc thiếu tên thuốc
   if (!nextMedication || !nextMedication.name) {
     return null;
   }
@@ -73,6 +74,7 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
   // 2. Mở dialog xác nhận khi bấm nút "Xác nhận đã uống"
   const handlePressActionButton = (e?: any) => {
     e?.stopPropagation?.();
+    // Hiển thị thông báo giờ đã uống nếu cữ thuốc hoàn thành, ngược lại mở modal xác nhận
     if (isMedDone) {
       Alert.alert(
         'Đã hoàn thành',

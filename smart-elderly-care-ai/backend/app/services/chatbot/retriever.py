@@ -117,10 +117,12 @@ class MedicalRetriever:
         Tìm kiếm các đoạn tri thức y khoa liên quan nhất đến câu hỏi bằng BM25 / TF-IDF.
         Trả về danh sách dict gồm: text, source, score.
         """
+        # Trả về danh sách rỗng nếu kho tài liệu y tế chưa được lập chỉ mục hoặc không có chunk.
         if not self._is_indexed or not self.chunks:
             return []
 
         q_tokens = _tokenize(query)
+        # Dừng tìm kiếm và trả về mảng rỗng khi câu truy vấn không tách được từ khóa hợp lệ.
         if not q_tokens:
             return []
 

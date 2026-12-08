@@ -43,9 +43,11 @@ export default function CameraAiCareSettings({
     const [loading, setLoading] = useState(false);
     const [audioLoading, setAudioLoading] = useState(false);
 
+    // Khóa thao tác trùng lặp khi đang gửi yêu cầu bật tắt chế độ AI Care cho camera.
     const handleToggle = async () => {
         if (loading) return;
         setLoading(true);
+        // Gọi callback bật tắt AI Care và luôn tắt trạng thái loading trong finally kể cả khi lỗi.
         try {
             await onToggle();
         } finally {
@@ -53,9 +55,11 @@ export default function CameraAiCareSettings({
         }
     };
 
+    // Chặn bấm liên tục và kích hoạt callback bật tắt phát hiện âm thanh bất thường trên camera.
     const handleToggleAudio = async () => {
         if (!onToggleAudio || audioLoading) return;
         setAudioLoading(true);
+        // Thực thi callback bật tắt phát hiện âm thanh và đảm bảo tắt audioLoading trong khối finally.
         try {
             await onToggleAudio();
         } finally {
@@ -69,6 +73,7 @@ export default function CameraAiCareSettings({
     const accentColor = isEnabled ? "#10B981" : "#64748B";
     const textStyle = { color: colors.textPrimary };
 
+    // Định dạng mốc thời gian Unix sang chuỗi giờ ngày tiếng Việt hoặc trả thông báo chưa có sự cố.
     const formatTimestamp = (ts: number | null) => {
         if (!ts) return "Chưa có sự cố";
         const date = new Date(ts * 1000);

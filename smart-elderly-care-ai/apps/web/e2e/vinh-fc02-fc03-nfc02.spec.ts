@@ -1,3 +1,4 @@
+// Bộ kiểm thử E2E cho luồng đăng nhập FC02, đăng ký OTP FC03 và bảo mật mật khẩu NFC02
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,6 +42,7 @@ function recordRow(row: Row) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: Row[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
+    // Bắt lỗi đọc hoặc parse JSON báo cáo kết quả kiểm thử của Vĩnh để fallback mảng rỗng khi tệp hỏng
     try {
       list = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));
     } catch {
@@ -137,6 +139,7 @@ print('OK')
 
 // Xóa dữ liệu nhà và người dùng thử nghiệm tạm thời khỏi cơ sở dữ liệu.
 function cleanupDisposableUsers() {
+  // Bắt lỗi xóa dữ liệu kiểm thử trên PostgreSQL và thử kết nối lại khi mạng gián đoạn
   try {
     runPy(`
 import asyncio, asyncpg
@@ -173,6 +176,7 @@ async function openWelcomeScreen(page: Page) {
   ]);
   if (await homeMarker.isVisible().catch(() => false)) {
     await page.evaluate(() => {
+      // Bắt lỗi truy cập localStorage và sessionStorage trên trình duyệt khi xóa phiên đăng nhập cũ trước khi tải lại trang
       try {
         localStorage.clear();
         sessionStorage.clear();
@@ -226,6 +230,7 @@ async function openRegisterFormScreen(page: Page) {
   await page.getByPlaceholder('Số điện thoại nhận OTP').waitFor({ timeout: 15_000 });
 }
 
+// Khởi tạo tài khoản thử nghiệm trước khi chạy suite FC02, FC03, NFC02 và dọn sạch dữ liệu sau khi hoàn tất.
 test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
   test.beforeAll(() => {
     resetDisposableUser(false);
@@ -245,6 +250,7 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
     const phoneInput = page.getByPlaceholder('Nhập số điện thoại');
     const pwdInput = page.getByPlaceholder('Mật khẩu');
     await pwdInput.fill(DISP_PASS);
+    // Đọc thuộc tính type của ô mật khẩu trong DOM để kiểm tra cơ chế ẩn và hiện ký tự khi bấm nút mắt.
     const getDomInputType = async () => pwdInput.evaluate((el) => (el as HTMLInputElement).type || '');
     const typeBefore = await getDomInputType();
     // eye button sits right after password input inside the input container
@@ -310,6 +316,7 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
     });
   });
 
+  // Kiểm thử thông báo lỗi đồng nhất giữa sai mật khẩu và số điện thoại chưa đăng ký để chống dò tài khoản.
   test('TC-FC02-02 & TC-FC02-03: Wrong password vs unregistered phone message parity', async ({ page }, testInfo) => {
     resetDisposableUser(true);
     await openLoginScreen(page);
@@ -390,6 +397,7 @@ asyncio.run(check())
     });
   });
 
+  // Kiểm thử chặn gửi biểu mẫu đăng nhập khi bỏ trống, sai độ dài hoặc chứa ký tự lạ trong số điện thoại.
   test('TC-FC02-04..08: Empty fields & phone boundary/character validation on Login UI', async ({ page }, testInfo) => {
     // TC-FC02-04: Empty phone
     await openLoginScreen(page);
@@ -497,6 +505,7 @@ asyncio.run(check())
     });
   });
 
+  // Kiểm thử khóa tài khoản sau năm lần đăng nhập sai liên tiếp và đặt lại bộ đếm khi đăng nhập đúng.
   test('TC-FC02-11..13: Account lock after 5 failed logins (Live EC2 + Local Patched Verification)', async ({ page, request }) => {
     resetDisposableUser(false);
     // Test against Live EC2 via UI + API
@@ -526,6 +535,7 @@ asyncio.run(check())
     // Verify local patched backend via PyTest test_auth_lockout.py
     let localPytestOut = '';
     let localLockOk = false;
+    // Bắt lỗi thực thi pytest cục bộ cho test_auth_lockout.py để lấy log chẩn đoán nếu bộ test khóa tài khoản thất bại.
     try {
       localPytestOut = execFileSync(
         'py',
@@ -577,6 +587,7 @@ asyncio.run(check())
 
     // Also verify patched local FastAPI app in-process against RDS after 3 failed attempts
     let localPatchedStatuses = '';
+    // Bắt lỗi khi chạy FastAPI in-process với RDS nhằm thu thập thông báo lỗi kết nối hoặc xác thực mà không dừng test.
     try {
       resetDisposableUser(false);
       localPatchedStatuses = runPy(`
@@ -631,6 +642,7 @@ asyncio.run(run())
     });
   });
 
+  // Kiểm thử nhánh API đăng nhập đúng/sai mật khẩu, giải mã claims trong JWT và buộc đăng nhập lại khi token hết hạn.
   test('TC-FC02-14..16: API branches, JWT claims, and expired token re-auth', async ({ page, request }) => {
     resetDisposableUser(false);
     const ok = await request.post(`${API_BASE}/auth/login`, { form: { username: DISP_PHONE_E164, password: DISP_PASS } });
@@ -731,6 +743,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
 
     // TC-FC03-11: Invalid phone format
     let otpCalls11 = 0;
+    // Đếm lượt gọi API yêu cầu OTP để xác nhận giao diện chặn gửi mã khi số điện thoại đăng ký sai định dạng.
     const onReq11 = (req: any) => { if (req.url().includes('/request-otp')) otpCalls11 += 1; };
     page.on('request', onReq11);
     await page.getByPlaceholder('Họ và tên của bạn (VD: Nguyễn Văn A)').fill('Trần Văn Bình');
@@ -824,6 +837,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     });
   });
 
+  // Kiểm thử toàn bộ luồng nhập OTP, đếm ngược gửi lại, dán mã và xử lý nhánh OTP sai hoặc hết hạn.
   test('TC-FC03-01..09, 15..18: OTP UI step, countdown, focus, paste, backend OTP branches & hash check', async ({ page }, testInfo) => {
     // Route /request-otp and /verify-otp and /register on Playwright so we verify real RegisterVerifyOtpStep UI without charging eSMS
     let resendCalls = 0;
@@ -838,6 +852,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     });
     await page.route('**/api/v1/auth/verify-otp', async (route) => {
       const body = JSON.parse(route.request().postData() || '{}');
+      // Phân nhánh giả lập API trả về HTTP 400 cho kịch bản OTP hết hạn, OTP sai hoặc HTTP 200 khi xác minh đúng.
       if (otpMode === 'expired') {
         await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ detail: 'Mã OTP đã hết hạn. Vui lòng gửi lại mã mới.' }) });
       } else if (body.otp === '000000' || otpMode === 'wrong') {
@@ -1025,6 +1040,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     await resendReadyBtn.waitFor({ timeout: 5_000 }).catch(() => {});
     const resendEnabledVisible = await resendReadyBtn.isVisible().catch(() => false);
     const callsBefore = resendCalls;
+    // Chỉ bấm nút gửi lại mã xác minh khi hết thời gian chờ 60 giây và nút đã chuyển sang trạng thái khả dụng.
     if (resendEnabledVisible) {
       await resendReadyBtn.click();
       await page.clock.runFor(500);
@@ -1216,14 +1232,17 @@ from app.core.security import create_access_token
 print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=timedelta(minutes=-10)))
 `);
 
+    // Gửi yêu cầu GET kèm cơ chế thử lại tối đa ba lần để tránh lỗi mạng tạm thời khi kiểm tra JWT.
     const safeGet = async (url: string, headers?: Record<string, string>) => {
       for (let attempt = 0; attempt < 3; attempt++) {
+        // Bắt lỗi kết nối mạng tạm thời khi gọi API GET và đợi 400ms trước khi thử lại ở hai lần đầu.
         try {
           return await request.get(url, {
             headers: { ...(headers || {}), Connection: 'close' },
             timeout: 15_000,
           });
         } catch (err) {
+          // Ném lỗi ra ngoài ở lần thử cuối cùng nếu ba lượt gọi GET đều thất bại thay vì âm thầm bỏ qua.
           if (attempt === 2) throw err;
           await new Promise((r) => setTimeout(r, 400));
         }
@@ -1323,6 +1342,7 @@ finally:
     // NFC02-12: SQL injection on Login UI (client-blocked) + direct live EC2 API check
     await openLoginScreen(page);
     let sqliApiFromUi = false;
+    // Ghi nhận xem form đăng nhập có gửi yêu cầu API khi nhập chuỗi SQL injection hay đã chặn ngay tại client.
     const onSqliReq = (req: any) => { if (req.url().includes('/auth/login')) sqliApiFromUi = true; };
     page.on('request', onSqliReq);
     await page.getByPlaceholder('Nhập số điện thoại').fill("' OR '1'='1");

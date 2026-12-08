@@ -1,3 +1,4 @@
+// Thanh tiêu đề chi tiết phân tích sinh hiệu gồm thông tin bệnh nhân, nút đổi bệnh nhân và bộ lọc ngày, chỉ số.
 import React from 'react';
 import { View, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

@@ -1,3 +1,4 @@
+// Component hiển thị giao diện trạng thái đang tải hoặc thông báo danh sách trống trên màn hình cảnh báo
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

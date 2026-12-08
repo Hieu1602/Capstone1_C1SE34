@@ -51,6 +51,7 @@ export default function RealtimeDashboardScreen() {
     window.setTimeout(() => setRefreshing(false), 1000);
   }, []);
 
+  // Xác định màu cảnh báo xanh, cam hoặc đỏ dựa trên ngưỡng SpO2 và nhịp tim đã cấu hình.
   const getAlertColor = (hr: number | null, spo2: number | null): string => {
     if (spo2 !== null && spo2 < algoSettings.minSpO2) return '#EF4444';
     if (hr !== null && (hr > algoSettings.maxHeartRate || hr < algoSettings.minHeartRate)) return '#F97316';

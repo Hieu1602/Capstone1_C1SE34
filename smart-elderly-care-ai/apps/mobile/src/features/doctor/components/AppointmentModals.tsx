@@ -49,25 +49,31 @@ export const AppointmentCancelModal: React.FC<AppointmentCancelModalProps> = ({
   const [reason, setReason] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Xóa trắng lý do hủy lịch và thông báo lỗi mỗi khi mở modal hoặc đổi lịch hẹn.
   useEffect(() => {
+    // Chỉ reset lý do hủy và thông báo lỗi khi modal hủy lịch vừa được mở hiển thị.
     if (visible) {
       setReason('');
       setErrorMsg('');
     }
   }, [visible, appointment?.id]);
 
+  // Xóa dữ liệu lý do hủy, reset lỗi nhập liệu rồi đóng modal hủy lịch khám.
   const handleClose = () => {
     setReason('');
     setErrorMsg('');
     onClose();
   };
+  // Kiểm tra độ dài lý do hủy lịch tối thiểu 3 ký tự trước khi gọi callback xác nhận.
   const handleConfirm = () => {
     const trimmed = reason.trim();
+    // Chặn xác nhận hủy lịch khi lý do sau cắt khoảng trắng ngắn hơn 3 ký tự và hiện lỗi.
     if (trimmed.length < 3) return setErrorMsg('Vui lòng nhập lý do hủy lịch khám (tối thiểu 3 ký tự).');
     setErrorMsg('');
     onConfirm(trimmed);
   };
 
+  // Ngừng render modal hủy lịch khám nếu chưa có dữ liệu lịch hẹn được chọn.
   if (!appointment) return null;
 
   return (
@@ -133,6 +139,7 @@ export interface AppointmentCompleteModalProps extends ThemeProps {
 export const AppointmentCompleteModal: React.FC<AppointmentCompleteModalProps> = ({
   visible, appointment, isSubmitting, onConfirm, onClose, isDarkMode, colors,
 }) => {
+  // Ngừng render modal xác nhận đã khám xong khi không có thông tin lịch hẹn hợp lệ.
   if (!appointment) return null;
   const subCol = { color: isDarkMode ? '#94A3B8' : '#64748B' };
 
@@ -177,6 +184,7 @@ export interface AppointmentDetailModalProps extends ThemeProps {
 export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
   visible, appointment, patientInfo, onClose, onReschedule, onStartExam, isDarkMode, colors,
 }) => {
+  // Ngừng render modal chi tiết lịch hẹn nếu đối tượng lịch hẹn đang rỗng hoặc chưa chọn.
   if (!appointment) return null;
   const cleanNotes = (appointment.instructions || appointment.clinical_notes || '')
     .replace(/\[ĐÃ XÁC NHẬN ĐÓN TIẾP\]/g, '')

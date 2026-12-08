@@ -63,6 +63,7 @@ def apply_to_alert(
     - CRITICAL (45s): HR/SpO2 bất thường, hoặc không có dữ liệu đồng hồ, hoặc đồng hồ bình thường + tiếng kêu cứu (DISTRESS).
     - HIGH (60s nếu có IMPACT / 90s nếu không): đồng hồ bình thường + không có tiếng kêu cứu.
     """
+    # Phân tích chuỗi JSON trường notes của cảnh báo ngã, fallback về dict raw_notes nếu dữ liệu sai định dạng JSON.
     try:
         notes = json.loads(payload["notes"]) if isinstance(payload.get("notes"), str) else dict(payload.get("notes") or {})
     except (ValueError, TypeError):

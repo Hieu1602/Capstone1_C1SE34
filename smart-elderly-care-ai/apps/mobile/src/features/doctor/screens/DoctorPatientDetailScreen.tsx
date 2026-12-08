@@ -34,6 +34,7 @@ const withTimeout = <T,>(promise: Promise<T>, ms = 8000): Promise<T> =>
 
 // Tạo dữ liệu chi tiết bệnh nhân tạm thời từ thông tin tóm tắt ban đầu
 const buildOptimisticDetail = (p: any, fallbackId: string): PatientDetail | null => {
+  // Trả về null ngay khi dữ liệu bệnh nhân tóm tắt rỗng để tránh lỗi đọc thuộc tính lúc tạo bản ghi tạm thời.
   if (!p) return null;
   return {
     id: String(p.id || fallbackId),
@@ -80,6 +81,7 @@ const DEFAULT_MED_ROW: MedicationFormItem = {
 
 // Hiển thị hộp thoại cảnh báo tương thích cả trình duyệt web và thiết bị di động
 const showPlatformAlert = (title: string, msg: string, onOk?: () => void) => {
+  // Phân nhánh dùng window.alert trên trình duyệt web hoặc Alert.alert trên mobile để đảm bảo hộp thoại hiển thị đúng đa nền tảng.
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     window.alert(`${title}\n\n${msg}`);
     onOk?.();
@@ -175,6 +177,7 @@ export default function DoctorPatientDetailScreen() {
   const fetchDetail = useCallback(async (opts?: { includePrescriptions?: boolean; forceRefresh?: boolean }) => {
     if (!patientId) return;
     const shouldFetchRx = Boolean(opts?.includePrescriptions || activeTabRef.current === 'PRESCRIPTIONS');
+    // Tải đồng thời chi tiết hồ sơ bệnh nhân và đơn thuốc với timeout 8s, bắt lỗi kết nối để báo lỗi giao diện.
     try {
       setFetchError(null);
       if (!detailRef.current && !opts?.forceRefresh) setLoading(true);
@@ -189,6 +192,7 @@ export default function DoctorPatientDetailScreen() {
       const resDetail = results[0];
       const resRx = shouldFetchRx ? results[1] : null;
 
+      // Kiểm tra API hồ sơ bệnh nhân thành công để lưu cache và đổ dữ liệu ghi chú, dị ứng vào các state chỉnh sửa.
       if (resDetail.status === 'fulfilled' && resDetail.value?.data) {
         const d = resDetail.value.data;
         setDetail(d);
@@ -205,6 +209,7 @@ export default function DoctorPatientDetailScreen() {
         setFetchError('Không thể tải đầy đủ hồ sơ y tế (kết nối chậm hoặc lỗi máy chủ).');
       }
 
+      // Xác nhận kết quả đơn thuốc trả về đúng định dạng mảng trước khi lưu cache và đánh dấu đã tải xong tab đơn thuốc.
       if (resRx && resRx.status === 'fulfilled' && Array.isArray(resRx.value?.data)) {
         setPrescriptions(resRx.value.data);
         setPrescriptionsCache(patientId, resRx.value.data);
@@ -221,6 +226,7 @@ export default function DoctorPatientDetailScreen() {
 
   const fetchPrescriptionsOnly = useCallback(async () => {
     if (!patientId) return;
+    // Gọi API tải riêng danh sách đơn thuốc với timeout 8s và bắt lỗi âm thầm để giữ nguyên dữ liệu đã cache.
     try {
       setRxLoading(true);
       const resRx = await withTimeout(doctorApi.getPrescriptions(patientId), 8000);
@@ -236,6 +242,7 @@ export default function DoctorPatientDetailScreen() {
     }
   }, [patientId, setPrescriptionsCache]);
 
+  // Kết nối WebSocket cập nhật sinh hiệu thời gian thực cho bệnh nhân hiện tại và làm mới hồ sơ khi có thay đổi.
   useEffect(() => {
     alertsWS.connect();
     const unsub = alertsWS.subscribe((event: any) => {
@@ -305,7 +312,9 @@ export default function DoctorPatientDetailScreen() {
     setModalNotesVisible(true);
   };
 
+  // Lưu ghi chú y khoa cùng lịch tái khám lên máy chủ và đồng bộ lại chi tiết hồ sơ bệnh nhân.
   const handleSaveNotes = async () => {
+    // Gọi API lưu ghi chú bác sĩ và lịch tái khám, bắt lỗi mất kết nối để báo cho người dùng.
     try {
       setIsSavingNotes(true);
       const res = await doctorApi.updateMedicalRecord(patientId, {
@@ -331,6 +340,7 @@ export default function DoctorPatientDetailScreen() {
     setModalConditionVisible(true);
   };
 
+  // Nạp sẵn thông tin bệnh lý đang chọn vào biểu mẫu và mở modal cho phép bác sĩ chỉnh sửa.
   const handleOpenEditCondition = (c: ConditionItem) => {
     setEditingConditionId(c.id);
     setCondName(c.name);
@@ -339,11 +349,14 @@ export default function DoctorPatientDetailScreen() {
     setModalConditionVisible(true);
   };
 
+  // Kiểm tra tên bệnh lý hợp lệ rồi thêm mới hoặc cập nhật danh sách bệnh lý nền lên hồ sơ bệnh nhân.
   const handleSaveCondition = async () => {
+    // Chặn lưu bệnh lý nền khi tên chẩn đoán bị bỏ trống hoặc chỉ có khoảng trắng và cảnh báo thiếu thông tin.
     if (!condName.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên bệnh lý hoặc chẩn đoán.');
       return;
     }
+    // Cập nhật danh sách bệnh lý nền qua API hồ sơ y tế và bắt lỗi mạng khi không thể lưu thay đổi.
     try {
       setIsSavingCondition(true);
       const current: ConditionItem[] = detail?.conditions ? [...detail.conditions] : [];
@@ -362,6 +375,7 @@ export default function DoctorPatientDetailScreen() {
     }
   };
 
+  // Hiển thị hộp thoại xác nhận trước khi xóa một bệnh lý nền khỏi hồ sơ y khoa của bệnh nhân.
   const handleDeleteCondition = (condId: string, name: string) => {
     Alert.alert('Xác nhận xóa', `Bác sĩ có chắc chắn muốn xóa "${name}"?`, [
       { text: 'Hủy', style: 'cancel' },
@@ -369,6 +383,7 @@ export default function DoctorPatientDetailScreen() {
         text: 'Xóa',
         style: 'destructive',
         onPress: async () => {
+          // Lọc bỏ bệnh lý đã chọn và gọi API cập nhật hồ sơ, bắt lỗi khi máy chủ từ chối xóa chẩn đoán.
           try {
             const updated = (detail?.conditions || []).filter((c) => c.id !== condId);
             const res = await doctorApi.updateMedicalRecord(patientId, { conditions: updated });
@@ -389,7 +404,9 @@ export default function DoctorPatientDetailScreen() {
     setModalAllergiesDietVisible(true);
   };
 
+  // Lưu thông tin dị ứng thuốc, dị ứng thực phẩm và ghi chú dinh dưỡng của bệnh nhân lên hệ thống.
   const handleSaveAllergiesDiet = async () => {
+    // Gửi cập nhật dị ứng và chế độ ăn qua API, bắt lỗi lưu thất bại để thông báo cho bác sĩ.
     try {
       setIsSavingAllergies(true);
       const res = await doctorApi.updateMedicalRecord(patientId, {
@@ -432,6 +449,7 @@ export default function DoctorPatientDetailScreen() {
     setModalPrescribeVisible(true);
   };
 
+  // Điền sẵn dữ liệu của đơn thuốc cần sửa vào modal kê đơn và chuyển sang chế độ cập nhật.
   const handleOpenEditPrescription = (rx: PrescriptionItem) => {
     setEditingRxId(rx.id);
     setMedName(rx.medication_name);
@@ -444,12 +462,16 @@ export default function DoctorPatientDetailScreen() {
     setModalPrescribeVisible(true);
   };
 
+  // Xử lý lưu chỉnh sửa một đơn thuốc hiện có hoặc tạo mới hàng loạt thuốc trong phác đồ điều trị.
   const handleSavePrescription = async () => {
+    // Phân nhánh xử lý cập nhật một đơn thuốc đang chỉnh sửa thay vì tạo mới cả đợt kê đơn nhiều thuốc.
     if (editingRxId) {
+      // Chặn cập nhật đơn thuốc nếu tên thuốc hoặc liều lượng còn trống nhằm tránh lưu đơn thuốc thiếu thông tin.
       if (!medName.trim() || !dosage.trim()) {
         Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên thuốc và liều lượng.');
         return;
       }
+      // Chuẩn hóa khung giờ uống thuốc và gọi API cập nhật đơn, bắt lỗi mạng để giữ trạng thái modal an toàn.
       try {
         setIsSubmittingRx(true);
         const parsedTimes = scheduleTimes.split(',').map((t) => t.trim()).filter(Boolean);
@@ -473,11 +495,13 @@ export default function DoctorPatientDetailScreen() {
       }
     } else {
       for (let i = 0; i < batchMedications.length; i++) {
+        // Kiểm tra từng dòng thuốc trong đơn mới, chặn gửi yêu cầu nếu bất kỳ thuốc nào thiếu tên hoặc liều dùng.
         if (!batchMedications[i].medication_name.trim() || !batchMedications[i].dosage.trim()) {
           Alert.alert('Thiếu thông tin', `Vui lòng nhập tên và liều dùng cho thuốc #${i + 1}.`);
           return;
         }
       }
+      // Tính khoảng ngày điều trị, gửi danh sách thuốc kê theo đợt lên API và bắt lỗi khi lưu thất bại.
       try {
         setIsSubmittingRx(true);
         const days = Math.max(1, parseInt(rxDurationDays || '5', 10) || 5);
@@ -515,14 +539,17 @@ export default function DoctorPatientDetailScreen() {
     }
   };
 
+  // Mở trạng thái xác nhận ngừng một đơn thuốc cụ thể bằng cách lưu mã đơn vào mục chờ xóa.
   const handleDeletePrescription = (rxId: string, name: string) => {
     setDeleteConfirmTarget({ ids: [rxId], name });
   };
 
+  // Mở trạng thái xác nhận ngừng cả nhóm đơn thuốc cùng lúc bằng danh sách mã đơn chờ xóa.
   const handleDeletePrescriptionGroup = (rxIds: string[], name: string) => {
     setDeleteConfirmTarget({ ids: rxIds, name });
   };
 
+  // Cập nhật đồng thời chẩn đoán, ghi chú và ngày điều trị cho nhóm đơn thuốc rồi đồng bộ lại danh sách.
   const handleUpdatePrescriptionGroup = async (
     rxIds: string[],
     updates: { diagnosis: string; general_notes: string; start_date: string; end_date: string }
@@ -537,9 +564,11 @@ export default function DoctorPatientDetailScreen() {
     setPrescriptions((prev) => prev.map((rx) => updatedMap.get(rx.id) || rx));
   };
 
+  // Thực hiện xóa các đơn thuốc đã xác nhận ngừng trên máy chủ và cập nhật lại danh sách hiển thị.
   const confirmDeletePrescription = async () => {
     if (!deleteConfirmTarget) return;
     const { ids, name } = deleteConfirmTarget;
+    // Gọi song song API xóa các đơn thuốc đã chọn, bắt lỗi kết nối nếu không thể ngừng thuốc khỏi phác đồ.
     try {
       setIsDeletingRx(true);
       await Promise.all(ids.map((id) => doctorApi.deletePrescription(patientId, id)));
@@ -554,7 +583,9 @@ export default function DoctorPatientDetailScreen() {
     }
   };
 
+  // Bật hoặc tắt nhắc uống thuốc qua loa thông minh cho đơn thuốc và cập nhật ngay trạng thái trên giao diện.
   const handleToggleSpeakerReminder = async (rxId: string) => {
+    // Gửi yêu cầu đảo trạng thái nhắc loa cho đơn thuốc, bắt lỗi API để cảnh báo khi thay đổi thất bại.
     try {
       const res = await doctorApi.togglePrescriptionReminder(patientId, rxId);
       if (res.data) {
@@ -565,6 +596,7 @@ export default function DoctorPatientDetailScreen() {
     }
   };
 
+  // Kiểm tra hợp lệ ngưỡng nhịp tim, SpO2 và lưu cấu hình cảnh báo y tế đồng bộ xuống Hub AI.
   const handleSaveThresholds = async () => {
     const high = parseInt(hrHigh, 10);
     const low = parseInt(hrLow, 10);
@@ -575,6 +607,7 @@ export default function DoctorPatientDetailScreen() {
     if (isNaN(spo2) || spo2 < 85 || spo2 > 98) return showPlatformAlert('Giá trị không hợp lệ', 'Ngưỡng SpO₂ tối thiểu phải từ 85% đến 98%.');
 
     setIsSavingThreshold(true);
+    // Gọi API lưu ngưỡng sinh hiệu an toàn và tải lại chi tiết, bắt lỗi khi máy chủ không cập nhật được.
     try {
       await doctorApi.updateThresholds(patientId, { hr_threshold_high: high, hr_threshold_low: low, spo2_threshold_low: spo2 });
       setDetail((prev) => (prev ? { ...prev, hr_threshold_high: high, hr_threshold_low: low, spo2_threshold_low: spo2 } : null));
@@ -591,6 +624,7 @@ export default function DoctorPatientDetailScreen() {
     }
   };
 
+  // Điều hướng sang màn hình phân tích biểu đồ sức khỏe kèm dữ liệu tóm tắt hiện có của bệnh nhân.
   const handleNavigateAnalytics = () => {
     navigation.navigate('DoctorAnalytics', {
       patientId,

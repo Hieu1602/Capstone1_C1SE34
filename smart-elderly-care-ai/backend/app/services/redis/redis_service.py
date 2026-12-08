@@ -71,6 +71,7 @@ class RedisService:
         Key lưu trữ:
             device:{device_id}:vitals (chuỗi JSON)
         """
+        # Bắt lỗi kết nối hoặc ghi Redis khi lưu chỉ số sinh hiệu mới nhất và cập nhật heartbeat, trả False để không sập luồng.
         try:
             r = await self._client()
             key = f"device:{device_id}:vitals"
@@ -101,6 +102,7 @@ class RedisService:
         Returns:
             Dict dữ liệu nếu tìm thấy trong cache, hoặc None nếu cache miss.
         """
+        # Bắt lỗi đọc hoặc giải mã JSON từ Redis khi lấy sinh hiệu mới nhất, trả None để hệ thống fallback về cơ sở dữ liệu.
         try:
             r = await self._client()
             key = f"device:{device_id}:vitals"
@@ -121,6 +123,7 @@ class RedisService:
         Ghi nhận nhịp tim thiết bị (Heartbeat).
         Mỗi khi nhận tín hiệu từ Edge Hub, gia hạn thêm TTL 60 giây.
         """
+        # Bắt lỗi Redis khi ghi trạng thái ONLINE kèm TTL 60 giây và cập nhật tập thiết bị đang hoạt động.
         try:
             r = await self._client()
             status_key = f"device:{device_id}:status"
@@ -143,6 +146,7 @@ class RedisService:
         Kiểm tra xem thiết bị hiện tại có đang hoạt động (Online) hay không.
         Nếu key hết hạn (TTL = 0) nghĩa là thiết bị đã ngắt kết nối.
         """
+        # Bắt lỗi Redis khi kiểm tra khóa trạng thái thiết bị, trả False coi như thiết bị ngoại tuyến nếu mất kết nối.
         try:
             r = await self._client()
             status_key = f"device:{device_id}:status"
@@ -157,6 +161,7 @@ class RedisService:
         Lấy danh sách tất cả các device_id đang thực sự Online.
         Hàm sẽ tự động dọn dẹp các thiết bị đã hết hạn khỏi set.
         """
+        # Bắt lỗi Redis khi duyệt tập thiết bị online và dọn thiết bị hết TTL, trả danh sách rỗng nếu Redis gặp sự cố.
         try:
             r = await self._client()
             all_devices = await r.smembers("devices:online_set")
@@ -188,6 +193,7 @@ class RedisService:
         Key lưu trữ:
             alerts:recent (List kiểu Redis)
         """
+        # Bắt lỗi Redis khi đẩy cảnh báo khẩn cấp mới vào đầu danh sách giới hạn 50 mục để tránh gián đoạn luồng cảnh báo.
         try:
             r = await self._client()
             key = "alerts:recent"
@@ -218,6 +224,7 @@ class RedisService:
         Args:
             limit: Số lượng bản ghi cần lấy (mặc định 10, tối đa 50)
         """
+        # Bắt lỗi Redis khi truy xuất danh sách cảnh báo khẩn cấp gần nhất, trả mảng rỗng thay vì ném ngoại lệ ra API.
         try:
             r = await self._client()
             key = "alerts:recent"
@@ -226,6 +233,7 @@ class RedisService:
             
             results = []
             for item in raw_list:
+                # Bỏ qua phần tử cảnh báo JSON bị hỏng trong Redis list để không làm mất toàn bộ các cảnh báo hợp lệ còn lại.
                 try:
                     results.append(json.loads(item))
                 except Exception:
@@ -246,6 +254,7 @@ class RedisService:
         
         Channel: channel:vitals:{device_id}
         """
+        # Bắt lỗi Redis Pub/Sub khi phát bản tin cập nhật sinh hiệu theo thiết bị, trả về 0 người nhận nếu thất bại.
         try:
             r = await self._client()
             channel = f"channel:vitals:{device_id}"
@@ -267,6 +276,7 @@ class RedisService:
         - Dung lượng RAM đang chiếm dụng
         - Uptime và số kết nối
         """
+        # Bắt lỗi Redis khi thu thập thông số bộ nhớ, kết nối và tỷ lệ hit cache, trả trạng thái error thay vì sập endpoint.
         try:
             r = await self._client()
             info = await r.info()
@@ -298,6 +308,7 @@ class RedisService:
 
     async def record_session(self, session_id: str, session_data: Dict[str, Any]) -> bool:
         """Lưu phiên làm việc người dùng vào Redis (TTL 24 giờ)."""
+        # Bắt lỗi Redis khi lưu thông tin phiên đăng nhập với TTL 24 giờ và ghi nhận vào tập phiên đang hoạt động.
         try:
             r = await self._client()
             key = f"session:{session_id}"
@@ -310,6 +321,7 @@ class RedisService:
 
     async def get_active_sessions(self) -> List[Dict[str, Any]]:
         """Lấy danh sách các phiên làm việc đang hoạt động."""
+        # Bắt lỗi Redis khi lấy toàn bộ phiên đăng nhập đang hoạt động, trả danh sách rỗng nếu truy vấn thất bại.
         try:
             r = await self._client()
             session_ids = await r.smembers("sessions:active_set")
@@ -318,6 +330,7 @@ class RedisService:
                 key = f"session:{s_id}"
                 raw = await r.get(key)
                 if raw:
+                    # Bỏ qua bản ghi phiên đăng nhập có JSON lỗi khi đọc danh sách phiên hoạt động từ Redis để tránh gián đoạn vòng lặp.
                     try:
                         results.append(json.loads(raw))
                     except Exception:
@@ -331,6 +344,7 @@ class RedisService:
 
     async def revoke_session(self, session_id: str) -> bool:
         """Thu hồi / Đăng xuất cưỡng bức phiên làm việc."""
+        # Bắt lỗi Redis khi xóa phiên làm việc hiện tại và đánh dấu phiên bị thu hồi để ép đăng xuất người dùng.
         try:
             r = await self._client()
             key = f"session:{session_id}"
@@ -344,6 +358,7 @@ class RedisService:
 
     async def is_session_revoked(self, session_id: str) -> bool:
         """Kiểm tra xem phiên làm việc có bị thu hồi hay không."""
+        # Bắt lỗi Redis khi kiểm tra phiên có nằm trong danh sách thu hồi không, mặc định trả False nếu Redis lỗi.
         try:
             r = await self._client()
             val = await r.get(f"session:revoked:{session_id}")
@@ -353,6 +368,7 @@ class RedisService:
 
     async def flush_all_cache(self) -> bool:
         """Xóa toàn bộ cache tạm Redis phục vụ bảo trì."""
+        # Bắt lỗi Redis khi xóa sạch toàn bộ cache tạm phục vụ bảo trì, ghi log lỗi và trả False nếu thất bại.
         try:
             r = await self._client()
             await r.flushdb()
@@ -364,6 +380,7 @@ class RedisService:
 
     async def _delete_by_pattern(self, pattern: str) -> int:
         """Xoá an toàn các key theo mẫu (pattern) sử dụng cursor scan để tránh block Redis."""
+        # Bắt lỗi Redis khi dùng SCAN xóa dần các khóa cache theo pattern để tránh treo server, trả 0 nếu gặp sự cố.
         try:
             r = await self._client()
             cursor = 0
@@ -385,6 +402,7 @@ class RedisService:
 
     async def get_cached_incidents(self, cache_key: str) -> Optional[List[Dict[str, Any]]]:
         """Lấy danh sách thông báo đã cache từ Redis (độ trễ < 1ms)."""
+        # Bắt lỗi đọc hoặc parse JSON cache danh sách sự cố từ Redis, trả None để luồng chính truy vấn lại từ cơ sở dữ liệu.
         try:
             r = await self._client()
             val = await r.get(cache_key)
@@ -397,6 +415,7 @@ class RedisService:
 
     async def set_cached_incidents(self, cache_key: str, data: List[Dict[str, Any]], ttl: int = 180) -> bool:
         """Lưu danh sách thông báo vào Redis cache với TTL (mặc định 180 giây)."""
+        # Bắt lỗi serialize hoặc ghi danh sách sự cố vào Redis cache kèm TTL, log lỗi và bỏ qua để không chặn API.
         try:
             r = await self._client()
             json_str = json.dumps(data, ensure_ascii=False)
@@ -418,6 +437,7 @@ class RedisService:
 
     async def get_cached_doctor_patients(self, doctor_id: str) -> Optional[List[Dict[str, Any]]]:
         """Lấy danh sách bệnh nhân phụ trách của Bác sĩ từ Redis (độ trễ < 1ms)."""
+        # Bắt lỗi Redis khi đọc cache danh sách bệnh nhân của bác sĩ, trả None để tự động fallback truy vấn cơ sở dữ liệu.
         try:
             r = await self._client()
             val = await r.get(f"cache:doctor:{doctor_id}:patients")
@@ -430,6 +450,7 @@ class RedisService:
 
     async def set_cached_doctor_patients(self, doctor_id: str, data: List[Dict[str, Any]], ttl: int = 180) -> bool:
         """Lưu danh sách bệnh nhân phụ trách của Bác sĩ vào Redis."""
+        # Bắt lỗi Redis khi lưu cache danh sách bệnh nhân phụ trách của bác sĩ, log cảnh báo và trả False nếu ghi thất bại.
         try:
             r = await self._client()
             json_str = json.dumps(data, ensure_ascii=False)
@@ -442,6 +463,7 @@ class RedisService:
     async def invalidate_doctor_patients(self, doctor_id: Optional[str] = None) -> int:
         """Xoá cache bệnh nhân của bác sĩ khi có cập nhật bệnh án/đơn thuốc/phân quyền."""
         if doctor_id:
+            # Bắt lỗi xóa khóa cache bệnh nhân của một bác sĩ cụ thể trên Redis, trả về 0 nếu kết nối thất bại.
             try:
                 r = await self._client()
                 return await r.delete(f"cache:doctor:{doctor_id}:patients")
@@ -452,6 +474,7 @@ class RedisService:
 
     async def get_cached_patients_list(self, cache_key: str) -> Optional[List[Dict[str, Any]]]:
         """Lấy danh sách bệnh nhân tổng quan từ Redis."""
+        # Bắt lỗi đọc hoặc giải mã JSON cache danh sách bệnh nhân tổng quan từ Redis, trả None để lấy lại từ DB.
         try:
             r = await self._client()
             val = await r.get(cache_key)
@@ -463,6 +486,7 @@ class RedisService:
 
     async def set_cached_patients_list(self, cache_key: str, data: List[Dict[str, Any]], ttl: int = 180) -> bool:
         """Lưu danh sách bệnh nhân tổng quan vào Redis."""
+        # Bắt lỗi ghi cache danh sách bệnh nhân tổng quan vào Redis, trả False âm thầm để không ảnh hưởng phản hồi API.
         try:
             r = await self._client()
             json_str = json.dumps(data, ensure_ascii=False)

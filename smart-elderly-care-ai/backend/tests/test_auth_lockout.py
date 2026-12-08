@@ -1,3 +1,4 @@
+# Bộ kiểm thử cơ chế khóa tài khoản và OTP 10 phút khi sai 5 lần, tự mở khóa và bảo vệ luồng 2FA.
 import asyncio
 import time
 import types
@@ -107,6 +108,7 @@ class _FakeRow:
 
     # Truy xuất đối tượng user tại vị trí 0 hoặc báo lỗi vượt chỉ số
     def __getitem__(self, idx: int):
+        # Kiểm tra chỉ số idx bằng 0 để trả về đối tượng user giả lập hoặc ném IndexError mô phỏng hàng truy vấn SQLAlchemy.
         if idx == 0:
             return self.user
         raise IndexError(idx)
@@ -114,6 +116,7 @@ class _FakeRow:
 
 # Kiểm thử đăng nhập sai 5 lần bị khóa 10 phút và tự mở khóa
 def test_login_locks_for_10_minutes_after_5_wrong_passwords_and_auto_unlocks():
+    # Kịch bản bất đồng bộ kiểm tra sai mật khẩu 4 lần trả 401, lần 5 khóa 403 trong 10 phút rồi tự mở.
     async def _run():
         user = _make_fake_user("Care@1234")
         row = _FakeRow(user)
@@ -188,6 +191,7 @@ def test_login_locks_for_10_minutes_after_5_wrong_passwords_and_auto_unlocks():
 
 # Kiểm thử đăng nhập đúng trước 5 lần sai sẽ đặt lại bộ đếm lỗi
 def test_login_resets_failed_attempts_on_success_before_5():
+    # Kịch bản bất đồng bộ kiểm tra đăng nhập thành công trước ngưỡng 5 lần sai sẽ đặt lại bộ đếm failed_login_attempts về 0.
     async def _run():
         user = _make_fake_user("Care@1234")
         row = _FakeRow(user)
@@ -225,6 +229,7 @@ def test_login_resets_failed_attempts_on_success_before_5():
 
 # Kiểm thử nhập sai OTP 5 lần bị khóa 10 phút và chặn gửi lại
 def test_otp_locks_for_10_minutes_after_5_wrong_attempts_and_blocks_resend():
+    # Kịch bản bất đồng bộ kiểm tra nhập sai OTP 5 lần bị khóa 429, chặn gửi lại 10 phút rồi mở khóa.
     async def _run():
         _clear_local_otp_state()
         phone = "+84912345679"

@@ -1,3 +1,4 @@
+// Tập hợp hook tải lịch sử nhịp tim, phân tích vận động trong ngày và hàm tính hình học biểu đồ sức khỏe.
 import { useEffect, useState } from 'react';
 import { vitalsApi } from '../../../../services/api';
 import type { AlgoSettings } from '../../../../store/useHealthStore';
@@ -85,17 +86,21 @@ export function useHeartRateTrendHistory(
 ): HrPoint[] {
   const [hrBars, setHrBars] = useState<HrPoint[]>([]);
 
+  // Tải lịch sử nhịp tim 12 giờ gần nhất khi đổi thiết bị đeo tay và hủy cập nhật nếu component đã unmount.
   useEffect(() => {
     let isMounted = true;
+    // Gọi API lấy tối đa 30 bản ghi nhịp tim theo mã vòng đeo tay rồi lọc mốc trong 12 giờ gần nhất.
     const fetchHistory = async () => {
       // 1 đồng hồ chỉ kết nối với 1 cụ. Nếu cụ chưa gán đồng hồ -> Không tải lịch sử của đồng hồ khác!
       if (!patientDevice) {
         if (isMounted) setHrBars([]);
         return;
       }
+      // Bọc toàn bộ luồng tải lịch sử nhịp tim để xóa sạch mảng biểu đồ khi lỗi mạng hoặc thiếu dữ liệu.
       try {
         const devId = patientDevice.deviceId || patientDevice.id || 'BLE_BAND_001';
         let resData: any[] = [];
+        // Bắt lỗi API getHistory theo mã vòng tay chính để chuyển sang thử fallback với thiết bị mặc định BLE_BAND_001.
         try {
           const res = await vitalsApi.getHistory(devId, 30);
           if (res.data && Array.isArray(res.data) && res.data.length > 0) {
@@ -103,6 +108,7 @@ export function useHeartRateTrendHistory(
           }
         } catch {}
         if (resData.length === 0 && devId !== 'BLE_BAND_001') {
+          // Bắt lỗi khi gọi API fallback BLE_BAND_001 nhằm tránh crash hook nếu cả hai nguồn lịch sử nhịp tim đều lỗi.
           try {
             const fallbackRes = await vitalsApi.getHistory('BLE_BAND_001', 30);
             if (fallbackRes.data && Array.isArray(fallbackRes.data)) {
@@ -246,13 +252,16 @@ export function useTodayActivityStats(
 ): TodayActivityStats {
   const [samples, setSamples] = useState<any[]>([]);
 
+  // Tải mẫu sinh hiệu trong ngày theo thiết bị đeo để thống kê tỷ lệ vận động và nghỉ ngơi.
   useEffect(() => {
     let isMounted = true;
+    // Lấy 120 bản ghi lịch sử từ vòng đeo tay và lọc giữ các mẫu phát sinh từ 0 giờ hôm nay.
     const fetchToday = async () => {
       if (!patientDevice) {
         if (isMounted) setSamples([]);
         return;
       }
+      // Bắt lỗi gọi API lấy 120 bản ghi hôm nay và đặt mảng mẫu về rỗng nếu kết nối thất bại.
       try {
         const devId = patientDevice.deviceId || patientDevice.id || 'BLE_BAND_001';
         const res = await vitalsApi.getHistory(devId, 120);
@@ -276,6 +285,7 @@ export function useTodayActivityStats(
     };
   }, [patientDevice?.deviceId, patientDevice?.id]);
 
+  // Nối thêm bản tin nhịp tim hoặc SpO2 realtime từ WebSocket vào danh sách mẫu hôm nay và giữ tối đa 240 mẫu.
   useEffect(() => {
     if (hasAnyData && (currentVitals?.heart_rate || currentVitals?.spo2)) {
       setSamples((prev) => [

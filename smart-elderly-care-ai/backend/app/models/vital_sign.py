@@ -1,3 +1,4 @@
+# Định nghĩa mô hình bảng TimescaleDB lưu chỉ số sinh hiệu theo thời gian và cảnh báo té ngã.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

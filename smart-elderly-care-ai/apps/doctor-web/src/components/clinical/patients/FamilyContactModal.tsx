@@ -1,3 +1,4 @@
+// Component modal hiển thị thông tin liên hệ khẩn cấp gia đình bệnh nhân và hỗ trợ sao chép nhanh số điện thoại.
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PhoneCall, X, CheckCircle2, Copy, Check, Watch } from 'lucide-react';
@@ -13,6 +14,7 @@ export interface FamilyContactModalProps {
 export const FamilyContactModal: React.FC<FamilyContactModalProps> = ({ patient, onClose }) => {
   const [copiedPhone, setCopiedPhone] = useState(false);
 
+  // Sao chép số điện thoại vào clipboard và bật phản hồi đã sao chép trong hai giây rồi tự tắt.
   const handleCopyPhone = (phone: string) => {
     if (!phone) return;
     navigator.clipboard?.writeText(phone);

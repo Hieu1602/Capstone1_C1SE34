@@ -18,8 +18,10 @@ interface DoctorAuthState {
 
 // Chuẩn hóa đường dẫn ảnh đại diện thành URL đầy đủ theo máy chủ API.
 const resolveWebAvatarUrl = (raw?: string | null): string | null => {
+  // Chặn giá trị đường dẫn ảnh đại diện rỗng hoặc không phải chuỗi ngay từ đầu để trả về null an toàn.
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
+  // Loại bỏ chuỗi đường dẫn ảnh chỉ chứa khoảng trắng sau khi trim để không ghép thành URL ảnh lỗi.
   if (!trimmed) return null;
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
     return trimmed;
@@ -35,6 +37,7 @@ export const getDoctorAvatarUri = (userAvatar?: string | null): string | null =>
   if (userAvatar !== undefined) {
     return resolveWebAvatarUrl(userAvatar);
   }
+  // Đọc và phân tích JSON hồ sơ tùy chỉnh trong localStorage để lấy avatar, tránh lỗi dữ liệu hỏng làm sập store.
   try {
     const saved = localStorage.getItem('seca_doctor_profile_custom');
     if (saved) {
@@ -54,8 +57,10 @@ let initialUser: DoctorUser | null = null;
 let initialAuth = false;
 
 if (savedUser && savedToken) {
+  // Khôi phục phiên đăng nhập bác sĩ từ localStorage khi khởi tạo và bắt lỗi JSON hỏng để không crash lúc tải trang.
   try {
     const parsed = JSON.parse(savedUser);
+    // Kiểm tra đúng vai trò doctor mới cho phép khôi phục phiên, ngược lại xóa sạch token và thông tin sai quyền.
     if (parsed.role === 'doctor') {
       initialUser = parsed;
       initialAuth = true;
@@ -86,6 +91,7 @@ export const useDoctorAuthStore = create<DoctorAuthState>((set) => ({
       const updatedUser = { ...state.user, ...partial };
       localStorage.setItem('seca_doctor_user', JSON.stringify(updatedUser));
       if ('avatar_url' in partial) {
+        // Đồng bộ avatar mới vào bộ nhớ tạm hồ sơ tùy chỉnh trong localStorage và bỏ qua lỗi nếu JSON cũ bị hỏng.
         try {
           const saved = localStorage.getItem('seca_doctor_profile_custom');
           if (saved) {
@@ -100,6 +106,7 @@ export const useDoctorAuthStore = create<DoctorAuthState>((set) => ({
 
   logout: () => {
     const currentUser = useDoctorAuthStore.getState().user;
+    // Ngắt kết nối WebSocket và xóa cache dữ liệu bác sĩ khi đăng xuất, bỏ qua lỗi phụ để luôn hoàn tất thoát phiên.
     try {
       doctorWebSocket.disconnect();
       useDoctorDataStore.getState().clearCache();

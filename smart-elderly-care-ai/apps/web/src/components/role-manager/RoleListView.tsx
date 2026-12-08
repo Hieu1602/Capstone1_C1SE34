@@ -1,3 +1,4 @@
+// Giao diện danh sách vai trò hệ thống kèm ô tìm kiếm, thống kê số thành viên thực tế và menu thao tác quản lý.
 import React from 'react';
 import {
   Shield,

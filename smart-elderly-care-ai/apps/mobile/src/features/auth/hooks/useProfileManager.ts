@@ -28,6 +28,7 @@ export const convertAssetToDataUri = async (
       ? asset.base64
       : `data:image/jpeg;base64,${asset.base64}`;
   }
+  // Đọc file ảnh từ URI qua fetch và FileReader để chuyển sang base64 Data URI, fallback về URI gốc khi lỗi
   try {
     const resp = await fetch(asset.uri);
     const blob = await resp.blob();
@@ -50,8 +51,10 @@ export const convertAssetToDataUri = async (
 
 /** Chuẩn hóa đường dẫn ảnh đại diện (giữ nguyên URL đầy đủ/data URI, ghép origin cho đường dẫn tương đối). */
 export const resolveAvatarUrl = (url: string | null | undefined): string | null => {
+  // Trả về null ngay khi đường dẫn avatar rỗng hoặc undefined để tránh ghép host tạo URL hỏng
   if (!url) return null;
   const trimmed = url.trim();
+  // Chặn chuỗi avatar chỉ chứa khoảng trắng và giữ nguyên nếu URL đã có giao thức hợp lệ
   if (!trimmed) return null;
   if (
     trimmed.startsWith('http://') ||
@@ -162,7 +165,9 @@ export function useProfileManager(navigation: any, route: any) {
 
   // Tải thông tin hồ sơ & tùy chọn cài đặt mới nhất từ `/users/me` khi mount
   useEffect(() => {
+    // Hàm bất đồng bộ gọi API /users/me để đồng bộ họ tên, SĐT, avatar và cài đặt cảnh báo vào state
     const fetchUserProfile = async () => {
+      // Gọi API /users/me tải hồ sơ mới nhất và bắt lỗi mạng hoặc 401/500 để giữ nguyên dữ liệu cache
       try {
         const res = await api.get('/users/me');
         if (res.data) {
@@ -229,6 +234,7 @@ export function useProfileManager(navigation: any, route: any) {
 
   /** Cập nhật họ tên mới lên backend và đồng bộ lại vào auth store. */
   const handleSaveName = async (newName: string): Promise<boolean> => {
+    // Cập nhật họ tên qua API updateMe, đồng bộ store và bắt lỗi server để ném thông báo dễ hiểu cho UI
     try {
       const res = await usersApi.updateMe({ full_name: newName });
       const savedName =
@@ -259,6 +265,7 @@ export function useProfileManager(navigation: any, route: any) {
 
   /** Cập nhật số điện thoại mới kèm mã xác thực OTP lên backend. */
   const handleSavePhone = async (newPhone: string, otpCode: string): Promise<boolean> => {
+    // Gửi số điện thoại mới kèm mã OTP lên API updateMe và bắt lỗi xác thực OTP hoặc trùng số
     try {
       const res = await usersApi.updateMe({ phone: newPhone, otp_code: otpCode });
       const savedPhone =
@@ -299,12 +306,14 @@ export function useProfileManager(navigation: any, route: any) {
 
   /** Chuyển ảnh đã chọn sang base64, cập nhật UI tức thì và upload lên server (có fallback `updateMe`). */
   const handleSaveAvatar = async (asset: ImagePicker.ImagePickerAsset) => {
+    // Chuyển ảnh đại diện sang base64, hiển thị lạc quan trên UI rồi upload server và bắt lỗi toàn quy trình
     try {
       const dataUri = await convertAssetToDataUri(asset);
       setAvatarUri(dataUri);
       setAvatar(dataUri);
 
       let uploadRes;
+      // Upload ảnh đại diện qua endpoint uploadAvatarBase64 và bắt lỗi để fallback sang gọi usersApi.updateMe
       try {
         uploadRes = await usersApi.uploadAvatarBase64(dataUri);
       } catch (uploadErr) {
@@ -312,6 +321,7 @@ export function useProfileManager(navigation: any, route: any) {
           '[ProfileScreen] uploadAvatarBase64 error, attempting updateMe fallback:',
           uploadErr,
         );
+        // Thử lưu avatar_url qua usersApi.updateMe khi endpoint upload chính lỗi và ghi cảnh báo nếu fallback tiếp tục thất bại
         try {
           uploadRes = await usersApi.updateMe({ avatar_url: dataUri });
         } catch (updateErr) {
@@ -338,8 +348,10 @@ export function useProfileManager(navigation: any, route: any) {
   /** Xin quyền máy ảnh, chụp ảnh vuông (1:1) và lưu làm ảnh đại diện. */
   const pickAvatarFromCamera = async () => {
     setAvatarPickerVisible(false);
+    // Xin quyền camera, mở trình chụp ảnh 1:1 và bắt lỗi phần cứng hoặc trình chọn ảnh bị hủy bất thường
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
+      // Chặn mở camera và hiển thị cảnh báo yêu cầu cấp quyền nếu người dùng từ chối truy cập máy ảnh
       if (!permission.granted) {
         Alert.alert(
           'Quyền bị từ chối',
@@ -368,9 +380,12 @@ export function useProfileManager(navigation: any, route: any) {
   /** Xin quyền thư viện ảnh (trên mobile), chọn ảnh và lưu làm ảnh đại diện. */
   const pickAvatarFromLibrary = async () => {
     setAvatarPickerVisible(false);
+    // Kiểm tra quyền thư viện ảnh trên mobile, mở bộ chọn ảnh và bắt lỗi thao tác chọn ảnh bị gián đoạn
     try {
+      // Chỉ xin quyền truy cập thư viện ảnh trên thiết bị di động, bỏ qua bước này khi chạy trên nền tảng web
       if (Platform.OS !== 'web') {
         const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        // Chặn mở bộ chọn ảnh và báo cảnh báo nếu người dùng từ chối cấp quyền truy cập thư viện ảnh
         if (!permission.granted) {
           Alert.alert(
             'Quyền bị từ chối',
@@ -428,6 +443,7 @@ export function useProfileManager(navigation: any, route: any) {
   /** Lưu cấu hình chế độ và mức cỡ chữ lên backend. */
   const saveFontPreferences = useCallback(
     async (mode: 'system' | 'custom', scale: number) => {
+      // Lưu tùy chọn chế độ và cỡ chữ lên server qua API, chỉ ghi cảnh báo log nếu đồng bộ thất bại
       try {
         await usersApi.updateFontPreferences(mode, scale);
       } catch (err) {
@@ -464,6 +480,7 @@ export function useProfileManager(navigation: any, route: any) {
     if (key === 'alert_sound_enabled') setAlertSoundEnabled(value);
     if (key === 'critical_alert_enabled') setCriticalAlertEnabled(value);
 
+    // Đồng bộ cài đặt bật/tắt thông báo lên server và ghi cảnh báo log nếu yêu cầu API gặp lỗi
     try {
       await usersApi.updateNotificationPreferences({ [key]: value });
     } catch (err) {
@@ -473,6 +490,7 @@ export function useProfileManager(navigation: any, route: any) {
 
   /** Mở trình quay số gọi cấp cứu y tế 115. */
   const callEmergencyService = async () => {
+    // Mở trình quay số gọi cấp cứu 115, hiện hộp thoại nhắc gọi trực tiếp nếu thiết bị không hỗ trợ
     try {
       await launchEmergencyCall();
     } catch (error) {
@@ -483,6 +501,7 @@ export function useProfileManager(navigation: any, route: any) {
 
   /** Mở trình quay số gọi tổng đài hỗ trợ kỹ thuật CSKH 24/7. */
   const callCustomerSupportService = async () => {
+    // Mở trình quay số gọi tổng đài hỗ trợ kỹ thuật và báo số hotline dự phòng nếu mở cuộc gọi lỗi
     try {
       await launchSupportCall('Hỗ trợ kết nối camera, vòng tay, hub AI');
     } catch (error) {

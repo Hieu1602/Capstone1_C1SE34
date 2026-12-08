@@ -140,6 +140,7 @@ export async function processAndUploadVital(raw: RawVitalInput, defaultDeviceId:
 export const startWearablePipeline = async (deviceId?: string) => {
   const targetId = deviceId || 'ble-smartband-001';
 
+  // Nhận chỉ số đo từ thiết bị đeo, chuẩn hóa dữ liệu sinh tồn và tải lên máy chủ theo deviceId
   const callback = async (m: Measurement) => {
     await processAndUploadVital({
       deviceId: targetId,

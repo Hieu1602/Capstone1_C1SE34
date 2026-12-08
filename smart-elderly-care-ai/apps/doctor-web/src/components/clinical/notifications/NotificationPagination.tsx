@@ -21,6 +21,7 @@ export const NotificationPagination: React.FC<NotificationPaginationProps> = ({
   totalCount,
   onPageChange,
 }) => {
+  // Ẩn thanh phân trang thông báo khi tổng số trang nhỏ hơn hoặc bằng một để giao diện gọn hơn.
   if (totalPages <= 1) return null;
 
   return (

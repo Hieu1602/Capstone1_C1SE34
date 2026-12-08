@@ -70,63 +70,31 @@ class Settings(BaseSettings):
     MQTT_TOPIC_TELEMETRY: str = "care/+/telemetry"
     MQTT_TOPIC_ALERT: str = "care/+/alert"
 
-    # ---- Cloud Object Storage (AWS S3 / MinIO) ----
-    MINIO_ENDPOINT: str = Field(
-        default="localhost:9000",
-        validation_alias=AliasChoices("AWS_S3_ENDPOINT", "MINIO_ENDPOINT", "S3_ENDPOINT"),
-    )
-    MINIO_ACCESS_KEY: str = Field(
-        default="minioadmin",
-        validation_alias=AliasChoices("AWS_ACCESS_KEY_ID", "MINIO_ACCESS_KEY", "S3_ACCESS_KEY"),
-    )
-    MINIO_SECRET_KEY: str = Field(
-        default="CHANGE_ME",
-        validation_alias=AliasChoices("AWS_SECRET_ACCESS_KEY", "MINIO_SECRET_KEY", "S3_SECRET_KEY"),
-    )
-    MINIO_BUCKET_INCIDENTS: str = Field(
-        default="incidents",
-        validation_alias=AliasChoices(
-            "AWS_S3_BUCKET_INCIDENTS", "MINIO_BUCKET_INCIDENTS", "AWS_S3_BUCKET", "S3_BUCKET_INCIDENTS"
-        ),
-    )
-    MINIO_SECURE: bool = Field(
-        default=False,
-        validation_alias=AliasChoices("AWS_S3_SECURE", "MINIO_SECURE", "S3_SECURE"),
-    )
-    MINIO_REGION: str = Field(
+    # ---- Cloud Object Storage (AWS S3) ----
+    AWS_S3_ENDPOINT: str = Field(
         default="",
-        validation_alias=AliasChoices("AWS_REGION", "MINIO_REGION", "AWS_DEFAULT_REGION", "S3_REGION"),
+        validation_alias=AliasChoices("AWS_S3_ENDPOINT", "S3_ENDPOINT"),
     )
-
-    # Thuộc tính trả về khóa truy cập MINIO_ACCESS_KEY tương thích với cấu hình AWS.
-    @property
-    def AWS_ACCESS_KEY_ID(self) -> str:
-        return self.MINIO_ACCESS_KEY
-
-    # Thuộc tính trả về khóa bí mật MINIO_SECRET_KEY tương thích với cấu hình AWS.
-    @property
-    def AWS_SECRET_ACCESS_KEY(self) -> str:
-        return self.MINIO_SECRET_KEY
-
-    # Thuộc tính trả về địa chỉ MINIO_ENDPOINT tương thích với cấu hình AWS S3.
-    @property
-    def AWS_S3_ENDPOINT(self) -> str:
-        return self.MINIO_ENDPOINT
-
-    # Thuộc tính trả về tên bucket sự cố MINIO_BUCKET_INCIDENTS cho cấu hình S3.
-    @property
-    def AWS_S3_BUCKET_INCIDENTS(self) -> str:
-        return self.MINIO_BUCKET_INCIDENTS
-
-    # Thuộc tính trả về cờ bảo mật MINIO_SECURE tương thích với cấu hình AWS S3.
-    @property
-    def AWS_S3_SECURE(self) -> bool:
-        return self.MINIO_SECURE
-
-    # Thuộc tính trả về vùng lưu trữ MINIO_REGION tương thích với cấu hình AWS.
-    @property
-    def AWS_REGION(self) -> str:
-        return self.MINIO_REGION
+    AWS_ACCESS_KEY_ID: str = Field(
+        default="",
+        validation_alias=AliasChoices("AWS_ACCESS_KEY_ID", "S3_ACCESS_KEY"),
+    )
+    AWS_SECRET_ACCESS_KEY: str = Field(
+        default="",
+        validation_alias=AliasChoices("AWS_SECRET_ACCESS_KEY", "S3_SECRET_KEY"),
+    )
+    AWS_S3_BUCKET_INCIDENTS: str = Field(
+        default="elderly-care-incidents-c1se34",
+        validation_alias=AliasChoices("AWS_S3_BUCKET_INCIDENTS", "AWS_S3_BUCKET", "S3_BUCKET_INCIDENTS"),
+    )
+    AWS_S3_SECURE: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("AWS_S3_SECURE", "S3_SECURE"),
+    )
+    AWS_REGION: str = Field(
+        default="ap-southeast-2",
+        validation_alias=AliasChoices("AWS_REGION", "AWS_DEFAULT_REGION", "S3_REGION"),
+    )
 
     # ---- Firebase FCM ----
     FCM_SERVICE_ACCOUNT_PATH: str = "config/firebase-service-account.json"

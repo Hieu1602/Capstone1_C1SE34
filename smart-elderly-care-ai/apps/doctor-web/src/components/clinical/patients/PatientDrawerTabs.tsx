@@ -1,3 +1,4 @@
+// Cung cấp thanh chuyển tab và nội dung đồ thị sinh hiệu, đơn thuốc, lịch khám trong ngăn kéo hồ sơ bệnh nhân.
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import {
   Activity,
@@ -138,6 +139,7 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
     computeVitalFilter('WEEK', getTodayYMD())
   );
   const activeFilter = vitalFilter || localFilter;
+  // Cập nhật bộ lọc sinh hiệu cục bộ và đồng bộ lên component cha khi người dùng đổi khoảng thời gian.
   const applyFilter = (next: VitalFilterState) => {
     setLocalFilter(next);
     onVitalFilterChange?.(next);
@@ -153,12 +155,14 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   const [savingThreshold, setSavingThreshold] = useState(false);
   const [thresholdMsg, setThresholdMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Đồng bộ lại ngưỡng nhịp tim và SpO₂ trong form khi đổi bệnh nhân hoặc ngưỡng ban đầu thay đổi.
   useEffect(() => {
     setHrHigh(initialHrHigh);
     setHrLow(initialHrLow);
     setSpo2Low(initialSpo2Low);
   }, [patientId, initialHrHigh, initialHrLow, initialSpo2Low]);
 
+  // Kiểm tra khoảng an toàn của ngưỡng nhịp tim, SpO₂ và gọi API lưu cấu hình cảnh báo cho bệnh nhân.
   const handleSaveThresholds = async () => {
     if (!patientId) return;
     if (hrLow < 40 || hrLow > 80) {
@@ -175,6 +179,7 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
     }
     setSavingThreshold(true);
     setThresholdMsg(null);
+    // Gọi API cập nhật ngưỡng y tế và bắt lỗi mạng hoặc server trả về để hiển thị thông báo tương ứng.
     try {
       await doctorApi.updateThresholds(patientId, {
         hr_threshold_high: hrHigh,
@@ -198,7 +203,9 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   );
   const popoverRef = useRef<HTMLDivElement>(null);
 
+  // Lắng nghe sự kiện nhấn chuột ngoài popover lịch khi đang mở để tự động đóng và gỡ listener khi unmount.
   useEffect(() => {
+    // Đóng popover chọn ngày hoặc tháng khi người dùng click ra ngoài vùng tham chiếu của bộ lọc lịch.
     const onOutside = (e: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
         setCalendarOpen(false);

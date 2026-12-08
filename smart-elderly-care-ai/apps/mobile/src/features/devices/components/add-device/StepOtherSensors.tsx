@@ -1,3 +1,4 @@
+// Component chọn các cảm biến IoT kết nối qua Edge Hub và nhập vị trí lắp đặt trong nhà.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +28,7 @@ export const StepOtherSensors: React.FC<StepOtherSensorsProps> = ({
   setOtherSensorLocation,
   onAddOtherSensor,
 }) => {
+  // Ẩn giao diện danh sách cảm biến Edge Hub khi luồng thêm thiết bị chưa ở bước OTHER_LIST.
   if (currentStep !== 'OTHER_LIST') return null;
 
   return (

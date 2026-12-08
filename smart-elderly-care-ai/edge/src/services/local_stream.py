@@ -77,6 +77,7 @@ class RTSPStreamer:
         """Đẩy một frame vào pipe FFmpeg."""
         proc = self._ffmpeg_proc
         if proc and proc.stdin:
+            # Bắt lỗi BrokenPipeError khi ghi frame vào pipe FFmpeg và tự động khởi động lại tiến trình RTSP nếu pipe đứt.
             try:
                 proc.stdin.write(frame.tobytes())
             except BrokenPipeError:
@@ -90,11 +91,13 @@ class RTSPStreamer:
         if proc:
             stdin = proc.stdin
             if stdin:
+                # Đóng stdin của FFmpeg một cách an toàn và bỏ qua ngoại lệ nếu pipe đã đóng trước khi terminate tiến trình.
                 try:
                     stdin.close()
                 except Exception:
                     pass
             proc.terminate()
+            # Chờ FFmpeg thoát tối đa 5 giây khi dừng stream và cưỡng bức kill tiến trình nếu bị treo.
             try:
                 proc.wait(timeout=5)
             except Exception:
@@ -135,6 +138,7 @@ class WebRTCStreamer:
 
     async def start(self) -> None:
         """Khởi động HTTP signaling server."""
+        # Bắt ImportError khi thiếu thư viện aiortc hoặc aiohttp để vô hiệu hóa WebRTC an toàn thay vì làm sập server.
         try:
             from aiohttp import web  # type: ignore
             from aiortc import RTCPeerConnection, RTCSessionDescription  # type: ignore
@@ -145,6 +149,7 @@ class WebRTCStreamer:
 
         from aiohttp import web
 
+        # Xử lý HTTP POST /offer nhận SDP từ client để thiết lập kết nối WebRTC ngang hàng và trả về SDP answer.
         async def offer_handler(request):
             params = await request.json()
             offer = RTCSessionDescription(
@@ -153,6 +158,7 @@ class WebRTCStreamer:
             pc = RTCPeerConnection()
             self._peer_connections.add(pc)
 
+            # Theo dõi trạng thái kết nối WebRTC để gỡ bỏ và đóng peer connection khi phiên bị lỗi hoặc đã ngắt.
             @pc.on("connectionstatechange")
             async def on_state_change():
                 if pc.connectionState in ("failed", "closed"):

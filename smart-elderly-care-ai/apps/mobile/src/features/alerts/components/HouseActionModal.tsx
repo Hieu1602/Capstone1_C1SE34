@@ -1,3 +1,4 @@
+// Modal xác nhận chấp nhận hoặc từ chối lời mời tham gia nhà và phê duyệt yêu cầu gia nhập từ thành viên
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

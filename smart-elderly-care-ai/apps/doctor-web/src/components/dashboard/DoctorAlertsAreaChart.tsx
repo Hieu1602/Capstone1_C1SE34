@@ -64,6 +64,7 @@ const SERIES_CONFIG: SeriesConfig[] = [
 
 // Tooltip tùy chỉnh hiển thị số lượng cảnh báo theo loại trên biểu đồ miền.
 const CustomAreaTooltip = ({ active, payload, label }: any) => {
+  // Ẩn tooltip biểu đồ cảnh báo khi không hover hoặc chưa có dữ liệu thống kê tại ngày được trỏ.
   if (!active || !payload || !payload.length) return null;
   const data = payload[0]?.payload as AlertDayStat;
   const fall = data?.fall ?? 0;
@@ -153,6 +154,7 @@ export const DoctorAlertsAreaChart: React.FC<DoctorAlertsAreaChartProps> = ({
     return { year: now.getFullYear(), month: now.getMonth() };
   })();
 
+  // Bật tắt hiển thị từng chuỗi cảnh báo trên biểu đồ nhưng chặn tắt đường cuối cùng để tránh biểu đồ trống.
   const toggleSeries = (key: SeriesKey) => {
     setVisibleSeries((prev) => {
       const activeCount = Object.values(prev).filter(Boolean).length;

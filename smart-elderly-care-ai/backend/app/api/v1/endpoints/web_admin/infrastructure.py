@@ -2,7 +2,7 @@
 """
 infrastructure.py – Phân hệ 4: Quản lý hạ tầng (Infrastructure Management).
 Chức năng:
-- Quản lý máy chủ và các dịch vụ backend (FastAPI, Redis, PostgreSQL, MQTT, MinIO).
+- Quản lý máy chủ và các dịch vụ backend (FastAPI, Redis, PostgreSQL, MQTT, AWS S3).
 - Quản lý cơ sở dữ liệu: Theo dõi tình trạng lưu trữ, dung lượng và hoạt động truy xuất dữ liệu thực tế.
 - Sao lưu và khôi phục dữ liệu: Tạo và phục hồi bản sao lưu snapshot khi xảy ra sự cố.
 - Quản lý cấu hình kỹ thuật: Cấu hình thông số vận hành, cổng kết nối và các quy tắc môi trường.
@@ -43,6 +43,7 @@ async def get_database_status(db: AsyncSession = Depends(get_db)) -> Dict[str, A
     db_port = parsed_db.port or 5432
     db_name_fallback = parsed_db.path.lstrip("/") or "elderly_care"
 
+    # Truy vấn dung lượng, số kết nối và thống kê bản ghi PostgreSQL, trả trạng thái ERROR nếu mất kết nối CSDL
     try:
         size_res = await db.execute(
             text("SELECT current_database(), pg_size_pretty(pg_database_size(current_database()));")
@@ -157,6 +158,7 @@ async def restore_from_backup(
 ) -> Dict[str, Any]:
     """Khôi phục CSDL từ bản sao lưu đã chọn khi xảy ra sự cố."""
     backup_id = payload.get("backup_id", "backup_latest")
+    # Ghi nhận sự kiện khôi phục dữ liệu vào bảng nhật ký kiểm toán và bỏ qua lỗi nếu bảng chưa sẵn sàng
     try:
         await db.execute(
             text("""
@@ -248,6 +250,7 @@ async def get_system_logs(
     Truy xuất nhật ký kiểm toán thực tế từ bảng audit_logs trong Database.
     Trả về danh sách rỗng nếu chưa có nhật ký nào phát sinh (Zero Fake Data).
     """
+    # Truy vấn và lọc nhật ký kiểm toán từ CSDL theo mức độ, trả về danh sách rỗng nếu truy vấn lỗi
     try:
         query_sql = "SELECT id, timestamp, event, user_name, ip_address, severity, details FROM audit_logs"
         params: Dict[str, Any] = {"limit": limit}

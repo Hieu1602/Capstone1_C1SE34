@@ -1,3 +1,4 @@
+// Quản lý gọi cấp cứu SOS, xin quyền gọi điện Android, chặn bác sĩ gọi SOS và mở đường dây nóng hỗ trợ
 import { Linking, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { emergencyApi } from './api';
 import { useAuthStore } from '../store/useAuthStore';
@@ -20,6 +21,7 @@ export const EMERGENCY_TEST_PHONE = '0898230852';
 /** Xin quyền CALL_PHONE trên Android để tự động gọi trực tiếp (ACTION_CALL) khi hết đếm ngược SOS. */
 export async function requestEmergencyCallPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') return false;
+  // Kiểm tra và xin quyền CALL_PHONE trên Android để gọi khẩn cấp, trả về false nếu từ chối hoặc lỗi
   try {
     const already = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CALL_PHONE);
     if (already) return true;
@@ -45,6 +47,7 @@ export async function dialEmergencyNumber(phone = EMERGENCY_TEST_PHONE): Promise
     return;
   }
   if (Platform.OS === 'android' && NativeModules.NativeNotificationModule?.placeEmergencyCall) {
+    // Thử gọi khẩn cấp trực tiếp qua module native Android và fallback sang Linking mở trình quay số khi lỗi
     try {
       await requestEmergencyCallPermission();
       const mode = await NativeModules.NativeNotificationModule.placeEmergencyCall(phone);

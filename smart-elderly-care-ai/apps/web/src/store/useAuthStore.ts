@@ -19,8 +19,10 @@ let initialUser: User | null = null;
 let initialAuth = false;
 
 if (savedUser && savedToken) {
+  // Parse dữ liệu người dùng lưu sẵn trong localStorage và bắt lỗi JSON hỏng để tránh crash khi khởi tạo store.
   try {
     const parsed = JSON.parse(savedUser);
+    // Chỉ khôi phục phiên đăng nhập từ localStorage nếu vai trò là admin, ngược lại xóa sạch token trái phép.
     if (parsed.role === 'admin') {
       initialUser = parsed;
       initialAuth = true;

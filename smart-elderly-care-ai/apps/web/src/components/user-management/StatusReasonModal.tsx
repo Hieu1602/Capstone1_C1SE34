@@ -21,6 +21,7 @@ export const StatusReasonModal: React.FC<StatusReasonModalProps> = ({
   onClose,
   onConfirm,
 }) => {
+  // Ẩn modal nhập lý do khóa hoặc mở khóa tài khoản khi chưa có tài khoản mục tiêu được truyền vào.
   if (!user) return null;
   const isLocked = user.status === 'locked_admin' || !user.is_active;
 

@@ -93,6 +93,7 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
   sirenActive: false,
 
   fetchNotifications: async () => {
+    // Tải song song danh sách sự cố và thông báo lịch khám để tránh bị trôi tin, bắt lỗi mạng trả về null
     try {
       // Thông báo lịch khám được tải riêng: nhà có nhiều nhắc thuốc/cảnh báo sẽ đẩy chúng ra khỏi 100 bản ghi mới nhất
       const [res, aptRes] = await Promise.all([
@@ -183,6 +184,7 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
 
     // 2. Đồng bộ ngầm xuống backend
     if (localOnly) return;
+    // Gửi xác nhận đã xử lý sự cố lên server và chỉ ghi cảnh báo nếu lỗi mạng để giữ trạng thái optimistic
     try {
       await incidentsApi.acknowledge(incidentId, note);
     } catch (e) {
@@ -257,6 +259,7 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
   setSirenActive: (active: boolean) => {
     set({ sirenActive: active });
     if (!active) {
+      // Tắt ngay chuông báo động và rung điện thoại khi xác nhận xử lý, bỏ qua lỗi nếu service thông báo chưa sẵn sàng
       try {
         const { notificationService } = require('../services/notificationService');
         notificationService.stopEmergencyAlarm();

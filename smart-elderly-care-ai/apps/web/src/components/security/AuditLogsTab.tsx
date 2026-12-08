@@ -1,3 +1,4 @@
+// Tab hiển thị và lọc nhật ký kiểm tra bảo mật theo từ khóa, đối tượng, hành động và mức độ nghiêm trọng.
 import React from 'react';
 import { Filter, Search } from 'lucide-react';
 import { SecurityAuditLog } from '../../types';

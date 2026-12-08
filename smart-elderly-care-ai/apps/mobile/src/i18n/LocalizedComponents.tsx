@@ -1,3 +1,4 @@
+// Cung cấp các component Text, TextInput, Alert tự động dịch đa ngôn ngữ và co giãn cỡ chữ theo thiết lập giao diện.
 import React from 'react';
 import {
   Alert as NativeAlert,
