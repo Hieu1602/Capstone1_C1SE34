@@ -58,7 +58,7 @@ import math
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Union, List, Any
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_admin, get_current_user
 from app.core.config import settings
 from app.core.audit import record_audit_log
 from app.core.database import get_db
@@ -220,7 +220,7 @@ async def list_users(
     include_elderly: bool = Query(default=True, description="Hiển thị cả người cao tuổi trong danh sách"),
     refresh: bool = Query(default=False, description="Bỏ qua cache và tải dữ liệu mới nhất từ DB"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """
     1. Tra cứu người dùng có phân trang và bộ lọc chuyên sâu (dành cho Admin):
@@ -448,7 +448,7 @@ async def list_users(
 async def create_user_by_admin(
     user_in: dict = Body(...),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """Admin tạo tài khoản người dùng hoặc hồ sơ người cao tuổi mới trực tiếp."""
     from app.schemas.user import UserCreate
@@ -1346,7 +1346,7 @@ async def get_my_login_history(
 async def preview_dormant_users(
     level: str = Query("3m", description="Mức ngủ đông: 3m (> 3 tháng), 6m (> 6 tháng), 1y (> 1 năm)"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """
     3. Bộ lọc tài khoản ngủ đông (Preview):
@@ -1412,7 +1412,7 @@ async def preview_dormant_users(
 async def execute_dormant_batch_action(
     payload: DormantBatchActionIn,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """
     3. Thực hiện hành động hàng loạt (Nhắc nhở, Khóa, Xóa) có xác nhận 2 bước.
@@ -1525,7 +1525,7 @@ async def dissolve_or_transfer_house(
     house_id: str,
     payload: dict = Body(default={}),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """
     4. Xử lý Nhà hoang:
@@ -1672,7 +1672,7 @@ async def dissolve_or_transfer_house(
 async def get_user_terminals_by_admin(
     user_id: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """5. Xem danh sách thiết bị đang đăng nhập của một tài khoản cụ thể."""
     from uuid import UUID
@@ -1694,7 +1694,7 @@ async def revoke_user_terminal_by_admin(
     terminal_id: str,
     payload: dict = Body(default={}),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """5. Thu hồi quyền một thiết bị đầu cuối cụ thể."""
     from uuid import UUID
@@ -1736,7 +1736,7 @@ async def logout_all_devices_by_admin(
     user_id: str,
     payload: dict = Body(default={}),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """5. Đăng xuất tất cả thiết bị (thu hồi token và gửi thông báo)."""
     from uuid import UUID
@@ -1792,7 +1792,7 @@ async def update_user_status_by_admin(
     user_id: str,
     payload: UserStatusUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """
     2. Khóa / Mở khóa tài khoản:
@@ -1888,7 +1888,7 @@ async def update_user_by_admin(
     user_id: str,
     update_data: dict = Body(...),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """Admin cập nhật thông tin, vai trò hoặc mật khẩu tài khoản."""
     from uuid import UUID
@@ -1992,7 +1992,7 @@ async def delete_user_by_admin(
     user_id: str,
     reason: Optional[str] = Query(default=None, description="Lý do xóa tài khoản"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin),
 ):
     """
     7. Ràng buộc bắt buộc khi xóa tài khoản:

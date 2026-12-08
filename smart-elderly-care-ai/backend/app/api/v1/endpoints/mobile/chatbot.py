@@ -25,10 +25,13 @@ Endpoints:
 """
 
 import io
+import json
 import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
+
+from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +96,7 @@ class ChatRequest(BaseModel):
     house_id: Optional[UUID] = Field(None, description="Context căn nhà liên quan")
     model_name: Optional[str] = Field("SmartCare Flash 1", description="Tên mô hình AI hiển thị")
     context_window: Optional[int] = Field(8, description="Số tin nhắn gần nhất đưa vào ngữ cảnh")
+    stream: bool = Field(False, description="Bật SSE streaming token đầu tiên")
 
 
 class ChatResponse(BaseModel):
@@ -322,6 +326,35 @@ async def chat(
         await db.commit()
 
         suggested = res.get("suggested_questions") or (SUGGESTED_QUESTIONS_EN if language == "en" else SUGGESTED_QUESTIONS_VI)
+        want_stream = request.stream or "text/event-stream" in http_request.headers.get("accept", "").lower()
+        if want_stream:
+            answer_text = res.get("answer", "")
+            async def _sse_gen():
+                words = answer_text.split(" ")
+                chunk_size = 8
+                for i in range(0, max(1, len(words)), chunk_size):
+                    piece = " ".join(words[i:i + chunk_size])
+                    if i + chunk_size < len(words):
+                        piece += " "
+                    yield f"data: {json.dumps({'type': 'token', 'text': piece}, ensure_ascii=False)}\n\n"
+                done_payload = {
+                    "type": "done",
+                    "status": "success",
+                    "question": request.message,
+                    "answer": answer_text,
+                    "sources": res.get("sources", []),
+                    "engine": res.get("engine", ""),
+                    "timestamp": res.get("timestamp", ""),
+                    "vitals_snapshot": res.get("vitals_snapshot"),
+                    "disclaimer": res.get("disclaimer"),
+                    "session_id": str(session.id),
+                    "suggested_questions": suggested,
+                    "triage_level": res.get("triage_level", "GREEN"),
+                    "is_emergency": res.get("is_emergency", False),
+                    "suggested_actions": res.get("suggested_actions", []),
+                }
+                yield f"data: {json.dumps(done_payload, ensure_ascii=False)}\n\n"
+            return StreamingResponse(_sse_gen(), media_type="text/event-stream")
 
         return ChatResponse(
             status="success",
