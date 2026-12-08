@@ -17,7 +17,7 @@ import {
   TelemetryPoint,
   TIME_RANGE_OPTIONS,
   TimeRange,
-} from './telemetryUtils';
+} from '../../utils/telemetryUtils';
 
 interface TelemetryChartCardProps {
   telemetryData: TelemetryPoint[];

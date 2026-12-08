@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Device, DeviceConfig } from '../types';
 import { devicesApi } from '../services/api';
-import { DEFAULT_CONFIG, DeviceFormConfig } from '../components/device-monitoring/deviceMeta';
+import { DEFAULT_CONFIG, DeviceFormConfig } from '../utils/deviceMeta';
 import { DeviceCard } from '../components/device-monitoring/DeviceCard';
 import { DeviceConfigModal } from '../components/device-monitoring/DeviceConfigModal';
 

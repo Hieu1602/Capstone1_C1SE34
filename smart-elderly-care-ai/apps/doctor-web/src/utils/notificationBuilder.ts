@@ -1,7 +1,7 @@
 // src/utils/notificationBuilder.ts
 // Helpers chuẩn hóa, phân nhóm và chuyển đổi thông báo lâm sàng cho Bác sĩ
 
-import { UnifiedNotification } from '../components/clinical/NotificationDetailModal';
+import { UnifiedNotification } from '../components/clinical/notifications/NotificationDetailModal';
 import { cleanNotificationText } from './notificationSync';
 import { appointmentDeepLink, extractAppointmentId, isAppointmentOverdue } from './appointmentHelpers';
 import type { Incident, AppointmentItem, DoctorPatientCard, SystemNotification } from '../types';

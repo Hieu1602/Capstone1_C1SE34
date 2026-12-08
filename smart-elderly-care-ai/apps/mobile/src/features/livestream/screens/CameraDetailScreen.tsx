@@ -40,8 +40,8 @@ import {
     useCameraSpeakerVolumeStore,
 } from "../../../store/useCameraSpeakerVolumeStore";
 import { devicesApi } from "../../../services/deviceService";
-import { StepCameraRtspConfig } from "../../dashboard/components/add-device/StepCameraRtspConfig";
-import { DeleteDeviceConfirmModal } from "../../dashboard/components/devices/DeleteDeviceConfirmModal";
+import { StepCameraRtspConfig } from "../../devices/components/add-device/StepCameraRtspConfig";
+import { DeleteDeviceConfirmModal } from "../../devices/components/devices/DeleteDeviceConfirmModal";
 import QuickActionBar from "../components/QuickActionBar";
 import FunctionGrid from "../components/FunctionGrid";
 import CameraControlPanel, {

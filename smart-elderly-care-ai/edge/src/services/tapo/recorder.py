@@ -1,0 +1,212 @@
+"""recorder.py – Ghi và dọn dẹp bản ghi MP4 từ luồng RTSP qua FFmpeg."""
+
+import asyncio
+import logging
+import os
+from pathlib import Path
+import re
+import time
+
+LOG = logging.getLogger(__name__)
+
+
+class Recorder:
+    """FFmpeg sao chép video RTSP sang MP4, không encode lại, không cần GPU."""
+    def __init__(self, url: str, directory: Path):
+        """Chuẩn bị bộ ghi RTSP và thư mục lưu MP4.
+
+        Args:
+            url: URL RTSP riêng tư của camera.
+            directory: Thư mục lưu MP4.
+
+        Returns:
+            Không có. Tác động: tạo thư mục nếu chưa tồn tại.
+        """
+        self.url, self.directory = url, directory
+        directory.mkdir(parents=True, exist_ok=True)
+        # Giữ tác vụ để chặn ghi chồng và hủy khi dịch vụ dừng.
+        self.task = None
+        self.error = None
+        # Tên bản ghi đang xử lý; chỉ tệp hoàn tất mới được liệt kê.
+        self.active = None
+        self.process = None
+        self.stopping = False
+        self.cleanup_task = None
+
+    def cleanup_old_recordings(self, retention_hours: float | None = None, max_bytes: int | None = None) -> int:
+        """Xóa các bản ghi MP4 cũ hơn retention_hours hoặc khi tổng dung lượng vượt max_bytes.
+
+        Args:
+            retention_hours: Giờ lưu tối đa trước khi xóa (mặc định CAMERA_RETENTION_HOURS hoặc 48h).
+            max_bytes: Giới hạn dung lượng byte (mặc định MAX_RECORDING_STORAGE_GB hoặc 5GB).
+
+        Returns:
+            Số file đã xóa.
+        """
+        if retention_hours is None:
+            retention_hours = float(os.getenv("CAMERA_RETENTION_HOURS", "48"))
+        if max_bytes is None:
+            max_bytes = int(os.getenv("MAX_RECORDING_STORAGE_GB", "5")) * 1024 * 1024 * 1024
+
+        deleted_count = 0
+        cutoff = time.time() - (retention_hours * 3600)
+        try:
+            mp4_files = [p for p in self.directory.glob("*.mp4") if p.is_file() and p.name != self.active]
+            mp4_files.sort(key=lambda p: p.stat().st_mtime)
+
+            remaining = []
+            for path in mp4_files:
+                try:
+                    if path.stat().st_mtime < cutoff:
+                        path.unlink(missing_ok=True)
+                        deleted_count += 1
+                        LOG.info("Dọn dẹp bản ghi camera hết hạn: %s", path.name)
+                    else:
+                        remaining.append(path)
+                except OSError:
+                    continue
+
+            total_size = sum(p.stat().st_size for p in remaining if p.is_file())
+            for path in remaining:
+                if total_size <= max_bytes:
+                    break
+                try:
+                    size = path.stat().st_size
+                    path.unlink(missing_ok=True)
+                    total_size -= size
+                    deleted_count += 1
+                    LOG.info("Dọn dẹp bản ghi cũ do dung lượng vượt ngưỡng: %s", path.name)
+                except OSError:
+                    continue
+        except Exception as exc:
+            LOG.error("Lỗi dọn dẹp bản ghi camera: %s", exc)
+        return deleted_count
+
+    # Vòng lặp bất đồng bộ định kỳ gọi dọn dẹp các bản ghi video cũ.
+    async def _cleanup_loop(self, interval_seconds: float = 1800):
+        while True:
+            try:
+                await asyncio.to_thread(self.cleanup_old_recordings)
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                LOG.error("Lỗi trong vòng lặp dọn dẹp bản ghi: %s", e)
+            try:
+                await asyncio.sleep(interval_seconds)
+            except asyncio.CancelledError:
+                break
+
+    # Khởi chạy tác vụ nền dọn dẹp bản ghi cũ nếu chưa có tác vụ chạy.
+    def start_cleanup(self, interval_seconds: float = 1800):
+        if self.cleanup_task and not self.cleanup_task.done():
+            return
+        self.cleanup_task = asyncio.create_task(self._cleanup_loop(interval_seconds))
+
+    def start(self, seconds: int, url: str | None = None) -> str:
+        """Bắt đầu ghi nếu không có bản ghi khác đang chạy.
+
+        Args:
+            seconds: Thời lượng ghi theo giây.
+            url: URL RTSP tùy chọn (nếu có nguồn động).
+
+        Returns:
+            Tên MP4. Tác động: tạo asyncio task; báo 409 nếu đang ghi.
+        """
+        if self.task and not self.task.done():
+            raise web.HTTPConflict(text="Một bản ghi đang chạy")
+        name = f"{uuid.uuid4().hex}.mp4"
+        self.error = None
+        self.active = name
+        target_url = url or self.url
+        self.task = asyncio.create_task(self._record(name, seconds, target_url))
+        return name
+
+    async def _record(self, name: str, seconds: int, url: str | None = None):
+        # File tạm không được liệt kê/tải xuống cho tới khi MP4 hoàn tất.
+        """Chạy FFmpeg sao chép video, chỉ công bố MP4 khi hoàn tất.
+
+        Args:
+            name: Tên MP4 được tạo cho tác vụ.
+            seconds: Thời lượng ghi theo giây.
+            url: URL RTSP của luồng camera.
+
+        Returns:
+            Không có. Tác động: tạo tiến trình/tệp; dọn tiến trình và tệp tạm cả khi hủy.
+        """
+        target_url = url or self.url
+        if not target_url:
+            self.error = "Chưa có nguồn URL camera để ghi hình"
+            return
+        temporary = self.directory / (name + ".part")
+        process = None
+        self.stopping = False
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-rtsp_transport", "tcp", "-timeout", "5000000", "-i", target_url,
+                "-t", str(seconds), "-map", "0:v:0", "-an", "-c:v", "copy",
+                "-movflags", "+faststart", "-f", "mp4", "-y", str(temporary),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            )
+            self.process = process
+            code = await asyncio.wait_for(process.wait(), seconds + 20)
+            ok = (code == 0 or self.stopping) and temporary.exists() and temporary.stat().st_size > 0
+            if not ok:
+                raise RuntimeError("record failed")
+            temporary.replace(self.directory / name)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Không trả stderr vì FFmpeg có thể ghi URL/credential vào đó.
+            self.error = "Ghi hình thất bại; kiểm tra RTSP, kết nối và dung lượng ổ đĩa"
+            LOG.warning(self.error)
+        finally:
+            if process and process.returncode is None:
+                process.kill()
+                await process.wait()
+            self.process = None
+            self.stopping = False
+            temporary.unlink(missing_ok=True)
+            self.active = None
+
+    async def stop(self) -> str | None:
+        """Dừng bản ghi đang chạy (gửi 'q' qua stdin để FFmpeg hoàn tất file MP4) và trả tên tệp."""
+        if not self.task or self.task.done():
+            return None
+        name = self.active
+        self.stopping = True
+        if self.process and self.process.returncode is None:
+            if self.process.stdin:
+                try:
+                    self.process.stdin.write(b"q\n")
+                    await self.process.stdin.drain()
+                    self.process.stdin.close()
+                except Exception:
+                    pass
+            else:
+                try:
+                    self.process.send_signal(signal.SIGINT)
+                except ProcessLookupError:
+                    pass
+        try:
+            await asyncio.wait_for(self.task, timeout=15)
+        except asyncio.TimeoutError:
+            if self.process and self.process.returncode is None:
+                self.process.kill()
+                await self.process.wait()
+        return name if name and (self.directory / name).is_file() else None
+
+    async def close(self):
+        """Hủy và chờ tác vụ ghi và dọn dẹp hiện tại khi đóng dịch vụ.
+
+        Returns:
+            Không có. Tác động: dọn task và tài nguyên FFmpeg.
+        """
+        if self.cleanup_task and not self.cleanup_task.done():
+            self.cleanup_task.cancel()
+            await asyncio.gather(self.cleanup_task, return_exceptions=True)
+        if self.task and not self.task.done():
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+

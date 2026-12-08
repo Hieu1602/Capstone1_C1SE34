@@ -26,9 +26,9 @@ import {
   isNotificationReadInSet,
   applyAcknowledgeToItem,
 } from '../utils/notificationBuilder';
-import { NotificationDetailModal, UnifiedNotification } from '../components/clinical/NotificationDetailModal';
-import { NotificationRow } from '../components/clinical/NotificationRow';
-import { NotificationPagination } from '../components/clinical/NotificationPagination';
+import { NotificationDetailModal, UnifiedNotification } from '../components/clinical/notifications/NotificationDetailModal';
+import { NotificationRow } from '../components/clinical/notifications/NotificationRow';
+import { NotificationPagination } from '../components/clinical/notifications/NotificationPagination';
 import type { Incident } from '../types';
 import { Bell, CheckCheck, RefreshCw, Search, ShieldAlert, Inbox, X } from 'lucide-react';
 

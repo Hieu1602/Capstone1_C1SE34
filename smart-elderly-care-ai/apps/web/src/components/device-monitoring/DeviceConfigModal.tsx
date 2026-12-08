@@ -1,7 +1,7 @@
 import React from 'react';
 import { Activity, Info, Sliders, X } from 'lucide-react';
 import { Device } from '../../types';
-import { DeviceFormConfig } from './deviceMeta';
+import { DeviceFormConfig } from '../../utils/deviceMeta';
 
 interface DeviceConfigModalProps {
   isOpen: boolean;

@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useVitalStore } from '../../../store/useVitalStore';
 import { householdApi } from '../../../services/api';
-import { HouseJoinCodeModal } from '../../dashboard/components/house';
+import { HouseJoinCodeModal } from '../../house/components/house';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';

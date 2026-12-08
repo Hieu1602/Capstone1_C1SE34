@@ -33,7 +33,7 @@ const SAMPLE_APT = {
 // ============================================================================
 
 test('T1-F07-01 CancelAppointmentModal hook count & order identical across closed and open renders', () => {
-  const file = p('components/clinical/CancelAppointmentModal.tsx');
+  const file = p('components/clinical/appointments/CancelAppointmentModal.tsx');
   const closed = renderWithHookCounter(file, 'CancelAppointmentModal', {
     isOpen: false,
     appointment: null,
@@ -58,14 +58,14 @@ test('T1-F07-01 CancelAppointmentModal hook count & order identical across close
 });
 
 test('T1-F07-02 CancelAppointmentModal quick reason chip populates and submits trimmed text', () => {
-  const { code } = parseTsAst(p('components/clinical/CancelAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/CancelAppointmentModal.tsx'));
   assert.match(code, /Bệnh nhân \/ Gia đình xin hoãn/);
   assert.match(code, /handleSelectChip/);
   assert.match(code, /await onConfirm\(appointment\.id,\s*(trimmed|finalReason)/);
 });
 
 test('T1-F07-03 CancelAppointmentModal validates custom reason >= 3 chars before submit', () => {
-  const { code } = parseTsAst(p('components/clinical/CancelAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/CancelAppointmentModal.tsx'));
   assert.match(code, /\.trim\(\)/);
   assert.match(code, /length\s*<\s*3|length\s*>=\s*3/);
 });
@@ -77,7 +77,7 @@ test('T1-F07-04 AppointmentsPage handleConfirmCancel calls cancelAppointment and
 });
 
 test('T1-F07-05 CancelAppointmentModal resets reason & error state when reopened for new appointment', () => {
-  const { ts, sf } = parseTsAst(p('components/clinical/CancelAppointmentModal.tsx'));
+  const { ts, sf } = parseTsAst(p('components/clinical/appointments/CancelAppointmentModal.tsx'));
   const effects = findNodes(
     sf,
     (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'useEffect'
@@ -88,7 +88,7 @@ test('T1-F07-05 CancelAppointmentModal resets reason & error state when reopened
 });
 
 test('T2-F07-01 CancelAppointmentModal blocks empty/whitespace/<3 char reason without silent fallback', () => {
-  const { code } = parseTsAst(p('components/clinical/CancelAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/CancelAppointmentModal.tsx'));
   assert.equal(
     /reason\.trim\(\)\s*\|\|\s*['"]Thay đổi lịch khám từ Bác sĩ['"]/.test(code),
     false,
@@ -98,7 +98,7 @@ test('T2-F07-01 CancelAppointmentModal blocks empty/whitespace/<3 char reason wi
 });
 
 test('T2-F07-02 CancelAppointmentModal keeps modal open and shows inline error when onConfirm rejects', () => {
-  const { ts, sf, code } = parseTsAst(p('components/clinical/CancelAppointmentModal.tsx'));
+  const { ts, sf, code } = parseTsAst(p('components/clinical/appointments/CancelAppointmentModal.tsx'));
   const handleSubmit = findNodes(
     sf,
     (n) => ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === 'handleSubmit'
@@ -122,7 +122,7 @@ test('T2-F07-03 AppointmentsPage handleConfirmCancel rethrows API errors so moda
 });
 
 test('T2-F07-04 CancelAppointmentModal prevents double-submit while isSubmitting is true', () => {
-  const { ts, sf } = parseTsAst(p('components/clinical/CancelAppointmentModal.tsx'));
+  const { ts, sf } = parseTsAst(p('components/clinical/appointments/CancelAppointmentModal.tsx'));
   const handleSubmit = findNodes(
     sf,
     (n) => ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === 'handleSubmit'
@@ -133,7 +133,7 @@ test('T2-F07-04 CancelAppointmentModal prevents double-submit while isSubmitting
 });
 
 test('T2-F07-05 CancelAppointmentModal renders null safely when isOpen=true and appointment=null', () => {
-  const file = p('components/clinical/CancelAppointmentModal.tsx');
+  const file = p('components/clinical/appointments/CancelAppointmentModal.tsx');
   const res = renderWithHookCounter(file, 'CancelAppointmentModal', {
     isOpen: true,
     appointment: null,
@@ -165,7 +165,7 @@ test('T1-F08-02 dateFilter formatYMD converts UTC ISO timestamp to UTC+7 local d
 });
 
 test('T1-F08-03 AppointmentWeekStrip toLocalIsoDate uses local UTC+7 calendar date', () => {
-  const { code } = parseTsAst(p('components/clinical/AppointmentWeekStrip.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/AppointmentWeekStrip.tsx'));
   assert.match(code, /toLocalYMD/);
   const mod = transpileAndLoad(p('utils/dateFilter.ts'));
   assert.equal(mod.toLocalYMD(new Date('2026-11-21T23:30:00Z')), '2026-11-22');
@@ -226,7 +226,7 @@ test('T2-F08-02 dateFilter formatYMD keeps 23:59:59+07:00 (16:59:59Z) on same lo
 });
 
 test('T2-F08-03 AppointmentWeekStrip and navbarNotifications have zero toISOString().slice(0,10)', () => {
-  for (const rel of ['components/clinical/AppointmentWeekStrip.tsx', 'components/layout/navbarNotifications.ts', 'pages/DashboardPage.tsx']) {
+  for (const rel of ['components/clinical/appointments/AppointmentWeekStrip.tsx', 'components/layout/navbarNotifications.ts', 'pages/DashboardPage.tsx']) {
     const { code } = parseTsAst(p(rel));
     assert.equal(/\.toISOString\(\)\.slice\(\s*0\s*,\s*10\s*\)/.test(code), false, `${rel} must not use .toISOString().slice(0, 10)`);
   }
@@ -239,7 +239,7 @@ test('T2-F08-04 dateFilter handles leap day 2028-02-29 and year rollover in UTC+
 });
 
 test('T2-F08-05 AppointmentsPage and DashboardPage guard invalid scheduled_at date strings safely', () => {
-  for (const rel of ['pages/AppointmentsPage.tsx', 'components/clinical/AppointmentWeekStrip.tsx']) {
+  for (const rel of ['pages/AppointmentsPage.tsx', 'components/clinical/appointments/AppointmentWeekStrip.tsx']) {
     const { code } = parseTsAst(p(rel));
     assert.match(code, /isNaN\(|try\s*\{/);
   }
@@ -250,26 +250,26 @@ test('T2-F08-05 AppointmentsPage and DashboardPage guard invalid scheduled_at da
 // ============================================================================
 
 test('T1-F09-01 NewAppointmentModal defaults to 09:00 on selected empty day', () => {
-  const { code } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   const { code: helperCode } = parseTsAst(p('utils/appointmentHelpers.ts'));
   assert.match(`${code}\n${helperCode}`, /9,\s*0|09:00|setHours\(9/);
 });
 
 test('T1-F09-02 NewAppointmentModal computes next non-overlapping free slot from existing appointments', () => {
-  const { code } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   assert.match(code, /duration_minutes|appointments/, 'Must inspect existing appointments/durations to suggest non-overlapping slot');
   assert.equal(/d\.setHours\(9,\s*0,\s*0,\s*0\);\s*\}\s*const pad/.test(code), false, 'Must not unconditionally hardcode 09:00 ignoring existing appointments');
 });
 
 test('T1-F09-03 NewAppointmentModal sends selected duration_minutes on createAppointment', () => {
-  const { code } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   assert.match(code, /durationMinutes|setDurationMinutes/);
   assert.equal(/duration_minutes:\s*30\b/.test(code), false, 'createAppointment must not hardcode duration_minutes: 30');
   assert.match(code, /createAppointment\(\{[\s\S]*?duration_minutes:/);
 });
 
 test('T1-F09-04 NewAppointmentModal sends duration_minutes on updateAppointment', () => {
-  const { ts, sf } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { ts, sf } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   const updateCalls = findNodes(
     sf,
     (n) => ts.isCallExpression(n) && n.expression.getText(sf).endsWith('updateAppointment')
@@ -279,24 +279,24 @@ test('T1-F09-04 NewAppointmentModal sends duration_minutes on updateAppointment'
 });
 
 test('T1-F09-05 NewAppointmentModal supports TELEHEALTH visit type', () => {
-  const { code } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   assert.match(code, /TELEHEALTH/);
 });
 
 test('T2-F09-01 NewAppointmentModal free slot finder advances past consecutive overlapping blocks', () => {
-  const { code } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   const { code: helperCode } = parseTsAst(p('utils/appointmentHelpers.ts'));
   assert.match(`${code}\n${helperCode}`, /while\s*\(|some\(/, 'Expected interval overlap loop/check when computing free slot');
 });
 
 test('T2-F09-02 NewAppointmentModal free slot finder ignores CANCELLED appointments', () => {
-  const { code } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   const { code: helperCode } = parseTsAst(p('utils/appointmentHelpers.ts'));
   assert.match(`${code}\n${helperCode}`, /CANCELLED|UPCOMING|isUpcomingAppointmentStatus/);
 });
 
 test('T2-F09-03 NewAppointmentModal validates scheduledAt before calling toISOString', () => {
-  const { ts, sf } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { ts, sf } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   const handleSubmit = findNodes(
     sf,
     (n) => ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === 'handleSubmit'
@@ -307,7 +307,7 @@ test('T2-F09-03 NewAppointmentModal validates scheduledAt before calling toISOSt
 });
 
 test('T2-F09-04 NewAppointmentModal syncs patientId via useEffect when patients or initialPatientId changes', () => {
-  const { ts, sf } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { ts, sf } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   const effects = findNodes(
     sf,
     (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'useEffect'
@@ -316,7 +316,7 @@ test('T2-F09-04 NewAppointmentModal syncs patientId via useEffect when patients 
 });
 
 test('T2-F09-05 NewAppointmentModal sorts store.appointments chronologically after updateAppointment', () => {
-  const { ts, sf } = parseTsAst(p('components/clinical/NewAppointmentModal.tsx'));
+  const { ts, sf } = parseTsAst(p('components/clinical/appointments/NewAppointmentModal.tsx'));
   const handleSubmit = findNodes(
     sf,
     (n) => ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === 'handleSubmit'
@@ -332,7 +332,7 @@ test('T2-F09-05 NewAppointmentModal sorts store.appointments chronologically aft
 // ============================================================================
 
 test('T1-F10-01 AppointmentWeekStrip tracks UPCOMING and COMPLETED flags per day', () => {
-  const { code } = parseTsAst(p('components/clinical/AppointmentWeekStrip.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/AppointmentWeekStrip.tsx'));
   assert.match(code, /hasUpcoming/);
   assert.match(code, /hasCompleted/);
 });
@@ -349,7 +349,7 @@ test('T1-F10-03 PatientsPage reads ?id= deep-link and selects patient drawer', (
 });
 
 test('T1-F10-04 DayAppointmentsModal, AppointmentsPage, and PatientDrawerTabs sort appointments chronologically', () => {
-  for (const rel of ['components/dashboard/DayAppointmentsModal.tsx', 'pages/AppointmentsPage.tsx', 'components/clinical/PatientDrawerTabs.tsx']) {
+  for (const rel of ['components/dashboard/DayAppointmentsModal.tsx', 'pages/AppointmentsPage.tsx', 'components/clinical/patients/PatientDrawerTabs.tsx']) {
     const { code } = parseTsAst(p(rel));
     assert.match(code, /\.sort\(/, `${rel} must sort appointments chronologically`);
   }
@@ -361,7 +361,7 @@ test('T1-F10-05 AppointmentsPage supports Vietnamese diacritic-insensitive searc
 });
 
 test('T2-F10-01 AppointmentWeekStrip excludes CANCELLED appointments from day flags/dots', () => {
-  const { ts, sf } = parseTsAst(p('components/clinical/AppointmentWeekStrip.tsx'));
+  const { ts, sf } = parseTsAst(p('components/clinical/appointments/AppointmentWeekStrip.tsx'));
   const fn = findNodes(
     sf,
     (n) => ts.isFunctionDeclaration(n) && n.name && n.name.text === 'getDayAppointmentFlags'
@@ -372,7 +372,7 @@ test('T2-F10-01 AppointmentWeekStrip excludes CANCELLED appointments from day fl
 });
 
 test('T2-F10-02 AppointmentWeekStrip does not force today active when selectedDateStr === null', () => {
-  const { code } = parseTsAst(p('components/clinical/AppointmentWeekStrip.tsx'));
+  const { code } = parseTsAst(p('components/clinical/appointments/AppointmentWeekStrip.tsx'));
   assert.equal(
     /selectedDateStr\s*===\s*d\.isoDate\s*\|\|\s*\(\s*selectedDateStr\s*===\s*null\s*&&\s*d\.isToday\s*\)/.test(code),
     false,
@@ -404,7 +404,7 @@ test('T2-F10-05 DayAppointmentsModal & AppointmentCard render accurate visit_typ
   });
   assert.equal(dayRes.html.includes('Khám tại nhà'), false, 'CLINIC appointment with exam_type must NOT render Khám tại nhà');
 
-  const cardCancelled = renderWithHookCounter(p('components/clinical/AppointmentCard.tsx'), 'AppointmentCard', {
+  const cardCancelled = renderWithHookCounter(p('components/clinical/appointments/AppointmentCard.tsx'), 'AppointmentCard', {
     apt: { ...SAMPLE_APT, status: 'CANCELLED', cancellation_reason: 'Bệnh nhân đi vắng' },
     onBroadcastReminder: () => {},
     onReschedule: () => {},
@@ -413,7 +413,7 @@ test('T2-F10-05 DayAppointmentsModal & AppointmentCard render accurate visit_typ
   });
   assert.ok(cardCancelled.html.includes('Bệnh nhân đi vắng'), 'Cancelled AppointmentCard must render cancellation_reason');
 
-  const cardTelehealth = renderWithHookCounter(p('components/clinical/AppointmentCard.tsx'), 'AppointmentCard', {
+  const cardTelehealth = renderWithHookCounter(p('components/clinical/appointments/AppointmentCard.tsx'), 'AppointmentCard', {
     apt: { ...SAMPLE_APT, visit_type: 'TELEHEALTH' },
     onBroadcastReminder: () => {},
     onReschedule: () => {},
@@ -577,8 +577,8 @@ test('T2-F11-05 Doctor Web AppointmentItem type includes TELEHEALTH and duration
 test('Doctor Web requires is_online for Ổn định status/filter and shows Ngoại tuyến when offline', () => {
   const pageCode = parseTsAst(p('pages/PatientsPage.tsx')).code;
   const statusCode = parseTsAst(p('utils/patientStatus.ts')).code;
-  const cardCode = parseTsAst(p('components/clinical/PatientCard.tsx')).code;
-  const headerCode = parseTsAst(p('components/clinical/PatientDrawerHeader.tsx')).code;
+  const cardCode = parseTsAst(p('components/clinical/patients/PatientCard.tsx')).code;
+  const headerCode = parseTsAst(p('components/clinical/patients/PatientDrawerHeader.tsx')).code;
   const tableCode = parseTsAst(p('components/dashboard/DoctorPatientTable.tsx')).code;
   assert.match(statusCode, /isAtRisk[\s\S]*?p\.is_online/);
   assert.match(pageCode, /online\s*=\s*patients\.filter\(\(p\)\s*=>\s*p\.is_online\)/);

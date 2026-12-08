@@ -5,7 +5,7 @@ import { Megaphone, X, ChevronRight } from 'lucide-react';
 import { systemNotificationsApi } from '../../services/api';
 import { doctorWebSocket } from '../../services/websocket';
 import type { SystemNotification } from '../../types';
-import { NotificationDetailModal, UnifiedNotification } from '../clinical/NotificationDetailModal';
+import { NotificationDetailModal, UnifiedNotification } from '../clinical/notifications/NotificationDetailModal';
 
 // Banner chạy chữ hiển thị thông báo phát sóng từ quản trị viên cho bác sĩ.
 export const AdminMarqueeBanner: React.FC = () => {
