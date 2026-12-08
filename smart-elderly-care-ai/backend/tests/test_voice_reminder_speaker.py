@@ -19,13 +19,16 @@ from app.services.scheduler.voice_reminder_scheduler import (
 )
 
 
+# Bộ kiểm thử đơn vị cho việc tạo câu nhắc giọng nói thông minh
 class SmartPhrasingTests(unittest.TestCase):
+    # Kiểm thử chia nhỏ văn bản TTS không vượt quá độ dài tối đa
     def test_split_tts_chunks_respects_max_len(self):
         long_text = "Chào buổi sáng cụ Nguyễn Văn A. " * 10
         chunks = camera_speaker._split_tts_chunks(long_text, max_len=120)
         self.assertTrue(len(chunks) >= 2)
         self.assertTrue(all(len(c) <= 120 for c in chunks))
 
+    # Kiểm thử tạo câu nhắc uống nhiều thuốc gộp tự nhiên lần đầu
     def test_build_medication_reminder_groups_meds_naturally(self):
         text = camera_speaker.build_medication_reminder_text(
             medications=[
@@ -43,6 +46,7 @@ class SmartPhrasingTests(unittest.TestCase):
         self.assertIn("Amlodipine 5mg, liều 1 viên, sau khi ăn", text)
         self.assertIn("Metformin 500mg, liều 1 viên", text)
 
+    # Kiểm thử tạo câu nhắc lại nhẹ nhàng khi uống thuốc lần hai
     def test_build_medication_repeat_message(self):
         text = camera_speaker.build_medication_reminder_text(
             medications=[{"name": "Panadol", "dose": "1 viên", "instructions": ""}],
@@ -54,6 +58,7 @@ class SmartPhrasingTests(unittest.TestCase):
         self.assertIn("Nhắc lại nhẹ cho cụ bà Trần Thị Bình", text)
         self.assertIn("12 giờ 30 phút", text)
 
+    # Kiểm thử tạo câu nhắc uống nước và lịch hẹn khám bệnh
     def test_build_hydration_and_appointment_messages(self):
         hyd = camera_speaker.build_hydration_reminder_text(
             "10:30", amount="250ml", note="nước ấm", patient_name="Lan", gender="FEMALE"
@@ -74,6 +79,7 @@ class SmartPhrasingTests(unittest.TestCase):
         self.assertIn("cụ ông Minh", apt)
         self.assertIn("Bác sĩ Hùng", apt)
 
+    # Kiểm thử xác định giờ yên tĩnh và tính số phút đã trôi qua
     def test_quiet_hours_and_minutes_since(self):
         vn_tz = timezone(timedelta(hours=7))
         self.assertTrue(_is_quiet_hours(datetime(2026, 11, 25, 22, 30, tzinfo=vn_tz)))
@@ -82,7 +88,9 @@ class SmartPhrasingTests(unittest.TestCase):
         self.assertEqual(_minutes_since(datetime(2026, 11, 25, 8, 16, tzinfo=vn_tz), "08:00"), 16)
 
 
+# Bộ kiểm thử bất đồng bộ cho chức năng phát âm thanh ra camera
 class CameraSpeakerPlaybackTests(unittest.IsolatedAsyncioTestCase):
+    # Kiểm thử bỏ qua phát âm thanh khi camera tắt đàm thoại hai chiều
     async def test_speak_to_camera_skips_when_two_way_audio_disabled(self):
         dev = SimpleNamespace(
             id=uuid4(),
@@ -91,6 +99,7 @@ class CameraSpeakerPlaybackTests(unittest.IsolatedAsyncioTestCase):
         res = await camera_speaker.speak_to_camera(dev, "Xin chào")
         self.assertTrue(res["skipped"])
 
+    # Kiểm thử bỏ qua phát âm thanh khi camera đang chế độ ngủ riêng tư
     async def test_speak_to_camera_skips_when_privacy_sleep(self):
         dev = SimpleNamespace(
             id=uuid4(),
@@ -99,6 +108,7 @@ class CameraSpeakerPlaybackTests(unittest.IsolatedAsyncioTestCase):
         res = await camera_speaker.speak_to_camera(dev, "Xin chào", force=False)
         self.assertTrue(res["skipped"])
 
+    # Kiểm thử gửi phát âm thanh tới camera Tapo có hỗ trợ đàm thoại
     async def test_speak_to_camera_posts_audio_to_tapo_camera(self):
         dev = SimpleNamespace(
             id=uuid4(),
@@ -130,13 +140,16 @@ class CameraSpeakerPlaybackTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(call_kwargs["json"]["tapo_src"].startswith("tapo://admin:"))
 
 
+# Bộ kiểm thử dịch vụ lập lịch phát nhắc nhở bằng giọng nói
 class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
+    # Kiểm thử bộ lập lịch bỏ qua phát nhắc nhở trong giờ yên tĩnh
     async def test_scheduler_skips_quiet_hours(self):
         svc = VoiceReminderSchedulerService()
         vn_tz = timezone(timedelta(hours=7))
         count = await svc.process_due_voice_reminders(now_vn=datetime(2026, 11, 25, 23, 0, tzinfo=vn_tz))
         self.assertEqual(count, 0)
 
+    # Kiểm thử lập lịch phát gộp thuốc và nhắc lại sau 15 phút
     async def test_scheduler_speaks_grouped_meds_and_repeats_after_15m(self):
         svc = VoiceReminderSchedulerService()
         vn_tz = timezone(timedelta(hours=7))
@@ -215,6 +228,7 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c3, 1)
             self.assertIn("Nhắc lại nhẹ", spoken_texts[1])
 
+    # Kiểm thử bộ lập lịch bỏ qua liều thuốc đã đánh dấu đã uống
     async def test_scheduler_skips_already_taken_dose(self):
         svc = VoiceReminderSchedulerService()
         vn_tz = timezone(timedelta(hours=7))
@@ -258,6 +272,7 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(count, 0)
             spk.assert_not_awaited()
 
+    # Kiểm thử phát nhắc nhở thủ công và uống nước lưu trong Redis
     async def test_scheduler_speaks_redis_only_manual_and_hydration(self):
         svc = VoiceReminderSchedulerService()
         vn_tz = timezone(timedelta(hours=7))
@@ -292,7 +307,9 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(spk.await_count, 2)
 
 
+# Bộ kiểm thử endpoint API phát giọng nói camera dùng FastAPI
 class SpeakEndpointTests(unittest.IsolatedAsyncioTestCase):
+    # Khởi tạo FastAPI test app, mock quyền thiết bị và HTTP client bất đồng bộ.
     async def asyncSetUp(self):
         self.app = FastAPI()
         self.app.include_router(camera.router, prefix="/camera")
@@ -302,13 +319,16 @@ class SpeakEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.app.dependency_overrides[camera.viewer] = lambda: (self.user, (self.device, self.permissions))
         self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
 
+    # Đóng HTTP client bất đồng bộ sau khi kết thúc mỗi test case.
     async def asyncTearDown(self):
         await self.http.aclose()
 
+    # Kiểm tra API phát giọng nói trả về 403 khi thiếu quyền quản lý thiết bị.
     async def test_speak_requires_manage_permission(self):
         res = await self.http.post("/camera/speaker/speak", json={"text": "Cụ ơi uống thuốc"})
         self.assertEqual(res.status_code, 403)
 
+    # Kiểm tra API phát giọng nói gọi hàm nói đúng âm lượng khi đủ quyền.
     async def test_speak_succeeds_with_manage_permission(self):
         self.permissions["can_manage_devices"] = True
         with patch("app.services.camera_speaker.speak_to_camera", new=AsyncMock(return_value={"ok": True, "dst": "tapo_intercom"})) as spk:
@@ -317,6 +337,7 @@ class SpeakEndpointTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(res.json()["ok"])
             self.assertEqual(spk.call_args.kwargs["volume"], 65)
 
+    # Kiểm tra API đọc và cập nhật âm lượng loa theo quyền quản lý thiết bị.
     async def test_speaker_volume_get_and_put(self):
         self.device.config = SimpleNamespace(extra_settings={"speaker_volume": 70})
         get_res = await self.http.get("/camera/speaker/volume")

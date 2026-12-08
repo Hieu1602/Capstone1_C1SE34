@@ -61,6 +61,7 @@ interface NotificationDetailModalProps {
   onRespondInvite?: (incident: Incident, action: 'accept' | 'reject') => Promise<void>;
 }
 
+// Hộp thoại xem chi tiết thông báo lâm sàng, xác nhận đã đọc và phản hồi lời mời.
 export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = ({
   isOpen,
   notif,

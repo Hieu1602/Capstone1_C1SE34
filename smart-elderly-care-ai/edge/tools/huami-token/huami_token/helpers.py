@@ -17,12 +17,14 @@ def encode_uint32(value: int) -> bytes:
     )
 
 
+# Mã hóa dữ liệu byte bằng thuật toán AES-CBC với đệm chuẩn PKCS7
 def zepp_encrypt_payload(data: bytes, key: bytes, iv: bytes) -> bytes:
     cipher = AES.new(key, AES.MODE_CBC, iv=iv)
     encrypted = cipher.encrypt(pad(data, AES.block_size))
     return encrypted
 
 
+# Giải mã dữ liệu AES-CBC và loại bỏ phần đệm để lấy byte gốc
 def zepp_decrypt_payload(encrypted: bytes, key: bytes, iv: bytes) -> bytes:
     cipher = AES.new(key, AES.MODE_CBC, iv=iv)
     decrypted = unpad(cipher.decrypt(encrypted), AES.block_size)

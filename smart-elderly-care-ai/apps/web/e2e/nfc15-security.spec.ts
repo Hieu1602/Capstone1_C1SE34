@@ -42,10 +42,12 @@ type SummarySheetRow = {
 let adminToken = '';
 let userToken = '';
 
+// Mã hóa các ký tự đặc biệt HTML thành chuỗi thực thể an toàn.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Thêm hoặc cập nhật dòng kết quả kiểm thử NFC15 vào tệp JSON và Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -77,12 +79,14 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Chụp ảnh màn hình trang hiện tại và đính kèm vào báo cáo Playwright.
 async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const png = await page.screenshot({ path: path.join(SHOT_DIR, filename), fullPage: false });
   await testInfo.attach(filename, { body: png, contentType: 'image/png' });
 }
 
+// Mở trang đăng nhập quản trị web và thực hiện đăng nhập bằng tài khoản admin.
 async function loginWebAdmin(page: Page) {
   await page.setViewportSize({ width: 1366, height: 840 });
   await page.goto(`${WEB_ADMIN_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 25_000 });

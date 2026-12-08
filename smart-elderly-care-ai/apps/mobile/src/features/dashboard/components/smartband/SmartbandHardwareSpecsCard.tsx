@@ -15,6 +15,7 @@ interface SmartbandHardwareSpecsCardProps {
   isDarkMode?: boolean;
 }
 
+// Thẻ hiển thị thông số kỹ thuật phần cứng vòng tay và nút cài đặt thuật toán.
 export const SmartbandHardwareSpecsCard: React.FC<SmartbandHardwareSpecsCardProps> = ({
   algoSettings,
   onNavigateAlgoConfig,

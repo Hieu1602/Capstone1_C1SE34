@@ -35,16 +35,19 @@ type SummarySheetRow = {
   comments: string;
 };
 
+// Thoát các ký tự HTML đặc biệt để hiển thị chuỗi an toàn trong báo cáo.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Trả về CSS màu nền và chữ cho trạng thái Pass, Partial hoặc thất bại.
 function badgeStyle(status: string): string {
   if (status === 'Pass') return 'background:#dcfce7;color:#166534';
   if (status.includes('Partial')) return 'background:#fef3c7;color:#92400e';
   return 'background:#fee2e2;color:#991b1b';
 }
 
+// Cập nhật hoặc thêm dòng kết quả kiểm thử vào tệp JSON và báo cáo Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -76,6 +79,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Mở ứng dụng mobile web, đăng nhập nếu cần rồi chuyển sang tab trợ lý AI.
 async function openMobileAssistant(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(MOBILE_WEB_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -118,6 +122,7 @@ async function openMobileAssistant(page: Page) {
   await page.getByPlaceholder('Hỏi SmartCare AI...').waitFor({ timeout: 15_000 });
 }
 
+// Nhấn nút tạo cuộc trò chuyện mới trên giao diện trợ lý nếu đang hiển thị.
 async function startFreshChat(page: Page) {
   const newChatBtn = page.getByLabel('Cuộc trò chuyện mới');
   if (await newChatBtn.isVisible().catch(() => false)) {
@@ -126,6 +131,7 @@ async function startFreshChat(page: Page) {
   }
 }
 
+// Gửi tin nhắn tới trợ lý AI và đợi phản hồi từ endpoint chatbot/chat.
 async function sendChatMessage(page: Page, text: string) {
   const input = page.getByPlaceholder('Hỏi SmartCare AI...');
   await input.fill(text);
@@ -145,6 +151,7 @@ async function sendChatMessage(page: Page, text: string) {
   return { status: res.status(), headers: res.headers(), body };
 }
 
+// Chụp ảnh màn hình hiện tại lưu ra tệp và đính kèm vào báo cáo Playwright.
 async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const png = await page.screenshot({ path: path.join(SHOT_DIR, filename), fullPage: false });

@@ -6,10 +6,12 @@ import boto3
 from botocore.config import Config
 
 
+# Lấy tên bucket S3 lưu trữ video sự cố từ biến môi trường.
 def bucket():
     return os.getenv("VIDEO_S3_BUCKET", "elderly-care-incidents-c1se34")
 
 
+# Tạo và cache đối tượng S3 client với cấu hình timeout và thử lại.
 @lru_cache(maxsize=1)
 def client():
     region = os.getenv("VIDEO_S3_REGION", "ap-southeast-2")

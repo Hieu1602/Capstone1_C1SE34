@@ -13,6 +13,7 @@ from app.crud.crud_house import crud_house
 from app.schemas.device import DeviceConfigBase, DeviceConfigUpdate, DeviceCreate
 
 
+# Kiểm tra đăng ký thiết bị đầu tiên tự tạo nhà và gán quyền chủ.
 def test_first_device_creates_house_and_owner_membership():
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
@@ -33,6 +34,7 @@ def test_first_device_creates_house_and_owner_membership():
     assert create_device.await_args.kwargs["owner_id"] == user.id
 
 
+# Kiểm tra thành viên thiếu quyền bị chặn 403 khi gắn thiết bị vào nhà khác.
 def test_member_without_permission_cannot_claim_another_house():
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=uuid4())
@@ -51,6 +53,7 @@ def test_member_without_permission_cannot_claim_another_house():
     create_device.assert_not_awaited()
 
 
+# Kiểm tra quét lại thiết bị đã có trong cùng nhà trả lỗi xung đột 409.
 def test_rescan_device_in_same_house_raises_conflict():
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
@@ -84,6 +87,7 @@ def test_rescan_device_in_same_house_raises_conflict():
     update_device.assert_not_awaited()
 
 
+# Kiểm tra quét thiết bị thuộc nhà khác báo lỗi xung đột 409 kèm tên nhà.
 def test_scan_device_belonging_to_another_house_raises_conflict():
     user = SimpleNamespace(id=uuid4(), role="member")
     my_house = SimpleNamespace(id=uuid4(), owner_id=user.id)

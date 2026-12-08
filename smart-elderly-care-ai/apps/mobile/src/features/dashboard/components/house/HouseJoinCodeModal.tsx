@@ -29,6 +29,7 @@ interface HouseJoinCodeModalProps {
   };
 }
 
+// Modal nhập hoặc dán mã mời để tham gia vào một ngôi nhà.
 export const HouseJoinCodeModal: React.FC<HouseJoinCodeModalProps> = ({
   visible,
   onClose,

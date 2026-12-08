@@ -5,6 +5,7 @@ import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import type { Incident } from '../../../store/useAlertStore';
 
+// Nạp react-native-video chỉ trên bản build native (không dùng trong web hoặc Expo Go)
 let Video: any = null;
 const isExpoGo =
   Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
@@ -14,6 +15,9 @@ if (Platform.OS !== 'web' && !isExpoGo) {
   try { Video = require('react-native-video').default; } catch {}
 }
 
+/**
+ * Trình xem bằng chứng sự cố hỗ trợ chuyển đổi giữa ảnh nhận diện AI và video clip.
+ */
 interface IncidentEvidenceViewerProps {
   incident: Incident;
   viewMode: 'ai_box' | 'video';
@@ -25,6 +29,7 @@ interface IncidentEvidenceViewerProps {
   colors: any;
 }
 
+// Component xem ảnh chụp hoặc video bằng chứng của sự cố cảnh báo
 export const IncidentEvidenceViewer: React.FC<IncidentEvidenceViewerProps> = ({
   incident,
   viewMode,
@@ -66,6 +71,7 @@ export const IncidentEvidenceViewer: React.FC<IncidentEvidenceViewerProps> = ({
       })}
     </View>
 
+    {/* Hiển thị ảnh AI hoặc trình phát video tùy theo nền tảng (Web / Native / Expo Go WebView) */}
     {viewMode === 'ai_box' ? (
       evidenceImg ? (
         <View style={[styles.evidenceCard, { backgroundColor: '#0B0F19', borderColor: colors.border }]}>

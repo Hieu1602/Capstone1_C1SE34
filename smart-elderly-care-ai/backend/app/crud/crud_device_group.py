@@ -35,8 +35,10 @@ def _map_to_group_out(g: DeviceGroup) -> DeviceGroupOut:
     )
 
 
+# Lớp CRUD quản lý nhóm thiết bị trong nhà thông minh
 class CRUDDeviceGroup:
 
+    # Truy vấn nhóm thiết bị theo ID kèm danh sách thiết bị liên kết
     async def get_by_id(self, db: AsyncSession, id: UUID) -> Optional[DeviceGroup]:
         result = await db.execute(
             select(DeviceGroup)

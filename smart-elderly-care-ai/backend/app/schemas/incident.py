@@ -9,6 +9,7 @@ from typing import Optional
 from pydantic import BaseModel
 
 
+# Schema Pydantic trả về thông tin chi tiết sự cố và cảnh báo.
 class IncidentOut(BaseModel):
     id: uuid.UUID
     device_id: uuid.UUID
@@ -36,5 +37,6 @@ class IncidentOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# Schema Pydantic chứa ghi chú tùy chọn khi xác nhận xử lý sự cố.
 class IncidentAck(BaseModel):
     notes: Optional[str] = None

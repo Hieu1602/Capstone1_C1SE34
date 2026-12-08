@@ -8,6 +8,7 @@ from huami_token.models import Device
 from huami_token.zepp import ZeppClient, ZeppSession
 
 
+# Hàm phụ trợ tạo ZeppSession đã điền sẵn token giả lập phục vụ unit test
 def _make_logged_in_session() -> ZeppSession:
     session = ZeppSession(username="test@test.com", password="pass")
     session._access_token = "acc"
@@ -18,7 +19,9 @@ def _make_logged_in_session() -> ZeppSession:
     return session
 
 
+# Lớp kiểm thử đơn vị chức năng lấy danh sách thiết bị của ZeppClient
 class TestGetDevices:
+    # Kiểm thử get_devices phân tích đúng thông tin thiết bị từ phản hồi JSON giả lập
     @patch("huami_token.zepp.requests.get")
     def test_get_devices(self, mock_get: MagicMock) -> None:
         resp = MagicMock()
@@ -49,6 +52,7 @@ class TestGetDevices:
         assert devices[0].auth_key == "deadbeef"
         assert devices[1].active is False
 
+    # Kiểm thử get_devices ném ngoại lệ DeviceError khi danh sách thiết bị trả về rỗng
     @patch("huami_token.zepp.requests.get")
     def test_get_devices_empty(self, mock_get: MagicMock) -> None:
         resp = MagicMock()
@@ -61,7 +65,9 @@ class TestGetDevices:
             client.get_devices()
 
 
+# Lớp kiểm thử đơn vị chức năng tải dữ liệu GPS của ZeppClient
 class TestDownloadGps:
+    # Kiểm thử download_gps bằng cách giả lập phản hồi metadata và luồng tải tệp GPS
     @patch("huami_token.zepp.requests.get")
     def test_download_gps(self, mock_get: MagicMock, tmp_path: MagicMock) -> None:
         # Mock the metadata response for each file type

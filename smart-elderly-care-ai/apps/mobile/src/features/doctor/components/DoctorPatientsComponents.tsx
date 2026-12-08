@@ -49,6 +49,7 @@ export interface DoctorPatientsHeaderProps {
   searchInputRef?: RefObject<any>;
 }
 
+// Thanh tiêu đề quản lý bệnh nhân kèm ô tìm kiếm và bộ lọc trạng thái.
 export const DoctorPatientsHeader: React.FC<DoctorPatientsHeaderProps> = ({
   insets,
   totalPatients,
@@ -289,6 +290,7 @@ export interface DoctorPatientCardProps {
   colors: any;
 }
 
+// Thẻ thông tin bệnh nhân hiển thị trạng thái, chỉ số sinh hiệu và các nút thao tác.
 export const DoctorPatientCard: React.FC<DoctorPatientCardProps> = ({
   patient,
   onViewDetail,

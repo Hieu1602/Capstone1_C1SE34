@@ -14,6 +14,7 @@ export interface ConfirmActionModalProps {
   onDiscard?: () => void;
 }
 
+// Hộp thoại xác nhận thao tác lưu, hủy hoặc bỏ qua thay đổi
 export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
   isOpen,
   type = 'save',

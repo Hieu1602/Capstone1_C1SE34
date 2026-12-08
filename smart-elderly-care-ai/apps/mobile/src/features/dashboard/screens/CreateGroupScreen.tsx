@@ -17,6 +17,7 @@ import { createThemeStyles, useTheme } from '../../../store/useThemeStore';
 type GroupStep = 'SELECT' | 'REVIEW' | 'CONFIRM' | 'SUCCESS';
 type GroupDeviceFilter = 'Tất cả' | 'Camera' | 'Đồng hồ';
 
+// Màn hình nhiều bước để tạo nhóm và gán các thiết bị IoT vào nhóm.
 export default function CreateGroupScreen({ navigation }: any) {
   const { iotDevices, deviceGroups, addDeviceGroup, assignDevicesToGroup, syncAllWithBackend, house } = useVitalStore();
   const { userRole, role, permissions } = useAuthStore();

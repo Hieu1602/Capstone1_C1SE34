@@ -26,6 +26,7 @@ interface HouseInviteFlowModalProps {
   copySuccessToast?: string | null;
 }
 
+// Modal toàn màn hình điều hướng luồng mời thành viên qua tài khoản hoặc liên kết.
 export const HouseInviteFlowModal: React.FC<HouseInviteFlowModalProps> = ({
   visible,
   houseName,

@@ -42,6 +42,7 @@ const CLINICAL_STATUS_CONFIG = {
 const HEADER_ACTION_BTN_CLASS =
   'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700';
 
+// Phần đầu ngăn kéo bệnh nhân hiển thị ảnh đại diện, mã hồ sơ và trạng thái lâm sàng.
 export const PatientDrawerHeader: React.FC<PatientDrawerHeaderProps> = ({
   patientDetail,
   selectedPatientCard,

@@ -29,6 +29,7 @@ interface PrescriptionOrderInlineBodyProps {
   onGroupDeleted?: () => void;
 }
 
+// Hàm chuyển chuỗi ngày ISO thành chuỗi định dạng YYYY-MM-DD hoặc chuỗi rỗng nếu lỗi.
 const toYmd = (iso?: string | null): string => {
   if (!iso) return '';
   const m = String(iso).match(/^(\d{4}-\d{2}-\d{2})/);
@@ -38,11 +39,13 @@ const toYmd = (iso?: string | null): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// Hàm loại bỏ phần ghi chú dặn dò chung khỏi chuỗi hướng dẫn dùng thuốc.
 const stripGeneralNote = (instr?: string | null): string =>
   String(instr || '')
     .replace(/\s*\(Dặn dò:\s*[^)]*\)/gi, '')
     .trim();
 
+// Hàm ghép hướng dẫn dùng thuốc cơ bản với phần ghi chú dặn dò chung của đơn.
 const mergeInstructionWithNote = (baseInstr: string, note: string): string => {
   const cleanBase = stripGeneralNote(baseInstr);
   const cleanNote = note.trim();
@@ -50,6 +53,7 @@ const mergeInstructionWithNote = (baseInstr: string, note: string): string => {
   return cleanBase ? `${cleanBase} (Dặn dò: ${cleanNote})` : `(Dặn dò: ${cleanNote})`;
 };
 
+// Phần nội dung xổ xuống cho phép sửa thông tin đơn thuốc và xóa đơn hoặc thuốc.
 export const PrescriptionOrderInlineBody: React.FC<PrescriptionOrderInlineBodyProps> = ({
   patientId,
   group,

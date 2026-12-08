@@ -134,6 +134,7 @@ const parseInitialStreamUrl = (url?: string) => {
   return { ip: '192.168.1.100', user: '', pass: '' };
 };
 
+// Component cấu hình thông số luồng RTSP và quét mã cho camera mới.
 export const StepCameraRtspConfig: React.FC<StepCameraRtspConfigProps> = ({
   isDarkMode = false,
   colors = {},

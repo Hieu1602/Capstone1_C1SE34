@@ -26,6 +26,7 @@ class DocumentLoader:
 
     SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".xls", ".txt", ".md"}
 
+    # Khởi tạo bộ tải tài liệu với kích thước đoạn văn bản và độ chồng lấp.
     def __init__(self, chunk_size: int = 1800, chunk_overlap: int = 200):
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap

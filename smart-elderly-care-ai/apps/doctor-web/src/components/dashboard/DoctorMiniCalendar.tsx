@@ -22,6 +22,7 @@ export interface DoctorMiniCalendarProps {
 
 const WEEKDAYS_HEADER = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
+// Lịch thu nhỏ hiển thị trạng thái lịch khám theo từng ngày trong tháng.
 export const DoctorMiniCalendar: React.FC<DoctorMiniCalendarProps> = ({
   calendarMonth,
   onMonthChange,

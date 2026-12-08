@@ -107,6 +107,7 @@ const PatientSkeletonCard = ({ isDarkMode }: { isDarkMode: boolean }) => {
   );
 };
 
+// Màn hình danh sách bệnh nhân kèm tìm kiếm và truy cập nhanh thông tin khám
 export default function DoctorPatientsScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();

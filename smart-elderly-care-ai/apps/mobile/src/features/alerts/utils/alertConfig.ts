@@ -385,6 +385,7 @@ export interface CurrentVitalsSnapshot {
   bp_diastolic?: number | null;
 }
 
+// Phân tích mức độ, chỉ số, nguyên nhân và lời khuyên cho cảnh báo
 export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnapshot | null): AlertAssessment {
   if (!item) {
     return {
@@ -595,7 +596,8 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   };
 }
 
-export function getAlertConfig(alertType: string, notes?: string, message?: string, alertLevel?: string): AlertConfig {
+// Lấy cấu hình giao diện và nội dung hiển thị theo loại cảnh báo
+export function getAlertConfig(alertType: string, notes?: string, message?: string): AlertConfig {
   if (
     alertType === 'APPOINTMENT_REQUESTED' ||
     (alertType === 'APPOINTMENT_SCHEDULED' &&
@@ -631,6 +633,7 @@ export function getAlertConfig(alertType: string, notes?: string, message?: stri
   );
 }
 
+// Tìm tên bệnh nhân liên quan từ thông tin cảnh báo, danh sách hoặc thiết bị
 export function resolveAlertPatientName(
   item: any,
   patientsList: any[] = [],
@@ -663,6 +666,7 @@ export function resolveAlertPatientName(
   return null;
 }
 
+// Định dạng thời gian tương đối thân thiện như vừa xong hoặc phút trước
 export function formatFriendlyTime(dateStr: string, translate: (key: string, count?: number) => string) {
   try {
     const diffMs = Date.now() - new Date(dateStr).getTime();

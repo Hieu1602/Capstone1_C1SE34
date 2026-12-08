@@ -14,6 +14,7 @@ from app.models.user_terminal import UserLoginHistory, UserTerminal
 from app.schemas.user import UserLoginHistoryOut, UserTerminalOut
 
 
+# Kiểm thử parse_device_info phân tích đúng User-Agent và IP thiết bị Android
 def test_parse_device_info_android():
     ua = "Mozilla/5.0 (Linux; Android 14; SM-A127F Build/UP1A.231005.007; wv) AppleWebKit/537.36"
     info = parse_device_info(ua, "192.168.1.15")
@@ -23,6 +24,7 @@ def test_parse_device_info_android():
     assert "Đà Nẵng" in info["location"]
 
 
+# Kiểm thử parse_device_info nhận diện đúng iPhone và hệ điều hành iOS
 def test_parse_device_info_iphone():
     ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15"
     info = parse_device_info(ua, "115.79.138.90")
@@ -31,6 +33,7 @@ def test_parse_device_info_iphone():
     assert info["os"] == "iOS"
 
 
+# Kiểm thử phân tích thông tin máy tính Windows chạy trình duyệt Chrome
 def test_parse_device_info_windows_chrome():
     ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/129.0.0.0 Safari/537.36"
     info = parse_device_info(ua, "127.0.0.1")
@@ -39,11 +42,13 @@ def test_parse_device_info_windows_chrome():
     assert info["os"] == "Windows 11"
 
 
+# Kiểm thử ưu tiên tên thiết bị tùy chỉnh trong hàm parse_device_info
 def test_parse_device_info_custom_name():
     info = parse_device_info(None, "127.0.0.1", custom_device_name="My Tablet SM-T500")
     assert info["device_name"] == "My Tablet SM-T500"
 
 
+# Kiểm thử xác thực dữ liệu hợp lệ cho schema đầu ra UserTerminalOut
 def test_user_terminal_schema_validation():
     t_id = uuid.uuid4()
     now = datetime.now(timezone.utc)
@@ -64,6 +69,7 @@ def test_user_terminal_schema_validation():
     assert out.is_current is True
 
 
+# Kiểm thử xác thực dữ liệu hợp lệ cho schema UserLoginHistoryOut
 def test_user_login_history_schema_validation():
     h_id = uuid.uuid4()
     now = datetime.now(timezone.utc)

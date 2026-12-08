@@ -19,6 +19,7 @@ export interface SmartbandVitalsCardsProps {
   isDarkMode?: boolean;
 }
 
+// Hiển thị lưới thẻ chỉ số nhịp tim, SpO2, nhiệt độ, bước chân và té ngã.
 export const SmartbandVitalsCards: React.FC<SmartbandVitalsCardsProps> = ({
   hrValue,
   spo2Value,

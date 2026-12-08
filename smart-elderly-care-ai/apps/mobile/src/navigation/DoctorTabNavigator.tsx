@@ -17,6 +17,7 @@ import DoctorProfileScreen from '../features/doctor/screens/DoctorProfileScreen'
 
 const Tab = createBottomTabNavigator();
 
+// Thanh điều hướng các màn hình chính dành cho tài khoản bác sĩ.
 export default function DoctorTabNavigator() {
   const { isDarkMode } = useTheme();
   const insets = useSafeAreaInsets();

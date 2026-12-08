@@ -9,6 +9,7 @@ interface ToggleSwitchProps {
   onToggle: () => void;
 }
 
+// Nút gạt bật tắt trạng thái dùng chung trong phần tùy chọn cài đặt.
 const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onToggle }) => (
   <button
     type="button"
@@ -48,6 +49,7 @@ interface SettingsPreferencesColumnProps {
   onOpenLogout: () => void;
 }
 
+// Cột cài đặt tùy chọn cảnh báo, giao diện tối, bảo mật và đăng xuất.
 export const SettingsPreferencesColumn: React.FC<SettingsPreferencesColumnProps> = ({
   alertSwitches,
   menuActions,

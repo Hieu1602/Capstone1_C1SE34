@@ -9,6 +9,7 @@ from typing import Optional
 from pydantic import BaseModel
 
 
+# Schema đầu ra chứa các chỉ số sinh hiệu đã ghi nhận của thiết bị.
 class VitalOut(BaseModel):
     id: uuid.UUID
     time: datetime
@@ -21,6 +22,7 @@ class VitalOut(BaseModel):
     person_count: Optional[int] = None
     fall_detected: Optional[bool] = None
 
+    # Thuộc tính trả về thời gian ghi nhận chỉ số sinh hiệu từ trường time.
     @property
     def recorded_at(self) -> datetime:
         return self.time
@@ -28,6 +30,7 @@ class VitalOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# Schema đầu vào để tạo mới bản ghi chỉ số sinh hiệu và té ngã.
 class VitalCreate(BaseModel):
     device_id: Optional[str] = None
     time: Optional[datetime] = None
@@ -50,6 +53,7 @@ class VitalCreate(BaseModel):
     model_config = {"extra": "allow"}
 
 
+# Schema biểu diễn các chỉ số sinh hiệu và trạng thái té ngã hiện tại.
 class VitalCurrentOut(BaseModel):
     heart_rate: Optional[int] = None
     spo2: Optional[int] = None
@@ -79,6 +83,7 @@ class VitalCurrentOut(BaseModel):
     raw_payload: Optional[dict] = None
 
 
+# Schema thống kê giá trị tối thiểu, tối đa, trung bình sinh hiệu và té ngã.
 class VitalStats(BaseModel):
     device_id: uuid.UUID
     period_hours: int

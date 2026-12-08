@@ -1,3 +1,5 @@
+"""Kiểm thử quản lý nhiều hồ sơ người cao tuổi trong một căn nhà và danh sách lời mời vào nhà."""
+
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -11,6 +13,7 @@ from app.crud.crud_house import crud_house
 from app.schemas.patient import ElderlyProfileCreate
 
 
+# Kiểm tra từ chối 401 khi tạo hồ sơ người cao tuổi mà chưa đăng nhập.
 def test_create_patient_unauthenticated():
     payload = ElderlyProfileCreate(full_name="Cụ Nguyễn Văn B")
     with pytest.raises(HTTPException) as exc_info:
@@ -18,6 +21,7 @@ def test_create_patient_unauthenticated():
     assert exc_info.value.status_code == 401
 
 
+# Kiểm tra tạo hồ sơ người cao tuổi mới và gắn vào căn nhà mặc định của người dùng.
 def test_create_patient_adds_profile_to_user_house():
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
@@ -53,6 +57,7 @@ def test_create_patient_adds_profile_to_user_house():
     mock_create.assert_awaited_once()
 
 
+# Kiểm tra trả về lỗi 400 khi UUID hồ sơ cần xóa không đúng định dạng.
 def test_delete_patient_invalid_uuid():
     user = SimpleNamespace(id=uuid4(), role="member")
     with pytest.raises(HTTPException) as exc_info:
@@ -60,6 +65,7 @@ def test_delete_patient_invalid_uuid():
     assert exc_info.value.status_code == 400
 
 
+# Kiểm tra trả về lỗi 404 khi không tìm thấy hồ sơ người cao tuổi cần xóa.
 def test_delete_patient_not_found():
     user = SimpleNamespace(id=uuid4(), role="member")
     mock_db = AsyncMock()
@@ -70,6 +76,7 @@ def test_delete_patient_not_found():
     assert exc_info.value.status_code == 404
 
 
+# Kiểm tra xóa thành công hồ sơ người cao tuổi và gọi đúng hàm CRUD xóa.
 def test_delete_patient_success():
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
@@ -86,6 +93,7 @@ def test_delete_patient_success():
     mock_delete.assert_awaited_once_with(mock_db, profile_id=elderly_id)
 
 
+# Kiểm tra logic xóa hồ sơ trong crud_elderly thực thi truy vấn, delete và commit CSDL.
 def test_crud_elderly_delete_profile_logic():
     mock_db = AsyncMock()
     mock_profile = SimpleNamespace(id=uuid4(), house_id=uuid4())
@@ -98,6 +106,7 @@ def test_crud_elderly_delete_profile_logic():
     assert mock_db.commit.awaited
 
 
+# Kiểm tra endpoint lấy danh sách lời mời tham gia căn nhà đang chờ xác nhận.
 def test_get_my_house_invitations_returns_pending_invites():
     from app.api.v1.endpoints.mobile.houses import get_my_house_invitations
 

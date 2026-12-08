@@ -83,6 +83,7 @@ const DEFAULT_SNOOZE: AlarmSnoozeInfo = {
 export const isUrgentIncident = (inc?: { alert_level?: string | null } | null) =>
   inc?.alert_level === 'HIGH' || inc?.alert_level === 'CRITICAL';
 
+// Kiểm tra sự cố có thuộc mức độ khẩn cấp nghiêm trọng hay không
 export const isCriticalIncident = (inc?: { alert_level?: string | null; alert_type?: string | null } | null) =>
   Boolean(inc && (inc.alert_level === 'CRITICAL' || (!inc.alert_level && inc.alert_type === 'FALL_DETECTED')));
 

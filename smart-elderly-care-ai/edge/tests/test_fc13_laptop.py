@@ -48,11 +48,13 @@ from src.services.video_archive import VideoArchive  # noqa: E402
 METRICS: dict[str, dict] = {}
 
 
+# Đọc cấu hình phần thị giác máy tính từ tệp YAML của dịch vụ Edge
 def _load_vision_config() -> dict:
     with (EDGE_DIR / "config" / "config.yaml").open(encoding="utf-8") as stream:
         return yaml.safe_load(stream)["ai"]["vision"]
 
 
+# Đọc và lấy mẫu các khung hình từ tệp video theo bước nhảy và giới hạn tối đa
 def _read_sampled_frames(clip_path: Path, stride: int = 3, max_frames: int = 90) -> list[np.ndarray]:
     if not clip_path.is_file():
         pytest.skip(f"Missing clip: {clip_path}")
@@ -94,6 +96,7 @@ def _read_laptop_temp_celsius() -> float | None:
         return None
 
 
+# Kiểm tra địa chỉ máy chủ có phải localhost, loopback hoặc IP mạng nội bộ không
 def _is_local_host(host: str) -> bool:
     if not host or host == "localhost":
         return True
@@ -104,12 +107,14 @@ def _is_local_host(host: str) -> bool:
         return False
 
 
+# Đặt lại trạng thái bộ theo dõi và bộ đếm khung hình ngã của PoseDetector
 def _reset_detector(detector: PoseDetector) -> None:
     detector.tracker.tracks.clear()
     detector.tracker.recently_lost_tracks.clear()
     detector._fall_frame_counter = 0
 
 
+# Chạy phát hiện ngã trên danh sách khung hình với đồng hồ giả lập và đếm số lần trúng
 def _detect_with_video_clock(detector: PoseDetector, frames: list[np.ndarray], dt: float = 0.1) -> int:
     _reset_detector(detector)
     t = 1000.0
@@ -122,6 +127,7 @@ def _detect_with_video_clock(detector: PoseDetector, frames: list[np.ndarray], d
     return hits
 
 
+# Fixture pytest khởi tạo, nạp mô hình PoseDetector dùng chung và giải phóng sau khi xong
 @pytest.fixture(scope="module")
 def shared_detector():
     os.environ["AI_NUM_THREADS"] = os.getenv("AI_NUM_THREADS", "8")
@@ -132,6 +138,7 @@ def shared_detector():
     detector.release()
 
 
+# Fixture pytest tự động ghi dữ liệu metrics ra tệp JSON nếu có biến môi trường
 @pytest.fixture(scope="module", autouse=True)
 def dump_metrics_if_requested():
     yield

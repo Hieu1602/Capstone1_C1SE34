@@ -33,6 +33,7 @@ class RTSPStreamer:
     Yêu cầu: ffmpeg và mediamtx binary cài trên hệ thống.
     """
 
+    # Khởi tạo bộ phát luồng RTSP legacy với cổng, FPS và kích thước khung hình.
     def __init__(self, config: dict):
         logger.warning("[DEPRECATION] RTSPStreamer (MediaMTX) là legacy. Hệ thống chính hiện dùng Go2RTC cho WebRTC/streaming.")
         self.rtsp_port: int = config.get("rtsp_port", 8554)
@@ -101,6 +102,7 @@ class RTSPStreamer:
             self._ffmpeg_proc = None
         logger.info("[RTSPStreamer] Stopped.")
 
+    # Dừng và khởi động lại luồng RTSP nếu streamer vẫn đang ở trạng thái chạy.
     def _restart(self) -> None:
         self.stop()
         if self._running:
@@ -117,6 +119,7 @@ class WebRTCStreamer:
     Signaling qua HTTP (aiohttp) với endpoint /offer.
     """
 
+    # Khởi tạo WebRTC streamer với cổng signaling, tập kết nối và khóa khung hình.
     def __init__(self, config: dict):
         self.port: int = config.get("webrtc_signaling_port", 8080)
         self._peer_connections = set()

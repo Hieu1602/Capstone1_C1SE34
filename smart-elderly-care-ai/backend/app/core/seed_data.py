@@ -164,6 +164,7 @@ async def clean_mock_data() -> None:
             raise
 
 
+# Hàm CLI khởi tạo dữ liệu quản trị gốc hoặc dọn sạch dữ liệu ảo.
 def main() -> None:
     parser = argparse.ArgumentParser(description="Quản lý dữ liệu Master / Dọn dẹp dữ liệu ảo SECA")
     parser.add_argument(

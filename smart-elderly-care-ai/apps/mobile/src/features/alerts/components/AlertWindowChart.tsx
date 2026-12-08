@@ -17,6 +17,7 @@ interface ChartPoint {
   label: string;
 }
 
+// Định dạng dấu thời gian thành chuỗi giờ phút hoặc kèm giây
 function formatHm(ts: number, showSeconds: boolean): string {
   const d = new Date(ts);
   const hh = String(d.getHours()).padStart(2, '0');
@@ -26,6 +27,7 @@ function formatHm(ts: number, showSeconds: boolean): string {
   return `${hh}:${mm}:${ss}`;
 }
 
+// Component vẽ biểu đồ chỉ số sinh hiệu trong khoảng thời gian cảnh báo
 export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
   alertItem,
   isDarkMode = false,

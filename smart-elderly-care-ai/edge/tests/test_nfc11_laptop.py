@@ -34,6 +34,7 @@ METRICS: dict[str, dict] = {}
 TWO_GB_MB = 2048.0
 
 
+# Cấu trúc Win32 ctypes ánh xạ các chỉ số bộ nhớ tiến trình từ API Windows psapi
 class _ProcessMemoryCounters(ctypes.Structure):
     _fields_ = [
         ("cb", wintypes.DWORD),
@@ -67,6 +68,7 @@ def _rss_mb() -> float:
     return 0.0
 
 
+# Tạo danh sách khung hình ngẫu nhiên mẫu phục vụ kiểm thử bộ đệm vòng video
 def _make_sample_frames(count: int = 50, height: int = 360, width: int = 640) -> list[np.ndarray]:
     rng = np.random.default_rng(42)
     base = rng.integers(0, 255, size=(height, width, 3), dtype=np.uint8)
@@ -78,6 +80,7 @@ def _make_sample_frames(count: int = 50, height: int = 360, width: int = 640) ->
     return frames
 
 
+# Fixture pytest tự động ghi kết quả đo hiệu năng NFC11 ra tệp JSON khi được yêu cầu
 @pytest.fixture(scope="module", autouse=True)
 def dump_metrics_if_requested():
     yield
@@ -170,6 +173,7 @@ def test_tc_nfc11_02_no_upward_memory_growth_trend(thousand_cuts_run: dict) -> N
     }
 
 
+# Mô phỏng nhiều chu kỳ đẩy khung hình, lấy đoạn video 2 giây và lưu ảnh sự cố
 def _run_write_cycles(ring: VideoRingBuffer, seed_frames: list[np.ndarray], snap_base: str, cycles: int) -> None:
     for cycle in range(cycles):
         ring.push(seed_frames[cycle % len(seed_frames)])

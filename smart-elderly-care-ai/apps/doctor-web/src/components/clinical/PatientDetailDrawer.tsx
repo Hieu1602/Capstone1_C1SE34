@@ -39,6 +39,7 @@ export interface PatientDetailDrawerProps {
   onRefresh?: () => void;
 }
 
+// Ngăn kéo hiển thị chi tiết hồ sơ bệnh nhân, sinh hiệu, đơn thuốc, lịch khám và bản in.
 export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
   patientDetail,
   selectedPatientCard,

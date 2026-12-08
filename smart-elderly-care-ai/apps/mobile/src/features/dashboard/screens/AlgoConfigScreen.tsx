@@ -18,6 +18,7 @@ import { LocalizedAlert, LocalizedText, LocalizedTextInput } from '../../../i18n
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 
 
+// Màn hình cấu hình ngưỡng cảnh báo nhịp tim, SpO2 và tham số thuật toán.
 export default function AlgoConfigScreen({ navigation, route }: any) {
   const { isDarkMode } = useTheme();
   const { algoSettings, updateAlgoSettings, fetchThresholds, applyServerThresholds } = useVitalStore();

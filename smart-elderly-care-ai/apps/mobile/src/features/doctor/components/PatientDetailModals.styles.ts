@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 
+/** Bộ style dùng chung cho các modal chi tiết bệnh nhân (kê đơn, chỉnh sửa thông tin, nhắc lịch). */
 export const patientDetailModalStyles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 16 },
   modalBox: { borderRadius: 14, padding: 18, maxHeight: '90%' },

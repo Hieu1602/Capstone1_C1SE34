@@ -116,6 +116,7 @@ export const DoctorAuthSplitShell: React.FC<{ children: React.ReactNode }> = ({ 
   </div>
 );
 
+// Trang đăng nhập cổng bác sĩ bằng số điện thoại và mật khẩu.
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useDoctorAuthStore();

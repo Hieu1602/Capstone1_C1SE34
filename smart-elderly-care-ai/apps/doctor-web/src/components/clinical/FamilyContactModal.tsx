@@ -9,6 +9,7 @@ export interface FamilyContactModalProps {
   onClose: () => void;
 }
 
+// Hộp thoại hiển thị thông tin liên hệ gia đình bệnh nhân và hỗ trợ sao chép số điện thoại.
 export const FamilyContactModal: React.FC<FamilyContactModalProps> = ({ patient, onClose }) => {
   const [copiedPhone, setCopiedPhone] = useState(false);
 

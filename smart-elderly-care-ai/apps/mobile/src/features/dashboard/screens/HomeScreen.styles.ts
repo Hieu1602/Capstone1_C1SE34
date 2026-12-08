@@ -1,7 +1,9 @@
+// Bảng style cho màn hình Trang chủ (header, toast chế độ an ninh và hàng nút chọn chế độ nhà)
 import { StyleSheet } from 'react-native';
 import { Colors, Shadows } from '../../../theme/colors';
 
 export const styles = StyleSheet.create({
+  // Khung an toàn và thông báo nổi khi đổi chế độ bảo vệ
   safeArea: { flex: 1, backgroundColor: Colors.background },
   modeToastContainer: {
     position: 'absolute',
@@ -18,6 +20,7 @@ export const styles = StyleSheet.create({
   modeToastHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   modeToastTitle: { fontSize: 13, fontWeight: '800' },
   modeToastBody: { fontSize: 11.5, lineHeight: 16 },
+  // Thanh tiêu đề trên cùng gồm tên nhà và các nút thao tác nhanh
   topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -46,6 +49,7 @@ export const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: Colors.danger,
   },
+  // Vùng cuộn chính và hàng nút chuyển chế độ an ninh (Xa / Ở nhà / Tạm tắt)
   scrollContent: { paddingHorizontal: 16, paddingBottom: 70 },
   modesRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, marginBottom: 16 },
   modePill: {

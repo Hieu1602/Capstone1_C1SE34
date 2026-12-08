@@ -33,6 +33,7 @@ import {
 
 export type { DoctorProfileInfo };
 
+// Màn hình hồ sơ cá nhân, cài đặt giao diện và đăng xuất của bác sĩ
 export default function DoctorProfileScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const { isDarkMode, colors, toggleTheme } = useTheme();

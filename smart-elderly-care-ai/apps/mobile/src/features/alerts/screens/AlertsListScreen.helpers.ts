@@ -35,9 +35,11 @@ const UNASSIGNED_HOUSE_ALERT_TYPES = [
   'HOUSE_JOIN_REJECTED',
 ] as const;
 
+// Kiểm tra và chuẩn hóa tham số lọc loại cảnh báo hợp lệ
 export const parseFilterParam = (param: any): FilterType | null =>
   param && VALID_FILTERS.includes(param) ? param : null;
 
+// Trích xuất mã định danh thành viên hoặc nhà từ chuỗi ghi chú
 export const extractTagId = (
   notes: string | null | undefined,
   tag: 'MEMBER_ID' | 'HOUSE_ID'
@@ -47,6 +49,7 @@ export const extractTagId = (
   return match ? match[1] : null;
 };
 
+// Thu thập tập hợp ID thiết bị IoT thuộc người dùng và bệnh nhân
 export const collectDeviceIds = (iotDevices: any[] | undefined, patientsList: any[] | undefined): Set<string> => {
   const ids = new Set<string>();
   const addDevice = (d: any) => {
@@ -58,6 +61,7 @@ export const collectDeviceIds = (iotDevices: any[] | undefined, patientsList: an
   return ids;
 };
 
+// Lọc danh sách sự cố hợp lệ theo quyền tài khoản và thiết bị
 export const filterValidIncidents = (
   incidents: any[],
   opts: {
@@ -94,6 +98,7 @@ export const filterValidIncidents = (
   });
 };
 
+// Lọc danh sách sự cố theo phân loại khẩn cấp, sinh hiệu, thuốc, lịch khám
 export const filterIncidentsByType = (validIncidents: any[], filterType: FilterType) =>
   validIncidents.filter((item) => {
     if (filterType === 'CRITICAL') {
@@ -127,6 +132,7 @@ export const filterIncidentsByType = (validIncidents: any[], filterType: FilterT
     return true;
   });
 
+// Xác định mã và tên bệnh nhân từ ghi chú hoặc thông báo lịch khám
 export const resolveAppointmentPatient = (
   item: any,
   pList: any[],
@@ -178,6 +184,7 @@ interface HouseResponseContext {
   navigation?: any;
 }
 
+// Xử lý phản hồi đồng ý hoặc từ chối lời mời tham gia nhà
 export const executeRespondInvite = async (
   item: any,
   action: 'accept' | 'reject',
@@ -222,6 +229,7 @@ export const executeRespondInvite = async (
   }
 };
 
+// Xử lý phê duyệt hoặc từ chối yêu cầu xin gia nhập nhà
 export const executeRespondJoinRequest = async (
   item: any,
   action: 'accept' | 'reject',

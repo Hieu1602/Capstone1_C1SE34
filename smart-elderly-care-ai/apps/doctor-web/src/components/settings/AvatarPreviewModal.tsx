@@ -15,6 +15,7 @@ interface AvatarPreviewModalProps {
   onResetAvatar: () => void;
 }
 
+// Modal xem trước ảnh đại diện bác sĩ kèm tùy chọn thay đổi hoặc đặt lại.
 export const AvatarPreviewModal: React.FC<AvatarPreviewModalProps> = ({
   isOpen,
   docInfo,

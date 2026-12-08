@@ -10,6 +10,7 @@ import { RoleMembersTab } from './RoleMembersTab';
 import { RoleUnsavedFloatingBar } from './RoleUnsavedFloatingBar';
 import { ConfirmActionModal } from '../user-management/ConfirmActionModal';
 
+// Component điều phối quản lý vai trò theo chế độ danh sách, chi tiết, sửa
 export const RoleManager: React.FC<RoleManagerProps> = ({
   users,
   onBackToAccounts,

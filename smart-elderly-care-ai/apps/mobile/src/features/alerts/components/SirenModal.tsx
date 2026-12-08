@@ -44,6 +44,7 @@ interface SirenModalProps {
   onViewDetails: () => void;
 }
 
+// Modal còi báo động khẩn cấp kèm hiệu ứng nhấp nháy cảnh báo
 export default function SirenModal({
   visible,
   alertType,

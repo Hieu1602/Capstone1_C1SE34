@@ -226,35 +226,45 @@ def test_state_machine_classify_sample():
     assert sm.classify_sample(s_border, baseline_rest=70) == "BORDERLINE"
 
 
+# Lớp giả lập khóa phân tán bất đồng bộ của Redis cho kiểm thử
 class FakeRedisLock:
+    # Vào ngữ cảnh async with trả về chính đối tượng khóa giả lập
     async def __aenter__(self):
         return self
 
+    # Thoát ngữ cảnh async with của khóa giả lập mà không làm gì
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         pass
 
 
+# Lớp giả lập Redis pipeline ghi nhận và thực thi hàng loạt lệnh
 class FakePipeline:
+    # Khởi tạo pipeline giả lập với tham chiếu lưu trữ và danh sách lệnh
     def __init__(self, storage):
         self.storage = storage
         self.ops = []
 
+    # Thêm lệnh zadd vào hàng đợi thao tác của pipeline giả lập
     def zadd(self, key, mapping):
         self.ops.append(("zadd", key, mapping))
         return self
 
+    # Thêm lệnh zremrangebyscore xóa phần tử theo điểm vào hàng đợi pipeline
     def zremrangebyscore(self, key, min_s, max_s):
         self.ops.append(("zremrangebyscore", key, min_s, max_s))
         return self
 
+    # Thêm lệnh zcard đếm số phần tử zset vào hàng đợi pipeline
     def zcard(self, key):
         self.ops.append(("zcard", key))
         return self
 
+    # Thêm lệnh expire đặt thời gian hết hạn khóa vào hàng đợi pipeline
     def expire(self, key, ttl):
         self.ops.append(("expire", key, ttl))
         return self
 
+    # Thực thi tuần tự các lệnh đã xếp hàng trên bộ nhớ giả lập
     async def execute(self):
         results = []
         for op in self.ops:
@@ -280,18 +290,23 @@ class FakePipeline:
         return results
 
 
+# Lớp giả lập máy khách Redis hỗ trợ hash, zset, khóa và pipeline
 class FakeRedis:
+    # Khởi tạo các từ điển hashes, zsets và keys cho Redis giả lập
     def __init__(self):
         self.hashes = {}
         self.zsets = {}
         self.keys = {}
 
+    # Trả về đối tượng khóa phân tán giả lập FakeRedisLock cho kiểm thử
     def lock(self, name, timeout=None, blocking_timeout=None):
         return FakeRedisLock()
 
+    # Lấy toàn bộ cặp trường và giá trị của hash theo khóa
     async def hgetall(self, key):
         return self.hashes.get(key, {})
 
+    # Cập nhật nhiều trường vào hash theo khóa trong bộ nhớ giả lập
     async def hset(self, key, mapping=None):
         if key not in self.hashes:
             self.hashes[key] = {}
@@ -299,12 +314,15 @@ class FakeRedis:
             self.hashes[key].update(mapping)
         return len(mapping or {})
 
+    # Giả lập đặt thời gian hết hạn khóa và luôn trả về True
     async def expire(self, key, ttl):
         return True
 
+    # Tạo và trả về đối tượng FakePipeline gắn với zsets giả lập
     def pipeline(self):
         return FakePipeline(self.zsets)
 
+    # Lưu khóa và giá trị giả lập có hỗ trợ kiểm tra cờ nx
     async def set(self, key, value, ex=None, nx=False):
         if nx and key in self.keys:
             return False

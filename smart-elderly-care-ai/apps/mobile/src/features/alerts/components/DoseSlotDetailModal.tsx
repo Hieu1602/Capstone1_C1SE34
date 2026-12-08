@@ -5,6 +5,9 @@ import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors } from '../../../theme/colors';
 import type { DoseSlotGroup } from '../../doctor/utils/prescriptionUtils';
 
+/**
+ * Modal hiển thị chi tiết các thuốc trong một cữ uống và cho phép xác nhận đã uống.
+ */
 interface DoseSlotDetailModalProps {
   visible: boolean;
   slot: DoseSlotGroup<any> | null;
@@ -15,6 +18,7 @@ interface DoseSlotDetailModalProps {
   onConfirmTaken?: (slot: DoseSlotGroup<any>) => void;
 }
 
+// Modal xem chi tiết cữ uống thuốc và xác nhận đã uống
 export const DoseSlotDetailModal: React.FC<DoseSlotDetailModalProps> = ({
   visible,
   slot,
@@ -26,6 +30,7 @@ export const DoseSlotDetailModal: React.FC<DoseSlotDetailModalProps> = ({
 }) => {
   if (!slot) return null;
 
+  // Tìm hướng dẫn sử dụng từ bản ghi thuốc hoặc đối chiếu đơn thuốc bác sĩ kê
   const findInstructions = (med: any): string | null => {
     if (med?.instructions && String(med.instructions).trim()) {
       return String(med.instructions).trim();

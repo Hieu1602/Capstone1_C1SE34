@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 TRACKED_FIELDS = ("scheduled_at", "duration_minutes", "visit_type", "location", "exam_type", "instructions", "status")
 
 
+# Chuyển đổi giá trị datetime và UUID sang dạng chuỗi để so sánh lịch sử.
 def _plain(value: Any) -> Any:
     if isinstance(value, datetime):
         return value.isoformat()
@@ -35,10 +36,12 @@ def snapshot(apt: Any) -> dict:
     return {f: _plain(getattr(apt, f, None)) for f in TRACKED_FIELDS}
 
 
+# So sánh và trả về các trường thay đổi giữa hai trạng thái lịch hẹn.
 def diff(before: dict, after: dict) -> dict:
     return {f: [before.get(f), after.get(f)] for f in TRACKED_FIELDS if before.get(f) != after.get(f)}
 
 
+# Xác định hành động cập nhật lịch hẹn là dời lịch hay chỉnh sửa thông thường.
 def resolve_update_action(changes: dict) -> str:
     return "RESCHEDULED" if "scheduled_at" in changes else "UPDATED"
 
@@ -80,6 +83,7 @@ async def record(
             pass
 
 
+# Chuyển bản ghi sự kiện lịch hẹn thành từ điển kèm chi tiết thay đổi.
 def to_dict(ev: AppointmentEvent) -> dict:
     changes = None
     if ev.changes_json:
@@ -100,6 +104,7 @@ def to_dict(ev: AppointmentEvent) -> dict:
     }
 
 
+# Truy vấn danh sách sự kiện của lịch hẹn sắp xếp theo thời gian tăng dần.
 async def list_events(db: AsyncSession, appointment_id: uuid.UUID) -> list[dict]:
     res = await db.execute(
         select(AppointmentEvent)

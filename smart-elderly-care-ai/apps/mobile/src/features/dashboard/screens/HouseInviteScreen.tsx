@@ -23,6 +23,7 @@ import {
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 import { validatePhoneNumber, normalizePhone } from '../../auth/utils/phoneValidation';
 
+// Màn hình điều phối mời thành viên gia đình hoặc bác sĩ tham gia vào nhà.
 export default function HouseInviteScreen({ navigation, route }: any) {
   const { house, fetchHouseFromBackend } = useVitalStore();
   const { household_id, phone_number, userPhone } = useAuthStore();

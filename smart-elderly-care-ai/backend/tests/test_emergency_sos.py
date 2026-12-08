@@ -1,3 +1,5 @@
+"""Kiểm thử schema đầu vào và endpoint kích hoạt cảnh báo khẩn cấp SOS trên mobile."""
+
 import asyncio
 from types import SimpleNamespace
 from typing import cast
@@ -12,6 +14,7 @@ from app.models.user import User
 from app.schemas.emergency import EmergencySOSRequest
 
 
+# Kiểm tra schema EmergencySOSRequest từ chối tọa độ không hợp lệ hoặc chuỗi vượt quá giới hạn ký tự.
 @pytest.mark.parametrize(
     "payload",
     [
@@ -26,6 +29,7 @@ def test_emergency_sos_rejects_invalid_location_or_oversized_message(payload):
         EmergencySOSRequest.model_validate(payload)
 
 
+# Kiểm tra kích hoạt SOS gửi thông báo FCM tới các thành viên trong nhà và trả về số gọi khẩn cấp 115.
 def test_trigger_emergency_sos_notifies_household_and_returns_dial_target(monkeypatch):
     fake_user = SimpleNamespace(
         id="caller-id",
@@ -81,6 +85,7 @@ def test_trigger_emergency_sos_notifies_household_and_returns_dial_target(monkey
     }
 
 
+# Kiểm tra vẫn trả về thông tin gọi 115 ngay cả khi không có thành viên nào nhận thông báo.
 def test_trigger_emergency_sos_still_returns_dial_target_without_recipients(monkeypatch):
     fake_user = SimpleNamespace(
         id="caller-id",

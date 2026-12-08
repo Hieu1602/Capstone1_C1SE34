@@ -43,6 +43,7 @@ import {
 
 export type { AppointmentItem };
 
+// Màn hình quản lý danh sách lịch hẹn khám bệnh của bác sĩ
 export default function DoctorAppointmentsScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();

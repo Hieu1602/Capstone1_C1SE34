@@ -1,3 +1,5 @@
+"""Kiểm thử cập nhật và xóa ảnh đại diện (avatar) của tài khoản người dùng."""
+
 import asyncio
 from types import SimpleNamespace
 from typing import Any, cast
@@ -11,6 +13,7 @@ from app.api.v1.endpoints.web_admin import users
 from app.models.user import User
 
 
+# Kiểm tra tải lên ảnh đại diện qua payload JSON và lưu avatar_url vào CSDL.
 def test_upload_my_avatar_with_base64_json():
     fake_user = SimpleNamespace(
         id=uuid.uuid4(),
@@ -43,6 +46,7 @@ def test_upload_my_avatar_with_base64_json():
     fake_db.commit.assert_awaited_once()
 
 
+# Kiểm tra xóa ảnh đại diện đặt lại avatar_url về None và commit thay đổi.
 def test_delete_my_avatar_resets_url():
     fake_user = SimpleNamespace(
         id=uuid.uuid4(),

@@ -1,6 +1,8 @@
+// Bảng style cho các component phân tích sức khỏe phía Bác sĩ (danh sách bệnh nhân, biểu đồ, bảng và modal chi tiết ngày)
 import { StyleSheet } from 'react-native';
 
 export const analyticsStyles = StyleSheet.create({
+  // Phần header, thanh tìm kiếm và bộ lọc trạng thái danh sách bệnh nhân
   container: { flex: 1 },
   header: { paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   headerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
@@ -18,6 +20,7 @@ export const analyticsStyles = StyleSheet.create({
   listContainer: { padding: 16, paddingBottom: 95 },
   emptyBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
   emptyText: { fontSize: 14, marginTop: 10, textAlign: 'center' },
+  // Thẻ bệnh nhân trong danh sách tổng quan kèm chỉ số sinh tồn
   rosterCard: { borderRadius: 14, padding: 14, borderWidth: 1, marginBottom: 12, elevation: 2 },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center' },
   avatarCircle: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, justifyContent: 'center', alignItems: 'center' },
@@ -35,6 +38,7 @@ export const analyticsStyles = StyleSheet.create({
   vitalVal: { fontSize: 12, fontWeight: '700' },
   cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E2E8F0', paddingTop: 8 },
   cardActionText: { fontSize: 12.5, fontWeight: '700', color: '#2563EB' },
+  // Thẻ điểm đánh giá sức khỏe tổng hợp và lưới KPI sinh hiệu
   assessmentCard: { borderRadius: 14, padding: 14, borderWidth: 1, marginBottom: 12 },
   scoreRow: { flexDirection: 'row', alignItems: 'center' },
   scoreCircle: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
@@ -53,6 +57,7 @@ export const analyticsStyles = StyleSheet.create({
   statSubRange: { fontSize: 9.5, color: '#94A3B8', marginTop: 2 },
   filterActiveBadge: { backgroundColor: '#EFF6FF', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, borderWidth: 1, borderColor: '#BFDBFE' },
   filterActiveBadgeText: { fontSize: 9, fontWeight: '700', color: '#2563EB' },
+  // Biểu đồ thanh xu hướng theo ngày và bảng tổng hợp chỉ số
   chartCard: { borderRadius: 14, padding: 14, borderWidth: 1, marginBottom: 14 },
   chartHeader: { marginBottom: 10 },
   chartTitle: { fontSize: 15, fontWeight: '800' },
@@ -77,6 +82,7 @@ export const analyticsStyles = StyleSheet.create({
   tableRow: { flexDirection: 'row', alignItems: 'center' },
   tableCell: { fontSize: 11.5 },
   highlightColCell: { backgroundColor: '#EFF6FF', borderRadius: 4, paddingVertical: 2 },
+  // Modal xem chi tiết sinh hiệu từng ngày và dòng thời gian các phiên đo
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'center', alignItems: 'center', padding: 16 },
   modalContentCard: { width: '100%', maxWidth: 540, maxHeight: '88%', borderRadius: 20, borderWidth: 1, overflow: 'hidden', elevation: 8 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
@@ -122,6 +128,7 @@ export const analyticsStyles = StyleSheet.create({
   dayOptionSub: { fontSize: 11.5, marginTop: 2 },
   dayOptionDetailBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EFF6FF', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#BFDBFE', gap: 2 },
   dayOptionDetailBtnText: { fontSize: 11, fontWeight: '700', color: '#2563EB' },
+  // Lịch chọn ngày theo tháng bên trong modal lọc dữ liệu
   calendarCard: { borderRadius: 14, borderWidth: 1, padding: 12, marginTop: 4 },
   calendarMonthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   calendarNavBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

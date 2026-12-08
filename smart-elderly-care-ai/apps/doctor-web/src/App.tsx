@@ -24,6 +24,7 @@ const DoctorProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ childre
   return <>{children}</>;
 };
 
+// Thành phần định tuyến chính cho cổng bác sĩ gồm route công khai và được bảo vệ.
 export const App: React.FC = () => {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>

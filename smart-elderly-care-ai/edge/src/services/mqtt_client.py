@@ -25,6 +25,7 @@ class MQTTClient:
         client.publish_alert(alert_data)
     """
 
+    # Khởi tạo MQTT client với thông số broker, TLS, thông tin đăng nhập và QoS.
     def __init__(self, config: dict):
         self.broker_host: str = config.get("broker_host", "localhost")
         self.broker_port: int = config.get("broker_port", 1883)
@@ -130,6 +131,7 @@ class MQTTClient:
         }
         return self._publish(topic, payload, qos=0)
 
+    # Tuần tự hóa và gửi payload JSON lên topic MQTT khi đã kết nối.
     def _publish(
         self,
         topic: str,
@@ -174,10 +176,12 @@ class MQTTClient:
         else:
             logger.error("[MQTT] Kết nối thất bại, rc=%d", rc)
 
+    # Cập nhật trạng thái mất kết nối MQTT và ghi log để tự kết nối lại.
     def _on_disconnect(self, client, userdata, rc):
         self._connected = False
         logger.warning("[MQTT] Mất kết nối (rc=%d). Paho sẽ tự reconnect.", rc)
 
+    # Giải mã JSON từ tin nhắn MQTT nhận được và ghi log lệnh cloud.
     def _on_message(self, client, userdata, message):
         try:
             payload = json.loads(message.payload.decode("utf-8"))
@@ -195,6 +199,7 @@ class MQTTClient:
         template = self._topics.get(key, f"care/{{device_id}}/{key}")
         return template.replace("{device_id}", self._device_id)
 
+    # Thuộc tính trả về trạng thái kết nối hiện tại của MQTT client.
     @property
     def is_connected(self) -> bool:
         return self._connected

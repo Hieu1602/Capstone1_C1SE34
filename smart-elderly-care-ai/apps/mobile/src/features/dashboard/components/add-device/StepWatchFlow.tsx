@@ -17,6 +17,7 @@ interface StepWatchFlowProps {
   onStartBleScan: () => void;
 }
 
+// Component bước chọn mẫu đồng hồ, cấp quyền BLE và kết nối Health Connect.
 export const StepWatchFlow: React.FC<StepWatchFlowProps> = ({
   currentStep,
   styles,

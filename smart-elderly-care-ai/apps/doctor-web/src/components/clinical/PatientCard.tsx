@@ -13,6 +13,7 @@ export interface PatientCardProps {
   onContactFamily: (patient: DoctorPatientCard) => void;
 }
 
+// Thẻ tóm tắt thông tin, mã hồ sơ, trạng thái trực tuyến và cảnh báo của bệnh nhân.
 export const PatientCard: React.FC<PatientCardProps> = ({
   patient,
   mrCode,

@@ -37,6 +37,7 @@ SQI_MIN = 0.5                # Ngưỡng chất lượng tín hiệu tối thi�
 SUSTAINED_EPISODE_SEC = 600  # Cơn đơn lẻ kéo dài >= 10 phút ngồi yên -> Báo động ngay
 
 
+# Dataclass lưu trữ một mẫu dữ liệu sinh hiệu và trạng thái đeo thiết bị.
 @dataclass
 class VitalSample:
     ts: float                      # Timestamp tính bằng giây (time.time())
@@ -50,6 +51,7 @@ class VitalSample:
     activity_state: str = ""       # Chuỗi trạng thái vận động
 
 
+# Dataclass lưu thông tin tóm tắt của một đợt bất thường sinh hiệu.
 @dataclass
 class EpisodeSummary:
     elder_id: str
@@ -70,9 +72,11 @@ class VitalStateMachine:
     Mỗi cụ được xử lý tuần tự thông qua Redis Lock để chống race condition.
     """
 
+    # Khởi tạo máy trạng thái sinh hiệu với nhịp tim nền mặc định 72.
     def __init__(self):
         self.default_baseline_hr = 72
 
+    # Lấy kết nối Redis bất đồng bộ cho máy trạng thái sinh hiệu.
     async def _get_redis(self) -> Redis:
         return await get_redis()
 
@@ -326,6 +330,7 @@ class VitalStateMachine:
             "mostly_resting": True,
         }
 
+    # Giải mã dữ liệu trạng thái từ Redis hoặc khởi tạo mặc định.
     def _decode_state(self, raw: Dict[Any, Any], current_ts: float) -> Dict[str, Any]:
         if not raw:
             return self._init_state(current_ts)
@@ -342,6 +347,7 @@ class VitalStateMachine:
             "mostly_resting": str(raw.get(b"mostly_resting", raw.get("mostly_resting", "True"))).lower() in ("true", "1", "b'true'"),
         }
 
+    # Chuyển đổi các trường trạng thái sang chuỗi để lưu vào Redis.
     async def _save_state(self, redis: Redis, key: str, st: Dict[str, Any]):
         mapping = {
             "state": str(st["state"]),
@@ -356,6 +362,7 @@ class VitalStateMachine:
         await redis.hset(key, mapping=mapping)
         await redis.expire(key, WINDOW_SEC * 2)
 
+    # Tính thời lượng, đánh giá đa chỉ số và tạo EpisodeSummary khi kết thúc đợt.
     async def _close_episode(
         self, redis: Redis, elder_id: str, st: Dict[str, Any], s: VitalSample, reason: str
     ) -> EpisodeSummary:

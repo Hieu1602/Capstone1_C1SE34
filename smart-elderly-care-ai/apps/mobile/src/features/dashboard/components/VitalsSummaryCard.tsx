@@ -35,6 +35,7 @@ interface VitalsSummaryCardProps {
   patientDevice?: any;
 }
 
+// Thẻ tóm tắt chỉ số sinh hiệu, pin vòng tay và trạng thái kết nối hub.
 export const VitalsSummaryCard: React.FC<VitalsSummaryCardProps> = ({
   currentVitals,
   isEdgeHubOnline,

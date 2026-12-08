@@ -13,6 +13,7 @@ interface ActivityMiniCardProps {
   onPress: () => void;
 }
 
+// Thẻ nhỏ hiển thị tỷ lệ các mức độ hoạt động đi lại, ngồi, nghỉ ngơi.
 export function ActivityMiniCard({
   isDarkMode,
   colors,

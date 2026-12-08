@@ -62,16 +62,20 @@ from app.services.scheduler.appointment_scheduler import AppointmentSchedulerSer
 class FakeRedis:
     """In-memory Redis supporting scan/delete for cache invalidation tests."""
 
+    # Khởi tạo kho lưu trữ từ điển trong bộ nhớ mô phỏng Redis cho kiểm thử
     def __init__(self):
         self._store: Dict[str, str] = {}
 
+    # Lấy giá trị chuỗi theo khóa từ bộ nhớ giả lập Redis bất đồng bộ
     async def get(self, key: str) -> Optional[str]:
         return self._store.get(key)
 
+    # Lưu cặp khóa và giá trị vào bộ nhớ giả lập Redis trong kiểm thử
     async def set(self, key: str, value: str, ex: Optional[int] = None) -> bool:
         self._store[key] = value
         return True
 
+    # Xóa một hoặc nhiều khóa khỏi bộ nhớ giả lập Redis và trả số lượng
     async def delete(self, *keys: str) -> int:
         deleted = 0
         for k in keys:
@@ -79,12 +83,14 @@ class FakeRedis:
                 deleted += 1
         return deleted
 
+    # Tìm các khóa khớp mẫu ký tự đại diện trong bộ nhớ giả lập Redis
     async def scan(self, cursor: int = 0, match: str = "*", count: int = 100):
         import fnmatch
         matched = [k for k in list(self._store.keys()) if fnmatch.fnmatch(k, match)]
         return 0, matched
 
 
+# Tạo đối tượng lịch hẹn giả lập phục vụ kiểm thử đơn vị hệ thống
 def _make_mock_apt(
     *,
     apt_id: Optional[uuid.UUID] = None,
@@ -276,6 +282,7 @@ def test_schema_visit_type_duration_and_complete_request():
     assert not hasattr(crud_doctor.crud_doctor, "delete_appointment")
 
 
+# Kiểm thử định dạng ngày giờ Việt Nam và trích xuất UUID lịch hẹn
 def test_format_vn_dt_and_extract_appointment_id():
     assert format_vn_dt(None, "mặc định") == "mặc định"
     assert format_vn_dt(datetime(2026, 11, 21, 2, 0)) == "09:00 ngày 21/11/2026"
@@ -288,6 +295,7 @@ def test_format_vn_dt_and_extract_appointment_id():
     assert extract_appointment_id(None) is None
 
 
+# Kiểm thử phát thông báo WebSocket tự động loại bỏ các kết nối đã đóng
 @pytest.mark.asyncio
 async def test_broadcast_alert_ws_prunes_dead_sockets():
     good_ws = AsyncMock()
@@ -369,6 +377,7 @@ async def test_check_conflict_overlap_and_back_to_back_matrix():
     ) is False
 
 
+# Kiểm thử phân quyền truy vấn CRUD lịch hẹn và xử lý lỗi dữ liệu
 @pytest.mark.asyncio
 async def test_crud_scoping_and_validation_errors():
     db = AsyncMock()
@@ -443,6 +452,7 @@ async def test_crud_incident_acknowledge_preserves_apt_and_requested_tags():
     assert "APPOINTMENT_REQUESTED" in updated.notes
 
 
+# Kiểm thử xác nhận lịch hẹn đồng bộ trạng thái sự cố và xóa cache Redis
 @pytest.mark.asyncio
 async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache():
     apt_id = uuid.uuid4()
@@ -794,6 +804,7 @@ async def test_context_builder_scopes_appointments_and_formats_vn_dt():
     assert "appointments.scheduled_at >=" in apt_sql
 
 
+# Kiểm thử bộ lập lịch gửi nhắc hẹn WebSocket, FCM và đánh dấu đã gửi
 @pytest.mark.asyncio
 async def test_appointment_scheduler_dispatches_ws_fcm_and_marks_sent():
     scheduler = AppointmentSchedulerService()

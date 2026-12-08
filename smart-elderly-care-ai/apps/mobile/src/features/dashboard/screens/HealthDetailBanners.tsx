@@ -1,3 +1,4 @@
+// Các banner và thanh điều hướng đầu màn hình Chi tiết sức khỏe
 import React from 'react';
 import { View, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ interface HealthDetailHeaderBarProps {
   onRefresh: () => void;
 }
 
+/** Thanh tiêu đề màn hình Chi tiết sức khỏe gồm nút quay lại, tên người cao tuổi và nút làm mới */
 export function HealthDetailHeaderBar({
   patientDisplayName,
   patientAge,
@@ -61,6 +63,7 @@ interface HealthPatientChipsProps {
   isDarkMode: boolean;
 }
 
+/** Danh sách chip cuộn ngang để chuyển đổi nhanh giữa nhiều người cao tuổi trong nhà */
 export function HealthPatientChips({
   patientsList,
   selectedPatientId,
@@ -109,11 +112,13 @@ interface HealthBandStatusBannerProps {
   isDarkMode: boolean;
 }
 
+/** Banner thông báo trạng thái gán vòng đeo tay BLE và chế độ kết nối (tại nhà / di động / ngoại tuyến) */
 export function HealthBandStatusBanner({
   assignedBand,
   patientDisplayName,
   isDarkMode,
 }: HealthBandStatusBannerProps) {
+  // Hiển thị hướng dẫn gán thiết bị nếu hồ sơ chưa có vòng tay liên kết
   if (!assignedBand) {
     return (
       <View style={[styles.unassignedBandBanner, isDarkMode && { backgroundColor: '#1E293B', borderColor: '#334155' }]}>
@@ -130,6 +135,7 @@ export function HealthBandStatusBanner({
     );
   }
 
+  // Xác định màu sắc và biểu tượng theo chế độ kết nối của vòng tay
   const isMobileMode = Boolean(assignedBand.status?.includes('Di động'));
   const statusColor = isMobileMode ? '#3B82F6' : assignedBand.isOnline ? '#10B981' : '#F59E0B';
   const statusIcon = isMobileMode
@@ -165,12 +171,14 @@ interface HealthRangeSelectorProps {
   colors: any;
 }
 
+// Nhãn hiển thị tương ứng với từng khoảng thời gian thống kê
 const RANGE_LABELS: Record<TimeRange, string> = {
   DAY: 'Theo ngày',
   WEEK: '7 ngày qua',
   MONTH: '30 ngày',
 };
 
+/** Thanh chọn khoảng thời gian xem biểu đồ (Theo ngày / 7 ngày qua / 30 ngày) */
 export function HealthRangeSelector({
   selectedRange,
   onSelectRange,

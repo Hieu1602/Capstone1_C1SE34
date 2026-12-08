@@ -45,6 +45,7 @@ class MedicalRetriever:
     Hỗ trợ nạp đa định dạng tài liệu và tìm kiếm ngữ nghĩa theo thuật toán BM25/TF-IDF.
     """
 
+    # Khởi tạo bộ tìm kiếm BM25 cho tài liệu y tế và xây dựng chỉ mục.
     def __init__(self, docs_dir: Path = DOCS_DIR, loader: Optional[DocumentLoader] = None):
         self.docs_dir = docs_dir
         self.loader = loader or default_document_loader
@@ -173,6 +174,7 @@ class MedicalRetriever:
 _retriever_instance: Optional[MedicalRetriever] = None
 
 
+# Lấy hoặc khởi tạo thể hiện singleton của bộ tìm kiếm tài liệu y tế.
 def get_medical_retriever() -> MedicalRetriever:
     global _retriever_instance
     if _retriever_instance is None:

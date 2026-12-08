@@ -23,12 +23,14 @@ interface PatientPrintSheetProps {
 
 const EMPTY = 'Chưa ghi nhận';
 
+// Hàm định dạng chuỗi ngày ISO sang định dạng ngày tiếng Việt hoặc trả dấu gạch ngang.
 const fmtDate = (iso?: string) => {
   if (!iso) return '—';
   const d = new Date(iso);
   return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('vi-VN');
 };
 
+// Hàm định dạng chuỗi thời gian ISO sang giờ phút và ngày theo chuẩn tiếng Việt.
 const fmtDateTime = (iso?: string) => {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -44,6 +46,7 @@ const VISIT_TYPE_LABEL: Record<string, string> = {
   TELEHEALTH: 'Khám từ xa',
 };
 
+// Thành phần khối mục có tiêu đề gạch chân dùng cho biểu mẫu in hồ sơ bệnh nhân.
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <section className="mt-4 break-inside-avoid">
     <h2 className="mb-1.5 border-b border-black pb-0.5 text-[11pt] font-bold uppercase">{title}</h2>
@@ -51,6 +54,7 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
   </section>
 );
 
+// Thành phần hiển thị một dòng nhãn và giá trị căn cột trong phiếu in bệnh án.
 const Row: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, value }) => (
   <div className="flex gap-2 py-0.5">
     <span className="w-40 shrink-0 text-gray-700">{label}:</span>
@@ -58,6 +62,7 @@ const Row: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, valu
   </div>
 );
 
+// Mẫu phiếu in tổng hợp thông tin bệnh án, đơn thuốc và lịch khám sắp tới.
 export const PatientPrintSheet: React.FC<PatientPrintSheetProps> = ({
   patientDetail: p,
   mrCode,

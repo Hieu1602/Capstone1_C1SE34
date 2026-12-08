@@ -24,6 +24,7 @@ interface HealthDateFilterBarProps {
   colors?: any;
 }
 
+// Thanh lọc ngày nhanh và mở lịch chọn ngày xem dữ liệu sức khỏe.
 export const HealthDateFilterBar: React.FC<HealthDateFilterBarProps> = ({
   selectedDate,
   setSelectedDate,

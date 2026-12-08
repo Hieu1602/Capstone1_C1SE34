@@ -1,3 +1,4 @@
+// Component banner tóm tắt trạng thái sức khỏe tổng quan (bình thường hoặc cảnh báo)
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +14,7 @@ interface HealthOverallBannerProps {
   colors?: any;
 }
 
+/** Banner hiển thị đánh giá tổng quan tình trạng sinh tồn của người cao tuổi */
 export const HealthOverallBanner: React.FC<HealthOverallBannerProps> = ({
   bannerAlert,
   bannerIcon,
@@ -58,6 +60,7 @@ export const HealthOverallBanner: React.FC<HealthOverallBannerProps> = ({
   );
 };
 
+// Style cho banner trạng thái tổng quan (mức bình thường và mức cảnh báo)
 const styles = StyleSheet.create({
   overallCard: {
     flexDirection: 'row',

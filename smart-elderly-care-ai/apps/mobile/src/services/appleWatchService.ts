@@ -16,6 +16,7 @@ export interface AppleWatchVitals {
   timestamp: number;
 }
 
+// Lớp quản lý kết nối và đồng bộ dữ liệu sức khỏe từ Apple Watch.
 class AppleWatchService {
   private syncInterval: any = null;
   private isConnected: boolean = false;

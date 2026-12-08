@@ -14,6 +14,7 @@ branch_labels = None
 depends_on = None
 
 
+# Xóa các cột theo dõi vị trí khỏi bảng users nếu chúng tồn tại.
 def upgrade() -> None:
     op.execute("ALTER TABLE users DROP COLUMN IF EXISTS location_address")
     op.execute("ALTER TABLE users DROP COLUMN IF EXISTS location_longitude")
@@ -21,6 +22,7 @@ def upgrade() -> None:
     op.execute("ALTER TABLE users DROP COLUMN IF EXISTS location_enabled")
 
 
+# Khôi phục lại các cột theo dõi vị trí cho bảng users.
 def downgrade() -> None:
     op.add_column(
         "users",

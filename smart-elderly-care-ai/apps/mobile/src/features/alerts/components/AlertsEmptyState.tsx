@@ -4,6 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors } from '../../../theme/colors';
 
+/**
+ * Trạng thái hiển thị khi danh sách cảnh báo/thông báo trống hoặc đang tải.
+ */
 interface AlertsEmptyStateProps {
   loading: boolean;
   isUnassignedAccount: boolean;
@@ -13,6 +16,7 @@ interface AlertsEmptyStateProps {
   onRefresh: () => void;
 }
 
+// Component hiển thị trạng thái tải hoặc danh sách cảnh báo đang trống
 export const AlertsEmptyState: React.FC<AlertsEmptyStateProps> = ({
   loading,
   isUnassignedAccount,
@@ -29,6 +33,7 @@ export const AlertsEmptyState: React.FC<AlertsEmptyStateProps> = ({
     );
   }
 
+  // Trạng thái tài khoản chưa liên kết với ngôi nhà nào
   return (
     <View style={styles.emptyBox}>
       {isUnassignedAccount ? (
@@ -63,6 +68,7 @@ export const AlertsEmptyState: React.FC<AlertsEmptyStateProps> = ({
         </>
       ) : (
         (() => {
+          // Cấu hình giao diện rỗng tương ứng từng bộ lọc thông báo
           const EMPTY_STATE_CONFIG: Record<string, { icon: 'calendar-outline' | 'medical' | 'shield-checkmark-outline'; color: string; bg: string; title: string; subtitle: string }> = {
             APPOINTMENT: {
               icon: 'calendar-outline',

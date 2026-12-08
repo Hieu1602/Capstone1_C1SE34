@@ -34,6 +34,7 @@ interface MedicationReminderWidgetProps {
   navigation: any;
 }
 
+// Widget nhắc nhở liều thuốc tiếp theo kèm hộp thoại xác nhận đã uống.
 export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> = ({
   nextMedication,
   isMedDone,

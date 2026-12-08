@@ -7,6 +7,7 @@ import { doctorWebSocket } from '../../services/websocket';
 import type { SystemNotification } from '../../types';
 import { NotificationDetailModal, UnifiedNotification } from '../clinical/NotificationDetailModal';
 
+// Banner chạy chữ hiển thị thông báo phát sóng từ quản trị viên cho bác sĩ.
 export const AdminMarqueeBanner: React.FC = () => {
   const [announcements, setAnnouncements] = useState<SystemNotification[]>([]);
   const [dismissed, setDismissed] = useState(false);

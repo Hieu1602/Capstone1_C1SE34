@@ -14,6 +14,7 @@ import uuid
 import paho.mqtt.client as mqtt
 
 
+# Gửi sự kiện giả lập cảnh báo té ngã lên MQTT broker theo thiết bị.
 def trigger_fall(
     host: str = "127.0.0.1",
     port: int = 1883,

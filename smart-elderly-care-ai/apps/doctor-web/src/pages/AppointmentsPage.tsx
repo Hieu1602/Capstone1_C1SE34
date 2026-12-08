@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { toLocalYMD } from '../utils/dateFilter';
 
+// Trang quản lý lịch hẹn khám bệnh của bác sĩ với bộ lọc và tạo lịch.
 export const AppointmentsPage: React.FC = () => {
   const {
     appointments,

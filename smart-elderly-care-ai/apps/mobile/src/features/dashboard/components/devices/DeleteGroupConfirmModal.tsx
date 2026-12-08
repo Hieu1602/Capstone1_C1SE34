@@ -4,6 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Shadows } from '../../../../theme/colors';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/**
+ * Modal xác nhận xóa nhóm thiết bị (các thiết bị bên trong được giữ lại và chuyển về trạng thái chưa nhóm).
+ */
 export interface DeleteGroupConfirmModalProps {
   visible: boolean;
   selectedGroup?: string | null;
@@ -14,6 +17,7 @@ export interface DeleteGroupConfirmModalProps {
   colors?: any;
 }
 
+// Hộp thoại xác nhận trước khi xóa một nhóm thiết bị đã chọn.
 export const DeleteGroupConfirmModal: React.FC<DeleteGroupConfirmModalProps> = ({
   visible,
   selectedGroup,

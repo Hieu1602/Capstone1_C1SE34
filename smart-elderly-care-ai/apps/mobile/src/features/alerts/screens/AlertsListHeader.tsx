@@ -23,6 +23,7 @@ interface AlertsListHeaderProps {
   onSelectFilter: (filter: FilterType) => void;
 }
 
+// Phần đầu trang danh sách cảnh báo với bộ đếm và nút đã đọc
 export const AlertsListHeader: React.FC<AlertsListHeaderProps> = ({
   unreadCount,
   unreadIncidentsCount,

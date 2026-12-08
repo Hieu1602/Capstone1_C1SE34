@@ -22,6 +22,7 @@ from sqlalchemy.sql import func
 from app.core.database import Base
 
 
+# Lớp hằng số chuỗi định nghĩa các vai trò người dùng trong hệ thống
 class UserRole(str):
     OWNER     = "owner"
     USER      = "owner"
@@ -31,12 +32,14 @@ class UserRole(str):
     ADMIN     = "admin"
 
 
+# Lớp hằng số chuỗi định nghĩa các trạng thái hoạt động và khóa của tài khoản
 class UserStatus(str):
     ACTIVE       = "active"
     LOCKED_AUTO  = "locked_auto"
     LOCKED_ADMIN = "locked_admin"
 
 
+# Model SQLAlchemy ánh xạ bảng users lưu tài khoản, mật khẩu băm và số điện thoại
 class User(Base):
     __tablename__ = "users"
 

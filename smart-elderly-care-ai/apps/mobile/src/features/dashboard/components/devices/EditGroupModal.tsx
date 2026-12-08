@@ -36,6 +36,7 @@ export interface EditGroupModalProps {
   colors?: any;
 }
 
+// Modal chỉnh sửa tên nhóm, lọc và chọn các thiết bị trong nhóm.
 export const EditGroupModal: React.FC<EditGroupModalProps> = ({
   visible,
   onClose,

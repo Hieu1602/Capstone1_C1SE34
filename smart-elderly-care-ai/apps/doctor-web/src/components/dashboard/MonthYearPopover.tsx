@@ -19,6 +19,7 @@ const MONTHS_SHORT = [
   'Th9', 'Th10', 'Th11', 'Th12',
 ];
 
+// Popover cho phép chọn nhanh tháng, năm hoặc quay về tháng hiện tại.
 export const MonthYearPopover: React.FC<MonthYearPopoverProps> = ({
   isOpen,
   onClose,

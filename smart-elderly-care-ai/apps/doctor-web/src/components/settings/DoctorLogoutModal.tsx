@@ -1,13 +1,16 @@
+// Modal xác nhận đăng xuất tài khoản bác sĩ khỏi hệ thống
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { LogOut } from 'lucide-react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
+/** Props cho modal xác nhận đăng xuất */
 export interface DoctorLogoutModalProps {
   onClose: () => void;
   onLogout: () => void;
 }
 
+/** Modal cảnh báo và xác nhận hành động đăng xuất tài khoản bác sĩ */
 export const DoctorLogoutModal: React.FC<DoctorLogoutModalProps> = ({ onClose, onLogout }) => {
   useBodyScrollLock();
 

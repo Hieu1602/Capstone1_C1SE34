@@ -1,3 +1,4 @@
+// Các thành phần phần đầu của màn hình Trang chủ: toast chế độ, header trên cùng và hàng chế độ an ninh
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +12,7 @@ interface HomeModeToastProps {
   colors: any;
 }
 
+/** Toast thông báo nổi phản hồi khi chuyển đổi chế độ bảo vệ hoặc gặp lỗi */
 export function HomeModeToast({ modeToast, isDarkMode, colors }: HomeModeToastProps) {
   if (!modeToast) return null;
 
@@ -56,6 +58,7 @@ interface HomeTopHeaderProps {
   onPressDevices: () => void;
 }
 
+/** Thanh header Trang chủ gồm bộ chọn ngôi nhà, nút Sáng/Tối, chuông cảnh báo và nút thêm thiết bị */
 export function HomeTopHeader({
   houseTitle,
   isDarkMode,
@@ -116,6 +119,7 @@ interface HomeSecurityModesRowProps {
   onPressSnoozeButton: () => void;
 }
 
+/** Hàng nút chuyển nhanh chế độ an ninh ngôi nhà: Xa, Ở nhà và Tạm tắt / Snooze */
 export function HomeSecurityModesRow({
   currentMode,
   isSnoozeActive,
@@ -125,6 +129,7 @@ export function HomeSecurityModesRow({
   onSelectHouseMode,
   onPressSnoozeButton,
 }: HomeSecurityModesRowProps) {
+  // Cấu hình trạng thái hiển thị cho từng nút chế độ bảo vệ
   const modePills = [
     { key: 'AWAY', label: 'Xa', icon: 'exit-outline', activeColor: '#10B981', activeStyle: styles.modePillActiveAway, textColor: '#047857', isActive: currentMode === 'AWAY', onPress: () => onSelectHouseMode('AWAY') },
     { key: 'HOME', label: 'Ở nhà', icon: 'home', activeColor: '#3B82F6', activeStyle: styles.modePillActiveHome, textColor: '#1D4ED8', isActive: currentMode === 'HOME', onPress: () => onSelectHouseMode('HOME') },

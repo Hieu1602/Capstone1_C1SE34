@@ -51,18 +51,22 @@ MOBILE_DIR = SMART_ELDERLY_ROOT / "apps" / "mobile"
 class FakeRedis:
     """In-memory async Redis supporting scan/keys/delete/list/set/hash for redis_service."""
 
+    # Khởi tạo bộ nhớ giả lập Redis gồm từ điển, danh sách và tập hợp.
     def __init__(self) -> None:
         self._store: Dict[str, str] = {}
         self._lists: Dict[str, List[str]] = {}
         self._sets: Dict[str, set[str]] = {}
 
+    # Lấy giá trị chuỗi theo khóa từ kho lưu trữ giả lập Redis.
     async def get(self, key: str) -> Optional[str]:
         return self._store.get(key)
 
+    # Lưu giá trị chuỗi theo khóa vào kho lưu trữ giả lập Redis.
     async def set(self, key: str, value: str, ex: Optional[int] = None) -> bool:
         self._store[key] = value
         return True
 
+    # Xóa một hoặc nhiều khóa khỏi kho chuỗi và danh sách giả lập.
     async def delete(self, *keys: str) -> int:
         removed = 0
         for k in keys:
@@ -72,33 +76,40 @@ class FakeRedis:
                 removed += 1
         return removed
 
+    # Tìm và trả về danh sách các khóa khớp mẫu ký tự đại diện.
     async def keys(self, pattern: str = "*") -> List[str]:
         return [k for k in self._store if fnmatch.fnmatch(k, pattern)]
 
+    # Quét và trả về con trỏ cùng danh sách khóa khớp mẫu tìm kiếm.
     async def scan(self, cursor: int = 0, match: str = "*", count: int = 100):
         return 0, await self.keys(match)
 
+    # Chèn một hoặc nhiều phần tử vào đầu danh sách tại khóa chỉ định.
     async def lpush(self, key: str, *values: str) -> int:
         lst = self._lists.setdefault(key, [])
         for v in values:
             lst.insert(0, v)
         return len(lst)
 
+    # Cắt gọn danh sách tại khóa giữ lại phần tử trong khoảng chỉ số.
     async def ltrim(self, key: str, start: int, stop: int) -> bool:
         if key in self._lists:
             self._lists[key] = self._lists[key][start : stop + 1]
         return True
 
+    # Trả về đoạn phần tử của danh sách trong khoảng chỉ số chỉ định.
     async def lrange(self, key: str, start: int, stop: int) -> List[str]:
         lst = self._lists.get(key, [])
         return lst[start : (None if stop == -1 else stop + 1)]
 
+    # Thêm phần tử vào tập hợp và trả về số phần tử mới thêm.
     async def sadd(self, key: str, *values: str) -> int:
         s = self._sets.setdefault(key, set())
         before = len(s)
         s.update(values)
         return len(s) - before
 
+    # Xóa các phần tử chỉ định khỏi tập hợp và trả về số lượng xóa.
     async def srem(self, key: str, *values: str) -> int:
         s = self._sets.get(key, set())
         before = len(s)
@@ -106,21 +117,27 @@ class FakeRedis:
             s.discard(v)
         return before - len(s)
 
+    # Trả về tập hợp phần tử đang lưu theo khóa trong bộ nhớ giả lập.
     async def smembers(self, key: str) -> set[str]:
         return set(self._sets.get(key, set()))
 
+    # Mô phỏng lệnh ghi hash Redis và luôn trả về giá trị 1.
     async def hset(self, *args, **kwargs) -> int:
         return 1
 
+    # Trả về thông tin giả lập về bộ nhớ, kết nối và phiên bản Redis.
     async def info(self) -> Dict[str, Any]:
         return {"used_memory_human": "1M", "connected_clients": 1, "redis_version": "fake-7.2"}
 
+    # Trả về tổng số khóa hiện có trong kho lưu trữ FakeRedis.
     async def dbsize(self) -> int:
         return len(self._store)
 
+    # Mô phỏng lệnh kiểm tra kết nối Redis và luôn trả về True.
     async def ping(self) -> bool:
         return True
 
+    # Xóa sạch toàn bộ dữ liệu khóa, danh sách và tập hợp giả lập.
     def clear(self) -> None:
         self._store.clear()
         self._lists.clear()
@@ -130,16 +147,19 @@ class FakeRedis:
 class RecorderWS:
     """Async WebSocket double registered in vitals_ws.alert_clients."""
 
+    # Khởi tạo danh sách tin nhắn đã ghi và cờ giả lập lỗi gửi.
     def __init__(self, fail_on_send: bool = False) -> None:
         self.messages: List[dict] = []
         self.fail_on_send = fail_on_send
 
+    # Phân tích chuỗi JSON nhận được vào danh sách hoặc ném lỗi giả lập.
     async def send_text(self, data: str) -> None:
         if self.fail_on_send:
             raise RuntimeError("Simulated dead WS client")
         self.messages.append(json.loads(data))
 
 
+# Dataclass lưu trữ thông tin bác sĩ, gia đình, nhà, bệnh nhân và thiết bị E2E.
 @dataclass
 class E2EEntities:
     doctor_id: uuid.UUID
@@ -163,23 +183,28 @@ class E2EEntities:
     device_id: uuid.UUID
     device2_id: uuid.UUID
 
+    # Trả về header Authorization chứa Bearer token của bác sĩ thứ nhất.
     @property
     def doctor_headers(self) -> Dict[str, str]:
         return {"Authorization": f"Bearer {self.doctor_token}"}
 
+    # Trả về header Authorization chứa Bearer token của bác sĩ thứ hai.
     @property
     def doctor2_headers(self) -> Dict[str, str]:
         return {"Authorization": f"Bearer {self.doctor2_token}"}
 
+    # Trả về header Authorization chứa Bearer token của người nhà thứ nhất.
     @property
     def family_headers(self) -> Dict[str, str]:
         return {"Authorization": f"Bearer {self.family_token}"}
 
+    # Trả về header Authorization chứa Bearer token của người nhà thứ hai.
     @property
     def family2_headers(self) -> Dict[str, str]:
         return {"Authorization": f"Bearer {self.family2_token}"}
 
 
+# Khởi tạo ứng dụng FastAPI E2E cùng middleware, router, xử lý lỗi và FakeRedis.
 def _build_e2e_app(fake_redis: FakeRedis) -> FastAPI:
     app = FastAPI(title="E2E SECA Backend")
     app.middleware("http")(localize_api_messages)
@@ -236,11 +261,13 @@ def run_tsc_check(app_dir: Path) -> None:
         pytest.fail(f"TypeScript typecheck failed in {app_dir.name}:\n{details.strip()}")
 
 
+# Fixture phạm vi session cung cấp một thực thể FakeRedis dùng chung.
 @pytest.fixture(scope="session")
 def fake_redis() -> FakeRedis:
     return FakeRedis()
 
 
+# Tự động xóa FakeRedis và ghi đè client Redis trước sau mỗi test.
 @pytest.fixture(autouse=True)
 def _reset_fake_redis_and_patch_service(fake_redis: FakeRedis, monkeypatch):
     fake_redis.clear()
@@ -254,11 +281,13 @@ def _reset_fake_redis_and_patch_service(fake_redis: FakeRedis, monkeypatch):
     fake_redis.clear()
 
 
+# Fixture phạm vi session trả về ứng dụng FastAPI đã cấu hình cho E2E.
 @pytest.fixture(scope="session")
 def e2e_app(fake_redis: FakeRedis) -> FastAPI:
     return _build_e2e_app(fake_redis)
 
 
+# Fixture bất đồng bộ tạo dữ liệu mẫu trong CSDL và dọn dẹp sau session.
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def e2e_entities() -> AsyncGenerator[E2EEntities, None]:
     engine.echo = False
@@ -370,12 +399,14 @@ async def clean_schedule(e2e_entities: E2EEntities) -> AsyncGenerator[None, None
         await db.commit()
 
 
+# Fixture tạo httpx AsyncClient gắn với ứng dụng FastAPI để gọi API test.
 @pytest_asyncio.fixture(loop_scope="session")
 async def client(e2e_app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with httpx.AsyncClient(transport=ASGITransport(app=e2e_app), base_url="http://test") as ac:
         yield ac
 
 
+# Fixture đăng ký RecorderWS vào danh sách client cảnh báo và gỡ khi xong.
 @pytest.fixture
 def ws_recorder():
     rec = RecorderWS()

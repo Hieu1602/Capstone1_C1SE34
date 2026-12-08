@@ -38,6 +38,7 @@ interface SearchSuggestion {
 
 const DEFAULT_COORDS = { latitude: 16.0544, longitude: 108.2022 }; // Đà Nẵng trung tâm
 
+// Modal bản đồ cho phép chọn tọa độ và địa chỉ vị trí
 export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
     visible,
     initialCoordinates,

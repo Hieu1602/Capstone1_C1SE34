@@ -26,6 +26,7 @@ router = APIRouter()
 router.include_router(hls_router, prefix="/hls")
 
 
+# Schema Pydantic mô tả siêu dữ liệu bản ghi phân đoạn, sự cố, ảnh chụp.
 class RecordingMetadata(BaseModel):
     id: UUID
     device_id: UUID
@@ -36,6 +37,7 @@ class RecordingMetadata(BaseModel):
     object_key: str = Field(max_length=255)
     incident_id: UUID | None = None
 
+    # Kiểm tra object_key của bản ghi khớp thư mục và định dạng hợp lệ.
     @model_validator(mode="after")
     def validate_object(self):
         suffix = ".jpg" if self.kind == "snapshot" else ".mp4"
@@ -58,11 +60,13 @@ class RecordingMetadata(BaseModel):
         return self
 
 
+# Schema Pydantic biểu diễn khoảng thời gian bắt đầu và kết thúc có bản ghi.
 class CoverageBand(BaseModel):
     start: AwareDatetime
     end: AwareDatetime
 
 
+# Schema Pydantic biểu diễn mục lưu trữ video hoặc ảnh chụp của camera.
 class ArchiveItem(BaseModel):
     id: UUID
     device_id: UUID
@@ -74,6 +78,7 @@ class ArchiveItem(BaseModel):
     incident_id: UUID | None = None
 
 
+# Schema Pydantic yêu cầu lưu clip kèm tên tệp, mã bản ghi và thời lượng.
 class SaveClipRequest(BaseModel):
     file_name: str | None = Field(default=None, max_length=180)
     recording_id: UUID | None = None
@@ -81,6 +86,7 @@ class SaveClipRequest(BaseModel):
     duration: float = Field(default=0, ge=0, le=3600, allow_inf_nan=False)
 
 
+# Xác thực token Bearer nạp dữ liệu camera dựa trên biến môi trường.
 def authenticate_ingest(device_id, authorization):
     try:
         tokens = json.loads(os.getenv("VIDEO_INGEST_TOKENS", "{}"))
@@ -93,6 +99,7 @@ def authenticate_ingest(device_id, authorization):
         raise HTTPException(401, "Invalid camera ingest credential")
 
 
+# Endpoint tiếp nhận và lưu siêu dữ liệu bản ghi gửi từ camera.
 @router.post("")
 async def ingest(body: RecordingMetadata, authorization: str = Header(default=""), db: AsyncSession = Depends(get_db)):
     authenticate_ingest(body.device_id, authorization)
@@ -159,6 +166,7 @@ async def ingest(body: RecordingMetadata, authorization: str = Header(default=""
     return {"id": str(body.id)}
 
 
+# Endpoint truy vấn danh sách bản ghi lưu trữ theo thời gian và con trỏ.
 @router.get("")
 async def timeline(start: AwareDatetime, end: AwareDatetime,
                    after_time: AwareDatetime | None = None, after_id: UUID | None = None,
@@ -183,6 +191,7 @@ async def timeline(start: AwareDatetime, end: AwareDatetime,
             "next": {"after_time": items[-1].started_at, "after_id": items[-1].id} if len(rows) > limit else None}
 
 
+# Endpoint trả về các dải thời gian có bản ghi trong tối đa 24 giờ.
 @router.get("/coverage")
 async def coverage(start: AwareDatetime, end: AwareDatetime,
                    context=Depends(viewer), db: AsyncSession = Depends(get_db)):
@@ -225,6 +234,7 @@ async def coverage(start: AwareDatetime, end: AwareDatetime,
     return {"items": [band.model_dump() for band in bands]}
 
 
+# Endpoint tạo URL S3 có chữ ký để phát lại hoặc tải bản ghi.
 @router.get("/{recording_id}/playback")
 async def playback(recording_id: UUID, response: Response, download: bool = False, context=Depends(viewer), db: AsyncSession = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
@@ -243,6 +253,7 @@ async def playback(recording_id: UUID, response: Response, download: bool = Fals
     return {"url": url, "expires_in": 300}
 
 
+# Endpoint xóa tệp bản ghi trên S3 và xóa bản ghi trong cơ sở dữ liệu.
 @router.delete("/{recording_id}")
 async def delete_archive_recording(
     recording_id: UUID,
@@ -266,6 +277,7 @@ async def delete_archive_recording(
     return {"deleted": str(recording_id)}
 
 
+# Tải dữ liệu nhị phân trực tiếp từ dịch vụ camera theo đường dẫn tài nguyên.
 async def _fetch_edge_bytes(device: Device, resource_path: str) -> bytes:
     from app.api.v1.endpoints.mobile.camera import client as cam_client, extra_sources
     dev_id = str(device.id)

@@ -4,6 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { FlowStep, SetupSuccessInfo } from './types';
 
+/**
+ * Bước thông báo cấu hình thiết bị thành công kèm thông tin kết nối và điều hướng nhanh.
+ */
 interface StepSetupSuccessProps {
   currentStep: FlowStep;
   styles: any;
@@ -13,6 +16,7 @@ interface StepSetupSuccessProps {
   onNavigateCamera?: () => void;
 }
 
+// Màn hình thông báo thêm thiết bị thành công và điều hướng màn hình tiếp theo.
 export const StepSetupSuccess: React.FC<StepSetupSuccessProps> = ({
   currentStep,
   styles,
@@ -76,6 +80,7 @@ export const StepSetupSuccess: React.FC<StepSetupSuccessProps> = ({
         </View>
       </View>
 
+      {/* Hiển thị nút xem trực tiếp nếu thiết bị vừa thêm là camera */}
       {isCamera && onNavigateCamera && (
         <TouchableOpacity
           style={[styles.primaryActionButton, { backgroundColor: '#1D4ED8', marginBottom: 12 }]}

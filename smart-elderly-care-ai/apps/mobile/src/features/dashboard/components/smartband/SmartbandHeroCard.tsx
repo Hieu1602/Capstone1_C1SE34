@@ -17,6 +17,7 @@ interface SmartbandHeroCardProps {
   isDarkMode?: boolean;
 }
 
+// Thẻ chính hiển thị trạng thái kết nối, pin, đồng bộ và tìm vòng tay.
 export const SmartbandHeroCard: React.FC<SmartbandHeroCardProps> = ({
   pulseAnim,
   deviceParam,

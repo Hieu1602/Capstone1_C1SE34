@@ -28,6 +28,7 @@ interface RoleListViewProps {
   onToggleMenu: (e: React.MouseEvent, roleId: string) => void;
 }
 
+// Giao diện danh sách vai trò kèm tìm kiếm và thao tác quản lý
 export const RoleListView: React.FC<RoleListViewProps> = ({
   roles,
   users,

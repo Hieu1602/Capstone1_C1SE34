@@ -26,6 +26,7 @@ export interface PatientSelectionViewProps {
   onBack?: () => void;
 }
 
+// Giao diện tìm kiếm, lọc và chọn bệnh nhân trước khi xem báo cáo sinh hiệu.
 export const PatientSelectionView: React.FC<PatientSelectionViewProps> = ({
   insets,
   isDarkMode,

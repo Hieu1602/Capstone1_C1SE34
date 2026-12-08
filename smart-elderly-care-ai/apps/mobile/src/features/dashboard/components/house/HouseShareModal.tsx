@@ -59,6 +59,7 @@ interface HouseShareModalProps {
   };
 }
 
+// Modal tạo và chia sẻ mã mời tham gia nhà có hiệu lực 10 phút.
 export const HouseShareModal: React.FC<HouseShareModalProps> = ({
   visible,
   houseName,

@@ -41,16 +41,19 @@ type ContrastViolation = {
   required: number;
 };
 
+// Thoát các ký tự HTML đặc biệt trước khi đưa chuỗi vào báo cáo kiểm thử.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Trả về CSS màu sắc tương ứng với trạng thái Pass, Partial hoặc lỗi khác.
 function badgeStyle(status: string): string {
   if (status === 'Pass') return 'background:#dcfce7;color:#166534';
   if (status.includes('Partial')) return 'background:#fef3c7;color:#92400e';
   return 'background:#fee2e2;color:#991b1b';
 }
 
+// Cập nhật hoặc thêm dòng kết quả kiểm thử trợ năng vào JSON và bảng Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -82,12 +85,14 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
+// Chụp ảnh màn hình trang hiện tại, lưu tệp PNG và đính kèm vào testInfo.
 async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const png = await page.screenshot({ path: path.join(SHOT_DIR, filename), fullPage: false });
   await testInfo.attach(filename, { body: png, contentType: 'image/png' });
 }
 
+// Mở giao diện mobile web, xóa phiên cũ nếu đang đăng nhập để tới màn hình login.
 async function openLoginScreen(page: Page, viewport = { width: 390, height: 844 }) {
   await page.setViewportSize(viewport);
   await page.goto(MOBILE_WEB_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -133,6 +138,7 @@ async function openLoginScreen(page: Page, viewport = { width: 390, height: 844 
   }
 }
 
+// Truy cập mobile web và đăng nhập tài khoản chủ hộ nếu chưa ở màn hình chính.
 async function loginAndOpenDashboard(page: Page, viewport = { width: 390, height: 844 }) {
   await page.setViewportSize(viewport);
   await page.goto(MOBILE_WEB_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -166,6 +172,7 @@ async function loginAndOpenDashboard(page: Page, viewport = { width: 390, height
   await page.waitForTimeout(500);
 }
 
+// Nhấn mở tab theo chỉ số trên thanh điều hướng dưới cùng của ứng dụng.
 async function openBottomTab(page: Page, index: number) {
   const tabItem = page.locator('[role="tablist"] > *, [role="tab"]').nth(index);
   if (await tabItem.isVisible().catch(() => false)) {
@@ -177,6 +184,7 @@ async function openBottomTab(page: Page, index: number) {
   await page.waitForTimeout(600);
 }
 
+// Điều hướng từ màn hình đăng nhập qua chọn vai trò để mở biểu mẫu đăng ký.
 async function openRegisterForm(page: Page, viewport = { width: 390, height: 844 }) {
   await openLoginScreen(page, viewport);
   await page.getByText('Đăng ký ngay', { exact: true }).click();
@@ -186,6 +194,7 @@ async function openRegisterForm(page: Page, viewport = { width: 390, height: 844
   await page.waitForTimeout(300);
 }
 
+// Giả lập API gửi OTP quên mật khẩu rồi điều hướng tới màn hình nhập mã.
 async function openForgotOtpScreen(page: Page, viewport = { width: 390, height: 844 }) {
   await page.route('**/auth/password/request-otp**', async (route) => {
     await route.fulfill({
@@ -204,6 +213,7 @@ async function openForgotOtpScreen(page: Page, viewport = { width: 390, height: 
   await page.waitForTimeout(300);
 }
 
+// Cập nhật trạng thái giao diện tối hoặc sáng vào khóa smartcare-theme-storage trong localStorage.
 async function setDarkModeInStorage(page: Page, isDarkMode: boolean) {
   await page.evaluate((dark) => {
     localStorage.setItem(
@@ -213,12 +223,14 @@ async function setDarkModeInStorage(page: Page, isDarkMode: boolean) {
   }, isDarkMode);
 }
 
+// Đánh giá tỷ lệ tương phản màu chữ và nền trên màn hình theo chuẩn trợ năng.
 async function auditContrast(page: Page, screen: string): Promise<{
   totalChecked: number;
   violations: ContrastViolation[];
   worstRatio: number;
 }> {
   return page.evaluate((scr) => {
+    // Phân tích chuỗi màu CSS dạng rgb hoặc rgba thành mảng bốn giá trị số.
     function parseRgba(str: string): [number, number, number, number] {
       const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
       if (!m) return [0, 0, 0, 0];
@@ -230,6 +242,7 @@ async function auditContrast(page: Page, screen: string): Promise<{
       ];
     }
 
+    // Pha trộn màu tiền cảnh và màu nền có độ trong suốt theo kênh alpha.
     function composite(
       fg: [number, number, number, number],
       bg: [number, number, number, number]
@@ -244,6 +257,7 @@ async function auditContrast(page: Page, screen: string): Promise<{
       ];
     }
 
+    // Tính màu nền thực tế của phần tử bằng cách gộp lớp màu từ các thẻ cha.
     function effectiveBg(el: Element): [number, number, number, number] {
       const chain: [number, number, number, number][] = [];
       let cur: Element | null = el;
@@ -259,6 +273,7 @@ async function auditContrast(page: Page, screen: string): Promise<{
       return out;
     }
 
+    // Tính độ sáng tương đối từ giá trị màu RGB theo công thức WCAG.
     function luminance([r, g, b]: [number, number, number, number]): number {
       const lin = [r, g, b].map((c) => {
         const s = c / 255;
@@ -267,6 +282,7 @@ async function auditContrast(page: Page, screen: string): Promise<{
       return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
     }
 
+    // Tính tỷ lệ tương phản màu giữa hai màu dựa trên độ sáng.
     function contrast(
       a: [number, number, number, number],
       b: [number, number, number, number]
@@ -332,6 +348,7 @@ async function auditContrast(page: Page, screen: string): Promise<{
   }, screen);
 }
 
+// Kiểm tra tràn bố cục ngang và nút hoặc văn bản bị cắt trên trang.
 async function auditLayoutOverflow(page: Page, screen: string): Promise<{
   screen: string;
   docScrollW: number;

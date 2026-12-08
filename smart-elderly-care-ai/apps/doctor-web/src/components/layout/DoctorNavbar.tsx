@@ -35,6 +35,7 @@ const NOTIF_REFRESH_EVENTS = [
   'INCIDENTS_ACKNOWLEDGED',
 ];
 
+// Thanh điều hướng trên cùng với tìm kiếm nhanh, chuyển giao diện tối và thông báo.
 export const DoctorNavbar: React.FC = () => {
   const navigate = useNavigate();
   const { user, logout } = useDoctorAuthStore();

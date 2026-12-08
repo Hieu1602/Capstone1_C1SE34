@@ -44,6 +44,7 @@ interface HousePermissionModalProps {
   };
 }
 
+// Modal xem, chỉnh sửa vai trò quyền hạn hoặc xóa thành viên khỏi nhà.
 export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
   visible,
   member,

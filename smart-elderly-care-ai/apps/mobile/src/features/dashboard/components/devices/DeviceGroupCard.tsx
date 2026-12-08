@@ -17,6 +17,7 @@ interface DeviceGroupCardProps {
   colors?: any;
 }
 
+// Thẻ hiển thị nhóm thiết bị cùng danh sách các thiết bị thuộc nhóm đó.
 export const DeviceGroupCard: React.FC<DeviceGroupCardProps> = ({
   groupName,
   devicesInGroup,

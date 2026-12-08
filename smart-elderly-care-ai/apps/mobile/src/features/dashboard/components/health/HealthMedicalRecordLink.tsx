@@ -1,3 +1,4 @@
+// Component nút điều hướng đến Hồ sơ Bệnh án Điện tử chuẩn AES-256
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +11,7 @@ interface HealthMedicalRecordLinkProps {
   colors?: any;
 }
 
+/** Thẻ liên kết mở màn hình Hồ sơ Bệnh án Điện tử của người cao tuổi */
 export const HealthMedicalRecordLink: React.FC<HealthMedicalRecordLinkProps> = ({
   onPress,
   isDarkMode = false,
@@ -42,6 +44,7 @@ export const HealthMedicalRecordLink: React.FC<HealthMedicalRecordLinkProps> = (
   );
 };
 
+// Style cho thẻ liên kết hồ sơ bệnh án
 const styles = StyleSheet.create({
   recordLinkCard: {
     flexDirection: 'row',

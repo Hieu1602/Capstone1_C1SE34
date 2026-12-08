@@ -1,3 +1,4 @@
+// Component thẻ hiển thị trạng thái vòng tay thông minh BLE và cảm biến âm thanh môi trường
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,12 +12,14 @@ interface HealthSensorStatusCardProps {
   colors?: any;
 }
 
+/** Thẻ theo dõi tình trạng pin vòng tay BLE và trạng thái nhận diện âm thanh YAMNet */
 export const HealthSensorStatusCard: React.FC<HealthSensorStatusCardProps> = ({
   batteryDisplay,
   acousticStatus,
   isDarkMode = false,
   colors = {},
 }) => {
+  // Xác định trạng thái gắn thiết bị và mức pin vòng tay
   const isUnassigned =
     !batteryDisplay ||
     batteryDisplay.includes('Chưa gán') ||
@@ -133,6 +136,7 @@ export const HealthSensorStatusCard: React.FC<HealthSensorStatusCardProps> = ({
   );
 };
 
+// Nhóm style cho thẻ trạng thái cảm biến và các badge mức pin/kết nối
 const styles = StyleSheet.create({
   statusSectionCard: {
     backgroundColor: '#FFFFFF',

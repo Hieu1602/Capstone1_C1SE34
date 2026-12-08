@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 
+/** Bộ style dùng chung cho các modal quản lý lịch hẹn (tạo mới, chỉnh sửa, chi tiết, popover chọn ngày/giờ). */
 export const appointmentModalStyles = StyleSheet.create({
   rowCenter: { flexDirection: 'row', alignItems: 'center' },
   rowGap10: { flexDirection: 'row', gap: 10 },

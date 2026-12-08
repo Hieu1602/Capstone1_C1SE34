@@ -20,20 +20,24 @@ class HouseBase(BaseModel):
     current_mode: str = Field(default="HOME", description="Chế độ an ninh: HOME, AWAY, DISARM, ALARM, PRIVACY")
 
 
+# Schema Pydantic kế thừa HouseBase dùng cho payload tạo mới một ngôi nhà
 class HouseCreate(HouseBase):
     pass
 
 
+# Schema Pydantic cập nhật thông tin cơ bản và chế độ nhà.
 class HouseUpdate(BaseModel):
     name: Optional[str] = Field(default=None, max_length=150)
     address: Optional[str] = Field(default=None, max_length=300)
     current_mode: Optional[str] = None
 
 
+# Schema Pydantic nhận chế độ hoạt động mới cần chuyển cho nhà.
 class HouseModeUpdate(BaseModel):
     mode: str = Field(..., description="Chế độ nhà cần chuyển: HOME, AWAY, DISARM, ALARM, PRIVACY")
 
 
+# Schema Pydantic trả về thông tin chi tiết của một ngôi nhà.
 class HouseOut(HouseBase):
     id: UUID
     owner_id: UUID
@@ -59,6 +63,7 @@ class HouseMemberBase(BaseModel):
     can_manage_records: bool = Field(default=False, description="Quản lý hồ sơ bệnh án")
 
 
+# Schema Pydantic mời hoặc thêm thành viên mới kèm quyền hạn vào nhà.
 class HouseMemberCreate(BaseModel):
     phone_number: str = Field(..., description="Số điện thoại của thành viên muốn mời/gán quyền")
     full_name: Optional[str] = Field(default=None, description="Họ và tên nếu chưa đăng ký")
@@ -84,6 +89,7 @@ class HouseMemberPermissionsUpdate(BaseModel):
     can_manage_records: Optional[bool] = None
 
 
+# Schema Pydantic trả về thông tin hồ sơ và vai trò thành viên nhà.
 class HouseMemberOut(BaseModel):
     id: UUID
     house_id: UUID
@@ -123,5 +129,6 @@ class UserHousePermissionsOut(BaseModel):
     can_manage_records: bool = False
 
 
+# Schema Pydantic nhận hành động chấp nhận hoặc từ chối lời mời vào nhà.
 class MemberConfirmationRespond(BaseModel):
     action: str = Field(..., description="'accept' | 'reject'")

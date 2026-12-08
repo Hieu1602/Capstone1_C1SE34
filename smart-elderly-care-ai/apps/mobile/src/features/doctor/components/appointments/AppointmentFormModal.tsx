@@ -65,6 +65,7 @@ const RECURRENCE_OPTIONS = [
   { key: 'QUARTERLY' as const, label: 'Hàng quý' },
 ];
 
+// Hiển thị modal tạo mới hoặc chỉnh sửa lịch hẹn khám cho bác sĩ
 export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   visible, isEditing, patients = [], appointments = [], editingAppointmentId = null, patientId, patientName, scheduledAt,
   examType, visitType = 'HOME_VISIT', location, instructions, enableSpeaker,

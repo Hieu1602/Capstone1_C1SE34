@@ -109,10 +109,12 @@ def parse_valid_upcoming_appointment(val) -> Optional[str]:
 
 
 
+# Lớp CRUD quản lý hồ sơ người cao tuổi và thiết bị gắn kèm
 class CRUDElderly:
 
 
 
+    # Lấy hồ sơ người cao tuổi mặc định của nhà hoặc tạo mới nếu chưa có
     async def get_or_create_default(
         self, db: AsyncSession, house_id: UUID
     ) -> ElderlyProfile:

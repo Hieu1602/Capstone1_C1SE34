@@ -43,6 +43,7 @@ export interface UnifiedNotification {
   memberId?: string;
 }
 
+// Định dạng chuỗi ngày giờ thành giờ phút theo chuẩn tiếng Việt 24 giờ
 function formatTime(dateStr?: string): string {
   if (!dateStr) return '--:--';
   try {
@@ -53,6 +54,7 @@ function formatTime(dateStr?: string): string {
   }
 }
 
+// Định dạng ngày thông báo theo kiểu hôm nay hoặc ngày tháng kèm giờ
 export function formatDate(dateStr?: string): string {
   if (!dateStr) return '';
   try {
@@ -74,6 +76,7 @@ export const EMPTY_TAB_CONFIG: Record<TabType, { title: string; sub: string }> =
   ALL: { title: 'Mọi thứ đều ổn định', sub: 'Hiện không có cảnh báo sức khỏe khẩn cấp hay lịch hẹn nào cần xử lý.' },
 };
 
+// Trả về khuyến nghị y tế mặc định tương ứng với từng loại thông báo
 export function getMedicalRecommendation(type: UnifiedNotification['type']): string {
   switch (type) {
     case 'ADMIN':
@@ -89,6 +92,7 @@ export function getMedicalRecommendation(type: UnifiedNotification['type']): str
   }
 }
 
+// Trích xuất nhịp tim và chỉ số SpO2 từ trường dữ liệu hoặc nội dung cảnh báo
 export function extractIncidentVitals(inc: Incident): { heartRate?: number; spo2?: number } {
   const hrFromField = typeof inc.heart_rate === 'number' && inc.heart_rate > 0 ? Math.round(inc.heart_rate) : undefined;
   const spo2FromField = typeof inc.spo2 === 'number' && inc.spo2 > 0 ? Math.round(inc.spo2) : undefined;
@@ -101,6 +105,7 @@ export function extractIncidentVitals(inc: Incident): { heartRate?: number; spo2
   return { heartRate, spo2 };
 }
 
+// Tìm bệnh nhân khớp với sự cố theo mã bệnh nhân, thiết bị hoặc tên
 export function matchPatientForIncident(
   inc: Partial<Incident> | undefined,
   candidates: PatientCardData[] = [],
@@ -125,12 +130,14 @@ export function matchPatientForIncident(
   });
 }
 
+// Trích xuất tên người cao tuổi từ nội dung thông báo phát hiện té ngã
 function extractNameFromAlertMessage(rawMsg?: string): string | undefined {
   if (!rawMsg) return undefined;
   const match = rawMsg.match(/Phát hiện\s+(?:Cụ\s+|Bác\s+|Ông\s+|Bà\s+)?([^()!\n]+?)\s+té ngã/i);
   return match?.[1]?.trim() || undefined;
 }
 
+// Tổng hợp và chuẩn hóa thông báo từ admin, sự cố, lịch hẹn và cảnh báo
 export function buildUnifiedNotifications(params: {
   incidents: Incident[];
   warningPatients: PatientCardData[];

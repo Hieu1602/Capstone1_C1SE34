@@ -14,6 +14,7 @@ branch_labels = None
 depends_on = None
 
 
+# Thêm cột cấu hình bật tắt rung vibration_enabled vào bảng users.
 def upgrade() -> None:
     op.add_column(
         "users",
@@ -21,5 +22,6 @@ def upgrade() -> None:
     )
 
 
+# Xóa cột cấu hình rung vibration_enabled khỏi bảng users.
 def downgrade() -> None:
     op.drop_column("users", "vibration_enabled")

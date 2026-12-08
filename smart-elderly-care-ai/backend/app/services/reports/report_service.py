@@ -89,6 +89,7 @@ def _setup_pdf_fonts() -> Tuple[str, str]:
     return _PDF_FONT_NAME, _PDF_FONT_BOLD
 
 
+# Lớp ReportService định nghĩa tập sự cố không cảnh báo và xử lý báo cáo.
 class ReportService:
 
     NON_ALERT_INCIDENT_TYPES = {
@@ -248,6 +249,7 @@ class ReportService:
         res = await db.execute(query)
         return list(res.scalars().all())
 
+    # Trả về từ điển nhãn hiển thị báo cáo theo ngôn ngữ được chọn.
     @staticmethod
     def _labels(language: str) -> dict[str, str]:
         if language == "en":
@@ -729,6 +731,7 @@ class ReportService:
             hasData=has_data,
         )
 
+    # Chuyển đổi đối tượng thời gian sang múi giờ Việt Nam UTC+7.
     @staticmethod
     def _to_vn_dt(dt: Optional[datetime]) -> Optional[datetime]:
         if not dt:

@@ -116,6 +116,7 @@ async def send_appointment_fcm(
         logger.warning("[APPOINTMENT_NOTIFY] Lỗi gửi FCM: %s", fcm_err)
 
 
+# Xóa bộ nhớ đệm danh sách sự cố trên Redis và bỏ qua nếu gặp lỗi.
 async def _invalidate_incidents_cache_safe() -> None:
     try:
         from app.services.redis import redis_service

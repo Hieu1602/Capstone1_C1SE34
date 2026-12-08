@@ -15,6 +15,7 @@ import { handleReadsWsMessage } from '../features/doctor/components/notification
 const _autoDialedIncidentIds = new Set<string>();
 
 
+// Xác định địa chỉ WebSocket cơ sở theo biến môi trường và nền tảng
 const getWsBaseUrl = (): string => {
   // 1. Biến môi trường được ưu tiên cho mọi nền tảng, bao gồm Expo Web.
   // Khi Web chạy ở localhost:8081, không được suy ra WebSocket từ localhost.
@@ -78,6 +79,7 @@ export type WebSocketAlertEvent = {
 
 type AlertHandler = (event: any) => void;
 
+// Lớp quản lý kết nối WebSocket thời gian thực cho cảnh báo và sự kiện
 class AlertsWebSocket {
   private socket: WebSocket | null = null;
   private handlers: Set<AlertHandler> = new Set();
@@ -86,6 +88,7 @@ class AlertsWebSocket {
   private pingInterval: ReturnType<typeof setInterval> | null = null;
   private isConnecting = false;
 
+  // Bật chế độ tự kết nối lại và mở kết nối WebSocket cảnh báo
   connect(_deviceId?: string): void {
     if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
       return;
@@ -94,6 +97,7 @@ class AlertsWebSocket {
     this._connect();
   }
 
+  // Thiết lập WebSocket tới /alerts, gửi ping định kỳ và tự động kết nối lại
   private _connect(): void {
     if (this.isConnecting) return;
     this.isConnecting = true;
@@ -147,6 +151,7 @@ class AlertsWebSocket {
     }
   }
 
+  // Xử lý sự kiện WebSocket nhận được để cập nhật store và thông báo
   private _handleStoreUpdate(event: WebSocketAlertEvent) {
     if (event.type === 'USER_PROFILE_UPDATED') {
       const auth = useAuthStore.getState();
@@ -834,15 +839,18 @@ class AlertsWebSocket {
     }
   }
 
+  // Đăng ký hàm lắng nghe sự kiện WebSocket và trả về hàm hủy
   subscribe(handler: AlertHandler): () => void {
     this.handlers.add(handler);
     return () => this.handlers.delete(handler);
   }
 
+  // Xóa một hàm lắng nghe khỏi tập handlers của WebSocket
   unsubscribe(handler: AlertHandler): void {
     this.handlers.delete(handler);
   }
 
+  // Tắt tự kết nối lại, xóa timer ping và đóng kết nối WebSocket
   disconnect(): void {
     this.shouldReconnect = false;
     this._clearPing();
@@ -854,6 +862,7 @@ class AlertsWebSocket {
     this.socket = null;
   }
 
+  // Hủy bỏ bộ đếm thời gian gửi ping giữ kết nối WebSocket
   private _clearPing(): void {
     if (this.pingInterval) {
       clearInterval(this.pingInterval);

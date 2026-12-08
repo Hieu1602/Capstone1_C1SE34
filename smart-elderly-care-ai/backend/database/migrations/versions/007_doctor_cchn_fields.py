@@ -14,6 +14,7 @@ branch_labels = None
 depends_on = None
 
 
+# Thêm các cột thông tin chứng chỉ hành nghề bác sĩ vào bảng users.
 def upgrade() -> None:
     op.add_column(
         "users",
@@ -29,6 +30,7 @@ def upgrade() -> None:
     )
 
 
+# Xóa các cột chứng chỉ hành nghề, chuyên khoa, nơi làm việc khỏi users.
 def downgrade() -> None:
     op.drop_column("users", "workplace")
     op.drop_column("users", "specialty")

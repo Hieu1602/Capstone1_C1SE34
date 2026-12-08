@@ -22,6 +22,7 @@ import { DEFAULT_CONFIG, DeviceFormConfig } from '../components/device-monitorin
 import { DeviceCard } from '../components/device-monitoring/DeviceCard';
 import { DeviceConfigModal } from '../components/device-monitoring/DeviceConfigModal';
 
+// Trang giám sát, lọc, cấu hình và khởi động lại các thiết bị
 export const DeviceMonitoringPage: React.FC = () => {
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState<boolean>(true);

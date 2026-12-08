@@ -16,6 +16,7 @@ export interface GroupActionModalProps {
   colors?: any;
 }
 
+// Modal hiển thị các tùy chọn chỉnh sửa hoặc xóa đối với nhóm thiết bị.
 export const GroupActionModal: React.FC<GroupActionModalProps> = ({
   visible,
   selectedGroup,

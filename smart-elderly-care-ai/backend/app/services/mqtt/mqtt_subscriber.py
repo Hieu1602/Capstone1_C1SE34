@@ -27,6 +27,7 @@ class MQTTSubscriber:
     - care/+/heartbeat  → Cập nhật device online status
     """
 
+    # Khởi tạo cấu hình broker MQTT và định danh client duy nhất theo tiến trình.
     def __init__(self):
         from app.core.config import settings
         self.broker_host = settings.MQTT_BROKER_HOST
@@ -93,6 +94,7 @@ class MQTTSubscriber:
                 logger.error("[MQTTSub] Lỗi: %s. Reconnect sau 5s...", exc)
                 time.sleep(5)
 
+    # Thiết lập MQTT client, gắn các callback và chạy vòng lặp kết nối broker.
     def _connect_and_loop(self) -> None:
         import paho.mqtt.client as mqtt  # type: ignore
 
@@ -106,6 +108,7 @@ class MQTTSubscriber:
         client.connect(self.broker_host, self.broker_port, keepalive=60)
         client.loop_forever()
 
+    # Đăng ký nhận các topic telemetry, alert và heartbeat khi kết nối MQTT thành công.
     def _on_connect(self, client, userdata, flags, rc):
         if rc == 0:
             logger.info("[MQTTSub] Kết nối thành công đến broker.")
@@ -115,12 +118,14 @@ class MQTTSubscriber:
         else:
             logger.error("[MQTTSub] Kết nối thất bại rc=%d", rc)
 
+    # Ghi log cảnh báo hoặc thông báo khi kết nối tới broker MQTT bị ngắt.
     def _on_disconnect(self, client, userdata, rc):
         if rc != 0:
             logger.warning("[MQTTSub] Mất kết nối rc=%d (sẽ tự động kết nối lại...)", rc)
         else:
             logger.info("[MQTTSub] Đã ngắt kết nối an toàn.")
 
+    # Giải mã JSON từ MQTT message và điều phối đến handler theo loại topic.
     def _on_message(self, client, userdata, message):
         topic   = message.topic
         try:

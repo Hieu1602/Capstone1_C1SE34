@@ -28,6 +28,7 @@ class VideoRingBuffer:
         clip = buf.get_last_n_seconds(3)
     """
 
+    # Khởi tạo bộ đệm vòng lưu khung hình video theo thời lượng và FPS.
     def __init__(self, duration_sec: float = 5.0, fps: int = 25):
         self.duration_sec = duration_sec
         self.fps = fps

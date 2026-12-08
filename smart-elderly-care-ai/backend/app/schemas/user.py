@@ -18,6 +18,7 @@ BANNED_WORDS = {
 }
 
 
+# Chuẩn hóa khoảng trắng và kiểm tra họ tên tiếng Việt không chứa số.
 def validate_vietnamese_full_name(name: str) -> str:
     cleaned = re.sub(r"\s+", " ", name.strip()) if name else ""
     if not cleaned:
@@ -50,6 +51,7 @@ def validate_vietnamese_full_name(name: str) -> str:
     return cleaned
 
 
+# Schema Pydantic cơ sở chứa thông tin cá nhân và nghề nghiệp người dùng.
 class UserBase(BaseModel):
     full_name: str
     phone: str
@@ -59,6 +61,7 @@ class UserBase(BaseModel):
     specialty: Optional[str] = None
     workplace: Optional[str] = None
 
+    # Kiểm tra số điện thoại không rỗng hoặc gán mặc định cho người cao tuổi.
     @model_validator(mode="after")
     def validate_identifier(self):
         normalized_phone = self.phone.strip() if self.phone else ""
@@ -71,18 +74,22 @@ class UserBase(BaseModel):
         return self
 
 
+# Schema Pydantic tạo tài khoản người dùng mới kèm mật khẩu và kiểm tra họ tên.
 class UserCreate(UserBase):
     password: str
 
+    # Validator kiểm tra tính hợp lệ của họ tên khi tạo tài khoản mới.
     @field_validator("full_name")
     @classmethod
     def check_full_name(cls, v: str) -> str:
         return validate_vietnamese_full_name(v)
 
 
+# Schema Pydantic cập nhật thông tin hồ sơ, số điện thoại và quyền người dùng.
 class UserUpdate(BaseModel):
     full_name: Optional[str] = None
 
+    # Validator kiểm tra họ tên tiếng Việt khi cập nhật nếu trường không rỗng.
     @field_validator("full_name")
     @classmethod
     def check_update_full_name(cls, v: Optional[str]) -> Optional[str]:
@@ -106,6 +113,7 @@ class UserUpdate(BaseModel):
     critical_alert_enabled: Optional[bool] = None
     two_factor_enabled: Optional[bool] = None
 
+    # Chuẩn hóa các trường ngôn ngữ, số điện thoại và họ tên trước khi validate.
     @model_validator(mode="before")
     @classmethod
     def normalize_language_fields(cls, data):
@@ -122,9 +130,11 @@ class UserUpdate(BaseModel):
         return data
 
 
+# Schema Pydantic cập nhật tùy chọn ngôn ngữ giao diện tiếng Việt hoặc tiếng Anh.
 class LanguagePreferenceUpdate(BaseModel):
     preferred_language: Literal["vi", "en"]
 
+    # Chuẩn hóa chuỗi ngôn ngữ đầu vào về chữ thường và bỏ khoảng trắng.
     @model_validator(mode="before")
     @classmethod
     def normalize_language_payload(cls, data):
@@ -135,11 +145,13 @@ class LanguagePreferenceUpdate(BaseModel):
         return data
 
 
+# Schema Pydantic cập nhật chế độ và mức tỷ lệ cỡ chữ tùy chỉnh.
 class FontSizePreferenceUpdate(BaseModel):
     font_size_mode: Literal["system", "custom"]
     custom_font_scale: int = Field(ge=0, le=4)
 
 
+# Schema Pydantic cập nhật các tùy chọn nhận thông báo, âm thanh và bảo mật.
 class NotificationPreferenceUpdate(BaseModel):
     notifications_enabled: Optional[bool] = None
     alert_sound_enabled: Optional[bool] = None
@@ -147,6 +159,7 @@ class NotificationPreferenceUpdate(BaseModel):
     two_factor_enabled: Optional[bool] = None
 
 
+# Schema Pydantic đổi mật khẩu yêu cầu mật khẩu cũ, mới và xác nhận.
 class PasswordChange(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(
@@ -155,6 +168,7 @@ class PasswordChange(BaseModel):
     )
     confirm_new_password: str = Field(min_length=8, max_length=16)
 
+    # Kiểm tra mật khẩu mới có đủ chữ hoa, chữ thường, số và ký tự đặc biệt.
     @field_validator("new_password")
     @classmethod
     def validate_new_password_strength(cls, value: str) -> str:
@@ -169,6 +183,7 @@ class PasswordChange(BaseModel):
             )
         return value
 
+    # Kiểm tra mật khẩu mới và trường xác nhận mật khẩu phải khớp nhau.
     @model_validator(mode="after")
     def check_passwords_match(self) -> "PasswordChange":
         if self.new_password != self.confirm_new_password:
@@ -176,12 +191,14 @@ class PasswordChange(BaseModel):
         return self
 
 
+# Schema Pydantic nhận mật khẩu, lý do và xác nhận khi xóa tài khoản.
 class DeleteAccountRequest(BaseModel):
     password: Optional[str] = None
     reason: Optional[str] = None
     confirmation: Optional[str] = None
 
 
+# Schema Pydantic trả về thông tin người dùng cùng trạng thái hoạt động và khóa.
 class UserOut(UserBase):
     id: uuid.UUID
     is_active: bool
@@ -229,6 +246,7 @@ class UserOut(UserBase):
     default_camera_id: Optional[str] = None
     default_camera_name: Optional[str] = None
 
+    # Gán bí danh trường ngôn ngữ bằng giá trị ngôn ngữ ưu tiên sau khi validate.
     @model_validator(mode="after")
     def set_language_alias(self) -> "UserOut":
         self.language = self.preferred_language
@@ -237,11 +255,13 @@ class UserOut(UserBase):
     model_config = {"from_attributes": True}
 
 
+# Schema Pydantic cập nhật trạng thái khóa hoặc mở khóa người dùng kèm lý do.
 class UserStatusUpdate(BaseModel):
     status: Literal["active", "locked_admin"]
     reason: str = Field(min_length=3, max_length=500, description="Lý do khóa hoặc mở khóa bắt buộc")
 
 
+# Schema Pydantic trả về danh sách người dùng có phân trang và tổng số trang.
 class UserPaginationOut(BaseModel):
     items: list[UserOut]
     total: int
@@ -250,6 +270,7 @@ class UserPaginationOut(BaseModel):
     total_pages: int
 
 
+# Schema dữ liệu xem trước danh sách tài khoản không hoạt động theo cấp độ.
 class DormantPreviewOut(BaseModel):
     level: str
     threshold_days: int
@@ -257,6 +278,7 @@ class DormantPreviewOut(BaseModel):
     items: list[UserOut]
 
 
+# Schema đầu vào thực hiện nhắc nhở, khóa hoặc xóa tài khoản hàng loạt.
 class DormantBatchActionIn(BaseModel):
     level: Literal["3m", "6m", "1y"]
     action: Literal["remind", "lock", "delete"]
@@ -264,6 +286,7 @@ class DormantBatchActionIn(BaseModel):
     confirmed: bool = True
 
 
+# Schema phản hồi token đăng nhập kèm thông tin người dùng và xác thực 2FA.
 class Token(BaseModel):
     access_token: str = ""
     refresh_token: str = ""
@@ -273,6 +296,7 @@ class Token(BaseModel):
     two_factor_token: Optional[str] = None
 
 
+# Schema thông tin thiết bị đầu cuối và phiên hoạt động của người dùng.
 class UserTerminalOut(BaseModel):
     id: uuid.UUID
     device_name: str
@@ -289,6 +313,7 @@ class UserTerminalOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# Schema thông tin lịch sử đăng nhập thiết bị, IP và trạng thái xác thực.
 class UserLoginHistoryOut(BaseModel):
     id: uuid.UUID
     device_name: str

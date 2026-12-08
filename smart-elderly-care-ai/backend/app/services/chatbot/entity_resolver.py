@@ -47,6 +47,7 @@ strip_accents = norm
 clean_normalized_text = norm
 
 
+# Lớp dữ liệu lưu kết quả khớp thực thể y tế và cảnh báo nguy cơ.
 @dataclass
 class Match:
     span: str
@@ -59,6 +60,7 @@ class Match:
     warnings: list[str] = field(default_factory=list)
     alternatives: list[tuple[str, float]] = field(default_factory=list)
 
+    # Tạo câu hỏi xác nhận hoặc làm rõ khi thực thể khớp chưa chắc chắn.
     def question(self) -> str | None:
         if self.status == "accepted":
             return None
@@ -68,6 +70,7 @@ class Match:
         extra = " Đây là thuốc cần dùng đúng chỉ định, vui lòng kiểm tra lại trên hộp thuốc." if self._high() else ""
         return f"Ý bạn là {self.canonical} đúng không?{extra}"
 
+    # Kiểm tra thực thể khớp có chứa cảnh báo thuốc nguy cơ cao hay không.
     def _high(self) -> bool:
         return "high_risk" in self.warnings
 
@@ -84,6 +87,7 @@ class ResolvedEntity:
     strength: Optional[str] = None
     confirmation_question: Optional[str] = None
 
+    # Tạo thông điệp nhắc xác nhận hoặc cảnh báo thuốc nguy cơ cao cho prompt.
     def build_prompt_clarification(self) -> Optional[str]:
         if self.confirmation_question:
             return self.confirmation_question
@@ -94,7 +98,9 @@ class ResolvedEntity:
         return None
 
 
+# Lớp phân giải và tra cứu thực thể y tế từ từ điển alias chuẩn hóa.
 class Resolver:
+    # Nạp tệp từ điển alias y tế và lập chỉ mục khóa tra cứu chuẩn hóa.
     def __init__(self, path: str | Path | None = None):
         if path:
             path = Path(path)
@@ -149,6 +155,7 @@ class Resolver:
                 out.append(e)
         return out
 
+    # Trả về danh sách các nhóm thực thể y tế duy nhất đã sắp xếp.
     def groups(self) -> list[str]:
         return sorted({e.get("group", "") for e in self.entities.values()})
 
@@ -233,6 +240,7 @@ class Resolver:
         return sorted({m.entity_id: m.score for m in self.resolve(text, include_low=True)}.items(),
                       key=lambda x: -x[1])[:k]
 
+    # Chuẩn hóa văn bản và tìm kiếm các cụm từ khớp thực thể y tế.
     def resolve(self, text: str, include_low: bool = False) -> list[Match]:
         n = norm(text)
         toks = [(m.group(), m.start(), m.end()) for m in re.finditer(r"[a-z0-9]+(?:\.[0-9]+)?", n)]
@@ -314,6 +322,7 @@ def llm_pick(resolver: Resolver, text: str, cands: list[tuple[str, float]], mode
 class MedicalEntityResolver:
     """Wrapper tương thích ngược cho kiến trúc RAG hiện tại của hệ thống SmartCare."""
 
+    # Khởi tạo bộ phân giải thực thể y tế bọc quanh lớp Resolver nội bộ.
     def __init__(self, path: Optional[Path] = None):
         self.resolver = Resolver(path=path)
 

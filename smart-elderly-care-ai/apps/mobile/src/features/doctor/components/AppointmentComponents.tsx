@@ -31,6 +31,7 @@ export interface AppointmentStatsSummaryProps {
   colors: any;
 }
 
+// Hiển thị 4 thẻ thống kê số lượng lịch hẹn và dải nút lọc trạng thái.
 export const AppointmentStatsSummary: React.FC<AppointmentStatsSummaryProps> = ({
   totalCount,
   upcomingCount,

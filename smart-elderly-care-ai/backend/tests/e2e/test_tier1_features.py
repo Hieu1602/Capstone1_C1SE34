@@ -31,6 +31,7 @@ DOCTOR_WEB_CONTRACTS = CLIENT_CONTRACTS_DIR / "doctor_web_contracts.test.cjs"
 MOBILE_CONTRACTS = CLIENT_CONTRACTS_DIR / "mobile_contracts.test.cjs"
 
 
+# Tính thời điểm UTC tương lai làm tròn đến phút theo số ngày và giờ.
 def _future_utc(days: int = 2, hour: int = 9, minute: int = 0) -> datetime:
     base = (datetime.now(timezone.utc) + timedelta(days=days)).replace(
         hour=hour, minute=minute, second=0, microsecond=0
@@ -38,6 +39,7 @@ def _future_utc(days: int = 2, hour: int = 9, minute: int = 0) -> datetime:
     return base
 
 
+# Gửi yêu cầu POST tạo lịch hẹn bác sĩ với dữ liệu mặc định và bổ sung.
 async def _create_apt(
     client,
     headers: dict,
@@ -79,6 +81,7 @@ async def test_t1_f01_01_same_day_different_hour_same_doctor_and_patient(
     assert {r1.json()["id"], r2.json()["id"]}.issubset(ids)
 
 
+# Kiểm tra một bác sĩ đặt được hai lịch cùng ngày cho hai bệnh nhân khác.
 async def test_t1_f01_02_same_day_different_patients_same_doctor(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -91,6 +94,7 @@ async def test_t1_f01_02_same_day_different_patients_same_doctor(
     assert r2.json()["patient_id"] == str(e2e_entities.patient2_id)
 
 
+# Kiểm tra API trả về lỗi 409 khi đặt hai lịch trùng hoàn toàn thời gian.
 async def test_t1_f01_03_exact_overlap_rejected_with_409(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -105,6 +109,7 @@ async def test_t1_f01_03_exact_overlap_rejected_with_409(
     assert len(listed.json()) == 1
 
 
+# Kiểm tra hai bác sĩ khác nhau được phép đặt lịch cùng giờ cho hai bệnh nhân.
 async def test_t1_f01_04_different_doctors_different_patients_allowed_same_time(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -115,6 +120,7 @@ async def test_t1_f01_04_different_doctors_different_patients_allowed_same_time(
     assert r2.status_code == 201, r2.text
 
 
+# Kiểm tra cập nhật đổi giờ lịch hẹn sang khung giờ trống khác trong ngày.
 async def test_t1_f01_05_reschedule_to_free_same_day_hour(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -152,6 +158,7 @@ async def test_t1_f02_01_valid_patient_uuid_scopes_doctor_list(
     assert items[0]["patient_id"] == str(e2e_entities.patient_id)
 
 
+# Kiểm tra bộ lọc status=ALL trả về đủ các lịch hẹn đang chờ, hoàn tất và hủy.
 async def test_t1_f02_02_status_all_returns_all_statuses(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -177,6 +184,7 @@ async def test_t1_f02_02_status_all_returns_all_statuses(
     assert statuses == {"UPCOMING", "COMPLETED", "CANCELLED"}
 
 
+# Kiểm tra danh sách lịch của bác sĩ loại trừ lịch bác sĩ khác và vô chủ.
 async def test_t1_f02_03_doctor_list_excludes_other_doctor_and_unowned_records(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -204,6 +212,7 @@ async def test_t1_f02_03_doctor_list_excludes_other_doctor_and_unowned_records(
     assert orphan_id not in returned_ids
 
 
+# Kiểm tra endpoint lịch hẹn của bệnh nhân chỉ trả về đúng bản ghi theo patient_id.
 async def test_t1_f02_04_patient_get_appointments_scopes_strictly_to_patient_id(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -222,6 +231,7 @@ async def test_t1_f02_04_patient_get_appointments_scopes_strictly_to_patient_id(
     assert items[0]["patient_id"] == str(e2e_entities.patient_id)
 
 
+# Kiểm tra tạo lịch hẹn tự động gán đúng house_id thuộc về bệnh nhân tương ứng.
 async def test_t1_f02_05_create_appointment_binds_house_id_from_patient(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -245,6 +255,7 @@ async def test_t1_f03_01_post_resolves_real_patient_name_when_omitted(
     assert res.json()["patient_name"] == e2e_entities.patient_name
 
 
+# Kiểm tra các API cập nhật, hoàn tất, hủy và xem lịch đều trả tên thật.
 async def test_t1_f03_02_put_complete_cancel_and_patient_get_return_real_patient_name(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -284,6 +295,7 @@ async def test_t1_f03_02_put_complete_cancel_and_patient_get_return_real_patient
     assert all(a["patient_name"] == e2e_entities.patient2_name for a in pat_get.json())
 
 
+# Kiểm tra hoàn tất lịch hẹn chuyển trạng thái COMPLETED và lưu ghi chú lâm sàng.
 async def test_t1_f03_03_complete_accepts_optional_clinical_notes(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -299,6 +311,7 @@ async def test_t1_f03_03_complete_accepts_optional_clinical_notes(
     assert "Huyết áp ổn định 120/80" in (res.json().get("clinical_notes") or "")
 
 
+# Kiểm tra hủy lịch hẹn chuyển trạng thái CANCELLED và lưu đúng lý do hủy.
 async def test_t1_f03_04_cancel_transitions_to_cancelled_with_reason(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -314,6 +327,7 @@ async def test_t1_f03_04_cancel_transitions_to_cancelled_with_reason(
     assert res.json()["cancellation_reason"] == "Bác sĩ công tác đột xuất"
 
 
+# Kiểm tra xóa lịch hẹn thành công và lần cập nhật sau trả về 404.
 async def test_t1_f03_05_delete_removes_existing_appointment(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -355,6 +369,7 @@ async def test_t1_f04_01_create_writes_incident_with_apt_token_and_invalidates_r
     assert len(matching) == 1
 
 
+# Kiểm tra gia đình xác nhận sự cố cập nhật ghi chú lịch và phát WebSocket.
 async def test_t1_f04_02_family_incident_ack_extracts_apt_uuid_and_emits_ws(
     client, e2e_entities: E2EEntities, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -387,6 +402,7 @@ async def test_t1_f04_02_family_incident_ack_extracts_apt_uuid_and_emits_ws(
     )
 
 
+# Kiểm tra dời lịch qua PUT phát sự kiện WebSocket và xóa cache sự cố Redis.
 async def test_t1_f04_03_put_reschedule_emits_ws_and_invalidates_redis(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -412,6 +428,7 @@ async def test_t1_f04_03_put_reschedule_emits_ws_and_invalidates_redis(
     )
 
 
+# Kiểm tra hoàn tất lịch phát WebSocket, đóng sự cố liên quan và xóa cache Redis.
 async def test_t1_f04_04_complete_emits_ws_resolves_incident_and_invalidates_cache(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -437,6 +454,7 @@ async def test_t1_f04_04_complete_emits_ws_resolves_incident_and_invalidates_cac
     assert related and all(i["is_acknowledged"] is True for i in related)
 
 
+# Kiểm tra xóa lịch hẹn phát sự kiện APPOINTMENT_DELETED qua WebSocket và dọn sạch cache.
 async def test_t1_f04_05_delete_emits_appointment_deleted_and_cleans_cache(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -481,6 +499,7 @@ async def test_t1_f05_01_doctor_notification_formats_scheduled_at_in_utc7(
     assert "02:30" not in inc["message"]
 
 
+# Kiểm tra gia đình xác nhận lịch tạo thông báo định dạng thời gian theo múi giờ UTC+7.
 async def test_t1_f05_02_family_confirm_formats_scheduled_at_in_utc7(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -504,6 +523,7 @@ async def test_t1_f05_02_family_confirm_formats_scheduled_at_in_utc7(
     assert "14:00 ngày 01/12/2026" in conf_inc["message"]
 
 
+# Kiểm tra ChatbotContextBuilder lọc lịch theo đúng nhà của người dùng và định dạng UTC+7.
 async def test_t1_f05_03_chatbot_context_builder_scopes_to_house_and_utc7(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -530,6 +550,7 @@ async def test_t1_f05_03_chatbot_context_builder_scopes_to_house_and_utc7(
     assert ctx["appointment"]["scheduled_at"] == expected_vn
 
 
+# Kiểm tra scheduler gửi nhắc lịch đánh dấu trạng thái SENT và ghi log giờ UTC+7.
 async def test_t1_f05_04_appointment_scheduler_formats_utc7_and_marks_sent(
     client, e2e_entities: E2EEntities, caplog, clean_schedule
 ):
@@ -562,6 +583,7 @@ async def test_t1_f05_04_appointment_scheduler_formats_utc7_and_marks_sent(
     assert expected_vn in caplog.text
 
 
+# Kiểm tra API chi tiết bệnh nhân của bác sĩ lấy đúng lịch hẹn kế tiếp từ CSDL.
 async def test_t1_f05_05_crud_doctor_patient_detail_reads_next_appointment_from_db(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -601,6 +623,7 @@ async def test_t1_f06_01_create_telehealth_appointment(
     assert r1.json()["status"] == "UPCOMING"
 
 
+# Kiểm tra tạo lịch hẹn lặp hàng tuần sinh đủ bản ghi con và lời nhắc.
 async def test_t1_f06_02_weekly_recurring_series_creates_children_and_reminders(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -634,6 +657,7 @@ async def test_t1_f06_02_weekly_recurring_series_creates_children_and_reminders(
         assert len(rems) >= 6  # 24h + 2h for each of 3 future occurrences
 
 
+# Kiểm tra cập nhật PUT một phần giữ nguyên scheduled_at và thời lượng khám ban đầu.
 async def test_t1_f06_03_partial_put_preserves_scheduled_at_and_duration(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -661,6 +685,7 @@ async def test_t1_f06_03_partial_put_preserves_scheduled_at_and_duration(
     assert datetime.fromisoformat(body["scheduled_at"].replace("Z", "+00:00")) == slot
 
 
+# Kiểm tra gia đình gửi yêu cầu đặt lịch tạo bản ghi lịch hẹn và sự cố.
 async def test_t1_f06_04_family_request_appointment_creates_apt_and_incident(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -683,6 +708,7 @@ async def test_t1_f06_04_family_request_appointment_creates_apt_and_incident(
     assert any(f"APT:{apt_id}" in (i.get("notes") or "") and "APPOINTMENT_REQUESTED" in (i.get("notes") or "") for i in incs)
 
 
+# Kiểm thử API gia đình xác nhận lịch hẹn cập nhật ghi chú lâm sàng.
 async def test_t1_f06_05_family_confirm_endpoint_updates_clinical_notes(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -737,6 +763,7 @@ def test_t1_doctor_web_contracts(pattern: str):
     run_node_test(DOCTOR_WEB_CONTRACTS, filter_pattern=pattern, tz="Asia/Ho_Chi_Minh")
 
 
+# Chạy các bài kiểm thử hợp đồng mobile Tier 1 theo từng mẫu tên.
 @pytest.mark.parametrize(
     "pattern",
     [

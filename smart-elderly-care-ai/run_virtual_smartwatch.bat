@@ -1,4 +1,5 @@
 @echo off
+REM Script chạy trình mô phỏng đồng hồ thông minh ảo theo kịch bản kiểm thử
 setlocal
 title SECA Virtual Smartwatch Simulator
 cd /d "%~dp0"
@@ -31,6 +32,7 @@ echo.
 set "opt=1"
 set /p "opt=Nhap lua chon (1-12, mac dinh 1): "
 
+REM Ánh xạ số lựa chọn sang tên chế độ mô phỏng tương ứng
 set "MODE=normal"
 if "%opt%"=="2" set "MODE=exercise"
 if "%opt%"=="3" set "MODE=off_wrist"
@@ -48,6 +50,7 @@ echo.
 echo =========================================================================
 echo Dang khoi dong mo phong che do: %MODE%
 echo =========================================================================
+REM Thực thi script Python mô phỏng đồng hồ với profile đầy đủ
 backend\.venv\Scripts\python.exe backend\database\scripts\virtual_smartwatch.py --mode %MODE% --profile full
 
 pause

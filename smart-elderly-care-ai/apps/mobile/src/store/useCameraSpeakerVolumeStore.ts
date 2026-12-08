@@ -7,6 +7,7 @@ interface CameraSpeakerVolumeState {
     setEnabled: (cameraId: string | undefined, enabled: boolean) => void;
 }
 
+// Tạo khóa lưu trữ âm lượng loa camera theo mã camera hoặc mặc định
 export const cameraSpeakerVolumeKey = (cameraId?: string) => cameraId || "__default_camera__";
 
 /** Shared in-app cache for the persisted camera speaker volume and enabled state. */

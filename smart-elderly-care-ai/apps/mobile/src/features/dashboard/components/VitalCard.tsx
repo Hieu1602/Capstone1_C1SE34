@@ -66,6 +66,7 @@ const STATUS_COLORS: Record<StatusLevel, string> = {
   unknown: '#64748B',  // Xám - Đang chờ tín hiệu cảm biến
 };
 
+// Thẻ hiển thị một chỉ số sinh hiệu và đánh giá trạng thái theo ngưỡng.
 export default function VitalCard({
   icon,
   label,

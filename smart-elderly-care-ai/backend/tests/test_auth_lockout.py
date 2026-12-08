@@ -14,6 +14,7 @@ from app.core.security import hash_password
 from app.services.notification import otp_service
 
 
+# Xóa toàn bộ trạng thái OTP, xác thực và đếm lỗi lưu cục bộ
 def _clear_local_otp_state():
     otp_service._LOCAL_OTP_STORE.clear()
     otp_service._LOCAL_VERIFIED_STORE.clear()
@@ -21,6 +22,7 @@ def _clear_local_otp_state():
     otp_service._LOCAL_FAILED_ATTEMPTS.clear()
 
 
+# Tạo đối tượng Request giả lập với địa chỉ IP cục bộ cho kiểm thử
 def _make_fake_request():
     req = MagicMock()
     req.client = types.SimpleNamespace(host="127.0.0.1")
@@ -28,10 +30,12 @@ def _make_fake_request():
     return req
 
 
+# Tạo đối tượng biểu mẫu đăng nhập giả lập chứa username và password
 def _make_fake_form(username: str, password: str):
     return types.SimpleNamespace(username=username, password=password)
 
 
+# Tạo đối tượng người dùng giả lập với mật khẩu băm và cấu hình 2FA
 def _make_fake_user(password: str = "Care@1234", two_factor_enabled: bool = False):
     return types.SimpleNamespace(
         id=uuid.uuid4(),
@@ -64,6 +68,7 @@ def _make_fake_user(password: str = "Care@1234", two_factor_enabled: bool = Fals
     )
 
 
+# Tạo bản ghi giả lập kết hợp user và thông tin nhà dạng SimpleNamespace
 def _make_row(user):
     return types.SimpleNamespace(
         __getitem__=lambda self, idx: user if idx == 0 else None,
@@ -82,7 +87,9 @@ def _make_row(user):
     )
 
 
+# Lớp mô phỏng hàng dữ liệu truy vấn kết hợp người dùng và hộ gia đình
 class _FakeRow:
+    # Khởi tạo hàng dữ liệu giả lập chứa thông tin user và quyền hộ gia đình
     def __init__(self, user):
         self.user = user
         self.house_id = None
@@ -98,12 +105,14 @@ class _FakeRow:
         self.cam_id = None
         self.cam_name = None
 
+    # Truy xuất đối tượng user tại vị trí 0 hoặc báo lỗi vượt chỉ số
     def __getitem__(self, idx: int):
         if idx == 0:
             return self.user
         raise IndexError(idx)
 
 
+# Kiểm thử đăng nhập sai 5 lần bị khóa 10 phút và tự mở khóa
 def test_login_locks_for_10_minutes_after_5_wrong_passwords_and_auto_unlocks():
     async def _run():
         user = _make_fake_user("Care@1234")
@@ -177,6 +186,7 @@ def test_login_locks_for_10_minutes_after_5_wrong_passwords_and_auto_unlocks():
     asyncio.run(_run())
 
 
+# Kiểm thử đăng nhập đúng trước 5 lần sai sẽ đặt lại bộ đếm lỗi
 def test_login_resets_failed_attempts_on_success_before_5():
     async def _run():
         user = _make_fake_user("Care@1234")
@@ -213,6 +223,7 @@ def test_login_resets_failed_attempts_on_success_before_5():
     asyncio.run(_run())
 
 
+# Kiểm thử nhập sai OTP 5 lần bị khóa 10 phút và chặn gửi lại
 def test_otp_locks_for_10_minutes_after_5_wrong_attempts_and_blocks_resend():
     async def _run():
         _clear_local_otp_state()
@@ -268,6 +279,7 @@ def test_otp_locks_for_10_minutes_after_5_wrong_attempts_and_blocks_resend():
     asyncio.run(_run())
 
 
+# Kiểm thử đăng nhập 2FA không cho vượt qua OTP bằng trạng thái xác thực cũ
 def test_2fa_login_does_not_bypass_otp_using_prior_verified_state():
     _clear_local_otp_state()
     phone = "+84912345680"

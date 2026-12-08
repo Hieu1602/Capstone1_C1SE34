@@ -36,6 +36,7 @@ interface HealthTrendsCardProps {
   patientDevice?: any;
 }
 
+// Thẻ hiển thị xu hướng nhịp tim, hoạt động và SpO2 theo ngưỡng sức khỏe.
 export function HealthTrendsCard({
   navigation,
   isDarkMode,

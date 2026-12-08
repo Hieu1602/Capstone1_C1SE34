@@ -1,3 +1,4 @@
+// Barrel export các component và modal quản lý ngôi nhà & thành viên
 export * from './HouseMemberRow';
 export * from './HousePermissionModal';
 export * from './HouseInviteFlowModal';

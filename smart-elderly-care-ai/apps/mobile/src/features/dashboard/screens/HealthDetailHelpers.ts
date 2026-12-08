@@ -76,6 +76,7 @@ export function findAssignedBand(
   return null;
 }
 
+// Tạo danh sách 4 lựa chọn ngày gần nhất cho bộ lọc dữ liệu sức khỏe.
 export function buildDateOptions() {
   const today = new Date();
   const yesterday = new Date(Date.now() - 86400000);
@@ -90,6 +91,7 @@ export function buildDateOptions() {
   ];
 }
 
+// Xác định trạng thái kết nối, mức pin hiển thị và cảnh báo ngã của vòng tay.
 export function computeBandDisplayStatus(assignedBand: any, currentVitals: any) {
   const isCurrentMatching = Boolean(
     assignedBand &&
@@ -226,6 +228,7 @@ export function buildChartDataForDay(parsedDayVitals: any[]) {
   }));
 }
 
+// Tính nhịp tim trung bình trong ngày từ danh sách bản ghi sinh hiệu hợp lệ.
 export function computeDailyAvgHR(dayVitals: any[]) {
   if (!dayVitals || dayVitals.length === 0) return '--';
   const valid = dayVitals.filter((v) => typeof v.heart_rate === 'number');
@@ -234,6 +237,7 @@ export function computeDailyAvgHR(dayVitals: any[]) {
   return `${Math.round(sum / valid.length)} bpm`;
 }
 
+// Tổng hợp giá trị trung bình nhịp tim, SpO2 và bước chân từ dữ liệu tuần.
 export function computeWeekData(rangeVitals: any[]) {
   const list = rangeVitals && Array.isArray(rangeVitals) && rangeVitals.length > 0 ? rangeVitals : [];
   const validHR = list.map((v) => v.heartRate ?? v.heart_rate).filter((h) => typeof h === 'number' && h > 0);
@@ -263,6 +267,7 @@ export function computeWeekData(rangeVitals: any[]) {
   return { avgHR, avgSpO2, avgSteps, chart };
 }
 
+// Tính tổng số bước chân trong ngày kết hợp lịch sử và dữ liệu trực tiếp.
 export function computeDailySteps(dayVitals: any[], selectedDate: string, assignedBand: any, currentVitals: any) {
   const dayStepValues = (dayVitals || [])
     .map((v: any) => v?.steps)

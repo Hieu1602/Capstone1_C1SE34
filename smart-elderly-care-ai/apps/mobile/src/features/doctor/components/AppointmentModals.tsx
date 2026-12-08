@@ -42,6 +42,7 @@ export interface AppointmentCancelModalProps extends ThemeProps {
   onClose: () => void;
 }
 
+// Modal hủy lịch hẹn cho phép nhập hoặc chọn nhanh lý do hủy.
 export const AppointmentCancelModal: React.FC<AppointmentCancelModalProps> = ({
   visible, appointment, isSubmitting, onConfirm, onClose, isDarkMode, colors,
 }) => {
@@ -128,6 +129,7 @@ export interface AppointmentCompleteModalProps extends ThemeProps {
   onClose: () => void;
 }
 
+// Modal xác nhận đã hoàn tất ca khám cho bệnh nhân được chọn.
 export const AppointmentCompleteModal: React.FC<AppointmentCompleteModalProps> = ({
   visible, appointment, isSubmitting, onConfirm, onClose, isDarkMode, colors,
 }) => {
@@ -171,6 +173,7 @@ export interface AppointmentDetailModalProps extends ThemeProps {
   formatAptTime: (dateStr?: string) => string;
 }
 
+// Modal hiển thị thông tin chi tiết lịch hẹn cùng nút dời lịch hoặc bắt đầu khám.
 export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
   visible, appointment, patientInfo, onClose, onReschedule, onStartExam, isDarkMode, colors,
 }) => {

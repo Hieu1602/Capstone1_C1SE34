@@ -1,5 +1,7 @@
+// Cấu hình Playwright cho bộ kiểm thử E2E giao diện di động (viewport 390x844)
 import { defineConfig } from '@playwright/test';
 
+/** Xuất cấu hình chạy test tuần tự với 1 worker trên Chrome headless */
 export default defineConfig({
   testDir: '.',
   fullyParallel: false,

@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+# Schema Pydantic nhận dữ liệu đầu vào để tạo nhắc nhở uống thuốc hoặc hoạt động.
 class ReminderItemIn(BaseModel):
     name: str = Field(..., description="Tên thuốc hoặc hoạt động nhắc nhở")
     time: str = Field(..., description="Giờ nhắc nhở (HH:MM)")
@@ -47,6 +48,7 @@ class ReminderItemIn(BaseModel):
     patient_id: Optional[str] = Field(default=None, description="ID người cao tuổi")
 
 
+# Schema Pydantic mô tả thông tin một loại thuốc, liều lượng và giờ uống theo buổi.
 class MedicationItemIn(BaseModel):
     name: str = Field(..., description="Tên thuốc & hàm lượng (VD: Amlodipine 5mg)")
     dose: str = Field(default="1 viên", description="Liều lượng (VD: 1 viên)")
@@ -56,6 +58,7 @@ class MedicationItemIn(BaseModel):
     instructions: Optional[str] = Field(default="Sau khi ăn", description="Ghi chú / Hướng dẫn (trước/sau ăn)")
 
 
+# Schema Pydantic nhận dữ liệu đầu vào cho nhắc nhở lịch uống nước.
 class HydrationItemIn(BaseModel):
     time: str = Field(default="08:00", description="Giờ uống nước (HH:MM)")
     amount: str = Field(default="250ml", description="Lượng nước (VD: 200ml, 250ml)")
@@ -63,6 +66,7 @@ class HydrationItemIn(BaseModel):
     patient_id: Optional[str] = Field(default=None, description="ID người cao tuổi")
 
 
+# Schema Pydantic nhận dữ liệu tạo đơn thuốc gồm chẩn đoán và danh sách thuốc.
 class PrescriptionCreateIn(BaseModel):
     diagnosis: str = Field(..., description="Tên bệnh / Chẩn đoán (Diagnosis)")
     start_date: str = Field(..., description="Ngày bắt đầu uống (YYYY-MM-DD)")
@@ -74,10 +78,12 @@ class PrescriptionCreateIn(BaseModel):
 VN_TZ = timezone(timedelta(hours=7))
 
 
+# Trả về thời gian hiện tại theo múi giờ Việt Nam UTC+7.
 def _now_vn() -> datetime:
     return datetime.now(VN_TZ)
 
 
+# Tạo khóa Redis lưu danh sách nhắc nhở theo mã người dùng và ngày.
 def _get_redis_key(target_id: Optional[str], date_str: str) -> str:
     uid = target_id or "default_user"
     return f"reminders:{uid}:{date_str}"

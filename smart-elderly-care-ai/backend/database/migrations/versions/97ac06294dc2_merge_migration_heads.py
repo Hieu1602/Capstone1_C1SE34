@@ -18,10 +18,12 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+# Hàm nâng cấp trống dùng để gộp các nhánh migration bị phân tách.
 def upgrade() -> None:
     pass
 
 
+# Hàm hoàn tác trống cho bản migration gộp nhánh.
 def downgrade() -> None:
     pass
 

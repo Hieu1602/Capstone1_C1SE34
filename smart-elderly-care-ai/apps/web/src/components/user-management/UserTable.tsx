@@ -23,6 +23,7 @@ interface UserTableProps {
   onViewTerminals?: (user: User) => void;
 }
 
+// Bảng danh sách người dùng kèm thao tác xem quyền, sửa, khóa và xóa
 export const UserTable: React.FC<UserTableProps> = ({
   users,
   onInspectPermissions,

@@ -19,6 +19,7 @@ interface StepBleScanAndPairingProps {
   onBackToScan: () => void;
 }
 
+// Component giao diện bước quét và ghép nối thiết bị qua Bluetooth BLE.
 export const StepBleScanAndPairing: React.FC<StepBleScanAndPairingProps> = ({
   currentStep,
   styles,

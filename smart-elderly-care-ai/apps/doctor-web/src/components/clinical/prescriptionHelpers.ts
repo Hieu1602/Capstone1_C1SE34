@@ -65,6 +65,7 @@ export const FREQUENCY_OPTIONS = [
 export const INPUT_CLS =
   'w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-hidden bg-white dark:border-slate-700/60 dark:bg-[#0F172A] dark:text-slate-100 dark:placeholder-slate-500';
 
+// Hàm khởi tạo một bản nháp thuốc mới với liều lượng, tần suất và giờ uống mặc định.
 export const createEmptyMed = (): MedicationDraft => ({
   id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   medication_name: '',
@@ -75,6 +76,7 @@ export const createEmptyMed = (): MedicationDraft => ({
   instructions: 'Uống sau ăn 15 phút',
 });
 
+// Hàm cộng thêm số ngày vào chuỗi ngày YYYY-MM-DD và trả về định dạng tương ứng.
 export const addDays = (baseDateStr: string, days: number): string => {
   try {
     const d = parseYMD(baseDateStr);
@@ -87,6 +89,7 @@ export const addDays = (baseDateStr: string, days: number): string => {
   }
 };
 
+// Hàm kiểm tra và chuẩn hóa chuỗi giờ uống thuốc theo định dạng HH:mm hợp lệ.
 export const parseCustomTime = (
   raw: string
 ): { formatted: string; error?: undefined } | { formatted?: undefined; error: string } => {
@@ -113,6 +116,7 @@ export interface PrescriptionGroup<T> {
   items: T[];
 }
 
+// Chuyển đổi chuỗi ngày thành định dạng DD/MM/YYYY hoặc rỗng khi không hợp lệ.
 export function formatShortDate(dateStr?: string | null): string {
   if (!dateStr) return '';
   const d = new Date(dateStr);
@@ -120,6 +124,7 @@ export function formatShortDate(dateStr?: string | null): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
+// Định dạng khoảng thời gian hiệu lực đơn thuốc từ ngày bắt đầu đến kết thúc.
 export function formatRxDateRange(
   startDate?: string | null,
   endDate?: string | null,
@@ -132,12 +137,14 @@ export function formatRxDateRange(
   return '';
 }
 
+// Tạo mã đơn thuốc dạng RX-XXXXXX viết hoa từ ID mục thuốc đầu tiên.
 export function formatPrescriptionCode(firstItemId?: string | null): string {
   const clean = String(firstItemId || '').replace(/[^a-zA-Z0-9]/g, '');
   if (!clean) return 'RX-000001';
   return `RX-${clean.slice(0, 6).toUpperCase()}`;
 }
 
+// Xác định tên buổi uống thuốc Sáng, Trưa, Chiều hoặc Tối theo giờ HH:mm.
 export function getSessionName(hhmm: string): string {
   const hour = parseInt((hhmm || '08:00').split(':')[0], 10);
   if (hour < 11) return 'Sáng';
@@ -146,10 +153,12 @@ export function getSessionName(hhmm: string): string {
   return 'Tối';
 }
 
+// Ghép tên buổi trong ngày với giờ uống thuốc dạng HH:mm.
 export function formatSessionTimeLabel(hhmm: string): string {
   return `${getSessionName(hhmm)} ${hhmm}`;
 }
 
+// Kiểm tra đơn thuốc còn hiệu lực dựa trên trạng thái ACTIVE và ngày kết thúc.
 export function isPrescriptionActive(status?: string | null, endDate?: string | null): boolean {
   if (status && status.toUpperCase() !== 'ACTIVE') return false;
   if (endDate) {
@@ -163,6 +172,7 @@ export function isPrescriptionActive(status?: string | null, endDate?: string | 
   return true;
 }
 
+// Gom nhóm các mục thuốc thành từng đơn thuốc theo chẩn đoán, bác sĩ và thời điểm.
 export function groupPrescriptionsByOrder<
   T extends {
     id: string;
@@ -209,6 +219,7 @@ export interface DailyDoseGroup {
   summary: string;
 }
 
+// Tổng hợp lịch uống thuốc hằng ngày gom theo từng khung giờ tăng dần.
 export function buildDailyDoseSchedule<
   T extends {
     medication_name: string;

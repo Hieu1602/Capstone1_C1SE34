@@ -51,8 +51,10 @@ def _apply_device_filters(
     return query
 
 
+# Lớp đóng gói các thao tác truy vấn và cập nhật dữ liệu thiết bị.
 class CRUDDevice:
 
+    # Truy vấn thiết bị theo UUID kèm nạp sẵn các quan hệ liên quan.
     async def get_by_id(
         self, db: AsyncSession, id: UUID
     ) -> Optional[Device]:
@@ -61,6 +63,7 @@ class CRUDDevice:
         )
         return result.scalar_one_or_none()
 
+    # Truy vấn thiết bị theo chuỗi device_id kèm nạp sẵn các quan hệ liên quan.
     async def get_by_device_id(
         self, db: AsyncSession, device_id: str
     ) -> Optional[Device]:
@@ -226,6 +229,7 @@ class CRUDDevice:
 
         return await self.get_by_id(db, device.id)  # type: ignore
 
+    # Cập nhật thông tin thiết bị trong cơ sở dữ liệu và tải lại bản ghi.
     async def update(
         self, db: AsyncSession, device: Device, obj_in: DeviceUpdate
     ) -> Device:
@@ -237,6 +241,7 @@ class CRUDDevice:
         refreshed = await self.get_by_id(db, device.id)
         return refreshed or device
 
+    # Cập nhật cấu hình cho thiết bị hoặc khởi tạo cấu hình mới nếu chưa có.
     async def update_config(
         self,
         db: AsyncSession,
@@ -262,12 +267,14 @@ class CRUDDevice:
         await db.refresh(config)
         return config
 
+    # Xóa bản ghi thiết bị khỏi cơ sở dữ liệu và thực hiện flush.
     async def delete(
         self, db: AsyncSession, db_obj: Device
     ) -> None:
         await db.delete(db_obj)
         await db.flush()
 
+    # Cập nhật trạng thái trực tuyến, pin và nhịp tim cho thiết bị theo mã
     async def update_heartbeat(
         self,
         db: AsyncSession,

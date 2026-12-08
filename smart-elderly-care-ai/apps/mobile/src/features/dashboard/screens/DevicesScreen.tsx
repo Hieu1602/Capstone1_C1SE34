@@ -25,6 +25,7 @@ import { DeviceAddMenuModal } from '../components/devices/DeviceAddMenuModal';
 import { DeviceCardItem } from '../components/devices/DeviceCardItem';
 import { DeviceGroupCard } from '../components/devices/DeviceGroupCard';
 
+// Màn hình quản lý danh sách thiết bị IoT, nhóm thiết bị và quét mã QR.
 export default function DevicesScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
   const {

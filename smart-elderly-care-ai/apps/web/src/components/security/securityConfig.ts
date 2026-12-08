@@ -1,5 +1,7 @@
+// Cấu hình chính sách bảo mật, ma trận phân quyền RBAC và các hàm phân loại audit log.
 import { SecurityAuditLog, SecurityPolicy } from '../../types';
 
+// Danh sách chính sách bảo mật mặc định hiển thị trên trang quản trị.
 export const INITIAL_POLICIES: SecurityPolicy[] = [
   {
     id: 'pol-1',
@@ -50,6 +52,7 @@ export const INITIAL_POLICIES: SecurityPolicy[] = [
   },
 ];
 
+// Ma trận phân quyền theo 4 vai trò: Admin, Bác sĩ, Thành viên, Chủ hộ.
 export const RBAC_ROWS = [
   { name: 'Quản lý tài khoản, thêm/sửa/khóa user', permissions: [true, false, false, false] },
   { name: 'Cấu hình bảo mật hệ thống & xem Audit Logs', permissions: [true, false, false, false] },
@@ -60,6 +63,7 @@ export const RBAC_ROWS = [
   { name: 'Khởi động lại thiết bị IoT từ xa qua MQTT', permissions: [true, false, false, true] },
 ];
 
+// Màu chữ đại diện cho từng cột vai trò trong bảng RBAC.
 export const ROLE_COLORS = [
   'text-sky-600 dark:text-[#FF6B35]',
   'text-emerald-600 dark:text-emerald-400',
@@ -67,6 +71,7 @@ export const ROLE_COLORS = [
   'text-amber-600 dark:text-amber-400',
 ];
 
+// Kiểu badge theo mức độ nghiêm trọng của sự kiện bảo mật.
 export const SEVERITY_BADGE_STYLES: Record<string, string> = {
   critical: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300',
   high: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
@@ -74,22 +79,26 @@ export const SEVERITY_BADGE_STYLES: Record<string, string> = {
   low: 'bg-slate-100 text-slate-800 dark:bg-[#202329] dark:text-[#A1A7B1]',
 };
 
+// Kiểm tra audit log có liên quan đến tài khoản Bác sĩ hay không.
 export const isDoctorAuditLog = (log: SecurityAuditLog): boolean => {
   const user = log.user.toLowerCase();
   const details = log.details.toLowerCase();
   return user.includes('doctor') || user.includes('bác sĩ') || details.includes('bác sĩ');
 };
 
+// Kiểm tra audit log có liên quan đến Quản trị viên (Admin) hay không.
 export const isAdminAuditLog = (log: SecurityAuditLog): boolean => {
   return log.user.toLowerCase().includes('admin') || log.details.toLowerCase().includes('admin');
 };
 
+// Kiểm tra audit log thuộc nhóm đăng nhập thất bại, bị từ chối hoặc tự động khóa.
 export const isFailedAuditLog = (log: SecurityAuditLog): boolean => {
   const ev = log.event.toLowerCase();
   if (ev.includes('thu hồi')) return false;
   return ev.includes('thất bại') || ev.includes('tự động khóa') || ev.includes('từ chối') || ev.includes('sai mật khẩu');
 };
 
+// Kiểm tra audit log thuộc thao tác thu hồi phiên hoặc quyền truy cập.
 export const isRevokeAuditLog = (log: SecurityAuditLog): boolean => {
   const ev = log.event.toLowerCase();
   return ev.includes('thu hồi');

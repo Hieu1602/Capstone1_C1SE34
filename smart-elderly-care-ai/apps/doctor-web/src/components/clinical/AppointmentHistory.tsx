@@ -5,6 +5,7 @@ import type { AppointmentEvent, AppointmentItem } from '../../types';
 import { doctorApi } from '../../services/api';
 import { describeChanges, formatEventSummary, formatEventTime } from '../../utils/appointmentHistory';
 
+// Thành phần xổ xuống tải và hiển thị lịch sử sự kiện của một lịch hẹn.
 export const AppointmentHistory: React.FC<{ apt: AppointmentItem }> = ({ apt }) => {
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<AppointmentEvent[] | null>(null);

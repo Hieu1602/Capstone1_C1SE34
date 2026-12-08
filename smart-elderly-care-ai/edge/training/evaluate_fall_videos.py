@@ -58,7 +58,8 @@ def build_config(rule_only: bool) -> dict:
     }
 
 
-def evaluate_video(video: Path, cfg: dict, model, backend, target_fps: float = 0.0) -> dict:
+# Khởi tạo PoseDetector dùng model sẵn có để đánh giá phát hiện ngã trên video.
+def evaluate_video(video: Path, cfg: dict, model, backend) -> dict:
     # Detector mới cho mỗi video để tracker/trạng thái không dính từ video trước; dùng lại model đã load.
     detector = PoseDetector(cfg)
     detector.model, detector.backend = model, backend
@@ -84,6 +85,7 @@ def evaluate_video(video: Path, cfg: dict, model, backend, target_fps: float = 0
     return {"frames": processed, "fall_alert": bool(alerts), "alert_times_sec": alerts}
 
 
+# Tổng hợp kết quả đánh giá theo danh mục để tính recall hoặc false_alarm_rate.
 def summarize(results: list) -> dict:
     by_cat = defaultdict(lambda: {"videos": 0, "alerted": 0})
     for r in results:
@@ -98,6 +100,7 @@ def summarize(results: list) -> dict:
     return dict(sorted(by_cat.items()))
 
 
+# Phân tích tham số CLI để chạy đánh giá phát hiện té ngã trên tập video.
 def main():
     parser = argparse.ArgumentParser(description="Đánh giá phát hiện té ngã trên thư mục video")
     parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/custom", "data/raw/GMDCSA-24"])

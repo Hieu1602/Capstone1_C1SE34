@@ -20,6 +20,7 @@ interface HomeVitalsSectionProps {
   navigation: any;
 }
 
+// Component hiển thị thẻ tóm tắt sinh hiệu và xu hướng sức khỏe tại trang chủ.
 export const HomeVitalsSection: React.FC<HomeVitalsSectionProps> = ({
   patientsList,
   patientRecord,

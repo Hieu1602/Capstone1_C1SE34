@@ -23,20 +23,24 @@ router = APIRouter()
 MAX_KEYS_PER_REQUEST = 500
 
 
+# Schema Pydantic biểu diễn khóa thông báo đã đọc và thời điểm đọc.
 class NotificationReadOut(BaseModel):
     key: str
     read_at: datetime
 
 
+# Schema Pydantic chứa danh sách khóa thông báo cần cập nhật trạng thái đọc.
 class NotificationReadUpdate(BaseModel):
     keys: List[str] = Field(..., min_length=1, max_length=MAX_KEYS_PER_REQUEST)
     read: bool = True
 
 
+# Chuẩn hóa, loại bỏ trùng lặp và cắt ngắn các khóa thông báo.
 def _clean_keys(keys: List[str]) -> List[str]:
     return sorted({k.strip()[:100] for k in keys if k and k.strip()})
 
 
+# Endpoint lấy danh sách thông báo người dùng hiện tại đã đọc theo số ngày.
 @router.get("", response_model=List[NotificationReadOut], summary="Danh sách thông báo đã đọc của tôi (kèm giờ đọc)")
 async def list_my_reads(
     days: int = Query(60, ge=1, le=365),
@@ -52,6 +56,7 @@ async def list_my_reads(
     return [NotificationReadOut(key=k, read_at=t) for k, t in res.all()]
 
 
+# Đánh dấu danh sách thông báo là đã đọc hoặc chưa đọc và đồng bộ WebSocket.
 @router.post("", response_model=List[NotificationReadOut], summary="Đánh dấu đã đọc / chưa đọc")
 async def set_my_reads(
     body: NotificationReadUpdate,

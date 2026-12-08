@@ -21,6 +21,7 @@ interface DeviceQrScannerModalProps {
   onScan: (type: 'camera' | 'watch', deviceId: string, metadata?: ScannedDevice) => void;
 }
 
+// Modal quét mã QR thiết bị sử dụng webcam trên phiên bản trình duyệt web.
 export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
   visible,
   onClose,

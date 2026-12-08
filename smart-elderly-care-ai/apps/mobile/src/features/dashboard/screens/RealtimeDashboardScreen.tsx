@@ -13,6 +13,7 @@ import { useVitalStore } from '../../../store/useVitalStore';
 import { LocalizedText } from '../../../i18n/LocalizedComponents';
 
 
+// Màn hình theo dõi sinh hiệu và cảnh báo té ngã thời gian thực qua WebSocket.
 export default function RealtimeDashboardScreen() {
   const { currentVitals, setVitals, activeDevice, isConnected, setConnected, algoSettings } =
     useVitalStore();

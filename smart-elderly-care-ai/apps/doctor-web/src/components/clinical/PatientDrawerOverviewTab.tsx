@@ -42,6 +42,7 @@ interface TagCardProps {
   emptyText: string;
 }
 
+// Thẻ hiển thị nhóm thông tin dạng thẻ nhãn cùng biểu tượng và thông báo khi trống.
 const TagInfoCard: React.FC<TagCardProps> = ({
   icon: Icon,
   iconWrapClass,
@@ -79,6 +80,7 @@ const TagInfoCard: React.FC<TagCardProps> = ({
   </div>
 );
 
+// Hàm tách chuỗi đầu vào theo biểu thức chính quy thành mảng nhãn đã làm sạch.
 function splitTags(raw: string | undefined, pattern: RegExp): string[] {
   if (!raw) return [];
   return raw
@@ -87,6 +89,7 @@ function splitTags(raw: string | undefined, pattern: RegExp): string[] {
     .filter(Boolean);
 }
 
+// Tab tổng quan bệnh án hiển thị các chỉ số sinh hiệu cơ bản và thẻ thông tin.
 export const PatientDrawerOverviewTab: React.FC<PatientDrawerOverviewTabProps> = ({
   patientDetail,
   activeBloodType,

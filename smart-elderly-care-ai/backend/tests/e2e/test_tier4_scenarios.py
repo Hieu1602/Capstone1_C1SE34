@@ -35,6 +35,7 @@ DOCTOR_WEB_CONTRACTS = CLIENT_CONTRACTS_DIR / "doctor_web_contracts.test.cjs"
 MOBILE_CONTRACTS = CLIENT_CONTRACTS_DIR / "mobile_contracts.test.cjs"
 
 
+# Tạo đối tượng datetime múi giờ Việt Nam theo số ngày và giờ phút
 def _vn_dt(days: int, hour: int, minute: int = 0) -> datetime:
     base = (datetime.now(VN_TZ) + timedelta(days=days)).replace(
         hour=hour, minute=minute, second=0, microsecond=0
@@ -42,6 +43,7 @@ def _vn_dt(days: int, hour: int, minute: int = 0) -> datetime:
     return base
 
 
+# Thực thi đoạn mã Node.js kiểm tra kịch bản với biến môi trường múi giờ
 def _run_node_snippet(script: str, tz: str = "Asia/Ho_Chi_Minh") -> None:
     proc = subprocess.run(
         ["node", "-e", script],
@@ -58,6 +60,7 @@ def _run_node_snippet(script: str, tz: str = "Asia/Ho_Chi_Minh") -> None:
         pytest.fail(f"Node scenario step failed:\n{proc.stdout}\n{proc.stderr}")
 
 
+# Hàm hỗ trợ gửi yêu cầu POST tạo lịch hẹn bác sĩ trong kiểm thử E2E
 async def _create_apt(client, headers: dict, patient_id: uuid.UUID, scheduled_at: datetime, **extra):
     return await client.post(
         "/api/v1/doctor/appointments",
@@ -73,6 +76,7 @@ async def _create_apt(client, headers: dict, patient_id: uuid.UUID, scheduled_at
     )
 
 
+# Kiểm thử đặt nhiều lịch cùng ngày cho nhiều bệnh nhân và chặn trùng giờ
 async def test_t4_01_same_day_multi_patient_clinic_schedule_and_overlap_rejection(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -107,6 +111,7 @@ async def test_t4_01_same_day_multi_patient_clinic_schedule_and_overlap_rejectio
     run_tsc_check(DOCTOR_WEB_DIR)
 
 
+# Kiểm thử quy trình đặt lịch sáng sớm qua nửa đêm theo múi giờ UTC+7
 async def test_t4_02_cross_midnight_utc7_early_morning_workflow(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -126,6 +131,7 @@ async def test_t4_02_cross_midnight_utc7_early_morning_workflow(
     run_tsc_check(MOBILE_DIR)
 
 
+# Kiểm thử chu trình xác nhận lịch hẹn hai chiều qua WebSocket và xóa cache
 async def test_t4_03_full_two_way_confirmation_loop(
     client, e2e_app, e2e_entities: E2EEntities, fake_redis: FakeRedis, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -172,6 +178,7 @@ async def test_t4_03_full_two_way_confirmation_loop(
     run_node_test(MOBILE_CONTRACTS, filter_pattern="^T2-F13-02 ")
 
 
+# Kiểm thử gia đình yêu cầu lịch, bác sĩ dời giờ và giải phóng khung giờ
 async def test_t4_04_family_request_doctor_reschedule_slot_release_and_cache_refresh(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -226,6 +233,7 @@ async def test_t4_04_family_request_doctor_reschedule_slot_release_and_cache_ref
     run_node_test(DOCTOR_WEB_CONTRACTS, filter_pattern="^T2-F11-03 ")
 
 
+# Kiểm thử kiểm tra lý do hủy, giải phóng khung giờ và xóa lịch an toàn
 async def test_t4_05_cancellation_validation_slot_release_and_safe_deletion(
     client, e2e_entities: E2EEntities, fake_redis: FakeRedis, ws_recorder: RecorderWS, clean_schedule
 ):
@@ -274,6 +282,7 @@ async def test_t4_05_cancellation_validation_slot_release_and_safe_deletion(
     run_node_test(MOBILE_CONTRACTS, filter_pattern="^T2-F13-01 ")
 
 
+# Kiểm thử cô lập dữ liệu đa hộ gia đình và từ chối patient_id không hợp lệ
 async def test_t4_06_multi_tenant_isolation_and_invalid_patient_id_rejection(
     client, e2e_entities: E2EEntities, clean_schedule
 ):
@@ -309,6 +318,7 @@ async def test_t4_06_multi_tenant_isolation_and_invalid_patient_id_rejection(
     run_node_test(MOBILE_CONTRACTS, filter_pattern="^T1-F13-05 |^T2-F13-05 ")
 
 
+# Kiểm thử hoàn tất lịch hẹn, chặn sửa đổi sau hoàn tất và cập nhật banner
 async def test_t4_07_end_to_end_completion_guards_and_active_banner_progression(
     client, e2e_entities: E2EEntities, ws_recorder: RecorderWS, clean_schedule
 ):

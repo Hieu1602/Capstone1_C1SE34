@@ -14,6 +14,7 @@ import {
   deviceGroupApi,
   devicesApi,
 } from "../services/deviceService";
+// Trả về URL luồng video mặc định theo nền tảng Android hoặc Web
 const getDefaultStreamUrl = () => {
   if (Platform.OS === "android") {
     return "http://16.178.128.42:8080";

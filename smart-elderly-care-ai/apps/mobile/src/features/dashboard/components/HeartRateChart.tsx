@@ -29,6 +29,7 @@ interface DataPoint {
   y: number;   // Nhịp tim (bpm)
 }
 
+// Component vẽ biểu đồ lịch sử và nhịp tim thời gian thực từ store.
 export default function HeartRateChart() {
   // Lấy thông tin thiết bị đang kích hoạt và dữ liệu sinh hiệu thời gian thực từ Store
   const { activeDevice, currentVitals } = useVitalStore();

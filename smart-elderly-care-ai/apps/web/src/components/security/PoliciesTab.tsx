@@ -1,11 +1,14 @@
+// Tab hiển thị và bật/tắt danh sách các chính sách bảo mật của hệ thống
 import React from 'react';
 import { SecurityPolicy } from '../../types';
 
+/** Props cho tab danh sách chính sách bảo mật */
 interface PoliciesTabProps {
   policies: SecurityPolicy[];
   onTogglePolicy: (id: string) => void;
 }
 
+/** Hiển thị lưới thẻ chính sách bảo mật với công tắc bật/tắt (khóa những chính sách bắt buộc) */
 export const PoliciesTab: React.FC<PoliciesTabProps> = ({ policies, onTogglePolicy }) => {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

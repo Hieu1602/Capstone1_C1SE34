@@ -66,6 +66,7 @@ export function checkIsLiveFresh(currentVitals?: any): boolean {
   return false;
 }
 
+// Định dạng thời gian đầu vào thành chuỗi giờ phút dạng HH:MM.
 function formatTimeHHMM(dateInput: string | number | Date): string {
   const d = new Date(dateInput);
   const hh = String(d.getHours()).padStart(2, '0');
@@ -168,6 +169,7 @@ export function useHeartRateTrendHistory(
   return hrBars;
 }
 
+// Phân loại mẫu dữ liệu sinh hiệu thành trạng thái đi lại, ngồi hoặc nghỉ ngơi.
 function classifySampleActivity(v: any): 'walk' | 'sit' | 'rest' {
   const txt = String(v?.activity_state || v?.posture_state || '').toLowerCase();
   if (txt.includes('đi') || txt.includes('walk') || txt.includes('tập') || txt.includes('chạy') || txt.includes('exercise')) {
@@ -182,6 +184,7 @@ function classifySampleActivity(v: any): 'walk' | 'sit' | 'rest' {
   return 'sit';
 }
 
+// Chuyển đổi số phút thành chuỗi thời lượng ngắn gọn theo phút hoặc giờ.
 function formatDurationShort(mins: number): string {
   const m = Math.max(0, Math.round(mins));
   if (m < 60) return `${m}p`;
@@ -189,6 +192,7 @@ function formatDurationShort(mins: number): string {
   return `${h}h`;
 }
 
+// Tổng hợp tỷ lệ phần trăm và thời lượng hoạt động từ mảng mẫu dữ liệu.
 function computeActivityFromSamples(samples: any[]): TodayActivityStats {
   if (!samples || samples.length === 0) {
     return { hasData: false, walkPct: 0, sitPct: 0, restPct: 0, activeLabel: '--', restLabel: '--' };
@@ -364,6 +368,7 @@ export function buildMiniLineChartGeometry(
   };
 }
 
+// Tạo cấu hình huy hiệu trạng thái xu hướng dựa trên ngưỡng nhịp tim và SpO2.
 export function getTrendStatusBadge(
   hasAnyData: boolean,
   lastHrVal: number,
@@ -392,6 +397,7 @@ export function getTrendStatusBadge(
   };
 }
 
+// Trả về cấu hình màu sắc và nhãn trạng thái cho chỉ số SpO2.
 export function getSpo2BadgeConfig(
   hasSpO2: boolean,
   spo2Value: number | null,

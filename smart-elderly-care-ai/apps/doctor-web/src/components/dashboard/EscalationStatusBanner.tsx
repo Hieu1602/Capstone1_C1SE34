@@ -1,21 +1,26 @@
+// Banner cảnh báo các sự cố nghiêm trọng chưa được xác nhận trên trang tổng quan bác sĩ
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Clock, ArrowRight } from 'lucide-react';
 import { Incident } from '../../types';
 import { doctorWebSocket } from '../../services/websocket';
 
+/** Props cho banner trạng thái leo thang sự cố */
 interface EscalationStatusBannerProps {
   incidents: Incident[];
   onOpenNotifications: () => void;
 }
 
+// Khoảng thời gian lọc sự cố gần đây (24 giờ tính bằng mili-giây)
 const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/** Hiển thị banner tối đa 2 cảnh báo nghiêm trọng chưa xác nhận và theo dõi sự kiện leo thang qua WebSocket */
 export const EscalationStatusBanner: React.FC<EscalationStatusBannerProps> = ({
   incidents,
   onOpenNotifications,
 }) => {
   const [wsEscalatedIds, setWsEscalatedIds] = useState<Set<string>>(() => new Set());
 
+  // Lọc các sự cố mức độ nghiêm trọng trong 24h chưa được bác sĩ xác nhận
   const nowMs = Date.now();
   const activeCriticalIncidents = incidents.filter((inc) => {
     if (inc.is_acknowledged) return false;
@@ -34,6 +39,7 @@ export const EscalationStatusBanner: React.FC<EscalationStatusBannerProps> = ({
     );
   });
 
+  // Lắng nghe sự kiện INCIDENT_ESCALATED từ WebSocket để cập nhật trạng thái leo thang theo thời gian thực
   useEffect(() => {
     const unsub = doctorWebSocket.subscribe((event) => {
       if (event?.type === 'INCIDENT_ESCALATED') {

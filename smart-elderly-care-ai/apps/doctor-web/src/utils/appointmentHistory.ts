@@ -41,6 +41,7 @@ const VALUE_LABEL: Record<string, string> = {
   CANCELLED: 'Đã hủy',
 };
 
+// Định dạng chuỗi thời gian ISO sang giờ phút và ngày tháng tiếng Việt.
 export function formatEventTime(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -50,6 +51,7 @@ export function formatEventTime(iso?: string | null): string {
   return `${hm} ${dm}`;
 }
 
+// Trả về tên người thực hiện sự kiện hoặc nhãn vai trò tương ứng.
 export function formatActor(ev: Pick<AppointmentEvent, 'actor_name' | 'actor_role'>): string {
   if (ev.actor_name) return ev.actor_name;
   return (ev.actor_role && ROLE_LABEL[ev.actor_role]) || 'Hệ thống';
@@ -61,6 +63,7 @@ export function formatEventSummary(ev: AppointmentEvent): string {
   return [label, formatEventTime(ev.created_at), formatActor(ev)].filter(Boolean).join(' · ');
 }
 
+// Định dạng giá trị trường thay đổi trong lịch sử lịch khám sang văn bản hiển thị.
 function formatValue(field: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '(trống)';
   if (field === 'scheduled_at') return formatEventTime(String(v)) || String(v);

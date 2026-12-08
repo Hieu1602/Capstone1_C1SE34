@@ -21,6 +21,7 @@ interface HouseMemberRowProps {
   };
 }
 
+// Hiển thị một dòng thông tin thành viên nhà kèm vai trò và thao tác xóa.
 export const HouseMemberRow: React.FC<HouseMemberRowProps> = ({
   member,
   isLast,

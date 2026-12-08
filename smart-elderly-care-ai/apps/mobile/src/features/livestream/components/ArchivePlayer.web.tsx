@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import Hls from "hls.js";
 import type { ArchivePlayerProps } from "./ArchivePlayer";
 
+/** Trình phát video lưu trữ trên nền tảng Web (hỗ trợ HLS qua hls.js hoặc phát trực tiếp). */
 export default function ArchivePlayer({ uri, startAt = 0, onEnd, onError, onProgress, paused = false, hls = false, seekVersion = 0 }: ArchivePlayerProps) {
     const player = useRef<HTMLVideoElement>(null);
     const latest = useRef({ onError, startAt, paused });

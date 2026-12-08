@@ -17,10 +17,12 @@ _RECENTLY_VERIFIED: dict[str, tuple[str, float]] = {}
 _VERIFIED_TTL_SECONDS = 300.0
 
 
+# Kiểm tra chuỗi SID Twilio có độ dài 34 ký tự và đúng tiền tố.
 def _is_sid(value: str, prefix: str) -> bool:
     return bool(value) and len(value) == 34 and value.startswith(prefix)
 
 
+# Kiểm tra thông tin xác thực Twilio Account SID, Auth Token và Verify SID hợp lệ.
 def _has_twilio_credentials() -> bool:
     return (
         _is_sid(getattr(settings, "TWILIO_ACCOUNT_SID", None) or "", "AC")
@@ -30,6 +32,7 @@ def _has_twilio_credentials() -> bool:
     )
 
 
+# Xác định hệ thống có đang bật chế độ OTP giả lập hay không.
 def _mock_otp_enabled() -> bool:
     mode = (getattr(settings, "OTP_MODE", None) or "mock").strip().lower()
     if mode == "mock" or not _has_twilio_credentials():
@@ -37,6 +40,7 @@ def _mock_otp_enabled() -> bool:
     return False
 
 
+# Kiểm tra cấu hình Twilio hợp lệ và khởi tạo đối tượng Twilio Client.
 def _client() -> Client:
     if (
         not settings.TWILIO_ACCOUNT_SID
@@ -51,6 +55,7 @@ def _client() -> Client:
     return Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
 
 
+# Gửi mã OTP tới số điện thoại qua Twilio hoặc ghi log chế độ mock.
 def send_otp(phone: str) -> None:
     if _mock_otp_enabled():
         code = getattr(settings, "OTP_DEV_CODE", None) or "123456"
@@ -71,6 +76,7 @@ def send_otp(phone: str) -> None:
         raise RuntimeError("Twilio did not accept the verification request.")
 
 
+# Xác thực mã OTP của số điện thoại ở chế độ mock hoặc Twilio.
 def verify_otp(phone: str, code: str) -> bool:
     if _mock_otp_enabled():
         expected_code = getattr(settings, "OTP_DEV_CODE", None) or "123456"

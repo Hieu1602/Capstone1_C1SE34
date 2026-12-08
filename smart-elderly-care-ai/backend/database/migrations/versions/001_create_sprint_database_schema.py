@@ -18,6 +18,7 @@ depends_on = None
 SCHEMA = "sprint"
 
 
+# Tạo schema và các bảng cơ sở dữ liệu ban đầu cho hệ thống.
 def upgrade() -> None:
     op.execute(sa.text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 
@@ -138,6 +139,7 @@ def upgrade() -> None:
     op.create_index("ix_emergency_contacts_elderly_priority", "EmergencyContacts", ["ElderlyID", "PriorityOrder"], schema=SCHEMA)
 
 
+# Xóa các chỉ mục và bảng đã tạo trong migration khởi tạo schema.
 def downgrade() -> None:
     op.drop_index("ix_emergency_contacts_elderly_priority", table_name="EmergencyContacts", schema=SCHEMA)
     op.drop_index("ix_voice_reminders_elderly_time", table_name="VoiceReminders", schema=SCHEMA)

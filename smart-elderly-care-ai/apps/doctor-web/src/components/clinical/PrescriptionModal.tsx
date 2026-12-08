@@ -16,6 +16,7 @@ interface PrescriptionModalProps {
   onRefresh: () => void;
 }
 
+// Hộp thoại chứa biểu mẫu kê đơn thuốc mới cho bệnh nhân được chọn.
 export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
   patientId,
   patientName,

@@ -4,6 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 import { doctorProfileStyles as styles, ThemeProps } from './doctorProfile.styles';
 
+// Các khung modal dùng chung cho màn hình hồ sơ bác sĩ
+/** Khung hộp thoại tổng quát có tiêu đề, biểu tượng và nút đóng. */
 export const DialogShell: React.FC<
   ThemeProps & {
     visible: boolean;
@@ -45,6 +47,7 @@ export const DialogShell: React.FC<
   </Modal>
 );
 
+/** Khung modal nhập liệu dạng bottom-sheet kèm thanh nút Hủy / Lưu. */
 export const FormShell: React.FC<
   ThemeProps & {
     visible: boolean;

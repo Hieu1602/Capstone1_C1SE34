@@ -1,8 +1,10 @@
+// Modal đổi mật khẩu tài khoản bác sĩ kèm kiểm tra độ mạnh mật khẩu trực tiếp
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KeyRound, X, CheckCircle2, Circle, Eye, EyeOff } from 'lucide-react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
+/** Props cho modal đổi mật khẩu bác sĩ */
 export interface DoctorChangePasswordModalProps {
   onClose: () => void;
   onSavePassword: (oldPwd: string, newPwd: string, confirmPwd: string) => Promise<void>;
@@ -10,6 +12,7 @@ export interface DoctorChangePasswordModalProps {
   savingPwd: boolean;
 }
 
+/** Modal cho phép bác sĩ nhập mật khẩu cũ, mật khẩu mới và xác nhận thay đổi */
 export const DoctorChangePasswordModal: React.FC<DoctorChangePasswordModalProps> = ({
   onClose,
   onSavePassword,
@@ -21,6 +24,7 @@ export const DoctorChangePasswordModal: React.FC<DoctorChangePasswordModalProps>
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPwd, setShowPwd] = useState({ old: false, new: false, confirm: false });
 
+  // Các quy tắc ràng buộc độ mạnh mật khẩu mới
   const pwdRules = [
     { text: 'Từ 8 đến 16 ký tự', valid: newPassword.length >= 8 && newPassword.length <= 16 },
     { text: 'Có chữ hoa và chữ thường (VD: A-Z, a-z)', valid: /[A-Z]/.test(newPassword) && /[a-z]/.test(newPassword) },
@@ -28,6 +32,7 @@ export const DoctorChangePasswordModal: React.FC<DoctorChangePasswordModalProps>
     { text: 'Có ký tự đặc biệt (@, #, $, !, %, *, ?, &)', valid: /[@#$%!*?&]/.test(newPassword) },
   ];
 
+  // Gửi form đổi mật khẩu lên callback xử lý của component cha
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSavePassword(oldPassword, newPassword, confirmPassword);

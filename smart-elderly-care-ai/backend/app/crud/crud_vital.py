@@ -24,6 +24,7 @@ from app.schemas.vital import VitalStats
 logger = logging.getLogger(__name__)
 
 
+# Lớp CRUD quản lý dữ liệu chỉ số sinh hiệu và phân giải mã thiết bị
 class CRUDVital:
 
     async def resolve_device_uuid(

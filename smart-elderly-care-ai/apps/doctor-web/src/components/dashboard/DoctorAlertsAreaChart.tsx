@@ -62,6 +62,7 @@ const SERIES_CONFIG: SeriesConfig[] = [
   { key: 'sos', dataKey: 'sos_alert', label: 'Nút SOS khẩn cấp', color: '#8B5CF6', gradId: 'gradSos' },
 ];
 
+// Tooltip tùy chỉnh hiển thị số lượng cảnh báo theo loại trên biểu đồ miền.
 const CustomAreaTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload || !payload.length) return null;
   const data = payload[0]?.payload as AlertDayStat;
@@ -117,6 +118,7 @@ const CustomAreaTooltip = ({ active, payload, label }: any) => {
   );
 };
 
+// Biểu đồ miền hiển thị thống kê cảnh báo y tế và sự cố theo ngày.
 export const DoctorAlertsAreaChart: React.FC<DoctorAlertsAreaChartProps> = ({
   data,
   range,

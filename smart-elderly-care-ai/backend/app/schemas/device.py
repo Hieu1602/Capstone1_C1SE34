@@ -37,6 +37,7 @@ class DeviceConfigBase(BaseModel):
     extra_settings: Optional[Dict[str, Any]] = None
 
 
+# Schema Pydantic cập nhật cấu hình luồng video, AI và ngưỡng cảnh báo sinh hiệu
 class DeviceConfigUpdate(BaseModel):
     stream_url: Optional[str] = None
     resolution: Optional[str] = None
@@ -59,6 +60,7 @@ class DeviceConfigUpdate(BaseModel):
     extra_settings: Optional[Dict[str, Any]] = None
 
 
+# Schema Pydantic trả về cấu hình thiết bị kèm mã thiết bị và thời điểm cập nhật
 class DeviceConfigOut(DeviceConfigBase):
     device_id: UUID
     updated_at: datetime
@@ -85,11 +87,13 @@ class DeviceBase(BaseModel):
     firmware_version: Optional[str] = None
 
 
+# Schema Pydantic tạo mới thiết bị với mã nhà ở và cấu hình tùy chọn
 class DeviceCreate(DeviceBase):
     house_id: Optional[UUID] = None
     config: Optional[Union[DeviceConfigBase, DeviceConfigUpdate]] = None
 
 
+# Schema Pydantic cập nhật thông tin thiết bị, nhóm, người đeo, pin và trạng thái trực tuyến
 class DeviceUpdate(BaseModel):
     name: Optional[str] = Field(default=None, max_length=150)
     sub_title: Optional[str] = Field(default=None, max_length=255)
@@ -104,6 +108,7 @@ class DeviceUpdate(BaseModel):
     firmware_version: Optional[str] = None
 
 
+# Schema Pydantic trả về chi tiết thiết bị, tên người đeo, trạng thái và cấu hình
 class DeviceOut(DeviceBase):
     id: UUID
     owner_id: UUID
@@ -118,6 +123,7 @@ class DeviceOut(DeviceBase):
     model_config = {"from_attributes": True}
 
 
+# Schema Pydantic biểu diễn trạng thái trực tuyến, nhịp tim kết nối và mức pin thiết bị
 class DeviceStatus(BaseModel):
     device_id: str
     is_online: bool

@@ -55,6 +55,7 @@ const STATUS_BADGES = {
   },
 };
 
+// Trả về cấu hình nhãn trạng thái sức khỏe hoặc ngoại tuyến của bệnh nhân.
 const getStatusBadge = (p: DoctorPatientCard) => {
   if (!p.is_online) return STATUS_BADGES.offline;
   if (p.health_status === 'DANGER') return STATUS_BADGES.danger;
@@ -73,6 +74,7 @@ const Vital = ({ icon: Icon, color, value }: { icon: LucideIcon; color: string; 
   </span>
 );
 
+// Bảng danh sách bệnh nhân hỗ trợ tìm kiếm, lọc trạng thái và xem chi tiết.
 export const DoctorPatientTable: React.FC<DoctorPatientTableProps> = ({
   patients,
   tableSearch,

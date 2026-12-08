@@ -12,6 +12,7 @@ interface RevokeNotificationModalProps {
   onCreateCorrection?: () => void;
 }
 
+// Modal thu hồi thông báo đã gửi và tùy chọn tạo thông báo đính chính
 export const RevokeNotificationModal: React.FC<RevokeNotificationModalProps> = ({
   notification,
   revokeReason,

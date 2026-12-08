@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from app.models.user import User
 
 
+# Model SQLAlchemy ánh xạ bảng support_tickets lưu trữ các phiếu yêu cầu hỗ trợ người dùng
 class SupportTicket(Base):
     __tablename__ = "support_tickets"
 

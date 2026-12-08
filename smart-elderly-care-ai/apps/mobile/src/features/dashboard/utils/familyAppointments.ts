@@ -58,6 +58,7 @@ export const FAMILY_TIME_SLOTS: string[] = Array.from({ length: 25 }, (_, idx) =
   return `${hh}:${mm}`;
 });
 
+// Chuyển đối tượng Date thành chuỗi khóa ngày cục bộ dạng YYYY-MM-DD.
 export function toLocalDateKey(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -65,6 +66,7 @@ export function toLocalDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+// Tạo danh sách các tùy chọn ngày sắp tới kèm nhãn hiển thị.
 export function getUpcomingDateOptions(days = 15, baseDate = new Date()): DateOption[] {
   const start = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
   return Array.from({ length: days }, (_, i) => {
@@ -81,6 +83,7 @@ export function getUpcomingDateOptions(days = 15, baseDate = new Date()): DateOp
   });
 }
 
+// Kết hợp ngày và chuỗi giờ HH:mm thành đối tượng Date cục bộ.
 export function buildLocalDateTime(date: Date, timeSlot: string): Date | null {
   const match = timeSlot.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
   if (!match) return null;
@@ -89,6 +92,7 @@ export function buildLocalDateTime(date: Date, timeSlot: string): Date | null {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hh, mm, 0, 0);
 }
 
+// Kiểm tra khung giờ của ngày chỉ định đã qua thời điểm hiện tại chưa.
 export function isSlotInPast(date: Date, timeSlot: string, nowMs = Date.now()): boolean {
   const dt = buildLocalDateTime(date, timeSlot);
   if (!dt) return true;
@@ -140,6 +144,7 @@ export function getSlotConflict(
   return 'OTHER_PENDING';
 }
 
+// Tìm khung giờ khám khả dụng đầu tiên không quá khứ và không trùng lịch bác sĩ.
 export function findFirstAvailableSlot(
   dateOptions: DateOption[],
   visitType: string,
@@ -161,6 +166,7 @@ export function findFirstAvailableSlot(
   };
 }
 
+// Xác định lịch hẹn có phải do phía gia đình tạo hoặc yêu cầu hay không.
 export function isFamilyRequestedAppointment(apt: FamilyAppointmentLike): boolean {
   if (apt.created_by) {
     return !apt.doctor_id || String(apt.created_by) !== String(apt.doctor_id);
@@ -169,6 +175,7 @@ export function isFamilyRequestedAppointment(apt: FamilyAppointmentLike): boolea
   return notes.includes('[Yêu cầu lịch khám]') || notes.includes('Gia đình yêu cầu khám sức khỏe');
 }
 
+// Kiểm tra người nhà có quyền quản lý hoặc thao tác với lịch hẹn này không.
 export function canFamilyManageAppointment(apt: FamilyAppointmentLike): boolean {
   if (apt.status !== 'UPCOMING' && apt.status !== 'CONFIRMED') return false;
   const notes = apt.clinical_notes || '';
@@ -185,6 +192,7 @@ export function canFamilyManageAppointment(apt: FamilyAppointmentLike): boolean 
   return isFamilyRequestedAppointment(apt);
 }
 
+// Trả về nhãn trạng thái và các cờ hiển thị cho lịch hẹn phía gia đình.
 export function getFamilyAppointmentStatusInfo(apt: FamilyAppointmentLike): {
   label: string;
   isUpcoming: boolean;
@@ -225,6 +233,7 @@ export function getFamilyAppointmentStatusInfo(apt: FamilyAppointmentLike): {
   };
 }
 
+// Xóa các thẻ hệ thống khỏi chuỗi ghi chú của lịch hẹn.
 export function stripAppointmentSystemTags(text?: string | null): string {
   return (text || '')
     .replace(/\[ĐÃ XÁC NHẬN ĐÓN TIẾP\]/g, '')

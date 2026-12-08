@@ -34,6 +34,7 @@ const TIME_RANGE_SUBTITLES: Record<TimeRange, string> = {
   month: 'Chỉ số trung bình các chỉ số sinh hiệu theo từng ngày trong 30 ngày qua',
 };
 
+// Định dạng giá trị và đơn vị hiển thị trong tooltip của biểu đồ sinh hiệu.
 const formatTooltipValue = (value: any, name: string, item: any) => {
   if (value === null || value === undefined) return ['Chưa có dữ liệu', name];
   if (name.includes('Nhịp tim')) return [`${value} bpm`, name];
@@ -48,6 +49,7 @@ const formatTooltipValue = (value: any, name: string, item: any) => {
   return [value, name];
 };
 
+// Component hiển thị biểu đồ chỉ số sinh hiệu và nguy cơ ngã kèm bộ lọc.
 export const TelemetryChartCard: React.FC<TelemetryChartCardProps> = ({
   telemetryData,
   timeRange,

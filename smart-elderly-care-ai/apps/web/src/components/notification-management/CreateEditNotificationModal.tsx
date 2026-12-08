@@ -41,6 +41,7 @@ interface CreateEditNotificationModalProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
+// Hộp thoại tạo mới hoặc chỉnh sửa thông báo toàn hệ thống qua portal.
 export const CreateEditNotificationModal: React.FC<CreateEditNotificationModalProps> = ({
   isOpen,
   onClose,

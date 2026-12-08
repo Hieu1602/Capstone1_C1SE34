@@ -14,6 +14,7 @@ interface NotificationStatsCardsProps {
   stats: NotificationStats;
 }
 
+// Component hiển thị lưới thẻ thống kê tổng quan về số lượng thông báo.
 export const NotificationStatsCards: React.FC<NotificationStatsCardsProps> = ({ stats }) => {
   return (
     <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">

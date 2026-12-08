@@ -14,6 +14,7 @@ interface AddDeviceModalsProps {
   onBackToScanFromError: () => void;
 }
 
+// Hiển thị các hộp thoại xin quyền BLE và thông báo lỗi khi thêm thiết bị.
 export const AddDeviceModals: React.FC<AddDeviceModalsProps> = ({
   styles,
   showPermRequestModal,

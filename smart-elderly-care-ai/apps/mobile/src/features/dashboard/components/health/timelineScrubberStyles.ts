@@ -1,7 +1,9 @@
+// Bảng style cho thanh trượt tua mốc thời gian sinh hiệu trong ngày
 import { StyleSheet } from 'react-native';
 import { Shadows } from '../../../../theme/colors';
 
 export const timelineScrubberStyles = StyleSheet.create({
+  // Khung thẻ chính và tiêu đề kèm badge giờ đang chọn
   timelineCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -54,6 +56,7 @@ export const timelineScrubberStyles = StyleSheet.create({
     fontWeight: '800',
     color: '#2563EB',
   },
+  // Khu vực thanh trượt tua mốc thời gian và nút kéo
   sliderContainer: {
     marginBottom: 12,
   },
@@ -99,6 +102,7 @@ export const timelineScrubberStyles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
   },
+  // Hàng nút chọn nhanh khung giờ trong ngày
   quickJumpRow: {
     flexDirection: 'row',
     gap: 6,
@@ -125,6 +129,7 @@ export const timelineScrubberStyles = StyleSheet.create({
     color: '#1D4ED8',
     fontWeight: '700',
   },
+  // Hộp hiển thị chỉ số nổi bật tại mốc thời gian đang chọn và trạng thái rỗng
   highlightBox: {
     borderRadius: 12,
     borderWidth: 1.5,

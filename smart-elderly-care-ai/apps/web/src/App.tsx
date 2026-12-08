@@ -23,6 +23,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+// Component gốc cấu hình giao diện sáng tối và định tuyến các trang quản trị.
 export const App: React.FC = () => {
   const { isDark } = useThemeStore();
 

@@ -15,6 +15,7 @@ import {
 import { authApi } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
 
+// Trang đăng nhập quản trị viên với biểu mẫu xác thực tài khoản
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useAuthStore();
