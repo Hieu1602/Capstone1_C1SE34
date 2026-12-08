@@ -11,7 +11,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { Device } from '../../types';
-import { DEVICE_TYPE_META } from './deviceMeta';
+import { DEVICE_TYPE_META } from '../../utils/deviceMeta';
 
 interface DeviceCardProps {
   device: Device;

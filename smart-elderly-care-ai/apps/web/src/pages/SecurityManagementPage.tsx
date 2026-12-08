@@ -22,7 +22,7 @@ import {
   isDoctorAuditLog,
   isFailedAuditLog,
   isRevokeAuditLog,
-} from '../components/security/securityConfig';
+} from '../utils/securityConfig';
 import { PoliciesTab } from '../components/security/PoliciesTab';
 import { SessionsTab } from '../components/security/SessionsTab';
 import { AuditLogsTab } from '../components/security/AuditLogsTab';

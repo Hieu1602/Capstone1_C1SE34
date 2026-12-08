@@ -3,7 +3,7 @@
 
 import { doctorApi, householdApi, incidentsApi, systemNotificationsApi } from '../../services/api';
 import type { Incident, AppointmentItem, DoctorPatientCard, SystemNotification } from '../../types';
-import type { UnifiedNotification } from '../clinical/NotificationDetailModal';
+import type { UnifiedNotification } from '../clinical/notifications/NotificationDetailModal';
 import { cleanNotificationText, getStoredReadIds } from '../../utils/notificationSync';
 import {
   ADMIN_BADGE_MAP,

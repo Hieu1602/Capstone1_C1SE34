@@ -1,0 +1,325 @@
+"""
+mqtt_handlers.py – Xử lý payload MQTT telemetry và cảnh báo từ Edge Hub.
+"""
+
+import asyncio
+import json
+import logging
+from pathlib import Path
+from typing import Callable
+
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+def create_mqtt_handlers(
+    loop: asyncio.AbstractEventLoop,
+) -> tuple[Callable[[dict], None], Callable[[dict], None]]:
+    """Tạo cặp callback (handle_telemetry, handle_alert) chạy trên event loop chính."""
+
+    def handle_telemetry(payload: dict) -> None:
+        async def _save():
+            try:
+                from app.core.database import AsyncSessionFactory
+                from app.crud.crud_vital import crud_vital
+
+                async with AsyncSessionFactory() as session:
+                    await crud_vital.create(session, payload)
+                    await session.commit()
+            except Exception as e:
+                logger.error("[Lifespan] Error saving MQTT telemetry: %s", e)
+
+        asyncio.run_coroutine_threadsafe(_save(), loop)
+
+    def handle_alert(payload: dict) -> None:
+        async def _save_alert():
+            try:
+                from app.core.database import AsyncSessionFactory
+                from app.crud.crud_incident import crud_incident
+                from app.crud.crud_vital import crud_vital
+
+                async with AsyncSessionFactory() as session:
+                    raw_dev = payload.get("device_id")
+                    if raw_dev:
+                        dev_uuid = await crud_vital.resolve_device_uuid(session, raw_dev)
+                        if dev_uuid:
+                            payload["device_id"] = dev_uuid
+
+                    # Chỉ upload trực tiếp từ backend khi file tồn tại local trên backend và có cấu hình MINIO_ENDPOINT;
+                    # luồng camera Docker dùng VideoArchive (Edge -> S3 -> /api/v1/camera/archive).
+                    if settings.MINIO_ENDPOINT:
+                        clip_path = payload.get("clip_path")
+                        if clip_path and Path(clip_path).is_file():
+                            try:
+                                from app.services.storage.object_storage import object_storage
+
+                                event_name = f"{payload.get('id', 'incident')}.mp4"
+                                cloud_url = await asyncio.to_thread(
+                                    object_storage.upload_file, clip_path, event_name, "video/mp4"
+                                )
+                                if cloud_url:
+                                    payload["video_clip_url"] = cloud_url
+                            except Exception as up_err:
+                                logger.warning("[Lifespan] Không thể upload clip lên Object Storage: %s", up_err)
+
+                        snapshots = payload.get("snapshots")
+                        thumb_path = payload.get("thumbnail_path") or (
+                            snapshots[0] if isinstance(snapshots, list) and snapshots else None
+                        )
+                        if thumb_path and Path(thumb_path).is_file():
+                            try:
+                                from app.services.storage.object_storage import object_storage
+
+                                thumb_name = f"{payload.get('id', 'incident')}.jpg"
+                                cloud_thumb = await asyncio.to_thread(
+                                    object_storage.upload_file, thumb_path, thumb_name, "image/jpeg"
+                                )
+                                if cloud_thumb:
+                                    payload["thumbnail_url"] = cloud_thumb
+                            except Exception as up_err:
+                                logger.warning("[Lifespan] Không thể upload ảnh lên Object Storage: %s", up_err)
+
+                    if payload.get("alert_type") in ("FALL_DETECTED", "AI_FALL_DETECTED"):
+                        try:
+                            from app.services.vitals.fall_watch_fusion import fuse_fall_with_watch
+
+                            await fuse_fall_with_watch(session, payload)
+                            fusion_meta = json.loads(payload.get("notes") or "{}").get("fusion") or {}
+                            if (fusion_meta.get("watch") or {}).get("abnormal") and fusion_meta.get(
+                                "watch_device_id"
+                            ):
+                                from datetime import datetime, timedelta, timezone
+                                from uuid import UUID
+                                from sqlalchemy import delete
+                                from app.models.incident import Incident
+
+                                await session.execute(
+                                    delete(Incident).where(
+                                        Incident.device_id == UUID(fusion_meta["watch_device_id"]),
+                                        Incident.is_acknowledged.is_(False),
+                                        Incident.alert_type.in_((
+                                            "CRITICAL_TRIAD", "CARDIO_COLLAPSE", "EXERTION_HYPOXIA",
+                                            "HIGH_HEART_RATE", "LOW_HEART_RATE", "LOW_SPO2",
+                                            "SUDDEN_HR_SPIKE", "SUDDEN_HR_DROP", "FEVER_TACHYCARDIA",
+                                        )),
+                                        Incident.created_at >= datetime.now(timezone.utc) - timedelta(seconds=15),
+                                    )
+                                )
+                        except Exception as fuse_err:
+                            logger.warning("[Lifespan] Không kết hợp được dữ liệu đồng hồ: %s", fuse_err)
+
+                    incident = await crud_incident.create_from_edge(session, payload)
+                    await session.commit()
+                    try:
+                        from app.services.redis import redis_service
+
+                        await redis_service.invalidate_incidents_cache()
+                    except Exception:
+                        pass
+
+                    if (
+                        incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED")
+                        and incident.alert_level == "CRITICAL"
+                    ):
+                        try:
+                            from app.api.v1.endpoints.mobile.camera import extra_sources, forward
+
+                            cam_id = str(incident.device_id)
+                            await forward(
+                                "/alarm",
+                                {"trigger": True},
+                                camera_id=cam_id if cam_id in extra_sources() else None,
+                            )
+                        except Exception as siren_err:
+                            logger.debug("[Lifespan] Camera siren trigger skipped: %s", siren_err)
+
+                    # Real-time WebSocket broadcast & Auto-Escalation (45s)
+                    try:
+                        from app.api.websockets.vitals_ws import alert_clients, manager
+                        from app.services.escalation_service import (
+                            get_fall_escalation_delay,
+                            schedule_auto_escalation,
+                        )
+
+                        is_escalatable = (
+                            incident.alert_type
+                            in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE")
+                            or incident.alert_level == "CRITICAL"
+                        )
+                        escalation_delay = get_fall_escalation_delay(incident)
+                        if is_escalatable:
+                            schedule_auto_escalation(incident.id, escalation_delay)
+
+                        ws_data = {
+                            "type": "incident_alert",
+                            "alert_type": incident.alert_type,
+                            "alert_level": incident.alert_level,
+                            "message": incident.message,
+                            "incident_id": str(incident.id),
+                            "video_clip_url": incident.video_clip_url,
+                            "thumbnail_url": incident.thumbnail_url,
+                            "device_id": str(incident.device_id),
+                            "notes": incident.notes,
+                            "patient_name": payload.get("patient_name"),
+                            "escalation_seconds": escalation_delay if is_escalatable else None,
+                        }
+                        await manager.broadcast_to_device(str(incident.device_id), ws_data)
+
+                        inc_house_id = None
+                        try:
+                            from app.models.device import Device
+
+                            dev_obj = (
+                                await session.get(Device, incident.device_id) if incident.device_id else None
+                            )
+                            if dev_obj and dev_obj.house_id:
+                                inc_house_id = str(dev_obj.house_id)
+                        except Exception:
+                            pass
+
+                        alert_new_payload = json.dumps(
+                            {
+                                "type": "ALERT_NEW",
+                                "alert_type": incident.alert_type,
+                                "house_id": inc_house_id,
+                                "data": {
+                                    "id": str(incident.id),
+                                    "device_id": str(incident.device_id),
+                                    "house_id": inc_house_id,
+                                    "type": incident.alert_type,
+                                    "alert_type": incident.alert_type,
+                                    "alert_level": incident.alert_level,
+                                    "message": incident.message,
+                                    "notes": incident.notes,
+                                    "patient_name": payload.get("patient_name"),
+                                    "video_clip_url": incident.video_clip_url,
+                                    "thumbnail_url": incident.thumbnail_url,
+                                    "created_at": incident.created_at.isoformat() if incident.created_at else None,
+                                    "escalation_seconds": escalation_delay if is_escalatable else None,
+                                },
+                            },
+                            ensure_ascii=False,
+                        )
+                        for client_ws in list(alert_clients):
+                            try:
+                                await client_ws.send_text(alert_new_payload)
+                            except Exception:
+                                if client_ws in alert_clients:
+                                    alert_clients.remove(client_ws)
+                    except Exception as ws_err:
+                        logger.warning("[Lifespan] WS broadcast warning: %s", ws_err)
+
+                    # Gửi thông báo khẩn cấp (FCM) tới người nhà khi té ngã hoặc cảnh báo nguy cấp
+                    if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL") or (
+                        incident.alert_level in ("HIGH", "CRITICAL")
+                    ):
+                        try:
+                            from uuid import UUID
+                            from sqlalchemy import or_, select
+                            from app.models.camera_recording import CameraRecording
+                            from app.models.device import Device
+                            from app.models.house import House, HouseMember
+                            from app.models.user import User
+                            from app.services.notification.fcm_service import FCMService
+                            from app.services.storage import video_storage
+
+                            # Chờ tối đa 20s để VideoArchive trên Edge upload snapshot + clip 5s lên S3 (đo thực tế ~17s) và cập nhật DB
+                            if (
+                                incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED")
+                                and incident.alert_level == "CRITICAL"
+                            ):
+                                for _ in range(40):
+                                    has_clip = bool(incident.video_clip_url) and not incident.video_clip_url.startswith(
+                                        "/recordings/"
+                                    )
+                                    has_thumb = bool(incident.thumbnail_url) and not incident.thumbnail_url.startswith(
+                                        "/recordings/"
+                                    )
+                                    if has_clip and has_thumb:
+                                        break
+                                    await asyncio.sleep(0.5)
+                                    await session.refresh(incident)
+
+                            fcm_image_url = None
+                            if (
+                                incident.thumbnail_url
+                                and incident.thumbnail_url.startswith("/api/v1/camera/archive/")
+                                and incident.thumbnail_url.endswith("/playback")
+                            ):
+                                try:
+                                    rec_id = UUID(incident.thumbnail_url.split("/")[5])
+                                    rec = await session.get(CameraRecording, rec_id)
+                                    if rec:
+                                        fcm_image_url = await asyncio.to_thread(
+                                            lambda: video_storage.client().generate_presigned_url(
+                                                "get_object",
+                                                Params={"Bucket": video_storage.bucket(), "Key": rec.object_key},
+                                                ExpiresIn=3600,
+                                            )
+                                        )
+                                except Exception:
+                                    pass
+
+                            device = await session.get(Device, incident.device_id)
+                            if device and device.house_id:
+                                house = await session.get(House, device.house_id)
+                                member_subq = select(HouseMember.user_id).where(
+                                    HouseMember.house_id == device.house_id,
+                                    HouseMember.status == "ACTIVE",
+                                )
+                                user_query = select(User).where(
+                                    User.is_active.is_(True),
+                                    or_(
+                                        User.id == house.owner_id if house else False,
+                                        User.id.in_(member_subq),
+                                    ),
+                                )
+                                users_res = await session.execute(user_query)
+                                house_users = users_res.scalars().all()
+                                tokens = list(
+                                    dict.fromkeys(
+                                        u.fcm_token
+                                        for u in house_users
+                                        if u.fcm_token
+                                        and getattr(u, "notifications_enabled", True)
+                                        and getattr(u, "critical_alert_enabled", True)
+                                    )
+                                )
+                                if tokens:
+                                    fcm = FCMService()
+                                    cred_path = Path(settings.FCM_SERVICE_ACCOUNT_PATH)
+                                    if not cred_path.is_absolute() and not cred_path.is_file():
+                                        cred_path = Path(__file__).resolve().parents[3] / cred_path
+                                    if cred_path.is_file():
+                                        fcm.initialize(str(cred_path))
+                                    fcm_title = (
+                                        f"🚨 CẢNH BÁO TÉ NGÃ: {payload.get('patient_name')}!"
+                                        if payload.get("patient_name")
+                                        else "🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP"
+                                    )
+                                    fcm.send_alert(
+                                        fcm_tokens=tokens,
+                                        title=fcm_title,
+                                        body=incident.message or "Phát hiện sự cố té ngã tại camera!",
+                                        data={
+                                            "type": "FALL_ALERT",
+                                            "incident_id": str(incident.id),
+                                            "device_id": str(incident.device_id),
+                                            "alert_type": incident.alert_type,
+                                            "alert_level": incident.alert_level,
+                                            "video_clip_url": incident.video_clip_url or "",
+                                            "thumbnail_url": incident.thumbnail_url or "",
+                                        },
+                                        priority="high",
+                                        image_url=fcm_image_url,
+                                    )
+                                    logger.info("[Lifespan] Đã gửi thông báo té ngã tới %d thiết bị.", len(tokens))
+                        except Exception as fcm_err:
+                            logger.warning("[Lifespan] FCM push notification warning: %s", fcm_err)
+            except Exception as e:
+                logger.error("[Lifespan] Error saving MQTT alert: %s", e)
+
+        asyncio.run_coroutine_threadsafe(_save_alert(), loop)
+
+    return handle_telemetry, handle_alert

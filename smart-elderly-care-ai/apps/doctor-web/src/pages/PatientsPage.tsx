@@ -14,9 +14,9 @@ import {
   AppointmentItem,
   AnalyticsData,
 } from '../types';
-import { PrescriptionModal } from '../components/clinical/PrescriptionModal';
-import { MedicalRecordModal } from '../components/clinical/MedicalRecordModal';
-import { NewAppointmentModal } from '../components/clinical/NewAppointmentModal';
+import { PrescriptionModal } from '../components/clinical/prescriptions/PrescriptionModal';
+import { MedicalRecordModal } from '../components/clinical/patients/MedicalRecordModal';
+import { NewAppointmentModal } from '../components/clinical/appointments/NewAppointmentModal';
 import { PatientCard, PatientDetailDrawer, FamilyContactModal, DrawerTabKey } from '../components/clinical';
 import {
   VitalFilterState,

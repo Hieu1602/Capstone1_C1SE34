@@ -15,7 +15,7 @@ import { useTheme } from '../../../store/useThemeStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useDeviceStore } from '../../../store/useDeviceStore';
 import { useVitalStore } from '../../../store/useVitalStore';
-import { FamilyAppointmentsModal } from '../../dashboard/components/FamilyAppointmentsModal';
+import { FamilyAppointmentsModal } from '../../home/components/FamilyAppointmentsModal';
 import { AlertDetailModal } from '../components/AlertDetailModal';
 import { DoseSlotDetailModal } from '../components/DoseSlotDetailModal';
 import { PrescriptionOrderDetailModal } from '../components/PrescriptionOrderDetailModal';

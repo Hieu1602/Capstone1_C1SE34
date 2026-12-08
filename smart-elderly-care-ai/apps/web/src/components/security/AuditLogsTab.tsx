@@ -1,7 +1,7 @@
 import React from 'react';
 import { Filter, Search } from 'lucide-react';
 import { SecurityAuditLog } from '../../types';
-import { isDoctorAuditLog, isFailedAuditLog, isRevokeAuditLog, SEVERITY_BADGE_STYLES } from './securityConfig';
+import { isDoctorAuditLog, isFailedAuditLog, isRevokeAuditLog, SEVERITY_BADGE_STYLES } from '../../utils/securityConfig';
 
 interface AuditLogsTabProps {
   auditLogs: SecurityAuditLog[];

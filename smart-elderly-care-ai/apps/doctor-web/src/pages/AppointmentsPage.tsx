@@ -8,11 +8,11 @@ import { useDoctorDataStore } from '../store/useDoctorDataStore';
 import { removeVietnameseTones } from '../utils/text';
 import { getAppointmentTabCounts, isUpcomingAppointmentStatus } from '../utils/appointmentHelpers';
 import { AppointmentItem } from '../types';
-import { NewAppointmentModal } from '../components/clinical/NewAppointmentModal';
-import { CancelAppointmentModal } from '../components/clinical/CancelAppointmentModal';
-import { AppointmentWeekStrip } from '../components/clinical/AppointmentWeekStrip';
-import { AppointmentCard } from '../components/clinical/AppointmentCard';
-import { AppointmentSidebar } from '../components/clinical/AppointmentSidebar';
+import { NewAppointmentModal } from '../components/clinical/appointments/NewAppointmentModal';
+import { CancelAppointmentModal } from '../components/clinical/appointments/CancelAppointmentModal';
+import { AppointmentWeekStrip } from '../components/clinical/appointments/AppointmentWeekStrip';
+import { AppointmentCard } from '../components/clinical/appointments/AppointmentCard';
+import { AppointmentSidebar } from '../components/clinical/appointments/AppointmentSidebar';
 import {
   Plus,
   CheckCircle2,

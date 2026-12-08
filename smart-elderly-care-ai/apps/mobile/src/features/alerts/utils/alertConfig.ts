@@ -597,7 +597,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
 }
 
 // Lấy cấu hình giao diện và nội dung hiển thị theo loại cảnh báo
-export function getAlertConfig(alertType: string, notes?: string, message?: string): AlertConfig {
+export function getAlertConfig(alertType: string, notes?: string, message?: string, alertLevel?: string): AlertConfig {
   if (
     alertType === 'APPOINTMENT_REQUESTED' ||
     (alertType === 'APPOINTMENT_SCHEDULED' &&

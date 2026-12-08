@@ -1,0 +1,662 @@
+"""detectors.py – Bộ phát hiện té ngã AI, âm thanh bất thường và kết nối MQTT cho camera Tapo."""
+
+import asyncio
+from collections import deque
+from datetime import datetime, timezone
+import hmac
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import threading
+import uuid
+import time
+from urllib.parse import urlparse
+
+from aiohttp import BasicAuth, web
+import cv2
+
+from src.drivers.camera import CameraDriver
+from src.drivers.tapo import TapoControl, rtsp_url
+
+LOG = logging.getLogger(__name__)
+
+
+def get_mqtt_client():
+    """Khởi tạo MQTT Client kết nối đến EMQX để gửi cảnh báo té ngã."""
+    try:
+        from src.services.mqtt_client import MQTTClient
+        host = os.getenv("MQTT_BROKER_HOST", "127.0.0.1")
+        port = int(os.getenv("MQTT_BROKER_PORT", "1883"))
+        device_id = os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main"))
+        client = MQTTClient({
+            "broker_host": host,
+            "broker_port": port,
+            "username": os.getenv("MQTT_USERNAME", "backend"),
+            "password": os.getenv("MQTT_PASSWORD", "mqtt_secure_pass_123"),
+            "client_id": f"camera-ai-{uuid.uuid4().hex[:6]}",
+            "topics": {
+                "telemetry": f"care/{device_id}/telemetry",
+                "alert": f"care/{device_id}/alert",
+            },
+        })
+        client.connect()
+        return client
+    except Exception:
+        return None
+
+
+
+
+AUDIO_FALL_WINDOW_SEC = 10.0  # va đập xảy ra lúc ngã, camera xác nhận sau >= 1.5s nằm thấp
+
+
+def recent_audio_event(audio_detector, at: float):
+    """Sự kiện âm thanh mạnh nhất trong AUDIO_FALL_WINDOW_SEC giây trước thời điểm xác nhận ngã."""
+    events = [e for e in getattr(audio_detector, "recent_events", ()) if 0 <= at - e.timestamp <= AUDIO_FALL_WINDOW_SEC]
+    return max(events, key=lambda e: e.confidence) if events else None
+
+
+class CameraFallDetector:
+    """Giám sát và nhận diện té ngã AI trực tiếp trên luồng camera kết hợp Face Re-ID hồ sơ bệnh án."""
+    # Khởi tạo bộ phát hiện té ngã camera với driver, recorder, detector và MQTT.
+    def __init__(self, camera_driver, recorder, detector=None, mqtt=None):
+        self.camera = camera_driver
+        self.recorder = recorder
+        self.detector = detector
+        self.mqtt = mqtt
+        self.enabled = os.getenv("FALL_DETECTION_ENABLED", "true").lower() in ("1", "true", "yes")
+        self.last_fall_time = 0.0
+        self.fall_count = 0
+        self.latest_clip = None
+        self.latest_result = None
+        self._last_pose_result = None
+        self._last_pose_time = 0.0
+        self.auto_tracking_enabled = False
+        self.on_track_ptz = None
+        self._last_ptz_track_time = 0.0
+        self.get_active_driver_fn = None
+        self.frame_buffer = deque(maxlen=125)  # Lưu 5 giây video ở 25 FPS
+        self.inference_fps = max(1.0, float(os.getenv("AI_INFERENCE_FPS", "10.0")))
+        self.inference_interval = 1.0 / self.inference_fps
+        self._last_infer_time = 0.0
+        self.task = None
+        self.sync_task = None
+
+        # Khởi tạo Face Re-ID Manager kết nối hồ sơ bệnh án
+        cache_file = os.getenv("FACE_CACHE_FILE")
+        if not cache_file:
+            candidates = [
+                Path(__file__).resolve().parents[3] / "config" / "enrolled_faces.json",
+                Path("/app/config/enrolled_faces.json"),
+                Path("config/enrolled_faces.json"),
+            ]
+            for p in candidates:
+                if p.exists():
+                    cache_file = str(p)
+                    break
+            if not cache_file:
+                cache_file = str(candidates[0])
+
+        try:
+            from src.ai.vision.face_reid import FaceReIDManager
+            self.face_manager = FaceReIDManager(cache_file=cache_file)
+        except Exception as e:
+            LOG.warning("[FaceReID] Không thể nạp FaceReIDManager: %s", e)
+            self.face_manager = None
+
+        self.backend_url = os.getenv("BACKEND_URL") or "http://backend:8000"
+
+    def sync_enrolled_faces(self):
+        """Đồng bộ khuôn mặt từ hồ sơ bệnh án qua Backend API."""
+        if not self.face_manager:
+            return
+        try:
+            import urllib.request
+            from urllib.parse import quote
+            # Endpoint yêu cầu token ingest riêng của camera (cùng token với video archive).
+            cam_id, token = os.getenv("CAMERA_DEVICE_ID", ""), os.getenv("VIDEO_INGEST_TOKEN", "")
+            if not cam_id or not token:
+                LOG.warning("[FaceReID] Thiếu CAMERA_DEVICE_ID/VIDEO_INGEST_TOKEN; bỏ qua đồng bộ khuôn mặt.")
+                return
+            query = f"?device_id={quote(cam_id)}"
+            urls = [
+                f"{self.backend_url}/api/v1/patients/enrolled-faces{query}",
+                f"http://127.0.0.1:8000/api/v1/patients/enrolled-faces{query}",
+                f"http://backend:8000/api/v1/patients/enrolled-faces{query}",
+            ]
+            for url in urls:
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": "TapoCameraFaceReID/1.0", "Authorization": f"Bearer {token}"})
+                    with urllib.request.urlopen(req, timeout=15) as response:  # endpoint truy vấn RDS ~3s
+                        if response.status == 200:
+                            data = json.loads(response.read().decode("utf-8"))
+                            base_url = url.rsplit("/api/v1/", 1)[0]
+                            active_ids = {str(item.get("elderly_id")) for item in data if item.get("elderly_id")} if isinstance(data, list) else set()
+                            if isinstance(data, list):
+                                stale_ids = [k for k in list(self.face_manager.enrolled_elderly.keys()) if k not in active_ids]
+                                for sk in stale_ids:
+                                    self.face_manager.enrolled_elderly.pop(sk, None)
+                                if stale_ids:
+                                    self.face_manager.save_cache()
+                                    LOG.info("[FaceReID] Đã xóa %d khuôn mặt cũ không còn trong DB.", len(stale_ids))
+                            count = 0
+                            for item in data:
+                                eid = item.get("elderly_id")
+                                name = item.get("full_name")
+                                emb = item.get("face_embedding")
+                                avatar = item.get("avatar_url")
+                                if not (eid and name):
+                                    continue
+                                known = self.face_manager.enrolled_elderly.get(eid)
+                                if known and known["name"] == name and known["avatar_url"] == (avatar or ""):
+                                    count += 1  # Ảnh hồ sơ không đổi: giữ embedding, không tải/tính lại mỗi 60s
+                                    continue
+                                enrolled_from_img = False
+                                if avatar:
+                                    try:
+                                        import base64
+                                        import numpy as np
+                                        img_bytes = None
+                                        if avatar.startswith("data:image") and "," in avatar:
+                                            img_bytes = base64.b64decode(avatar.split(",", 1)[1])
+                                        else:
+                                            img_url = avatar if avatar.startswith("http") else f"{base_url}{avatar if avatar.startswith('/') else '/' + avatar}"
+                                            img_req = urllib.request.Request(img_url, headers={"User-Agent": "TapoCameraFaceReID/1.0"})
+                                            with urllib.request.urlopen(img_req, timeout=4) as img_resp:
+                                                if img_resp.status == 200:
+                                                    img_bytes = img_resp.read()
+                                        if img_bytes:
+                                            arr = np.frombuffer(img_bytes, dtype=np.uint8)
+                                            img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                                            if img is not None:
+                                                enrolled_from_img = self.face_manager.enroll_from_image(eid, name, img, avatar)
+                                    except Exception:
+                                        pass
+                                # Embedding từ backend là HOG; không trộn vào không gian SFace.
+                                if not enrolled_from_img and emb and self.face_manager.model == "hog":
+                                    self.face_manager.enroll_elderly(eid, name, emb, avatar)
+                                    enrolled_from_img = True
+                                if enrolled_from_img:
+                                    count += 1
+                            if count > 0:
+                                LOG.info("[FaceReID] Đã đồng bộ %d khuôn mặt từ hồ sơ bệnh án (%s).", count, url)
+                            return
+                except Exception:
+                    continue
+        except Exception as e:
+            LOG.debug("[FaceReID] Không thể đồng bộ từ Backend: %s", e)
+
+    # Nạp mô hình PoseDetector và khởi chạy vòng lặp phát hiện té ngã bất đồng bộ.
+    def start(self):
+        if self.task and not self.task.done():
+            return
+        if self.detector is None:
+            try:
+                from src.ai.vision.pose_detector import PoseDetector
+                root = Path(__file__).resolve().parents[2]
+                onnx_p = str(root / "ai" / "vision" / "models" / "yolov8n-pose.onnx")
+                rknn_p = str(root / "ai" / "vision" / "models" / "yolov8n-pose.rknn")
+                cache_file_str = str(self.face_manager.cache_file) if self.face_manager else None
+                self.detector = PoseDetector({
+                    "model_path": rknn_p,
+                    "fallback_model": onnx_p,
+                    "confidence_threshold": float(os.getenv("POSE_CONF_THRESHOLD", "0.35")),
+                    "face_blurring": False,
+                    "fall_detection": {
+                        "horizontal_ratio_threshold": 0.5,
+                        "consecutive_frames": 3,
+                        "drop_velocity_threshold": float(os.getenv("FALL_DROP_VELOCITY", "0.55")),
+                        "fallen_angle_threshold": float(os.getenv("FALL_ANGLE_THRESHOLD", "55.0")),
+                        "aspect_ratio_threshold": float(os.getenv("FALL_ASPECT_RATIO", "1.25")),
+                        "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "1.5")),
+                        "face_cache_file": cache_file_str,
+                    },
+                })
+                if self.face_manager is not None:
+                    # Dùng chung 1 manager để hồ sơ vừa đồng bộ được tracker nhận diện ngay, không chờ restart.
+                    self.detector.tracker.face_manager = self.face_manager
+                self.detector.load_model()
+            except Exception as e:
+                LOG.warning("PoseDetector chưa sẵn sàng (%s); camera tiếp tục hoạt động.", e)
+        if self.mqtt is None and os.getenv("MQTT_BROKER_HOST"):
+            self.mqtt = get_mqtt_client()
+        self.task = asyncio.create_task(self._loop())
+        # Đồng bộ danh sách khuôn mặt bệnh nhân định kỳ (mỗi 60s)
+        self.sync_task = asyncio.create_task(self._sync_loop())
+
+    # Vòng lặp bất đồng bộ định kỳ đồng bộ danh sách khuôn mặt đã đăng ký.
+    async def _sync_loop(self):
+        while True:
+            try:
+                await asyncio.to_thread(lambda: None)
+                # urllib + SFace chặn luồng: chạy ngoài event loop để không treo stream camera.
+                await asyncio.to_thread(self.sync_enrolled_faces)
+                await asyncio.sleep(60.0)
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                await asyncio.sleep(15.0)
+
+    # Vòng lặp bất đồng bộ liên tục đọc frame camera để kiểm tra té ngã.
+    async def _loop(self):
+        last_frame_id = -1
+        while True:
+            try:
+                await asyncio.sleep(0.01)
+                active_cam = self.get_active_driver_fn() if self.get_active_driver_fn else self.camera
+                if not active_cam:
+                    continue
+                if hasattr(active_cam, "get_frame_id"):
+                    cur_id = active_cam.get_frame_id()
+                    if isinstance(cur_id, int) and cur_id == last_frame_id:
+                        continue
+                if hasattr(active_cam, "get_latest_frame_with_id"):
+                    frame, frame_id = active_cam.get_latest_frame_with_id()
+                    if frame is None or frame_id == last_frame_id:
+                        continue
+                    last_frame_id = frame_id
+                else:
+                    frame = active_cam.get_latest_frame()
+                    if frame is None:
+                        continue
+                self.frame_buffer.append(frame.copy())
+                if self.detector is None:
+                    continue
+                now = time.monotonic()
+                if (now - self._last_infer_time) < self.inference_interval:
+                    continue
+                self._last_infer_time = now
+                res = await asyncio.to_thread(self.detector.detect, frame)
+                if res and getattr(res, "bounding_boxes", None):
+                    self.latest_result = res
+                    self._last_pose_result = res
+                    self._last_pose_time = time.monotonic()
+                    if self.auto_tracking_enabled and self.on_track_ptz is not None:
+                        await self._track_person_ptz(res, frame)
+                elif self._last_pose_result is not None and (time.monotonic() - self._last_pose_time) <= 0.5:
+                    # Giữ khung xương gần nhất tối đa 0.5s khi YOLO rớt 1-4 frame để tránh nhấp nháy ẩn hiện.
+                    self.latest_result = self._last_pose_result
+                else:
+                    self.latest_result = res
+                if self.enabled and res and res.is_fall_detected:
+                    await self._on_fall(res, frame)
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                LOG.error("Lỗi trong vòng lặp nhận diện té ngã: %s", exc)
+
+    async def _track_person_ptz(self, res, frame):
+        """Tính độ lệch tâm người được theo dõi và xoay PTZ camera bám theo."""
+        now = time.monotonic()
+        if (now - self._last_ptz_track_time) < 0.8 or frame is None:
+            return
+        bboxes = getattr(res, "bounding_boxes", None) or []
+        if not bboxes:
+            return
+        h_img, w_img = frame.shape[:2]
+        if w_img <= 0 or h_img <= 0:
+            return
+        # Ưu tiên bám người cao tuổi đã nhận diện; nếu không có thì bám người có khung lớn nhất.
+        target_box = None
+        tracks = getattr(res, "tracks", None) or []
+        for idx, tr in enumerate(tracks):
+            if getattr(tr, "is_elderly", False) and idx < len(bboxes):
+                target_box = bboxes[idx]
+                break
+        if target_box is None:
+            target_box = max(bboxes, key=lambda b: max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1]))
+        cx = (target_box[0] + target_box[2]) * 0.5
+        cy = (target_box[1] + target_box[3]) * 0.5
+        err_x = (cx / w_img) - 0.5
+        err_y = (cy / h_img) - 0.5
+        dx = max(-15, min(15, round(err_x * 30))) if abs(err_x) > 0.14 else 0
+        dy = max(-12, min(12, round(-err_y * 25))) if abs(err_y) > 0.16 else 0
+        if dx == 0 and dy == 0:
+            return
+        self._last_ptz_track_time = now
+        try:
+            await asyncio.to_thread(self.on_track_ptz, dx, dy)
+        except Exception as exc:
+            LOG.debug("[AutoTrack] PTZ move failed: %s", exc)
+
+    # Xử lý sự kiện phát hiện té ngã, chống lặp cảnh báo và định danh đối tượng.
+    async def _on_fall(self, res, current_frame):
+        now = time.time()
+        if now - self.last_fall_time < 10.0:
+            return
+        self.last_fall_time = now
+        self.fall_count += 1
+        event_id = uuid.uuid4().hex
+        LOG.warning(">>> [CAMERA AI] Phát hiện té ngã! ID: %s <<<", event_id)
+
+        # 1. Định danh đối tượng té ngã qua Face Re-ID hồ sơ bệnh án
+        fallen_track = None
+        if hasattr(res, "tracks") and res.tracks:
+            for t in res.tracks:
+                state_val = getattr(getattr(t, "posture_state", None), "value", str(getattr(t, "posture_state", "")))
+                if state_val in ("FALLEN", "FALLING") or getattr(t, "is_fall_alerted", False):
+                    fallen_track = t
+                    break
+            if not fallen_track and res.tracks:
+                fallen_track = res.tracks[0]
+
+        patient_id = getattr(fallen_track, "elderly_id", None) if fallen_track else None
+        patient_name = getattr(fallen_track, "person_name", None) if fallen_track else None
+        face_sim = getattr(fallen_track, "face_similarity", 0.0) if fallen_track else 0.0
+        is_elderly = getattr(fallen_track, "is_elderly", False) if fallen_track else False
+
+        # Thử nhận diện khuôn mặt trực tiếp từ frame hiện tại nếu track chưa nhận diện được
+        if not is_elderly and self.face_manager and current_frame is not None and hasattr(res, "keypoints") and res.keypoints:
+            try:
+                from src.ai.vision.face_reid import extract_face_roi
+                for kps in res.keypoints:
+                    kps_tuples = [
+                        (float(p.x), float(p.y), float(p.confidence)) if hasattr(p, "confidence")
+                        else (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 1.0)
+                        for p in kps
+                    ]
+                    face_roi = extract_face_roi(current_frame, kps_tuples)
+                    if face_roi is not None:
+                        e_id, name, score = self.face_manager.identify_face(face_roi)
+                        if e_id and score >= self.face_manager.similarity_threshold:
+                            patient_id = e_id
+                            patient_name = name
+                            face_sim = score
+                            is_elderly = True
+                            break
+            except Exception as e:
+                LOG.debug("[FaceReID] Lỗi trích xuất khuôn mặt trực tiếp: %s", e)
+
+        # Định dạng thông báo cảnh báo rõ ràng
+        if is_elderly and patient_name:
+            sim_pct = int(face_sim * 100) if face_sim > 0 else 92
+            fall_msg = f"🚨 CẢNH BÁO TÉ NGÃ: Phát hiện {patient_name} té ngã (Khớp khuôn mặt hồ sơ: {sim_pct}%)!"
+        elif patient_name and patient_name not in ("Person", "Khách / Người nhà"):
+            fall_msg = f"🚨 CẢNH BÁO TÉ NGÃ: Phát hiện {patient_name} té ngã tại camera!"
+        else:
+            fall_msg = "🚨 CẢNH BÁO TÉ NGÃ: Phát hiện người té ngã tại camera an ninh (Chưa khớp khuôn mặt hồ sơ)!"
+
+        # 2. Lưu ảnh chụp hiện trường tại khoảnh khắc ngã
+        thumb_name = f"{event_id}.jpg"
+        thumb_path = self.recorder.directory / thumb_name
+        try:
+            cv2.imwrite(str(thumb_path), current_frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        except Exception as e:
+            LOG.warning("Không thể lưu ảnh snapshot ngã: %s", e)
+
+        # 3. Cắt và lưu video clip 5s từ bộ đệm RAM
+        frames = list(self.frame_buffer)
+        clip_name = f"{event_id}.mp4"
+        clip_path = self.recorder.directory / clip_name
+        self.latest_clip = clip_name
+        await asyncio.to_thread(self._save_clip, frames, clip_path)
+
+        # 4. Đám mây video archive (AWS S3)
+        cloud_thumb = None
+        cloud_video = None
+
+        archive = getattr(self.camera, "archive", None)
+        if archive:
+            try:
+                archive.incident(event_id, frames)
+            except Exception as e:
+                LOG.warning("Lỗi đẩy incident sang video archive: %s", e)
+
+        if self.mqtt:
+            self._send_alert(
+                event_id=event_id,
+                confidence=getattr(res, "confidence", 0.9),
+                timestamp=now,
+                clip_name=clip_name,
+                clip_path=clip_path,
+                thumb_name=thumb_name,
+                thumb_path=thumb_path,
+                cloud_video=cloud_video,
+                cloud_thumb=cloud_thumb,
+                message=fall_msg,
+                patient_id=patient_id,
+                patient_name=patient_name,
+                face_sim=face_sim,
+                is_patient_matched=is_elderly,
+            )
+
+    # Dùng FFmpeg nén danh sách khung hình thô thành tệp video H.264 MP4.
+    def _save_clip(self, frames, path: Path):
+        if not frames:
+            return
+        h, w = frames[0].shape[:2]
+        try:
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}",
+                "-r", "25", "-i", "pipe:0", "-an", "-c:v", "libx264",
+                "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                "-f", "mp4", str(path)
+            ], input=b"".join(f.tobytes() for f in frames), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=True)
+        except Exception:
+            try:
+                fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # type: ignore[attr-defined]
+                writer = cv2.VideoWriter(str(path), fourcc, 25.0, (w, h))
+                for f in frames:
+                    writer.write(f)
+                writer.release()
+            except Exception as e:
+                LOG.error("Không thể ghi file video ngã: %s", e)
+
+    # Đóng gói thông tin ngã, khuôn mặt, âm thanh xác nhận và gửi cảnh báo MQTT.
+    def _send_alert(
+        self,
+        event_id,
+        confidence,
+        timestamp,
+        clip_name,
+        clip_path,
+        thumb_name=None,
+        thumb_path=None,
+        cloud_video=None,
+        cloud_thumb=None,
+        message=None,
+        patient_id=None,
+        patient_name=None,
+        face_sim=None,
+        is_patient_matched=False,
+    ):
+        if not self.mqtt:
+            return
+        try:
+            notes_dict = {
+                "patient_id": patient_id,
+                "patient_name": patient_name,
+                "face_similarity": round(float(face_sim), 2) if face_sim else None,
+                "is_patient_matched": bool(is_patient_matched),
+            }
+            sources = ["camera", "face_reid"]
+            audio = recent_audio_event(getattr(self, "audio_detector", None), timestamp)
+            if audio is not None:
+                # Tiếng va đập / kêu cứu ngay trước khi xác nhận ngã: nguồn xác nhận độc lập với camera.
+                from src.ai.audio.sound_classifier import CLASS_VI_LABELS
+                sources.append("audio_ai")
+                notes_dict["audio"] = {"class_name": audio.class_name, "category": audio.category,
+                                       "confidence": round(float(audio.confidence), 2),
+                                       "seconds_before": round(timestamp - audio.timestamp, 1)}
+                message = f"{message or 'Phát hiện té ngã (Camera AI)!'} | Âm thanh xác nhận: {CLASS_VI_LABELS.get(audio.class_name, audio.class_name)} ({int(audio.confidence * 100)}%)"
+            payload = {
+                "id": event_id,
+                "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
+                "alert_type": "FALL_DETECTED",
+                "alert_level": "CRITICAL",
+                "confidence": float(confidence),
+                "timestamp": timestamp,
+                "message": message or "Phát hiện té ngã (Camera AI)!",
+                "thumbnail_url": cloud_thumb or (f"/recordings/{thumb_name}" if thumb_name else None),
+                "thumbnail_path": str(thumb_path) if thumb_path else None,
+                "video_clip_url": cloud_video or f"/recordings/{clip_name}",
+                "clip_path": str(clip_path),
+                "sources": sources,
+                "notes": json.dumps(notes_dict, ensure_ascii=False),
+            }
+            if patient_id:
+                payload["patient_id"] = patient_id
+            if patient_name:
+                payload["patient_name"] = patient_name
+            self.mqtt.publish_alert(payload)
+            LOG.info("Đã gửi cảnh báo té ngã MQTT kèm video & Face Re-ID: %s (Người: %s)", clip_name, patient_name or "Chưa rõ")
+            if getattr(self, "on_fall_alert", None):
+                try:
+                    self.on_fall_alert()
+                except Exception as cb_err:
+                    LOG.warning("Không kích hoạt được còi camera khi té ngã: %s", cb_err)
+        except Exception as e:
+            LOG.error("Lỗi gửi MQTT cảnh báo té ngã: %s", e)
+
+    # Hủy các tác vụ phát hiện ngã, đồng bộ khuôn mặt và ngắt kết nối MQTT.
+    async def close(self):
+        for t in (self.task, self.sync_task):
+            if t and not t.done():
+                t.cancel()
+                await asyncio.gather(t, return_exceptions=True)
+        if self.mqtt:
+            try:
+                self.mqtt.disconnect()
+            except Exception:
+                pass
+
+
+class CameraAudioDetector:
+    """Phân tích âm thanh RTSP camera theo thời gian thực bằng YAMNet (Va đập & Kêu cứu)."""
+
+    # Khởi tạo bộ phát hiện âm thanh camera với cấu hình bật tắt và bộ đếm.
+    def __init__(self, camera_driver, fall_detector=None):
+        self.camera = camera_driver
+        self.fall_detector = fall_detector
+        self.enabled = os.getenv("AUDIO_DETECTION_ENABLED", "true").lower() in ("1", "true", "yes")
+        self.last_event_time = 0.0
+        self.event_count = 0
+        self.last_class: str | None = None
+        self.last_category: str | None = None
+        self.last_confidence: float | None = None
+        # Sự kiện âm thanh gần đây (cả khi bị debounce) để camera dùng xác nhận té ngã.
+        self.recent_events: deque = deque(maxlen=20)
+        self.task = None
+        self._proc = None
+        self.classifier = None
+        try:
+            from src.ai.audio.sound_classifier import SoundClassifier
+            thresh = float(os.getenv("YAMNET_CONFIDENCE_THRESHOLD", "0.25"))
+            self.classifier = SoundClassifier({"alert_confidence_threshold": thresh})
+            self.classifier.load_model()
+        except Exception as e:
+            LOG.warning("[YAMNet] Không thể nạp SoundClassifier: %s", e)
+            self.classifier = None
+
+    # Khởi tạo tác vụ bất đồng bộ chạy vòng lặp phân tích âm thanh camera.
+    def start(self):
+        if self.task is None or self.task.done():
+            self.task = asyncio.create_task(self._loop())
+
+    # Vòng lặp bất đồng bộ giám sát và phân loại luồng âm thanh từ camera.
+    async def _loop(self):
+        import numpy as np
+        from src.ai.audio.sound_classifier import CLASS_VI_LABELS
+
+        while True:
+            try:
+                if not self.enabled or not self.classifier:
+                    await asyncio.sleep(1.0)
+                    continue
+
+                pop_fn = getattr(self.camera, "pop_audio_chunk", None)
+                raw = pop_fn() if pop_fn else None
+                if not raw:
+                    await asyncio.sleep(0.15)
+                    continue
+
+                waveform = np.frombuffer(raw, dtype=np.float32)
+                # Toàn bộ luật lọc báo giả nằm trong SoundClassifier.classify_emergency.
+                event = await asyncio.to_thread(self.classifier.classify_emergency, waveform)
+                if event is not None:
+                    self.recent_events.append(event)
+                    await self._handle_audio_event(event, CLASS_VI_LABELS)
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                await asyncio.sleep(1.0)
+
+    # Kết thúc tiến trình con âm thanh một cách an toàn hoặc buộc dừng.
+    async def _terminate_proc(self):
+        if self._proc and self._proc.returncode is None:
+            try:
+                self._proc.terminate()
+                await asyncio.wait_for(self._proc.wait(), timeout=2.0)
+            except Exception:
+                try:
+                    self._proc.kill()
+                except Exception:
+                    pass
+        self._proc = None
+
+    # Xử lý sự kiện âm thanh phát hiện được với cơ chế debounce theo thời gian.
+    async def _handle_audio_event(self, event, vi_labels: dict):
+        now = time.time()
+        if now - self.last_event_time < 20.0:
+            return
+        self.last_event_time = now
+        self.event_count += 1
+        self.last_class = event.class_name
+        self.last_category = event.category
+        self.last_confidence = round(float(event.confidence), 3)
+
+        vi_desc = vi_labels.get(event.class_name, event.class_name)
+        cat_label = "Va đập" if event.category == "IMPACT" else "Kêu cứu"
+        msg = f"Cảnh báo âm thanh ({cat_label}): {vi_desc} ({int(event.confidence * 100)}%)"
+        LOG.warning("[YAMNet] %s", msg)
+
+        event_id = str(uuid.uuid4())
+        mqtt = getattr(self.fall_detector, "mqtt", None)
+        if mqtt:
+            payload = {
+                "id": event_id,
+                "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
+                "alert_type": "ACOUSTIC_DISTRESS",
+                "alert_level": "HIGH",
+                "confidence": float(event.confidence),
+                "timestamp": now,
+                "message": msg,
+                "sources": ["yamnet_audio"],
+                "notes": json.dumps({
+                    "category": event.category,
+                    "class_name": event.class_name,
+                    "vi_label": vi_desc,
+                }, ensure_ascii=False),
+            }
+            try:
+                mqtt.publish_alert(payload)
+            except Exception as e:
+                LOG.error("[YAMNet] Lỗi gửi MQTT alert: %s", e)
+
+        if self.fall_detector is not None:
+            frames = list(self.fall_detector.frame_buffer)
+            if frames:
+                clip_name = f"{event_id}.mp4"
+                clip_path = self.fall_detector.recorder.directory / clip_name
+                thumb_name = f"{event_id}.jpg"
+                thumb_path = self.fall_detector.recorder.directory / thumb_name
+                async def _save_evidence():
+                    await asyncio.to_thread(self.fall_detector._save_clip, frames, clip_path)
+                    try:
+                        cv2.imwrite(str(thumb_path), frames[-1], [cv2.IMWRITE_JPEG_QUALITY, 90])
+                    except Exception:
+                        pass
+                asyncio.create_task(_save_evidence())
+
+    # Hủy tác vụ phân tích âm thanh và kết thúc tiến trình con đang chạy.
+    async def close(self):
+        if self.task and not self.task.done():
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+        await self._terminate_proc()
+

@@ -13,7 +13,7 @@ import {
   Sparkles,
   Megaphone,
 } from 'lucide-react';
-import type { UnifiedNotification } from '../clinical/NotificationDetailModal';
+import type { UnifiedNotification } from '../clinical/notifications/NotificationDetailModal';
 
 type TabType = 'ALL' | 'CRITICAL' | 'APPOINTMENTS';
 

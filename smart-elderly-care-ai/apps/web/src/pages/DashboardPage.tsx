@@ -20,7 +20,7 @@ import {
   MetricKey,
   TimeRange,
   buildTelemetryData,
-} from '../components/dashboard/telemetryUtils';
+} from '../utils/telemetryUtils';
 import { TelemetryChartCard } from '../components/dashboard/TelemetryChartCard';
 import { DeviceStatusPanel } from '../components/dashboard/DeviceStatusPanel';
 

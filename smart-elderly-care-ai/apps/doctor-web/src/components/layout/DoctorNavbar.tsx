@@ -8,7 +8,7 @@ import { useDoctorAuthStore } from '../../store/useDoctorAuthStore';
 import { householdApi, incidentsApi } from '../../services/api';
 import { doctorWebSocket } from '../../services/websocket';
 import type { Incident } from '../../types';
-import { NotificationDetailModal, UnifiedNotification } from '../clinical/NotificationDetailModal';
+import { NotificationDetailModal, UnifiedNotification } from '../clinical/notifications/NotificationDetailModal';
 import {
   getStoredReadIds,
   markAllAsRead,
