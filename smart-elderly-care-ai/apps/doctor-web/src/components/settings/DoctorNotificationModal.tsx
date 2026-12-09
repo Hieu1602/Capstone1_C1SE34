@@ -1,4 +1,10 @@
-// Modal cài đặt bật tắt thông báo khẩn cấp, lịch khám, cấp quyền Web Push và thử chuông báo
+/**
+ * TỔNG QUAN FILE: DoctorNotificationModal.tsx (apps/doctor-web/src/components/settings/DoctorNotificationModal.tsx)
+ * - Vai trò: Hộp thoại cài đặt nhận thông báo cho bác sĩ: bật/tắt cảnh báo khẩn cấp, nhắc lịch khám,
+ *   xin quyền Web Push của trình duyệt và bấm nút phát thử còi y tế + pop-up kiểm tra.
+ * - Nơi sử dụng: Trang Cài đặt (`SettingsPage.tsx`) của cổng Bác sĩ (`apps/doctor-web`).
+ * - Luồng dữ liệu: Dùng `useBodyScrollLock()` khóa cuộn nền -> render qua `createPortal(..., document.body)` -> gọi callback `onSave`.
+ */
 import React, { useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, X, Volume2, CheckCircle2, AlertTriangle } from 'lucide-react';
@@ -10,16 +16,28 @@ import {
 } from '../../utils/browserNotification';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
+/** Props đầu vào cho modal cài đặt thông báo DoctorNotificationModal. */
 export interface DoctorNotificationModalProps {
+  /** Trạng thái bật/tắt cảnh báo sinh hiệu nguy cấp và té ngã. */
   notifyEmergency: boolean;
+  /** Hàm cập nhật cờ cảnh báo khẩn cấp. */
   setNotifyEmergency: (val: boolean) => void;
+  /** Trạng thái bật/tắt nhắc nhở lịch khám định kỳ. */
   notifyAppt: boolean;
+  /** Hàm cập nhật cờ nhắc lịch khám. */
   setNotifyAppt: (val: boolean) => void;
+  /** Callback lưu cấu hình thông báo xuống trang Cài đặt. */
   onSave: () => void;
+  /** Callback đóng hộp thoại cài đặt. */
   onClose: () => void;
 }
 
-// Modal cấu hình bật tắt thông báo khẩn cấp, lịch khám và quyền thông báo trình duyệt.
+/**
+ * Modal cấu hình tùy chọn nhận thông báo lâm sàng, lịch hẹn và kiểm tra quyền thông báo đẩy trên trình duyệt.
+ *
+ * @param props Trạng thái các công tắc thông báo và callback lưu/đóng modal.
+ * @returns Portal Modal hiển thị đè toàn màn hình cài đặt thông báo bác sĩ.
+ */
 export const DoctorNotificationModal: React.FC<DoctorNotificationModalProps> = ({
   notifyEmergency,
   setNotifyEmergency,
@@ -33,6 +51,7 @@ export const DoctorNotificationModal: React.FC<DoctorNotificationModalProps> = (
 
   useBodyScrollLock();
 
+  // Yêu cầu trình duyệt cấp quyền thông báo đẩy desktop và gửi thông báo chào mừng khi được bật
   const handleRequestBrowserPerm = useCallback(async () => {
     const granted = await requestBrowserNotificationPermission();
     setBrowserPerm(granted ? 'granted' : 'denied');
@@ -44,6 +63,7 @@ export const DoctorNotificationModal: React.FC<DoctorNotificationModalProps> = (
     }
   }, []);
 
+  // Phát thử chuông còi y tế và thông báo đẩy để bác sĩ kiểm tra âm thanh/hiển thị cảnh báo
   const handleTestAlert = useCallback(() => {
     setTestSent(true);
     playEmergencyAlarmSound(3);

@@ -1,5 +1,9 @@
-// src/components/layout/NotificationBellPopover.tsx
-// Nút chuông thông báo và Popover trung tâm thông báo lâm sàng trên DoctorNavbar
+/**
+ * TỔNG QUAN FILE: NotificationBellPopover.tsx (doctor-web/components/layout)
+ * - Vai trò: Nút chuông thông báo và cửa sổ Popover trung tâm thông báo lâm sàng trên thanh `DoctorNavbar` (chia tab Tất cả / Khẩn cấp / Lịch khám).
+ * - Nơi sử dụng: Thanh điều hướng trên cùng (`DoctorNavbar`) của cổng Web Bác sĩ.
+ * - Luồng dữ liệu: Nhận `notifications` hợp nhất (`UnifiedNotification[]`) -> lọc theo tab & đếm chưa đọc -> đẩy callback đánh dấu đọc hoặc điều hướng chi tiết.
+ */
 
 import React, { useState } from 'react';
 import {
@@ -32,7 +36,10 @@ const EMPTY_CONFIG: Record<TabType, { title: string; sub: string }> = {
   },
 };
 
-// Kiểm tra thông báo cảnh báo có thuộc mức độ khẩn cấp hoặc nguy cấp không.
+/**
+ * Kiểm tra một thông báo hợp nhất có thuộc cảnh báo y tế mức khẩn cấp / nguy cấp hay không.
+ * @param item Mục thông báo cần phân loại.
+ */
 function isCriticalNotification(item: UnifiedNotification): boolean {
   return (
     item.type === 'ALERT' &&
@@ -40,7 +47,10 @@ function isCriticalNotification(item: UnifiedNotification): boolean {
   );
 }
 
-// Trả về biểu tượng và màu nền tương ứng với từng loại thông báo.
+/**
+ * Xác định biểu tượng Lucide và lớp màu nền tương ứng với phân loại thông báo (`ADMIN`, `APPOINTMENT`, `INVITE`, `ALERT`).
+ * @param item Mục thông báo cần lấy cấu hình hiển thị.
+ */
 function getNotificationIconConfig(item: UnifiedNotification) {
   if (item.type === 'ADMIN') {
     return {
@@ -72,18 +82,29 @@ function getNotificationIconConfig(item: UnifiedNotification) {
   };
 }
 
+/** Props đầu vào cho nút chuông và cửa sổ Popover danh sách thông báo của bác sĩ. */
 interface NotificationBellPopoverProps {
+  /** Ref gắn vào vùng dropdown để hỗ trợ đóng khi bấm ra ngoài. */
   dropdownRef: React.RefObject<HTMLDivElement | null>;
+  /** Trạng thái đang mở/đóng popover. */
   isOpen: boolean;
+  /** Callback đảo trạng thái mở/đóng popover. */
   onToggleOpen: () => void;
+  /** Danh sách thông báo hợp nhất từ cảnh báo y tế, lịch khám, lời mời và admin. */
   notifications: UnifiedNotification[];
+  /** Callback đánh dấu đã đọc toàn bộ thông báo. */
   onMarkAllRead: () => void;
+  /** Callback đảo trạng thái đã đọc/chưa đọc của một thông báo riêng lẻ. */
   onToggleSingleRead: (e: React.MouseEvent, item: UnifiedNotification) => void;
+  /** Callback mở chi tiết khi bác sĩ bấm chọn một thông báo. */
   onNotificationClick: (item: UnifiedNotification) => void;
+  /** Callback điều hướng sang trang Thông báo đầy đủ. */
   onViewAll: () => void;
 }
 
-// Popover chuông thông báo hiển thị danh sách thông báo và thao tác đánh dấu đã đọc.
+/**
+ * Popover chuông thông báo lâm sàng trên thanh navbar bác sĩ kèm bộ lọc tab và đánh dấu đã đọc.
+ */
 export const NotificationBellPopover: React.FC<NotificationBellPopoverProps> = ({
   dropdownRef,
   isOpen,

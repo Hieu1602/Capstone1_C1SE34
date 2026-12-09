@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HomeEmptyState.tsx (apps/mobile/src/features/home/components/home)
+ * ============================================================================
+ * - Vai trò: Giao diện trạng thái trống (Empty State) trên Trang chủ khi người dùng mới đăng ký,
+ *   thành viên nhà chưa có thiết bị hoặc chủ hộ chưa thêm camera/vòng đeo tay nào.
+ * - Ai gọi / Nơi sử dụng: `HomeScreen`.
+ * - Cách hoạt động: Tùy ngữ cảnh (`isNewAccount`, `isMemberInLinkedHouse`, `canManageDevices`)
+ *   để hiển thị đoạn hướng dẫn phù hợp và bật/ẩn các nút "Nhập mã tham gia nhà", "Thêm thiết bị mới", "Kiểm tra & Làm mới".
+ */
 // Component trạng thái trống trên Trang chủ khi tài khoản chưa tham gia nhà hoặc chưa có thiết bị
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
@@ -5,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../../theme/colors';
 
+/** Props cấu hình ngữ cảnh tài khoản và các callback thao tác ở màn hình trống Trang chủ. */
 interface HomeEmptyStateProps {
   isNewAccount: boolean;
   isMemberInLinkedHouse: boolean;
@@ -16,7 +27,10 @@ interface HomeEmptyStateProps {
   onRefresh: () => void;
 }
 
-/** Màn hình hướng dẫn người dùng tham gia nhà, thêm thiết bị mới hoặc làm mới dữ liệu */
+/**
+ * Hiển thị hộp hướng dẫn khi chưa có dữ liệu theo dõi, tự thích ứng nút hành động
+ * theo vai trò tài khoản mới / thành viên / người có quyền thêm thiết bị.
+ */
 export const HomeEmptyState: React.FC<HomeEmptyStateProps> = ({
   isNewAccount,
   isMemberInLinkedHouse,
@@ -28,12 +42,14 @@ export const HomeEmptyState: React.FC<HomeEmptyStateProps> = ({
   onRefresh,
 }) => (
   <View style={styles.emptyContainer}>
+    {/* Vòng tròn biểu tượng ngôi nhà lớn */}
     <View style={[styles.emptyIconCircle, isDarkMode && { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
       <Ionicons name="home-outline" size={54} color={isDarkMode ? '#64748B' : '#94A3B8'} />
     </View>
 
     <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Chưa có dữ liệu theo dõi</Text>
 
+    {/* Thông điệp giải thích phân biệt theo 3 trạng thái tài khoản */}
     <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
       {isNewAccount
         ? 'Tài khoản của bạn hiện chưa tham gia ngôi nhà nào. Bạn có thể nhập mã mời để tham gia nhà của người thân hoặc bấm thêm thiết bị mới.'
@@ -42,6 +58,7 @@ export const HomeEmptyState: React.FC<HomeEmptyStateProps> = ({
         : 'Ngôi nhà của bạn chưa có thiết bị theo dõi nào. Hãy thêm camera an ninh hoặc vòng đeo tay thông minh để bắt đầu giám sát.'}
     </Text>
 
+    {/* Chỉ tài khoản mới chưa thuộc ngôi nhà nào mới hiện nút nhập mã mời tham gia nhà */}
     {isNewAccount && (
       <TouchableOpacity
         style={[styles.addDevicePrimaryBtn, { backgroundColor: '#4F46E5', marginBottom: 10 }]}
@@ -53,6 +70,7 @@ export const HomeEmptyState: React.FC<HomeEmptyStateProps> = ({
       </TouchableOpacity>
     )}
 
+    {/* Chỉ người có quyền quản lý thiết bị (Chủ hộ / Admin / được cấp quyền) mới hiện nút Thêm thiết bị */}
     {canManageDevices ? (
       <TouchableOpacity style={styles.addDevicePrimaryBtn} onPress={onAddDevice} activeOpacity={0.88}>
         <Ionicons name="add-circle" size={20} color="#FFF" style={{ marginRight: 6 }} />
@@ -60,6 +78,7 @@ export const HomeEmptyState: React.FC<HomeEmptyStateProps> = ({
       </TouchableOpacity>
     ) : null}
 
+    {/* Nút kiểm tra lại dữ liệu sau khi chủ hộ đã thêm thiết bị */}
     <TouchableOpacity style={styles.refreshMemberBtn} onPress={onRefresh} activeOpacity={0.8}>
       <Ionicons name="refresh-outline" size={18} color="#FFF" style={{ marginRight: 6 }} />
       <Text style={styles.refreshMemberBtnText}>Kiểm tra & Làm mới</Text>

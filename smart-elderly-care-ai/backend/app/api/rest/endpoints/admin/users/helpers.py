@@ -1,4 +1,11 @@
-"""helpers.py – Hàm dùng chung, cache và bảo vệ nghiệp vụ cho phân hệ quản trị người dùng."""
+"""
+TỔNG QUAN FILE: helpers.py (backend/app/api/rest/endpoints/admin/users/helpers.py)
+- Vai trò: Tập hợp các hàm dùng chung, bộ nhớ đệm In-Memory (`_USERS_CACHE`), hằng số mốc ngủ đông
+  và các kiểm tra ràng buộc an toàn (Guards) cho phân hệ Quản trị Người dùng.
+- Ai gọi: Các endpoint trong `admin/users/` (`admin.py`, `dormant.py`, `profile.py`).
+- Chức năng chính: Tính mức độ ngủ đông, chặn xóa/khóa Admin cuối cùng hoặc Chủ hộ còn thành viên/cảnh báo,
+  cắt vuông/nén ảnh đại diện thành Base64 lưu DB và phát WebSocket cập nhật realtime.
+"""
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile, status
 from starlette.concurrency import run_in_threadpool
@@ -23,8 +30,12 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-# Xác định và tạo thư mục lưu trữ ảnh đại diện trong static/avatars.
 def get_avatar_dir() -> Path:
+    """
+    Xác định và tạo thư mục lưu trữ ảnh đại diện cục bộ tại `backend/static/avatars`.
+
+    Trả về: Đối tượng `Path` trỏ tới thư mục lưu avatar (tự chuyển sang thư mục dự phòng nếu lỗi phân quyền).
+    """
     # static directory is mounted at backend/static in main.py
     current_file = Path(__file__).resolve()
     backend_dir = None
@@ -135,7 +146,13 @@ DORMANT_DAYS_MAP: dict[str, int] = {
 
 
 def get_user_dormancy_level(user: User, now: datetime) -> str:
-    """Tính mức độ ngủ đông theo last_login_at (hoặc created_at nếu chưa từng đăng nhập)."""
+    """
+    Xác định mức độ "ngủ đông" của tài khoản dựa trên số ngày không đăng nhập.
+
+    - user: Tài khoản cần đánh giá (dùng `last_login_at`, nếu chưa đăng nhập thì dùng `created_at`).
+    - now: Mốc thời gian hiện tại (UTC).
+    Trả về: `'eligible_delete_1y'`, `'lock_6m'`, `'remind_3m'` hoặc `'active'`.
+    """
     last_act = user.last_login_at or user.created_at
     if not last_act:
         return "active"
@@ -145,7 +162,14 @@ def get_user_dormancy_level(user: User, now: datetime) -> str:
 
 
 async def check_user_deletion_guards(db: AsyncSession, target_user: User, current_admin: User) -> tuple[bool, Optional[str]]:
-    """Ràng buộc 7: Kiểm tra điều kiện bắt buộc trước khi xóa tài khoản."""
+    """
+    Kiểm tra các điều kiện an toàn bắt buộc trước khi cho phép Admin xóa một tài khoản.
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - target_user: Tài khoản sắp bị xóa.
+    - current_admin: Tài khoản Admin đang thực hiện thao tác.
+    Trả về: `(True, None)` nếu hợp lệ để xóa, hoặc `(False, lý_do_tiếng_Việt)` nếu bị chặn (ví dụ Admin cuối cùng, Chủ hộ còn thành viên hoặc còn cảnh báo chưa xác nhận).
+    """
     # 1. Admin không tự xóa mình
     if target_user.id == current_admin.id:
         return False, "Không thể tự xóa tài khoản của chính mình."
@@ -191,7 +215,14 @@ async def check_user_deletion_guards(db: AsyncSession, target_user: User, curren
 
 
 async def check_user_locking_guards(db: AsyncSession, target_user: User, current_admin: User) -> tuple[bool, Optional[str]]:
-    """Ràng buộc 7: Kiểm tra điều kiện bắt buộc trước khi khóa tài khoản."""
+    """
+    Kiểm tra điều kiện an toàn trước khi khóa tài khoản (chặn tự khóa mình hoặc khóa Admin cuối cùng).
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - target_user: Tài khoản sắp bị khóa.
+    - current_admin: Admin đang thao tác.
+    Trả về: `(True, None)` nếu được phép khóa, ngược lại `(False, lý_do)`.
+    """
     if target_user.id == current_admin.id:
         return False, "Không thể tự khóa tài khoản của chính mình."
     if target_user.role == "admin":
@@ -229,12 +260,19 @@ async def _broadcast_user_profile_update(user: User) -> None:
         pass
 
 
-# Cắt vuông, nén JPEG, xóa ảnh cũ và lưu ảnh đại diện mới.
 async def _process_and_save_avatar(
     img_bytes: bytes,
     current_user: User,
     db: AsyncSession,
 ) -> User:
+    """
+    Cắt vuông, thu nhỏ 256x256, nén JPEG và lưu ảnh đại diện mới dưới dạng Base64 URI vào DB kèm phát WebSocket realtime.
+
+    - img_bytes: Dữ liệu nhị phân của tệp ảnh tải lên.
+    - current_user: Tài khoản cần cập nhật ảnh đại diện.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Đối tượng `User` đã được cập nhật `avatar_url`.
+    """
     # Chặn xử lý ảnh đại diện bị rỗng ngay đầu vào bằng lỗi HTTP 400.
     if not img_bytes:
         raise HTTPException(

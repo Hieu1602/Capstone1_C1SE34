@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Các hàm tiện ích xử lý đơn thuốc cho Bác sĩ: tách đơn vị/liều dùng (`extractUnitFromText`, `extractDoseNumber`),
+ * tính tổng số lượng thuốc (`calculateTotalQuantity`), định dạng ngày và gom nhóm đơn (`groupPrescriptionsByOrder`).
+ */
 // Các hàm tiện ích xử lý đơn thuốc, liều lượng, ngày dùng và nhóm lịch uống thuốc
 /** Danh sách đơn vị tính phổ biến trong đơn thuốc. */
 export const PRESCRIPTION_UNITS = ['viên', 'gói', 'tuýp', 'ống', 'ml', 'chai', 'vỉ', 'hộp', 'giọt'];

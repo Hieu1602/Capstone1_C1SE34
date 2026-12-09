@@ -1,18 +1,32 @@
-// Modal quản lý danh sách thiết bị đang đăng nhập và thu hồi phiên / đăng xuất toàn bộ của người dùng.
+/**
+ * TỔNG QUAN FILE: UserTerminalsModal.tsx (web/components/user-management)
+ * - Vai trò: Modal quản lý danh sách thiết bị/phiên đăng nhập của một người dùng, cho phép thu hồi từng thiết bị hoặc đăng xuất tất cả.
+ * - Nơi sử dụng: Trang Quản lý người dùng (`UserManagementPage`) khi admin bấm xem thiết bị từ bảng `UserTable`.
+ * - Luồng dữ liệu: Nhận `user`, `terminalsList` và trạng thái `loading` -> render danh sách thiết bị kèm IP/lần cuối hoạt động -> gọi `onRevokeTerminal` hoặc `onLogoutAll`.
+ */
 import React from 'react';
 import { Smartphone, LogOut, RefreshCw } from 'lucide-react';
 import { User } from '../../types';
 
+/** Props đầu vào cho modal quản lý thiết bị và phiên đăng nhập của người dùng. */
 export interface UserTerminalsModalProps {
+  /** Tài khoản người dùng đang xem thiết bị (`null` nếu modal đóng). */
   user: User | null;
+  /** Danh sách thiết bị đầu cuối / phiên đăng nhập của `user`. */
   terminalsList: any[];
+  /** Cờ đang tải danh sách thiết bị từ backend. */
   loading: boolean;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback thu hồi phiên của một thiết bị cụ thể theo `terminalId`. */
   onRevokeTerminal: (terminalId: string) => void;
+  /** Callback tăng `token_version` để đăng xuất tức thì mọi thiết bị của người dùng. */
   onLogoutAll: () => void;
 }
 
-// Hiển thị danh sách thiết bị đầu cuối hoạt động kèm nút thu hồi từng thiết bị hoặc đăng xuất tất cả.
+/**
+ * Modal hiển thị danh sách thiết bị đang giữ phiên đăng nhập của người dùng kèm nút Thu hồi và Đăng xuất tất cả.
+ */
 export const UserTerminalsModal: React.FC<UserTerminalsModalProps> = ({
   user,
   terminalsList,

@@ -1,6 +1,9 @@
-// ==============================================================================
-// ProfileEditPhoneModal – Modal 2 bước đổi số điện thoại kèm xác thực OTP SMS
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileEditPhoneModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Modal đổi số điện thoại 2 bước (`PHONE` nhập SĐT mới -> `OTP` xác thực 6 chữ số SMS có đếm ngược 60s).
+ * - Ai gọi / Nơi sử dụng: `ProfileInfoModal` trong `mobile`.
+ * - Luồng dữ liệu: Validate định dạng/khác SĐT cũ (`validatePhoneNumber`) -> gửi OTP qua `authApi` -> gọi `onSave(newPhone, otpCode)` để cập nhật.
+ */
 
 import {
     LocalizedAlert as Alert,

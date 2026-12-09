@@ -1,6 +1,28 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: styles.ts (apps/mobile/src/features/devices/components/add-device)
+ * ============================================================================
+ * - Vai trò: Kho `StyleSheet` nền sáng (`baseStyles`) dùng chung cho toàn bộ
+ *   luồng Wizard Thêm Thiết bị Mới (Camera RTSP/ONVIF, Camera SoftAP,
+ *   Vòng đeo tay Bluetooth BLE và cảm biến IoT khác).
+ * - Ai gọi / Nơi sử dụng:
+ *   + Tái xuất qua `add-device/index.ts`.
+ *   + `AddDeviceScreen.tsx` import `baseStyles`, chuyển đổi qua `createThemeStyles(baseStyles, isDarkMode, colors)`
+ *     để hỗ trợ tự động chế độ Sáng/Tối, sau đó truyền prop `styles` xuống các component bước con:
+ *     `StepCategorySelect`, `StepCameraFlow`, `StepCameraRtspConfig`, `StepCameraSearching`,
+ *     `StepWatchFlow`, `StepBleScanAndPairing`, `StepOtherSensors`, `StepSetupSuccess`, `AddDeviceModals`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Mọi màu sáng (`#FFF`, `#F8FAFC`, `#F1F5F9`, `#0F172A`, ...) được `createThemeStyles`
+ *     trong `useThemeStore.ts` ánh xạ sang bảng màu tối khi `isDarkMode = true`,
+ *     còn kích thước, khoảng cách, bo góc và bố cục flex được giữ nguyên.
+ * ============================================================================
+ */
+// src/features/devices/components/add-device/styles.ts
+// Bộ StyleSheet dùng chung cho các bước thêm thiết bị (Camera, Smartband BLE) trên Mobile App
 import { StyleSheet, Platform } from 'react-native';
 
 export const baseStyles = StyleSheet.create({
+  // ---- 1. Khung màn hình chính, Header điều hướng & Thanh tiến trình Wizard ----
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -49,6 +71,7 @@ export const baseStyles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
     width: '100%',
   },
+  // Phần thanh tiến trình được tô màu cam theo tỷ lệ bước hiện tại (`width: '...%'`)
   progressBarFill: {
     height: '100%',
     backgroundColor: '#EA580C',
@@ -58,6 +81,7 @@ export const baseStyles = StyleSheet.create({
     paddingBottom: 40,
   },
 
+  // ---- 2. Tiêu đề và mô tả mở đầu của từng bước thiết lập ----
   // Step headers
   stepHeaderTitle: {
     fontSize: 20,
@@ -72,6 +96,7 @@ export const baseStyles = StyleSheet.create({
     marginBottom: 16,
   },
 
+  // ---- 3. Thẻ chọn loại thiết bị chính (Camera AI / Đồng hồ thông minh) ----
   // Category Cards
   categoryCard: {
     flexDirection: 'row',
@@ -126,6 +151,7 @@ export const baseStyles = StyleSheet.create({
     lineHeight: 16,
   },
 
+  // ---- 4. Thẻ chọn dòng máy/giao thức (RTSP/ONVIF, SoftAP) & banner cảnh báo ----
   // Model Cards
   modelCard: {
     flexDirection: 'row',
@@ -193,6 +219,7 @@ export const baseStyles = StyleSheet.create({
     flex: 1,
   },
 
+  // ---- 5. Minh họa trực quan thiết bị & cụm đèn LED chỉ báo trạng thái ----
   // Visual Graphic Guides
   guideContainer: {
     alignItems: 'center',
@@ -252,6 +279,7 @@ export const baseStyles = StyleSheet.create({
     paddingHorizontal: 16,
   },
 
+  // ---- 6. Danh sách hướng dẫn thao tác từng bước & khung mẹo nhỏ ----
   // Instructions
   instructionsList: {
     width: '100%',
@@ -307,6 +335,7 @@ export const baseStyles = StyleSheet.create({
     lineHeight: 17,
   },
 
+  // ---- 7. Nút bấm hành động chính toàn chiều rộng ----
   // Buttons
   primaryActionButton: {
     flexDirection: 'row',
@@ -327,6 +356,7 @@ export const baseStyles = StyleSheet.create({
     marginRight: 8,
   },
 
+  // ---- 8. Thẻ Form nhập thông tin Wi-Fi / RTSP và công tắc tùy chọn ----
   // Form Cards
   formCard: {
     backgroundColor: '#FFF',
@@ -404,6 +434,7 @@ export const baseStyles = StyleSheet.create({
     marginTop: 2,
   },
 
+  // ---- 9. Khối xin quyền hệ thống (Bluetooth, Vị trí, Camera) & hộp trạng thái ----
   // Permissions Card
   permissionCard: {
     backgroundColor: '#FFF',
@@ -469,6 +500,7 @@ export const baseStyles = StyleSheet.create({
     flex: 1,
   },
 
+  // ---- 10. Màn hình Radar quét thiết bị Bluetooth BLE & thẻ kết quả tìm thấy ----
   // Radar Screen
   radarContainer: {
     alignItems: 'center',
@@ -576,6 +608,7 @@ export const baseStyles = StyleSheet.create({
     color: '#059669',
   },
 
+  // ---- 11. Dải chip chọn người cao tuổi đeo vòng tay ----
   // Wearer selector
   wearerSelectBox: {
     flexDirection: 'row',
@@ -608,6 +641,7 @@ export const baseStyles = StyleSheet.create({
     color: '#FFF',
   },
 
+  // ---- 12. Danh sách thẻ cảm biến IoT phụ trợ khác ----
   // Other Sensors
   otherSensorCard: {
     flexDirection: 'row',
@@ -641,6 +675,7 @@ export const baseStyles = StyleSheet.create({
     marginTop: 2,
   },
 
+  // ---- 13. Màn hình hoàn tất thiết lập thành công & bảng tóm tắt thiết bị ----
   // Setup Success
   successContainer: {
     alignItems: 'center',
@@ -731,6 +766,7 @@ export const baseStyles = StyleSheet.create({
     textAlign: 'right',
   },
 
+  // ---- 14. Hộp thoại Modal chung (xin quyền BLE / thông báo lỗi kết nối) ----
   // Modals
   modalOverlay: {
     flex: 1,
@@ -801,8 +837,9 @@ export const baseStyles = StyleSheet.create({
   },
 
   // =========================================================
-  // LED confirm & separate action styles
+  // 15. Xác nhận trạng thái đèn LED, nút Tiếp tục bị khóa & badge SoftAP
   // =========================================================
+  // LED confirm & separate action styles
   ledConfirmCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -861,8 +898,9 @@ export const baseStyles = StyleSheet.create({
   },
 
   // =========================================================
-  // Phone Wi-Fi Settings Panel
+  // 16. Bottom Sheet mô phỏng màn hình Cài đặt Wi-Fi của điện thoại
   // =========================================================
+  // Phone Wi-Fi Settings Panel
   phoneSettingsOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.65)',
@@ -1025,8 +1063,9 @@ export const baseStyles = StyleSheet.create({
   },
 
   // =========================================================
-  // LED Help Question & Reset Guide Modal Styles
+  // 17. Hộp hỏi đáp khi đèn không nhấp nháy & Modal hướng dẫn Reset cứng
   // =========================================================
+  // LED Help Question & Reset Guide Modal Styles
   ledHelpQuestionCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1142,10 +1181,11 @@ export const baseStyles = StyleSheet.create({
   },
 
   // =========================================================
-  // SOFTAP ONBOARDING FLOW STYLES (Ảnh 2, 3, 4, 5)
+  // 18. Luồng hướng dẫn kết nối Wi-Fi SoftAP chi tiết (4 màn hình nối tiếp)
   // =========================================================
+  // SOFTAP ONBOARDING FLOW STYLES (Ảnh 2, 3, 4, 5)
 
-  // Màn hình 1: WIFI_GUIDE (Ảnh 2)
+  // Màn hình 1: WIFI_GUIDE (Minh họa tem mã vạch/MAC dưới đế Camera)
   softApGuideContainer: {
     paddingTop: 8,
     paddingBottom: 30,
@@ -1174,6 +1214,7 @@ export const baseStyles = StyleSheet.create({
     marginVertical: 16,
     position: 'relative',
   },
+  // Thẻ mã vạch phóng đại đặt nổi ở lớp trên cùng (`zIndex: 3`) giúp đọc rõ MAC/SSID
   enlargedBarcodeCard: {
     backgroundColor: '#FFF',
     borderWidth: 2,
@@ -1207,6 +1248,7 @@ export const baseStyles = StyleSheet.create({
     color: '#0284C7',
     marginTop: 2,
   },
+  // Hình nón ánh sáng phóng đại tạo chiều sâu 3D bằng `perspective` kết hợp xoay trục X (`rotateX`)
   projectionCone: {
     width: 140,
     height: 48,
@@ -1218,6 +1260,7 @@ export const baseStyles = StyleSheet.create({
     zIndex: 2,
     marginVertical: -8,
   },
+  // Hình minh họa mặt đáy tròn của Camera và 3 chân đế cao su chống trượt
   cameraBaseCircle: {
     width: 170,
     height: 170,
@@ -1308,7 +1351,7 @@ export const baseStyles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // Màn hình 2: Warning Dialog (Ảnh 3)
+  // Màn hình 2: Hộp thoại cảnh báo chuyển mạng Wi-Fi điện thoại sang điểm phát Camera
   warningModalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
@@ -1354,7 +1397,7 @@ export const baseStyles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Màn hình 3: Phone Wi-Fi Settings Panel (Ảnh 4)
+  // Màn hình 3: Bảng chọn mạng Wi-Fi khả dụng & thẻ mạng đang kết nối
   phoneSettingsScanBtn: {
     width: 40,
     height: 40,
@@ -1439,7 +1482,7 @@ export const baseStyles = StyleSheet.create({
     color: '#64748B',
   },
 
-  // Màn hình 4: WIFI_SEARCHING (Ảnh 5)
+  // Màn hình 4: WIFI_SEARCHING (Màn hình radar nền xanh dò tìm ghép nối Camera & Điện thoại)
   searchingContainer: {
     flex: 1,
     backgroundColor: '#0284C7',
@@ -1473,6 +1516,7 @@ export const baseStyles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
+  // Vòng sóng radar lan tỏa và 3 vệt tia tín hiệu xoay chéo quanh biểu tượng Camera-Điện thoại
   radarPulseCircle: {
     position: 'absolute',
     width: 220,

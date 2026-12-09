@@ -1,21 +1,36 @@
-// src/components/settings/AvatarPreviewModal.tsx
-// Lightbox phóng to xem, thay đổi hoặc đặt lại ảnh đại diện Bác sĩ
+/**
+ * TỔNG QUAN FILE: AvatarPreviewModal.tsx (apps/doctor-web/src/components/settings)
+ * - Vai trò: Lightbox xem phóng to ảnh đại diện Bác sĩ kèm nút thay đổi ảnh hoặc đặt lại về chữ cái mặc định.
+ * - Ai gọi / Nơi sử dụng: Trang Cài đặt / Hồ sơ bác sĩ trên `doctor-web` (render qua `createPortal` ra `document.body`).
+ * - Luồng dữ liệu: Nhận `isOpen`, `docInfo`, `doctorInitial` và các callback thao tác ảnh từ màn hình Cài đặt.
+ */
 
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, X } from 'lucide-react';
 import type { DoctorProfileInfo } from '../../types';
 
+/** Props đầu vào cho hộp thoại xem ảnh đại diện `AvatarPreviewModal`. */
 interface AvatarPreviewModalProps {
+  /** Trạng thái mở hoặc đóng hộp thoại. */
   isOpen: boolean;
+  /** Thông tin hồ sơ bác sĩ gồm tên, học vị và URL ảnh đại diện. */
   docInfo: DoctorProfileInfo;
+  /** Ký tự viết tắt hiển thị khi chưa có ảnh đại diện. */
   doctorInitial: string;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback kích hoạt luồng tải lên ảnh đại diện mới. */
   onChangeAvatar: () => void;
+  /** Callback xóa ảnh hiện tại và khôi phục avatar chữ cái mặc định. */
   onResetAvatar: () => void;
 }
 
-// Modal xem trước ảnh đại diện bác sĩ kèm tùy chọn thay đổi hoặc đặt lại.
+/**
+ * Lightbox xem trước ảnh đại diện bác sĩ kèm thao tác thay đổi ảnh hoặc đặt lại mặc định.
+ *
+ * @param props - Trạng thái hiển thị, thông tin bác sĩ và các callback xử lý ảnh.
+ */
 export const AvatarPreviewModal: React.FC<AvatarPreviewModalProps> = ({
   isOpen,
   docInfo,

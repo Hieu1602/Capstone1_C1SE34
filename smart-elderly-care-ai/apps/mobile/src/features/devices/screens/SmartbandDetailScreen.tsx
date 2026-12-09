@@ -1,7 +1,8 @@
 /**
- * SmartbandDetailScreen.tsx
- * Màn hình Chi tiết Vòng Đeo Tay Thông Minh (BLE Smartband) & Các chỉ số sức khỏe thu thập
- * Thiết kế chuẩn y khoa cho hệ thống Smart Elderly Care AI theo Proposal Capstone 1
+ * TỔNG QUAN FILE: SmartbandDetailScreen.tsx (features/devices/screens)
+ * - Vai trò: Màn hình chi tiết vòng đeo tay BLE thông minh hiển thị sinh hiệu thu thập được, thông số phần cứng và cho phép gán vòng đeo cho người cao tuổi.
+ * - Nơi sử dụng: Mở khi người dùng chọn một thiết bị vòng đeo tay từ `DevicesScreen` hoặc Dashboard.
+ * - Luồng dữ liệu: Nhận `route.params.device` -> hợp nhất dữ liệu từ `useVitalStore` -> tải danh sách người cao tuổi qua `patientApi` để gắn `elderly_id` qua `devicesApi`.
  */
 
 import React, { useState, useRef, useEffect } from 'react';
@@ -31,7 +32,10 @@ import { SmartbandHeroCard } from '../components/smartband/SmartbandHeroCard';
 import { SmartbandVitalsCards } from '../components/smartband/SmartbandVitalsCards';
 import { SmartbandHardwareSpecsCard } from '../components/smartband/SmartbandHardwareSpecsCard';
 
-// Màn hình chi tiết vòng đeo tay BLE hiển thị sinh hiệu và gán người đeo.
+/**
+ * Màn hình chi tiết vòng đeo tay thông minh BLE: theo dõi sinh hiệu trực tiếp, thông số kết nối và chọn người cao tuổi đeo thiết bị.
+ * @param props Props gồm `navigation` và `route` (chứa object `device` cần xem chi tiết).
+ */
 export default function SmartbandDetailScreen({ navigation, route }: any) {
   const deviceParam = route?.params?.device;
   const [device, setDevice] = useState<any>(deviceParam || {});
@@ -59,7 +63,7 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
     }
   }, [deviceParam]);
 
-  // Tải danh sách người cao tuổi từ API, dự phòng lấy từ store bệnh nhân hoặc dữ liệu mẫu khi gọi API thất bại.
+  /** Tải danh sách hồ sơ người cao tuổi từ API, tự fallback sang store bệnh nhân hoặc bản ghi mặc định nếu API trống/lỗi. */
   const loadElderlyList = async () => {
     setIsLoadingElderly(true);
     // Bắt lỗi gọi API danh sách người cao tuổi để rơi về hồ sơ mặc định trong store, tránh treo màn hình chọn người đeo.

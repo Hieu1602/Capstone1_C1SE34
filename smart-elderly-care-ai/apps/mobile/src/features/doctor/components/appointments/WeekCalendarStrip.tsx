@@ -1,4 +1,9 @@
-// Thanh lịch chọn ngày theo tuần kèm modal xem cả tháng và các chấm màu trạng thái lịch hẹn.
+/**
+ * TỔNG QUAN FILE: WeekCalendarStrip.tsx (apps/mobile/src/features/doctor/components/appointments/WeekCalendarStrip.tsx)
+ * - Vai trò: Thanh chọn ngày theo tuần (T2..CN) kèm Modal xem nhanh lịch cả tháng và chấm màu trạng thái lịch hẹn.
+ * - Nơi sử dụng: Màn hình Quản lý Lịch Khám của Bác sĩ (`DoctorAppointmentsScreen`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Nhận `appointments` và `selectedDate` -> gom chấm màu theo ngày (`dotsByYMD`) -> gọi `onSelectDate` khi chọn ngày.
+ */
 import React, { useMemo, useState, useEffect } from 'react';
 import { View, TouchableOpacity, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,10 +17,15 @@ import {
 } from '../../utils/dateUtils';
 import { appointmentComponentStyles as styles } from './appointmentComponents.styles';
 
-// Dải lịch theo tuần kèm modal xem lịch tháng và chấm trạng thái lịch hẹn
+/** Nhãn viết tắt các ngày trong tuần bắt đầu từ Thứ 2. */
 const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-/** Tính ngày Thứ Hai đầu tuần của một ngày bất kỳ. */
+/**
+ * Tìm ngày Thứ Hai đầu tuần của ngày `baseDate` (giờ đặt về `00:00:00`).
+ *
+ * @param baseDate Ngày mốc bất kỳ cần tính ngày Thứ Hai đầu tuần.
+ * @returns Đối tượng `Date` là Thứ Hai của tuần chứa `baseDate`.
+ */
 const getWeekMonday = (baseDate: Date) => {
   const d = new Date(baseDate);
   d.setHours(0, 0, 0, 0);
@@ -25,23 +35,38 @@ const getWeekMonday = (baseDate: Date) => {
   return d;
 };
 
-/** Tính độ lệch số tuần của ngày mục tiêu so với tuần hiện tại. */
+/**
+ * Tính độ lệch số tuần của `targetDate` so với tuần hiện tại (`0` là tuần này, `-1` là tuần trước, `+1` là tuần sau).
+ *
+ * @param targetDate Ngày mục tiêu cần tính khoảng cách tuần.
+ * @returns Số nguyên biểu thị độ lệch tuần so với hôm nay.
+ */
 const getWeekOffsetFromToday = (targetDate: Date) => {
   const todayMonday = getWeekMonday(getLocalToday());
   const targetMonday = getWeekMonday(targetDate);
   return Math.round((targetMonday.getTime() - todayMonday.getTime()) / (7 * 24 * 60 * 60 * 1000));
 };
 
-/** Props đầu vào cho component dải lịch tuần. */
+/** Props đầu vào cho component dải lịch tuần WeekCalendarStrip. */
 export interface WeekCalendarStripProps {
+  /** Ngày đang được chọn để lọc danh sách lịch khám (`null` nếu hiển thị tất cả). */
   selectedDate: Date | null;
+  /** Callback cập nhật ngày được chọn khi bác sĩ bấm một ô ngày. */
   onSelectDate: (d: Date | null) => void;
+  /** Danh sách lịch khám dùng để vẽ chấm màu trạng thái (vàng: sắp tới, xanh: xong, đỏ: hủy). */
   appointments: AppointmentItem[];
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors: any;
 }
 
-/** Thanh chọn ngày theo tuần kèm modal xem nhanh cả tháng và đánh dấu trạng thái lịch hẹn. */
+/**
+ * Thanh chọn ngày theo tuần kèm modal xem lịch tháng và chấm màu đánh dấu trạng thái ca khám.
+ *
+ * @param props Ngày đang chọn, danh sách lịch hẹn và cấu hình giao diện sáng/tối.
+ * @returns Dải lịch tuần tương tác kèm nút mở popup lịch tháng.
+ */
 export const WeekCalendarStrip: React.FC<WeekCalendarStripProps> = ({
   selectedDate,
   onSelectDate,
@@ -53,6 +78,7 @@ export const WeekCalendarStrip: React.FC<WeekCalendarStripProps> = ({
   const [monthModalVisible, setMonthModalVisible] = useState(false);
   const [calendarViewDate, setCalendarViewDate] = useState<Date>(() => new Date());
 
+  // Tạo mảng 7 ngày trong tuần bắt đầu từ Thứ Hai dựa theo độ lệch tuần weekOffset
   const weekDays = useMemo(() => {
     const today = getLocalToday();
     const anchor = new Date(today);
@@ -79,6 +105,7 @@ export const WeekCalendarStrip: React.FC<WeekCalendarStripProps> = ({
     setWeekOffset(getWeekOffsetFromToday(selectedDate));
   }, [selectedDate]);
 
+  // Gom mã màu chấm trạng thái lịch hẹn (sắp khám, hoàn thành, đã hủy) theo từng ngày YYYY-MM-DD
   const dotsByYMD = useMemo(() => {
     const map: Record<string, string[]> = {};
     for (const a of appointments) {
@@ -105,6 +132,7 @@ export const WeekCalendarStrip: React.FC<WeekCalendarStripProps> = ({
     setMonthModalVisible(false);
   };
 
+  // Tạo ma trận ô ngày trong tháng cho popup lịch tháng kèm dấu chấm trạng thái lịch hẹn
   const monthCalendarDays = useMemo(() => {
     const y = calendarViewDate.getFullYear();
     const m = calendarViewDate.getMonth();
@@ -125,6 +153,7 @@ export const WeekCalendarStrip: React.FC<WeekCalendarStripProps> = ({
     });
   }, [calendarViewDate, selectedDate, dotsByYMD]);
 
+  // Định dạng chuỗi nhãn khoảng ngày đầu tuần - cuối tuần (dd/mm - dd/mm) trên thanh điều hướng
   const weekRangeLabel = useMemo(() => {
     if (weekDays.length < 7) return '';
     const first = weekDays[0];

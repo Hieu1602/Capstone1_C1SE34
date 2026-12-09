@@ -1,5 +1,9 @@
-// src/utils/notificationBuilder.ts
-// Helpers chuẩn hóa, phân nhóm và chuyển đổi thông báo lâm sàng cho Bác sĩ
+/**
+ * TỔNG QUAN FILE: notificationBuilder.ts (apps/doctor-web/src/utils)
+ * - Vai trò: Bộ chuẩn hóa, phân loại mức độ nghiêm trọng và gán tiêu đề/nội dung lâm sàng cho mọi thông báo của Bác sĩ gia đình.
+ * - Ai gọi / Nơi sử dụng: Trang Trung tâm thông báo và `navbarNotifications.ts` trong `apps/doctor-web`.
+ * - Luồng dữ liệu: Nhận bản ghi thô (Incident / Appointment / SystemNotification) -> làm sạch text, lọc theo tab & severity (`parseTitleAndBody`, cấu hình badge Admin).
+ */
 
 import { UnifiedNotification } from '../components/clinical/notifications/NotificationDetailModal';
 import { cleanNotificationText } from './notificationSync';
@@ -57,7 +61,7 @@ export const DEVICE_OP_KEYWORDS = [
   'mất tín hiệu',
 ];
 
-// Tách và chuẩn hóa tiêu đề cùng nội dung mô tả cho thông báo lâm sàng.
+/** Tách và chuẩn hóa tiêu đề lẫn nội dung chi tiết tiếng Việt cho từng loại thông báo (lời mời, lịch hẹn, cảnh báo đỏ, nhịp tim...). */
 export function parseTitleAndBody(
   raw: string,
   type: UnifiedNotification['type'],

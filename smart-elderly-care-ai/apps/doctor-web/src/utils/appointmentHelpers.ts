@@ -1,11 +1,16 @@
-// src/utils/appointmentHelpers.ts
-// Pure helpers for appointment notes, status counts, WS notifications, and slot-conflict avoidance
+/**
+ * TỔNG QUAN FILE: appointmentHelpers.ts (apps/doctor-web/src/utils)
+ * - Vai trò: Tập hợp các hàm thuần túy xử lý lịch khám của bác sĩ: kiểm tra quá hạn, đếm tab trạng thái, tách thẻ ghi chú, kiểm tra trùng giờ và đề xuất slot khám trống.
+ * - Ai gọi / Nơi sử dụng: `AppointmentsPage`, modal đặt/dời lịch và `navbarNotifications.ts` trên `doctor-web`.
+ * - Luồng dữ liệu: Nhận danh sách `AppointmentSlotLike[]` -> tính xung đột (kèm khoảng đệm 60 phút cho khám tại nhà) hoặc chuẩn hóa sự kiện WebSocket lịch hẹn.
+ */
 
 export const CONFIRM_RECEPTION_TAG = '[ĐÃ XÁC NHẬN ĐÓN TIẾP]';
 
 const HOME_VISIT_BUFFER_MS = 60 * 60_000;
 const SLOT_STEP_MS = 30 * 60_000;
 
+/** Cấu trúc tối thiểu của một lịch hẹn để kiểm tra trùng khung giờ. */
 export interface AppointmentSlotLike {
   id?: string;
   scheduled_at: string;
@@ -14,14 +19,14 @@ export interface AppointmentSlotLike {
   status?: string | null;
 }
 
-// Kiểm tra trạng thái lịch khám có phải sắp tới hoặc đã xác nhận không.
+/** Kiểm tra trạng thái lịch khám có thuộc nhóm đang chờ xử lý (`UPCOMING` hoặc `CONFIRMED`). */
 export function isUpcomingAppointmentStatus(status?: string | null): boolean {
   return status === 'UPCOMING' || status === 'CONFIRMED';
 }
 
 const OVERDUE_GRACE_MS = 30 * 60_000;
 
-// Kiểm tra lịch khám sắp tới đã quá giờ hẹn quá thời gian ân hạn chưa.
+/** Kiểm tra lịch khám sắp tới đã trễ quá 30 phút ân hạn so với `nowMs` hay chưa. */
 export function isAppointmentOverdue(
   scheduledAt?: string | null,
   status?: string | null,
@@ -33,7 +38,7 @@ export function isAppointmentOverdue(
   return !isNaN(t) && nowMs - t > OVERDUE_GRACE_MS;
 }
 
-// Đếm số lượng lịch khám theo các nhóm sắp tới, hoàn thành, hủy và tất cả.
+/** Đếm số lượng lịch khám phân theo từng tab trạng thái (`UPCOMING`, `COMPLETED`, `CANCELLED`, `ALL`). */
 export function getAppointmentTabCounts(appointments: ReadonlyArray<{ status?: string | null }>) {
   return {
     UPCOMING: appointments.filter((a) => isUpcomingAppointmentStatus(a.status)).length,
@@ -43,7 +48,7 @@ export function getAppointmentTabCounts(appointments: ReadonlyArray<{ status?: s
   };
 }
 
-// Tách cờ xác nhận đón tiếp và làm sạch thẻ tiền tố trong ghi chú khám.
+/** Tách cờ xác nhận đón tiếp của gia đình và lọc sạch các thẻ tiền tố kỹ thuật khỏi `clinical_notes`. */
 export function parseAppointmentNotes(clinicalNotes?: string | null): {
   isFamilyConfirmedByNote: boolean;
   cleanNotes: string;
@@ -58,7 +63,7 @@ export function parseAppointmentNotes(clinicalNotes?: string | null): {
   return { isFamilyConfirmedByNote, cleanNotes };
 }
 
-// Tạo trạng thái và nhãn hiển thị xác nhận lịch khám cho bác sĩ hoặc gia đình.
+/** Xác định nguồn đặt lịch (bác sĩ hay gia đình) và nhãn huy hiệu trạng thái xác nhận tương ứng. */
 export function getAppointmentConfirmationBadge(apt: {
   status?: string | null;
   clinical_notes?: string | null;
@@ -81,19 +86,19 @@ export function getAppointmentConfirmationBadge(apt: {
   };
 }
 
-// Kiểm tra hình thức khám bệnh có phải là khám tại nhà hay không.
+/** Kiểm tra hình thức khám có phải khám tại nhà (`HOME_VISIT` hoặc alias `HOME`). */
 export function isHomeVisitType(visitType?: string | null): boolean {
   return visitType === 'HOME_VISIT' || visitType === 'HOME';
 }
 
-// Định dạng đối tượng Date thành chuỗi ngày giờ chuẩn cho thẻ input datetime-local.
+/** Định dạng `Date` sang chuỗi `YYYY-MM-DDTHH:mm` theo giờ địa phương để gắn vào `<input type="datetime-local">`. */
 export function formatLocalDatetimeInput(date: Date): string {
   // Đệm số 0 vào trước số có một chữ số để định dạng chuẩn ngày giờ cục bộ.
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-// Kiểm tra khung giờ khám dự kiến có bị trùng hoặc thiếu khoảng đệm không.
+/** Kiểm tra khung giờ dự kiến có chồng lấn hoặc vi phạm khoảng đệm di chuyển 60 phút (nếu khám tại nhà) hay không. */
 export function hasAppointmentSlotConflict(params: {
   candidateStartMs: number;
   durationMinutes?: number;
@@ -132,7 +137,7 @@ export function hasAppointmentSlotConflict(params: {
   });
 }
 
-// Tính thời điểm mặc định không trùng lịch cho biểu mẫu đặt hoặc dời lịch khám.
+/** Đề xuất mốc thời gian mặc định hợp lệ và không trùng lịch (bước nhảy 30 phút) cho form đặt hoặc dời lịch khám. */
 export function getInitialAppointmentDatetimeInput(params: {
   iso?: string | null;
   isReschedule: boolean;
@@ -189,7 +194,7 @@ export function getInitialAppointmentDatetimeInput(params: {
   return formatLocalDatetimeInput(candidate);
 }
 
-// Chuyển đổi sự kiện WebSocket về lịch khám thành tiêu đề và nội dung thông báo.
+/** Chuyển đổi payload sự kiện WebSocket về lịch khám thành cặp `{ title, body }` để hiển thị thông báo đẩy. */
 export function formatAppointmentWsNotification(event: {
   alert_type?: string;
   type?: string;

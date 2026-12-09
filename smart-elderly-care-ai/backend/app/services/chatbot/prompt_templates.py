@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-prompt_templates.py – Quản lý System Prompt và Prompt Templates cho RAG Y tế Lão khoa.
-Vị trí: backend/app/services/chatbot/prompt_templates.py
+TỔNG QUAN FILE: prompt_templates.py (services/chatbot)
+- Vai trò: Lưu trữ toàn bộ System Prompt, khuyến cáo y tế chuẩn và hàm dựng User Prompt cho Chatbot AI 1 (tư vấn) và AI 2 (thẩm định an toàn).
+- Ai gọi / Nơi sử dụng: ChatbotRAGService (`rag_service.py`).
+- Luồng dữ liệu: Nhận câu hỏi, ngữ cảnh sinh hiệu/hồ sơ/lịch hẹn, các đoạn tài liệu RAG và lịch sử chat -> lắp ghép thành prompt có cấu trúc chặt chẽ song ngữ Việt/Anh.
 """
 from __future__ import annotations
 
@@ -105,7 +107,20 @@ def build_rag_user_prompt(
     language: str = "vi",
     chat_history: Optional[List[Dict[str, str]]] = None,
 ) -> str:
-    """Đóng gói toàn bộ ngữ cảnh lâm sàng, thông tin chăm sóc và tri thức cẩm nang thành prompt hoàn chỉnh gửi tới LLM."""
+    """Đóng gói câu hỏi, ngữ cảnh lâm sàng, lịch sử hội thoại và đoạn trích cẩm nang thành prompt gửi LLM.
+
+    Tham số:
+        question: Câu hỏi hiện tại của người dùng (đã chuẩn hóa thực thể nếu có).
+        vitals_text: Chuỗi tóm tắt chỉ số sinh hiệu thời gian thực.
+        patient_text: Chuỗi tóm tắt hồ sơ người cao tuổi.
+        care_context_text: Chuỗi thông tin bác sĩ phụ trách và lịch khám.
+        incidents_text: Chuỗi liệt kê các cảnh báo/vượt ngưỡng gần nhất.
+        retrieved_chunks: Các đoạn cẩm nang y khoa lấy được từ retriever.
+        language: Ngôn ngữ phản hồi (`"vi"` hoặc `"en"`).
+        chat_history: Lịch sử các lượt hội thoại gần đây để nối mạch ngữ cảnh.
+    Trả về:
+        Chuỗi User Prompt hoàn chỉnh theo ngôn ngữ yêu cầu.
+    """
     chunks_text_list = []
     for idx, c in enumerate(retrieved_chunks, 1):
         source = c.get("source", "Tài liệu y tế")
@@ -246,7 +261,20 @@ def build_critic_user_prompt(
     language: str = "vi",
     chat_history: Optional[List[Dict[str, str]]] = None,
 ) -> str:
-    """Đóng gói dữ liệu lâm sàng gốc và bản thảo từ AI 1 để AI 2 thẩm định."""
+    """Đóng gói dữ liệu lâm sàng gốc và câu trả lời nháp của AI 1 để AI 2 (Medical Critic) kiểm định an toàn.
+
+    Tham số:
+        question: Câu hỏi gốc của người dùng.
+        draft_answer: Bản thảo câu trả lời do AI 1 sinh ra.
+        vitals_text: Chuỗi sinh hiệu thực tế để đối chiếu tính trung thực.
+        patient_text: Chuỗi hồ sơ người cao tuổi.
+        care_context_text: Chuỗi bác sĩ và lịch hẹn.
+        incidents_text: Chuỗi sự cố gần nhất.
+        language: Ngôn ngữ kiểm định (`"vi"` hoặc `"en"`).
+        chat_history: Lịch sử hội thoại gần nhất để kiểm tra liên kết chủ đề.
+    Trả về:
+        Chuỗi prompt đầu vào cho bước thẩm định lâm sàng AI 2.
+    """
     history_note = ""
     if chat_history:
         last_user_msgs = [m.get("text", "") for m in chat_history if m.get("sender") == "user" and m.get("text")]

@@ -1,23 +1,40 @@
-// Modal menu đáy hiển thị hai tùy chọn chỉnh sửa hoặc xóa nhóm thiết bị IoT đang chọn.
+/**
+ * TỔNG QUAN FILE: GroupActionModal.tsx (features/devices/components/devices)
+ * - Vai trò: Hộp thoại menu tùy chọn hành động cho một nhóm thiết bị/phòng đang chọn (Chỉnh sửa nhóm hoặc Xóa nhóm).
+ * - Nơi sử dụng: Màn hình Quản lý thiết bị (`DevicesScreen.tsx`).
+ * - Luồng dữ liệu: Nhận `visible` và tên nhóm (`groupName`/`selectedGroup`) -> hiển thị các lựa chọn -> kích hoạt `onEdit`, `onDelete`/`onDeletePrompt` hoặc `onClose`.
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, TouchableWithoutFeedback } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Shadows } from '../../../../theme/colors';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho hộp thoại tùy chọn thao tác đối với nhóm thiết bị IoT. */
 export interface GroupActionModalProps {
+  /** Cờ bật/tắt hiển thị hộp thoại. */
   visible: boolean;
+  /** Tên nhóm thiết bị đang chọn (tương thích ngược với prop `groupName`). */
   selectedGroup?: string | null;
+  /** Tên nhóm thiết bị hiển thị ở tiêu đề modal. */
   groupName?: string | null;
+  /** Callback đóng hộp thoại tùy chọn. */
   onClose: () => void;
+  /** Callback chuyển sang modal chỉnh sửa tên và danh sách thiết bị của nhóm. */
   onEdit: () => void;
+  /** Callback mở hộp thoại xác nhận xóa nhóm (dạng cũ). */
   onDeletePrompt?: () => void;
+  /** Callback xóa nhóm trực tiếp hoặc mở xác nhận xóa (ưu tiên hơn `onDeletePrompt`). */
   onDelete?: () => void;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode?: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors?: any;
 }
 
-// Modal hiển thị các tùy chọn chỉnh sửa hoặc xóa đối với nhóm thiết bị.
+/**
+ * Modal hiển thị hai lựa chọn Chỉnh sửa hoặc Xóa cho nhóm thiết bị/phòng đang được chọn.
+ */
 export const GroupActionModal: React.FC<GroupActionModalProps> = ({
   visible,
   selectedGroup,

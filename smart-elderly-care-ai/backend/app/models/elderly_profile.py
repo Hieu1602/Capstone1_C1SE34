@@ -1,7 +1,8 @@
 """
-elderly_profile.py – SQLAlchemy ORM Model cho Hồ sơ Người cao tuổi (Elderly Profile).
-Dùng để gán thiết bị theo dõi (đặc biệt là Vòng đeo tay BLE Smartband) trực tiếp với người cao tuổi.
-Vị trí: backend/app/models/elderly_profile.py
+TỔNG QUAN FILE: elderly_profile.py (models)
+- Vai trò: Định nghĩa SQLAlchemy ORM Model `ElderlyProfile` (bảng `elderly_profiles`) lưu thông tin hành chính, bệnh án nền và vector khuôn mặt của người cao tuổi.
+- Ai gọi / Nơi sử dụng: `crud_elderly.py`, `crud/doctor/*`, `crud_appointment.py` và các endpoint hồ sơ bệnh nhân.
+- Luồng dữ liệu: Liên kết N-1 về `House` và 1-N tới `Device` (vòng đeo tay/camera gắn theo dõi).
 """
 
 from __future__ import annotations

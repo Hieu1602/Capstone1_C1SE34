@@ -1,9 +1,12 @@
 """
-app_exceptions.py
-Custom exception hierarchy cho Smart Elderly Care AI Backend.
-
-Tất cả exceptions kế thừa AppError, cho phép handler tập trung
-trong main.py xử lý nhất quán các lỗi ứng dụng.
+================================================================================
+TỔNG QUAN FILE: app_exceptions.py (backend/app/exceptions/)
+================================================================================
+- Vai trò: Định nghĩa hệ thống lớp lỗi tùy chỉnh (Custom Exception) chuẩn REST cho toàn bộ Backend.
+- Cách dùng: Khi service/CRUD gặp lỗi nghiệp vụ, chỉ cần `raise NotFoundError(...)` hoặc
+  `raise ConflictError(...)`; bộ xử lý tập trung trong `main.py` sẽ tự bắt và trả JSON chuẩn
+  kèm HTTP status code tương ứng.
+================================================================================
 """
 
 from http import HTTPStatus
@@ -20,6 +23,7 @@ class AppError(Exception):
         detail: Chi tiết lỗi bổ sung (optional).
     """
 
+    # Mã HTTP mặc định (500) và thông báo dự phòng khi lớp con không ghi đè
     status_code: int = HTTPStatus.INTERNAL_SERVER_ERROR.value
     default_message: str = "Lỗi máy chủ nội bộ."
 
@@ -29,18 +33,25 @@ class AppError(Exception):
         message: Optional[str] = None,
         detail: Optional[Any] = None,
     ) -> None:
+        """
+        Khởi tạo ngoại lệ chuẩn với thông điệp và chi tiết bổ sung.
+        - `message`: Thông báo lỗi hiển thị cho client (nếu bỏ trống dùng `default_message`).
+        - `detail`: Dữ liệu lỗi chi tiết đính kèm (tùy chọn).
+        """
         self.message = message or self.default_message
         self.detail = detail
         super().__init__(self.message)
 
     def to_dict(self) -> dict:
-        """Chuyển exception sang dict để trả về JSON response."""
+        """Chuyển thông tin ngoại lệ thành `dict` chuẩn (`{"error": ..., "detail": ...}`) để trả JSON."""
         payload: dict = {"error": self.message}
+        # Chỉ đính kèm trường detail khi caller truyền chi tiết bổ sung
         if self.detail is not None:
             payload["detail"] = self.detail
         return payload
 
 
+# Các lớp ngoại lệ chuyên biệt tương ứng từng mã lỗi HTTP chuẩn REST
 class NotFoundError(AppError):
     """404 – Tài nguyên không tồn tại."""
     status_code = HTTPStatus.NOT_FOUND.value

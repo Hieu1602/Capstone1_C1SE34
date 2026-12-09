@@ -1,6 +1,8 @@
 """
-security.py
-JWT Authentication & Password hashing utilities.
+TỔNG QUAN FILE: security.py (core)
+- Vai trò: Cung cấp các hàm băm/kiểm tra mật khẩu (`bcrypt`/`passlib`) và tạo/giải mã JWT Access Token, Refresh Token.
+- Ai gọi / Nơi sử dụng: Các endpoint xác thực (`auth.py`), dependency kiểm tra token (`deps.py`) và module quản lý người dùng.
+- Luồng dữ liệu: Mật khẩu thô -> `hash_password` lưu hash vào DB -> đăng nhập gọi `verify_password` -> cấp JWT kèm `sub` và `token_version` qua `create_access_token` / `create_refresh_token`.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -23,7 +25,13 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # ---------------------------------------------------------------------------
 
 def hash_password(plain_password: str) -> str:
-    """Hash mật khẩu với bcrypt."""
+    """Băm mật khẩu dạng chữ thuần sang chuỗi bcrypt an toàn để lưu trữ vào CSDL.
+
+    Tham số:
+        plain_password: Mật khẩu gốc người dùng nhập.
+    Trả về:
+        Chuỗi mật khẩu đã băm (hashed string).
+    """
     # Băm mật khẩu bằng passlib và fallback sang thư viện bcrypt trực tiếp nếu pwd_context gặp lỗi tương thích
     try:
         return pwd_context.hash(plain_password)
@@ -38,8 +46,14 @@ get_password_hash = hash_password
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Đối chiếu mật khẩu người dùng nhập với chuỗi hash bcrypt đã lưu trong CSDL.
 
-    """Xác minh mật khẩu so với hash đã lưu."""
+    Tham số:
+        plain_password: Mật khẩu cần kiểm tra.
+        hashed_password: Chuỗi băm lưu trong CSDL.
+    Trả về:
+        `True` nếu khớp, `False` nếu sai hoặc chuỗi hash không hợp lệ.
+    """
     # Kiểm tra mật khẩu qua passlib và fallback sang bcrypt.checkpw khi gặp ngoại lệ tương thích hash
     try:
         return pwd_context.verify(plain_password, hashed_password)
@@ -63,16 +77,14 @@ def create_access_token(
     expires_delta: Optional[timedelta] = None,
     token_version: int = 1,
 ) -> str:
-    """
-    Tạo JWT Access Token.
+    """Tạo JWT Access Token chứa định danh người dùng (`sub`) và phiên bản thu hồi token (`token_version`).
 
-    Args:
-        subject: User ID hoặc username (sẽ lưu vào 'sub' claim)
-        expires_delta: Thời gian hết hạn (mặc định từ settings)
-        token_version: Phiên bản token để vô hiệu hóa khi thu hồi phiên
-
-    Returns:
-        Encoded JWT string
+    Tham số:
+        subject: ID người dùng hoặc username.
+        expires_delta: Khoảng thời gian hết hạn tùy chỉnh (mặc định đọc `ACCESS_TOKEN_EXPIRE_MINUTES`).
+        token_version: Số phiên bản token để vô hiệu hóa các phiên cũ khi đổi mật khẩu/thu hồi quyền.
+    Trả về:
+        Chuỗi JWT Access Token đã ký bằng `SECRET_KEY`.
     """
     expire = datetime.now(timezone.utc) + (
         expires_delta
@@ -89,7 +101,14 @@ def create_access_token(
 
 
 def create_refresh_token(subject: Any, token_version: int = 1) -> str:
-    """Tạo JWT Refresh Token với thời gian hết hạn dài hơn."""
+    """Tạo JWT Refresh Token dài hạn dùng để xin cấp lại Access Token mới.
+
+    Tham số:
+        subject: ID người dùng.
+        token_version: Phiên bản token hiện tại của tài khoản.
+    Trả về:
+        Chuỗi JWT Refresh Token đã ký.
+    """
     expire = datetime.now(timezone.utc) + timedelta(
         days=settings.REFRESH_TOKEN_EXPIRE_DAYS
     )
@@ -104,11 +123,14 @@ def create_refresh_token(subject: Any, token_version: int = 1) -> str:
 
 
 def decode_token(token: str) -> dict[str, Any]:
-    """
-    Giải mã JWT Token.
+    """Giải mã và xác thực chữ ký, hạn dùng của JWT Token bằng `SECRET_KEY`.
 
-    Raises:
-        JWTError: Nếu token không hợp lệ hoặc hết hạn
+    Tham số:
+        token: Chuỗi JWT nhận từ header hoặc request.
+    Trả về:
+        Payload dạng dict chứa `sub`, `type`, `exp`, `token_version`.
+    Ngoại lệ:
+        JWTError: Khi token sai chữ ký, sai định dạng hoặc đã hết hạn.
     """
     return cast(
         dict[str, Any],

@@ -1,4 +1,26 @@
-"""Camera authorization/proxy tests without a real camera or database."""
+"""
+TỔNG QUAN FILE: test_camera_proxy.py
+
+- Vai trò:
+  Kiểm thử phân quyền, proxy điều khiển, cấp ticket phát media và giao tiếp WebRTC intercom (nghe/nói)
+  cho camera giám sát mà không cần camera vật lý hay cơ sở dữ liệu thật.
+
+- Đối tượng được kiểm thử / Mock sử dụng:
+  + Module mục tiêu: `app.api.rest.endpoints.camera.camera` (router proxy, hàm `access`, `authenticated`, `client`, `intercom_client`).
+  + Mock sử dụng: FastAPI `dependency_overrides`, `httpx.ASGITransport` và `httpx.MockTransport`
+    giả lập server camera phía sau (upstream) & dịch vụ go2rtc intercom, `AsyncMock`/`Mock` cho DB/permissions,
+    `patch.dict('os.environ')` giả lập `CAMERA_EXTRA_SOURCES`, `CAMERA_DEVICE_ID`, `CAMERA_PAIRING_CODE`.
+
+- Các nhóm test case chính:
+  1. Ticket & Media Proxy: giới hạn `quality` và `resource` trong JWT ticket (401/422/400), kiểm tra lại quyền
+     khi phát media (403), proxy ảnh snapshot `no-store` và hỗ trợ `HEAD`/`Range` (206) cho clip MP4.
+  2. Điều khiển & Đa nguồn camera: chặn người chỉ xem điều khiển PTZ/privacy/recordings/video-mode (403),
+     chọn đúng upstream cho `CAMERA_EXTRA_SOURCES`, ẩn camera không có quyền ở `/sources`, chặn fallback (404).
+  3. Ghép nối & Token: từ chối mã ghép nối sai (403), thiết bị đã có chủ (409), ghép mới tạo vào nhà mặc định (201),
+     từ chối token demo giả (401).
+  4. Intercom WebRTC: người chỉ xem được phép nghe (`listen`/`recvonly`) nhưng bị chặn nói (403), chặn mở mic
+     hoặc video ở chế độ nghe (403/400), chặn khi bật chế độ riêng tư (409), và che giấu thông tin mật khẩu khi upstream lỗi (502).
+"""
 import time
 import json
 import unittest
@@ -16,17 +38,23 @@ from app.core.config import settings
 
 # Bộ kiểm thử bất đồng bộ cho các endpoint proxy, ticket và intercom của camera.
 class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
+    """Bộ kiểm thử bất đồng bộ cho các endpoint proxy, cấp ticket media, ghép nối và intercom camera."""
+
     # Kiểm tra ticket media gắn chặt tham số chất lượng và từ chối chất lượng sai.
     async def test_quality_is_scoped_in_media_ticket(self):
+        """Kiểm thử ticket media khóa chặt `quality=720p`, từ chối sửa sang `1080p` (401) và `4k` (422)."""
         response = await self.http.post('/camera/ticket', json={'resource': 'live.mjpg', 'quality': '720p'})
         self.assertEqual(response.status_code, 200)
         path = response.json()['path']
         self.assertIn('&quality=720p', path)
+        # Sửa query quality trên URL khác với claim trong JWT ticket -> 401
         self.assertEqual((await self.http.get(path.replace('quality=720p', 'quality=1080p'))).status_code, 401)
+        # Giá trị quality không nằm trong danh sách cho phép -> Pydantic 422
         self.assertEqual((await self.http.post('/camera/ticket', json={'resource': 'live.mjpg', 'quality': '4k'})).status_code, 422)
 
     # Kiểm tra đổi chế độ video yêu cầu quyền quản lý thiết bị và mode hợp lệ.
     async def test_video_mode_requires_manage_and_valid_mode(self):
+        """Kiểm thử `POST /camera/video-mode` chặn 403 khi thiếu `can_manage_devices` và 422 nếu mode sai."""
         self.assertEqual((await self.http.post('/camera/video-mode', json={'mode': 'night'})).status_code, 403)
         self.permissions['can_manage_devices'] = True
         with patch.object(camera, 'forward', new=AsyncMock(return_value={'mode': 'night'})) as forward:
@@ -37,6 +65,7 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra nguồn camera phụ sử dụng đúng upstream URL và tham số camera_id riêng.
     async def test_extra_source_uses_its_own_upstream(self):
+        """Kiểm thử cấu hình `CAMERA_EXTRA_SOURCES` định tuyến đúng upstream và ẩn mật khẩu."""
         source_id = str(self.device.id)
         config = {source_id: {'url': 'http://second-camera:8090', 'username': 'viewer', 'password': 'private'}}
         with patch.dict('os.environ', {'CAMERA_EXTRA_SOURCES': json.dumps(config)}):
@@ -47,16 +76,19 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
             upstream = camera.client(source_id)
             self.assertEqual(str(upstream.base_url), 'http://second-camera:8090')
             await upstream.aclose()
+            # Nguồn phụ chưa cấu hình intercom URL thì gọi intercom_client phải báo HTTPException
             with self.assertRaises(HTTPException):
                 camera.intercom_client(source_id)
 
     # Kiểm tra endpoint danh sách nguồn ẩn các camera không có quyền truy cập.
     async def test_sources_hide_cameras_without_house_permission(self):
+        """Kiểm thử `GET /camera/sources` lọc bỏ camera bị 403 và không làm lộ password cấu hình."""
         self.app.dependency_overrides[camera.authenticated] = lambda: self.user
         allowed, denied = str(uuid4()), str(uuid4())
         config = {denied: {'url': 'http://second-camera:8090', 'username': 'viewer', 'password': 'private'}}
         # Hàm giả lập kiểm tra quyền camera ném HTTP 403 cho camera bị từ chối nhằm xác minh endpoint sources ẩn nguồn trái phép.
         async def access(user, db, camera_id=None):
+            """Giả lập ném HTTP 403 với `camera_id == denied` và cho phép các nguồn hợp lệ khác."""
             # Kiểm tra camera_id trùng camera bị từ chối quyền để ném HTTP 403 giúp xác nhận danh sách nguồn không lộ camera.
             if camera_id == denied:
                 raise HTTPException(403, 'denied')
@@ -68,15 +100,18 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra ticket media camera phụ chuyển tiếp đúng upstream và chất lượng.
     async def test_extra_media_ticket_uses_selected_house_and_upstream(self):
+        """Kiểm thử ticket media cho camera phụ định tuyến qua `MockTransport` tới đúng host `second-camera`."""
         source_id = str(self.device.id)
         config = {source_id: {'url': 'http://second-camera:8090', 'username': 'viewer', 'password': 'private'}}
         # MockTransport xác minh request đi đúng host second-camera và tham số quality 720p rồi trả khung hình JPEG giả lập.
         def upstream(request):
+            """Giả lập phản hồi ảnh JPEG từ upstream camera phụ sau khi xác nhận host và `quality`."""
             self.assertEqual(request.url.host, 'second-camera')
             self.assertEqual(request.url.params['quality'], '720p')
             return httpx.Response(200, content=b'frame', headers={'content-type': 'image/jpeg'})
         # Hàm giả lập trả về httpx.AsyncClient gắn MockTransport kiểm tra camera_id khớp nguồn phụ được chọn khi phát media qua ticket.
         def client(camera_id):
+            """Kiểm tra `camera_id` khớp nguồn phụ trước khi trả `AsyncClient` dùng `MockTransport`."""
             self.assertEqual(camera_id, source_id)
             return httpx.AsyncClient(transport=httpx.MockTransport(upstream), base_url='http://second-camera:8090')
         with patch.dict('os.environ', {'CAMERA_EXTRA_SOURCES': json.dumps(config)}):
@@ -88,6 +123,7 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra camera_id không tồn tại trả lỗi 404 thay vì dùng camera mặc định.
     async def test_unknown_source_cannot_fall_back_to_default(self):
+        """Kiểm thử truyền `camera_id` không tồn tại ném 404 ngay, không fallback sang camera mặc định."""
         db = SimpleNamespace(get=AsyncMock())
         with patch.dict('os.environ', {'CAMERA_EXTRA_SOURCES': '{}', 'CAMERA_DEVICE_ID': str(uuid4())}):
             with self.assertRaises(HTTPException) as caught:
@@ -97,6 +133,7 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Khởi tạo ứng dụng FastAPI test, user mẫu, thiết bị camera và client HTTP giả lập.
     async def asyncSetUp(self):
+        """Thiết lập FastAPI test app, user đang hoạt động, thiết bị camera và quyền xem mặc định."""
         self.app = FastAPI()
         self.app.include_router(camera.router, prefix="/camera")
         self.user = SimpleNamespace(id=uuid4(), is_active=True)
@@ -108,16 +145,19 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Đóng HTTP client bất đồng bộ sau mỗi ca kiểm thử của CameraProxyTests.
     async def asyncTearDown(self):
+        """Đóng HTTP client sau mỗi ca kiểm thử."""
         await self.http.aclose()
 
     # Kiểm tra tài khoản chỉ xem bị từ chối với mã 403 khi điều khiển camera.
     async def test_viewer_cannot_control(self):
+        """Kiểm thử người dùng chỉ có quyền xem bị chặn 403 với các lệnh PTZ, privacy và recordings."""
         for path, body in (("ptz", {"x": 10}), ("privacy", {"enabled": True}), ("recordings", {"seconds": 30})):
             response = await self.http.post('/camera/' + path, json=body)
             self.assertEqual(response.status_code, 403)
 
     # Kiểm tra metadata camera trả về đầy đủ cả mã device_id lẫn id thiết bị.
     async def test_metadata_contains_both_device_identifiers(self):
+        """Kiểm thử `GET /camera` trả về đủ cả `device_id` phần cứng lẫn UUID `id` trong CSDL."""
         with patch.object(camera, 'forward', new=AsyncMock(return_value={'connected': True})):
             response = await self.http.get('/camera')
             self.assertEqual(response.status_code, 200)
@@ -126,26 +166,32 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra quyền quản lý gửi lệnh PTZ hợp lệ và từ chối tham số sai.
     async def test_control_and_validation(self):
+        """Kiểm thử user có `can_manage_devices=True` gửi lệnh PTZ hợp lệ (200) và chặn giá trị ngoài biên (422)."""
         self.permissions['can_manage_devices'] = True
         with patch.object(camera, 'forward', new=AsyncMock(return_value={"result": {"ok": True}})) as forward:
             response = await self.http.post('/camera/ptz', json={"x": 10, "y": -10})
             self.assertEqual(response.status_code, 200)
             forward.assert_awaited_once_with('/ptz', {"x": 10, "y": -10})
+            # Các giá trị vượt biên (31), kiểu boolean (True) hay chuỗi ("10") đều phải bị Pydantic chặn 422
             for value in (31, True, "10"):
                 self.assertEqual((await self.http.post('/camera/ptz', json={"x": value})).status_code, 422)
 
     # Kiểm tra ticket media giới hạn tài nguyên, từ chối token hết hạn và URL lạ.
     async def test_ticket_scope_and_expiry(self):
+        """Kiểm thử phạm vi tài nguyên trên ticket: đổi path -> 401, ticket hết hạn -> 401, URL ngoài -> 400."""
         response = await self.http.post('/camera/ticket', json={"resource": "snapshot.jpg"})
         path = response.json()['path']
         token = path.split('ticket=')[1]
+        # Dùng ticket của snapshot.jpg để xin live.mjpg -> 401
         self.assertEqual((await self.http.get('/camera/media/live.mjpg', params={'ticket': token})).status_code, 401)
         expired = jwt.encode({'sub': str(self.user.id), 'resource': 'snapshot.jpg', 'type': 'camera_media', 'exp': int(time.time())-10}, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
         self.assertEqual((await self.http.get('/camera/media/snapshot.jpg', params={'ticket': expired})).status_code, 401)
+        # Chặn SSRF nếu resource là URL http nội bộ
         self.assertEqual((await self.http.post('/camera/ticket', json={'resource': 'http://internal/secret'})).status_code, 400)
 
     # Kiểm tra hàm access trả về lỗi 403 khi người dùng không có quyền xem camera.
     async def test_cross_house_denied(self):
+        """Kiểm thử `camera.access` ném 403 khi `can_view_camera=False` (người thuộc nhà khác)."""
         db = SimpleNamespace(get=AsyncMock(side_effect=[self.device, SimpleNamespace(id=self.device.house_id)]))
         with patch.dict('os.environ', {'CAMERA_DEVICE_ID': str(self.device.id)}), patch.object(camera.crud_house, 'get_user_permissions', new=AsyncMock(return_value={'can_view_camera': False})):
             with self.assertRaises(HTTPException) as caught:
@@ -154,15 +200,18 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra endpoint media xác thực lại quyền và trả về 403 nếu bị thu hồi.
     async def test_media_rechecks_permissions(self):
+        """Kiểm thử ngay cả khi ticket còn hạn, nếu quyền vừa bị thu hồi thì proxy media vẫn trả 403."""
         response = await self.http.post('/camera/ticket', json={'resource': 'snapshot.jpg'})
         with patch.object(camera.crud_user, 'get', new=AsyncMock(return_value=self.user)), patch.object(camera, 'access', new=AsyncMock(side_effect=HTTPException(403, 'revoked'))):
             self.assertEqual((await self.http.get(response.json()['path'])).status_code, 403)
 
     # Kiểm tra proxy ảnh snapshot trả về đúng dữ liệu JPEG và header cache no-store.
     async def test_snapshot_proxy(self):
+        """Kiểm thử proxy ảnh `snapshot.jpg` chuyển tiếp dữ liệu JPEG từ upstream kèm `no-store`."""
         response = await self.http.post('/camera/ticket', json={'resource': 'snapshot.jpg'})
         # MockTransport xác minh proxy snapshot gọi đúng đường dẫn /snapshot.jpg và trả về dữ liệu ảnh JPEG mẫu.
         def upstream(request):
+            """Giả lập upstream camera trả về ảnh JPEG khi nhận đúng đường dẫn `/snapshot.jpg`."""
             self.assertEqual(request.url.path, '/snapshot.jpg')
             return httpx.Response(200, content=b'jpeg-test', headers={'content-type': 'image/jpeg'})
         with patch.object(camera.crud_user, 'get', new=AsyncMock(return_value=self.user)), patch.object(camera, 'access', new=AsyncMock(return_value=(self.device, self.permissions))), patch.object(camera, 'client', side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(upstream), base_url='http://camera')):
@@ -172,9 +221,11 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra proxy video ghi hình hỗ trợ HEAD và chuyển tiếp header Range.
     async def test_recording_head_and_range_headers_are_forwarded(self):
+        """Kiểm thử proxy file ghi hình hỗ trợ `HEAD` (`Accept-Ranges: bytes`) và `GET Range` (206 Partial Content)."""
         response = await self.http.post('/camera/ticket', json={'resource': 'recordings/clip.mp4'})
         # MockTransport kiểm tra yêu cầu Range bytes=0-3 trên clip MP4 để trả mã 206 Partial Content hoặc toàn bộ 200.
         def upstream(request):
+            """Giả lập upstream video hỗ trợ header `Range` (trả 206) hoặc tải đầy đủ (trả 200)."""
             self.assertEqual(request.url.path, '/recordings/clip.mp4')
             if request.headers.get('range') == 'bytes=0-3':
                 return httpx.Response(206, content=b'0123', headers={
@@ -199,6 +250,7 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra ghép nối từ chối sai mã 403 và thiết bị đã sở hữu 409.
     async def test_pairing_code_and_existing_owner(self):
+        """Kiểm thử `POST /camera/pair` trả 403 nếu sai mã ghép nối và 409 nếu camera đã thuộc nhà khác."""
         self.app.dependency_overrides[camera.authenticated] = lambda: self.user
         db = SimpleNamespace(get=AsyncMock(return_value=self.device))
         self.app.dependency_overrides[camera.get_db] = lambda: db
@@ -208,6 +260,7 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra ghép nối thành công tạo mới thiết bị vào nhà mặc định của chủ.
     async def test_pairing_creates_device_in_owner_house(self):
+        """Kiểm thử ghép nối camera mới thành công (201) sẽ tự gắn `owner_id` và `house_id` mặc định."""
         self.app.dependency_overrides[camera.authenticated] = lambda: self.user
         from unittest.mock import Mock
         db = SimpleNamespace(get=AsyncMock(return_value=None), add=Mock(), commit=AsyncMock())
@@ -221,37 +274,45 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra hàm authenticated từ chối token demo giả bằng ngoại lệ HTTP 401.
     async def test_demo_token_rejected(self):
+        """Kiểm thử hàm `camera.authenticated` không cho phép dùng token giả dạng `fake-jwt-token-demo` (401)."""
         with self.assertRaises(HTTPException) as caught:
             await camera.authenticated('fake-jwt-token-demo', self.user)
         self.assertEqual(caught.exception.status_code, 401)
 
     # Tạo payload SDP mẫu cho yêu cầu kết nối âm thanh WebRTC intercom theo chế độ.
     def audio_offer(self, mode="talk", direction="sendonly"):
+        """Helper tạo payload WebRTC SDP offer âm thanh mẫu theo chế độ (`talk`/`listen`) và hướng media."""
         return {"camera_id": str(self.device.id), "mode": mode,
                 "sdp": f"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 8\r\na={direction}\r\n"}
 
     # Kiểm tra người chỉ xem bị chặn nói 403 nhưng vẫn nghe intercom thành công.
     async def test_intercom_viewer_can_listen_but_cannot_talk(self):
+        """Kiểm thử viewer bị chặn khi gửi offer `talk` (403) nhưng nghe `listen` thành công và lọc trường thừa."""
         self.assertEqual((await self.http.post('/camera/intercom/offer', json=self.audio_offer())).status_code, 403)
         offer = self.audio_offer("listen", "recvonly")
         # MockTransport xác nhận lời gọi WebRTC intercom tới /api/webrtc mang tham số tapo_intercom và kèm trường bí mật để kiểm tra lọc.
         def upstream(request):
+            """Giả lập go2rtc `/api/webrtc` trả SDP answer kèm trường `secret` để kiểm tra bộ lọc output."""
             self.assertEqual(request.url.path, '/api/webrtc')
             self.assertEqual(request.url.params['src'], 'tapo_intercom')
             return httpx.Response(200, json={"type": "answer", "sdp": "v=0\r\nm=audio 9 RTP/SAVPF 8\r\na=sendonly\r\n", "secret": "not-returned"})
         with patch.object(camera, 'forward', new=AsyncMock(return_value={"result": {"enabled": "off"}})), patch.object(camera, 'intercom_client', side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(upstream), base_url='http://audio')):
             response = await self.http.post('/camera/intercom/offer', json=offer)
             self.assertEqual(response.status_code, 200)
+            # Đảm bảo API chỉ trả về đúng {"type", "sdp"}, không lộ trường "secret" của upstream
             self.assertEqual(set(response.json()), {"type", "sdp"})
 
     # Kiểm tra người có quyền quản lý thiết bị gửi offer nói intercom thành công.
     async def test_intercom_owner_can_talk(self):
+        """Kiểm thử người dùng có quyền quản lý (`can_manage_devices=True`) gửi offer nói `talk` thành công (200)."""
         self.permissions['can_manage_devices'] = True
+        # Giả lập chế độ riêng tư đang tắt và go2rtc trả lời WebRTC answer hợp lệ
         with patch.object(camera, 'forward', new=AsyncMock(return_value={"result": {"enabled": "off"}})), patch.object(camera, 'intercom_client', side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"type": "answer", "sdp": "v=0\r\nm=audio 9 RTP/SAVPF 8\r\na=recvonly\r\n"})), base_url='http://audio')):
             self.assertEqual((await self.http.post('/camera/intercom/offer', json=self.audio_offer())).status_code, 200)
 
     # Kiểm tra intercom chặn khi bật chế độ riêng tư 409 hoặc sai camera_id 404.
     async def test_intercom_privacy_and_wrong_camera(self):
+        """Kiểm thử intercom từ chối khi camera đang bật privacy mode (409) hoặc sai `camera_id` (404)."""
         self.permissions['can_manage_devices'] = True
         offer = self.audio_offer()
         with patch.object(camera, 'forward', new=AsyncMock(return_value={"result": {"enabled": "on"}})), patch.object(camera, 'intercom_client') as upstream:
@@ -262,18 +323,22 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
 
     # Kiểm tra chế độ nghe intercom từ chối SDP chứa micro gửi lên hoặc kênh video.
     async def test_intercom_rejects_video_and_microphone_in_listen_mode(self):
+        """Kiểm thử chế độ `listen` chặn mọi SDP đòi gửi âm thanh (`sendonly`/`sendrecv` -> 403) hoặc video (400)."""
         for direction in ('sendonly', 'sendrecv'):
             offer = self.audio_offer('listen', direction)
             self.assertEqual((await self.http.post('/camera/intercom/offer', json=offer)).status_code, 403)
         offer = self.audio_offer('listen', 'recvonly')
         offer['sdp'] += 'a=sendrecv\r\n'
         self.assertEqual((await self.http.post('/camera/intercom/offer', json=offer)).status_code, 403)
+        # Chèn dòng m=video vào SDP -> sai định dạng media cho phép -> 400
         offer['sdp'] = offer['sdp'].replace('m=audio', 'm=video')
         self.assertEqual((await self.http.post('/camera/intercom/offer', json=offer)).status_code, 400)
 
     # Kiểm tra lỗi upstream intercom trả mã 502 và không lộ thông tin xác thực.
     async def test_intercom_upstream_errors_do_not_expose_credentials(self):
+        """Kiểm thử lỗi 500 từ upstream được chuyển thành 502 Bad Gateway và che giấu URL/mật khẩu camera."""
         offer = self.audio_offer('listen', 'recvonly')
+        # Giả lập upstream trả lỗi 500 chứa thông tin nhạy cảm 'tapo://secret@camera'
         with patch.object(camera, 'forward', new=AsyncMock(return_value={"result": {"enabled": "off"}})), patch.object(camera, 'intercom_client', side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(500, text='tapo://secret@camera')), base_url='http://audio')):
             response = await self.http.post('/camera/intercom/offer', json=offer)
             self.assertEqual(response.status_code, 502)

@@ -1,6 +1,9 @@
-// ==============================================================================
-// ForgotRequestStep.tsx – Bước 1 Quên mật khẩu: Nhập số điện thoại nhận mã OTP
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ForgotRequestStep.tsx (apps/mobile/src/features/auth/components/forgot_password)
+ * - Vai trò: Bước 1 của luồng Quên mật khẩu: nhập số điện thoại tài khoản cần khôi phục để hệ thống gửi mã OTP.
+ * - Ai gọi / Nơi sử dụng: Màn hình Quên mật khẩu (`ForgotPasswordScreen`) trong feature `auth` của `mobile`.
+ * - Luồng dữ liệu: Controlled component nhận `phone` và callback `onChangePhone` từ màn hình cha.
+ */
 
 import React from 'react';
 import { View, TextInput, StyleSheet } from 'react-native';

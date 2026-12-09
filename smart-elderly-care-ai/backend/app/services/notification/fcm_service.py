@@ -1,8 +1,8 @@
 """
-fcm_service.py
-Firebase Cloud Messaging – Gửi push notification khẩn cấp đến Mobile App.
-
-Sử dụng firebase-admin SDK với service account credentials.
+TỔNG QUAN FILE: fcm_service.py (services/notification)
+- Vai trò: Dịch vụ gửi thông báo đẩy (Push Notification) qua Firebase Cloud Messaging tới điện thoại người thân và bác sĩ khi có sự cố hoặc nhắc lịch.
+- Ai gọi / Nơi sử dụng: `mqtt_handlers.py`, `appointment_notify.py`, `crud/vital/ingestion.py` và các endpoint cảnh báo.
+- Luồng dữ liệu: Nạp Firebase Service Account JSON qua `initialize()` -> dịch tiêu đề/nội dung theo `language` -> gửi đa token (`send_alert`) với độ ưu tiên cao cho Android/APNs.
 """
 
 import logging
@@ -23,13 +23,13 @@ class FCMService:
         await fcm.send_alert(tokens, title, body, data)
     """
 
-    # Khởi tạo trạng thái ban đầu và đối tượng ứng dụng cho dịch vụ FCM.
     def __init__(self):
+        """Khởi tạo trạng thái ban đầu chưa nạp SDK cho đối tượng `FCMService`."""
         self._initialized = False
         self._app = None
 
     def initialize(self, service_account_path: Optional[str] = None) -> None:
-        """Khởi tạo Firebase Admin SDK."""
+        """Tìm tệp chứng thực Firebase service account JSON theo đường dẫn cấu hình và khởi tạo `firebase_admin` SDK."""
         if self._initialized:
             return
         if not service_account_path:
@@ -81,18 +81,18 @@ class FCMService:
         language: str = "vi",
         image_url: Optional[str] = None,
     ) -> dict:
-        """
-        Gửi push notification đến danh sách FCM tokens.
+        """Gửi thông báo đẩy đa thiết bị qua Firebase Cloud Messaging kèm dịch ngôn ngữ và ảnh minh họa (nếu có).
 
-        Args:
-            fcm_tokens: Danh sách device FCM tokens
-            title: Tiêu đề thông báo
-            body: Nội dung thông báo
-            data: Dữ liệu phụ gửi kèm (payload)
-            priority: "high" cho alert khẩn cấp (ghi đè silent mode)
-
-        Returns:
-            Dict với success_count và failure_count
+        Tham số:
+            fcm_tokens: Danh sách token thiết bị nhận thông báo.
+            title: Tiêu đề thông báo (tự động dịch theo `language`).
+            body: Nội dung chi tiết thông báo.
+            data: Payload dữ liệu đính kèm cho app xử lý deep-link.
+            priority: Mức ưu tiên (`"high"` để đánh thức/chuông báo khẩn).
+            language: Mã ngôn ngữ người nhận (`"vi"` hoặc `"en"`).
+            image_url: URL ảnh thumbnail đính kèm vào notification (tùy chọn).
+        Trả về:
+            Dict chứa `success_count` và `failure_count`.
         """
         language = normalize_language(language)
         title = translate_text(title, language)
@@ -228,6 +228,6 @@ async def send_fcm_notification(
     body: str,
     data: Optional[dict] = None,
 ) -> dict:
-    """Helper gửi FCM notification đơn giản."""
+    """Hàm tiện ích gửi nhanh một thông báo đẩy FCM tới duy nhất một token thiết bị."""
     fcm = FCMService()
     return fcm.send_alert(fcm_tokens=[fcm_token], title=title, body=body, data=data)

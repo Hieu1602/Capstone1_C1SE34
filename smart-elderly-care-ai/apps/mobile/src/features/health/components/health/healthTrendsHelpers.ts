@@ -1,3 +1,16 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: healthTrendsHelpers.ts (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Trung tâm logic xử lý dữ liệu và hình học cho cụm thẻ "Xu hướng sinh hiệu hôm nay".
+ * - Ai gọi / Nơi sử dụng: `HealthTrendsCard`, `HeartRateMiniCard`, `ActivityMiniCard`, `Spo2RulerCard`.
+ * - Thành phần chính:
+ *   1. `checkIsLiveFresh`: Kiểm tra gói sinh hiệu còn tươi mới (<= 15 phút hoặc vòng tay đang kết nối).
+ *   2. `useHeartRateTrendHistory`: Custom hook tải 12h lịch sử nhịp tim từ `vitalsApi` + nối điểm WebSocket mới.
+ *   3. `useTodayActivityStats`: Custom hook thống kê tỷ lệ % Đi lại / Ngồi / Nghỉ từ mẫu trong ngày.
+ *   4. `buildMiniLineChartGeometry`: Tính tọa độ Bezier SVG, vùng gradient và đường tham chiếu trung bình.
+ *   5. `getTrendStatusBadge` / `getSpo2BadgeConfig`: Tạo nhãn & màu badge dựa theo ngưỡng cài đặt.
+ */
 // Tập hợp hook tải lịch sử nhịp tim, phân tích vận động trong ngày và hàm tính hình học biểu đồ sức khỏe.
 import { useEffect, useState } from 'react';
 import { vitalsApi } from '../../../../services/api';
@@ -6,11 +19,13 @@ import type { AlgoSettings } from '../../../../store/useHealthStore';
 /** Ngưỡng cảnh báo của từng bệnh nhân (lấy từ API qua useHealthStore.fetchThresholds) */
 export type VitalThresholds = Pick<AlgoSettings, 'maxHeartRate' | 'minHeartRate' | 'minSpO2'>;
 
+/** Điểm dữ liệu đơn trên đường xu hướng nhịp tim mini. */
 export interface HrPoint {
   time: string;
   val: number;
 }
 
+/** Kết quả tổng hợp tỷ lệ & thời lượng 3 mức độ hoạt động trong ngày. */
 export interface TodayActivityStats {
   hasData: boolean;
   walkPct: number;
@@ -20,6 +35,7 @@ export interface TodayActivityStats {
   restLabel: string;
 }
 
+/** Tọa độ SVG đã quy đổi kèm giá trị và nhãn giờ tương ứng. */
 export interface ChartCoord {
   x: number;
   y: number;
@@ -27,6 +43,7 @@ export interface ChartCoord {
   time: string;
 }
 
+/** Toàn bộ thông số hình học cần thiết để `HeartRateMiniCard` vẽ SVG mượt. */
 export interface MiniLineChartGeometry {
   chartHeight: number;
   padLeft: number;
@@ -40,6 +57,7 @@ export interface MiniLineChartGeometry {
   areaPath: string;
 }
 
+/** Cấu hình huy hiệu tổng trạng sức khỏe (màu chữ, màu nền, icon, nội dung). */
 export interface TrendStatusBadge {
   text: string;
   color: string;
@@ -47,6 +65,7 @@ export interface TrendStatusBadge {
   icon: 'information-circle' | 'warning' | 'checkmark-circle';
 }
 
+/** Cấu hình badge hiển thị riêng cho thẻ SpO2. */
 export interface Spo2BadgeConfig {
   bg: string;
   textColor: string;
@@ -175,7 +194,7 @@ export function useHeartRateTrendHistory(
   return hrBars;
 }
 
-// Phân loại mẫu dữ liệu sinh hiệu thành trạng thái đi lại, ngồi hoặc nghỉ ngơi.
+/** Phân loại một mẫu sinh hiệu thành `'walk'` / `'sit'` / `'rest'` dựa theo nhãn tư thế hoặc nhịp tim ước lượng. */
 function classifySampleActivity(v: any): 'walk' | 'sit' | 'rest' {
   const txt = String(v?.activity_state || v?.posture_state || '').toLowerCase();
   if (txt.includes('đi') || txt.includes('walk') || txt.includes('tập') || txt.includes('chạy') || txt.includes('exercise')) {
@@ -184,13 +203,14 @@ function classifySampleActivity(v: any): 'walk' | 'sit' | 'rest' {
   if (txt.includes('nằm') || txt.includes('ngủ') || txt.includes('rest') || txt.includes('lying') || txt.includes('sleep')) {
     return 'rest';
   }
+  // Khi không có nhãn tư thế từ camera, suy đoán tương đối theo dải nhịp tim (>=95 vận động, <72 nghỉ ngơi)
   const hr = Number(v?.heart_rate || 0);
   if (hr >= 95) return 'walk';
   if (hr > 0 && hr < 72) return 'rest';
   return 'sit';
 }
 
-// Chuyển đổi số phút thành chuỗi thời lượng ngắn gọn theo phút hoặc giờ.
+/** Định dạng thời lượng tính bằng phút thành chuỗi ngắn gọn (`25p` hoặc `1.5h`). */
 function formatDurationShort(mins: number): string {
   const m = Math.max(0, Math.round(mins));
   if (m < 60) return `${m}p`;
@@ -198,7 +218,7 @@ function formatDurationShort(mins: number): string {
   return `${h}h`;
 }
 
-// Tổng hợp tỷ lệ phần trăm và thời lượng hoạt động từ mảng mẫu dữ liệu.
+/** Tính toán tỷ lệ % Đi lại / Ngồi / Nghỉ và ước tính tổng thời gian từ mảng mẫu sinh hiệu trong ngày. */
 function computeActivityFromSamples(samples: any[]): TodayActivityStats {
   if (!samples || samples.length === 0) {
     return { hasData: false, walkPct: 0, sitPct: 0, restPct: 0, activeLabel: '--', restLabel: '--' };
@@ -318,6 +338,7 @@ export function buildMiniLineChartGeometry(
   const padBottom = 6;
 
   const vals = displayBars.map((p) => p.val);
+  // Nới rộng biên min/max tối thiểu trong [55..105] để biểu đồ không bị dẹt hoặc méo khi ít biến động
   const minVal = vals.length > 0 ? Math.min(...vals, 55) : 55;
   const maxVal = vals.length > 0 ? Math.max(...vals, 105) : 105;
   const range = Math.max(15, maxVal - minVal);
@@ -332,6 +353,7 @@ export function buildMiniLineChartGeometry(
     return { x, y, val: p.val, time: p.time };
   });
 
+  // Nếu chỉ có duy nhất 1 điểm đo thì kéo giãn thành 2 điểm đầu-cuối ngang bằng nhau để đường SVG luôn vẽ được
   const coords: ChartCoord[] =
     rawCoords.length === 1
       ? [
@@ -351,6 +373,7 @@ export function buildMiniLineChartGeometry(
     Math.min(chartHeight - padBottom, padTop + (1 - ((avgHR ?? 75) - minVal) / range) * usableH)
   );
 
+  // Nối các điểm bằng đường cong Cubic Bezier lấy điểm điều khiển ở trung điểm X giữa hai điểm kế tiếp
   let linePath = '';
   let areaPath = '';
   if (hasChartData) {
@@ -378,7 +401,7 @@ export function buildMiniLineChartGeometry(
   };
 }
 
-// Tạo cấu hình huy hiệu trạng thái xu hướng dựa trên ngưỡng nhịp tim và SpO2.
+/** Tạo cấu hình huy hiệu tổng trạng xu hướng dựa theo ngưỡng nhịp tim và SpO2 cài đặt của bệnh nhân. */
 export function getTrendStatusBadge(
   hasAnyData: boolean,
   lastHrVal: number,
@@ -407,7 +430,7 @@ export function getTrendStatusBadge(
   };
 }
 
-// Trả về cấu hình màu sắc và nhãn trạng thái cho chỉ số SpO2.
+/** Tạo cấu hình màu sắc, icon và nhãn đánh giá chỉ số SpO2 (an toàn vs cần theo dõi vs chưa có dữ liệu). */
 export function getSpo2BadgeConfig(
   hasSpO2: boolean,
   spo2Value: number | null,

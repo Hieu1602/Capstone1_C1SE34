@@ -1,5 +1,13 @@
 """
-aws_backup_service.py – Sao lưu CSDL PostgreSQL lên AWS S3 (AES-256) và lập lịch sao lưu tự động.
+================================================================================
+TỔNG QUAN FILE: aws_backup_service.py (backend/app/services/storage/)
+================================================================================
+- Vai trò: Dịch vụ sao lưu dữ liệu PostgreSQL định kỳ và thủ công lên AWS S3 (mã hóa AES-256).
+- Ai gọi:
+  + `app/main.py`: Gọi `aws_backup_service.start()` khi bật server và `.stop()` khi tắt server.
+  + `infrastructure.py`: Gọi `list_backups`, `create_and_upload_backup`, `get_schedule`, `update_schedule` cho trang Hạ tầng Admin.
+- Luồng sao lưu: Truy vấn các bảng cốt lõi (`BACKUP_TABLES`) -> Nén JSON.gz -> Tính SHA-256 -> Upload S3 -> Ghi `audit_logs`.
+================================================================================
 """
 
 from __future__ import annotations
@@ -21,6 +29,7 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+# Danh sách các bảng nghiệp vụ cốt lõi được đưa vào mỗi bản sao lưu snapshot
 BACKUP_TABLES = (
     "users",
     "houses",
@@ -33,11 +42,13 @@ BACKUP_TABLES = (
     "audit_logs",
 )
 
+# Khóa Redis lưu trạng thái cấu hình lịch sao lưu tự động (enabled, interval_hours, last_run_iso)
 SCHEDULE_REDIS_KEY = "seca:infra:auto_backup_schedule"
 
 
 # Lấy tên bucket AWS S3 lưu bản sao lưu theo thứ tự ưu tiên biến môi trường rồi cấu hình mặc định.
 def _s3_bucket() -> str:
+    """Trả về tên AWS S3 bucket dùng để chứa file backup (ưu tiên biến môi trường)."""
     return (
         os.getenv("BACKUP_S3_BUCKET")
         or os.getenv("VIDEO_S3_BUCKET")
@@ -48,11 +59,13 @@ def _s3_bucket() -> str:
 
 # Xác định vùng AWS S3 lưu trữ bản sao lưu từ biến môi trường hoặc cấu hình mặc định ap-southeast-2.
 def _s3_region() -> str:
+    """Trả về mã AWS Region (ví dụ: ap-southeast-2) cho kết nối S3."""
     return os.getenv("VIDEO_S3_REGION") or settings.AWS_REGION or "ap-southeast-2"
 
 
 # Khởi tạo boto3 S3 client theo vùng đã cấu hình và gắn khóa truy cập AWS nếu có.
 def _s3_client():
+    """Khởi tạo và trả về đối tượng `boto3.client('s3')` đã gắn khóa AWS nếu cấu hình sẵn."""
     kwargs: Dict[str, Any] = {"region_name": _s3_region()}
     access_key = os.getenv("AWS_ACCESS_KEY_ID") or settings.AWS_ACCESS_KEY_ID
     secret_key = os.getenv("AWS_SECRET_ACCESS_KEY") or settings.AWS_SECRET_ACCESS_KEY
@@ -63,10 +76,13 @@ def _s3_client():
 
 
 class AWSBackupService:
-    """Quản lý sao lưu thủ công và tự động lên AWS S3."""
+    """
+    Lớp quản lý toàn bộ nghiệp vụ sao lưu PostgreSQL lên AWS S3 (thủ công và chạy ngầm định kỳ).
+    """
 
     # Khởi tạo cấu hình bật tắt, chu kỳ sao lưu tự động giới hạn 1-168 giờ và trạng thái tác vụ nền.
     def __init__(self) -> None:
+        """Nạp cấu hình ban đầu từ biến môi trường `AUTO_BACKUP_ENABLED` và `AUTO_BACKUP_INTERVAL_HOURS` (1–168h)."""
         self.enabled: bool = os.getenv("AUTO_BACKUP_ENABLED", "true").lower() in ("1", "true", "yes")
         self.interval_hours: int = max(1, min(168, int(os.getenv("AUTO_BACKUP_INTERVAL_HOURS", "24"))))
         self.last_run_at: Optional[datetime] = None
@@ -75,6 +91,7 @@ class AWSBackupService:
 
     # Trả về cấu hình lịch sao lưu hiện tại, thông tin bucket S3 và thời điểm chạy lần kế tiếp.
     def get_schedule(self) -> Dict[str, Any]:
+        """Trả về dict trạng thái lịch sao lưu hiện tại: bật/tắt, chu kỳ (giờ), bucket, lần chạy cuối và dự kiến kế tiếp."""
         next_run = (
             (self.last_run_at + timedelta(hours=self.interval_hours)).strftime("%Y-%m-%d %H:%M:%S")
             if (self.enabled and self.last_run_at)
@@ -91,6 +108,7 @@ class AWSBackupService:
 
     # Nạp lại cấu hình bật tắt, chu kỳ và lần chạy cuối của lịch sao lưu từ Redis khi khởi động.
     async def load_schedule_from_redis(self) -> None:
+        """Khôi phục cấu hình lịch sao lưu và mốc `last_run_at` từ Redis khi server khởi động lại."""
         # Đọc JSON lịch sao lưu từ Redis để khôi phục cấu hình, chỉ ghi debug log nếu Redis lỗi hoặc chưa có.
         try:
             from app.services.redis.redis_service import redis_service
@@ -109,6 +127,12 @@ class AWSBackupService:
 
     # Cập nhật trạng thái bật tắt hoặc chu kỳ sao lưu trong giới hạn 1-168 giờ rồi lưu xuống Redis.
     async def update_schedule(self, enabled: Optional[bool] = None, interval_hours: Optional[int] = None) -> Dict[str, Any]:
+        """
+        Cập nhật cấu hình sao lưu tự động và lưu xuống Redis.
+        - `enabled`: Bật (`True`) hoặc tắt (`False`) lịch chạy tự động (bỏ qua nếu `None`).
+        - `interval_hours`: Chu kỳ giữa 2 lần sao lưu (tự ép vào khoảng 1–168 giờ).
+        - Trả về: Cấu hình mới nhất từ `get_schedule()`.
+        """
         if enabled is not None:
             self.enabled = bool(enabled)
         if interval_hours is not None:
@@ -118,6 +142,7 @@ class AWSBackupService:
 
     # Lưu JSON trạng thái bật tắt, chu kỳ và thời gian chạy cuối của lịch sao lưu vào Redis.
     async def _persist_schedule(self) -> None:
+        """Hàm nội bộ ghi cấu hình lịch sao lưu hiện tại sang JSON trong Redis."""
         # Ghi JSON cấu hình lịch sao lưu và mốc chạy cuối vào Redis, chỉ ghi debug log nếu kết nối lỗi.
         try:
             from app.services.redis.redis_service import redis_service
@@ -133,6 +158,11 @@ class AWSBackupService:
 
     # Truy vấn tối đa 5000 dòng mỗi bảng cốt lõi, đóng gói JSON nén gzip kèm thống kê số bản ghi.
     async def _export_snapshot_bytes(self, db: AsyncSession) -> tuple[bytes, Dict[str, int]]:
+        """
+        Xuất dữ liệu của các bảng `BACKUP_TABLES` từ `db` (tối đa 5000 dòng/bảng).
+        - Tham số `db`: Phiên kết nối PostgreSQL bất đồng bộ (`AsyncSession`).
+        - Trả về: `(dữ_liệu_nén_gzip, dict_số_dòng_mỗi_bảng)`.
+        """
         tables_data: Dict[str, Any] = {}
         counts: Dict[str, int] = {}
         for table in BACKUP_TABLES:
@@ -147,6 +177,7 @@ class AWSBackupService:
                 tables_data[table] = []
                 counts[table] = 0
 
+        # Đóng gói snapshot toàn bộ bảng kèm mốc thời gian UTC rồi nén gzip để giảm dung lượng lưu S3
         snapshot = {
             "exported_at": datetime.now(timezone.utc).isoformat(),
             "tables": tables_data,
@@ -161,6 +192,13 @@ class AWSBackupService:
         db: AsyncSession,
         backup_type: str = "Manual On-Demand Snapshot",
     ) -> Dict[str, Any]:
+        """
+        Tạo bản sao lưu toàn hệ thống và đẩy lên AWS S3.
+        - `db`: Phiên CSDL PostgreSQL để xuất dữ liệu và ghi bảng `audit_logs`.
+        - `backup_type`: Nhãn phân loại bản sao lưu (thủ công hay tự động định kỳ).
+        - Trả về: Dict thông tin bản sao lưu (`id`, `size_mb`, `s3_key`, `checksum`, `status`).
+        """
+        # Tạo định danh sao lưu theo timestamp UTC và nén snapshot để tính SHA-256 kiểm toàn vẹn
         now = datetime.now(timezone.utc)
         now_str = now.strftime("%Y%m%d_%H%M%S")
         backup_id = f"backup_{now_str}"
@@ -169,6 +207,7 @@ class AWSBackupService:
 
         gz_bytes, counts = await self._export_snapshot_bytes(db)
         checksum = hashlib.sha256(gz_bytes).hexdigest()
+        # Làm tròn dung lượng tối thiểu 0.01 MB để tránh hiển thị 0 MB trên giao diện quản trị
         size_mb = round(max(len(gz_bytes) / (1024 * 1024), 0.01), 2)
 
         # Đẩy luồng byte gzip của bản sao lưu lên AWS S3 kèm mã hóa AES-256 và metadata checksum SHA-256.
@@ -187,6 +226,7 @@ class AWSBackupService:
                 },
             )
 
+        # Chạy SDK boto3 đồng bộ trên thread pool để không chặn event loop FastAPI
         await asyncio.to_thread(_upload)
         self.last_run_at = now
         await self._persist_schedule()
@@ -220,6 +260,11 @@ class AWSBackupService:
 
     # Liệt kê và sắp xếp các tệp sao lưu json.gz mới nhất từ thư mục backups trên AWS S3.
     async def list_backups(self, limit: int = 20) -> List[Dict[str, Any]]:
+        """
+        Lấy danh sách các file backup `.json.gz` đang lưu trên AWS S3 (mới nhất xếp trước).
+        - `limit`: Số lượng bản sao lưu tối đa cần trả về (mặc định 20).
+        - Trả về: Danh sách dict mô tả từng bản sao lưu (trả `[]` nếu AWS lỗi).
+        """
         bucket = _s3_bucket()
 
         # Gọi S3 list_objects_v2 lọc tệp .json.gz theo thời gian sửa đổi giảm dần rồi chuẩn hóa danh sách trả về.
@@ -256,6 +301,7 @@ class AWSBackupService:
 
     # Khởi chạy tác vụ nền lập lịch sao lưu tự động nếu dịch vụ chưa ở trạng thái đang chạy.
     def start(self) -> None:
+        """Bật vòng lặp nền (`_scheduler_loop`) kiểm tra và sao lưu tự động khi server khởi động."""
         if self._running:
             return
         self._running = True
@@ -264,6 +310,7 @@ class AWSBackupService:
 
     # Dừng vòng lặp lập lịch sao lưu tự động, hủy tác vụ asyncio đang chạy và chờ dọn dẹp sạch.
     async def stop(self) -> None:
+        """Dừng tác vụ nền sao lưu tự động an toàn khi tắt server."""
         self._running = False
         if self._task:
             self._task.cancel()
@@ -276,12 +323,14 @@ class AWSBackupService:
 
     # Nạp lịch từ Redis và lặp kiểm tra mỗi phút để tự động sao lưu CSDL lên S3 khi đến hạn.
     async def _scheduler_loop(self) -> None:
+        """Vòng lặp chạy ngầm mỗi 60 giây kiểm tra đến hạn sao lưu thì tự động backup lên S3."""
         await self.load_schedule_from_redis()
         while self._running:
             # Kiểm tra điều kiện đến hạn để chạy sao lưu tự động, bắt ngoại lệ ghi cảnh báo tránh chết vòng lặp nền.
             try:
                 if self.enabled:
                     now = datetime.now(timezone.utc)
+                    # Chạy ngay nếu chưa từng sao lưu hoặc đã quá khoảng interval_hours kể từ lần gần nhất
                     due = (
                         self.last_run_at is None
                         or (now - self.last_run_at) >= timedelta(hours=self.interval_hours)
@@ -292,6 +341,7 @@ class AWSBackupService:
                             await self.create_and_upload_backup(db, backup_type="Scheduled Auto Backup")
             except Exception as exc:
                 logger.warning("[AWSBackup] Lỗi chu kỳ sao lưu tự động: %s", exc)
+            # Kiểm tra lại lịch mỗi 60 giây cho đến khi dịch vụ dừng
             await asyncio.sleep(60)
 
 

@@ -1,3 +1,27 @@
+"""
+TỔNG QUAN FILE: test_device_registration.py
+
+- Vai trò:
+  Kiểm thử đơn vị (unit test) luồng đăng ký thiết bị mới (camera/hub) từ ứng dụng di động,
+  bao gồm tự tạo nhà mặc định cho thiết bị đầu tiên, phân quyền thành viên khi gắn vào nhà,
+  chống đăng ký trùng lặp (409 Conflict) qua cả Serial Number lẫn địa chỉ MAC, di chuyển thiết bị
+  giữa các nhà cùng chủ sở hữu và cập nhật cấu hình thiết bị.
+
+- Đối tượng được kiểm thử / Mock sử dụng:
+  + Hàm & lớp mục tiêu: `register_device` (`app.api.rest.endpoints.care.devices`),
+    `crud_device` (`update_config`), schema `DeviceCreate`, `DeviceConfigBase`, `DeviceConfigUpdate`.
+  + Mock sử dụng: `unittest.mock.AsyncMock` và `patch.object` thay thế các phương thức truy vấn
+    `crud_device` và `crud_house`; `SimpleNamespace` giả lập user, house và bản ghi thiết bị.
+
+- Các nhóm test case chính:
+  1. Thiết bị đầu tiên: tự động tạo hộ gia đình (`House`) mới và gán người dùng làm chủ sở hữu.
+  2. Phân quyền: thành viên thiếu `can_manage_devices` bị chặn 403 khi gắn thiết bị vào nhà khác.
+  3. Chống trùng lặp / chiếm quyền (409): quét lại thiết bị cùng nhà (có hoặc không có `config`),
+     quét thiết bị thuộc nhà khác, và đối soát chéo khi người khác quét trùng địa chỉ MAC.
+  4. Di chuyển & cấu hình: chủ sở hữu chuyển thiết bị từ nhà cũ sang nhà mới và hàm `update_config`
+     nhận đa dạng kiểu dữ liệu (`DeviceConfigBase`, `DeviceConfigUpdate`, `dict`).
+"""
+
 # Bộ kiểm thử đơn vị luồng đăng ký thiết bị trên mobile: tự tạo nhà mặc định, chặn 403 thiếu quyền và xung đột 409.
 import asyncio
 from types import SimpleNamespace
@@ -16,6 +40,7 @@ from app.schemas.device import DeviceConfigBase, DeviceConfigUpdate, DeviceCreat
 
 # Kiểm tra đăng ký thiết bị đầu tiên tự tạo nhà và gán quyền chủ.
 def test_first_device_creates_house_and_owner_membership():
+    """Kiểm thử khi người dùng chưa có nhà mà đăng ký thiết bị đầu tiên, hệ thống tự tạo nhà mới làm chủ."""
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
     payload = DeviceCreate(device_id="TAPO_SN_22550A3009164", name="Tapo C200C")
@@ -29,6 +54,7 @@ def test_first_device_creates_house_and_owner_membership():
     ):
         result = asyncio.run(register_device(payload, user, AsyncMock()))
 
+    # Xác nhận thiết bị được gán vào house vừa tạo và owner_id đều trỏ tới user hiện tại
     assert result is created_device
     assert payload.house_id == house.id
     assert create_house.await_args.kwargs["owner_id"] == user.id
@@ -37,6 +63,7 @@ def test_first_device_creates_house_and_owner_membership():
 
 # Kiểm tra thành viên thiếu quyền bị chặn 403 khi gắn thiết bị vào nhà khác.
 def test_member_without_permission_cannot_claim_another_house():
+    """Kiểm thử thành viên không có quyền `can_manage_devices` bị từ chối 403 khi thêm thiết bị vào nhà."""
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=uuid4())
     payload = DeviceCreate(device_id="TAPO_SN_OTHER", name="Tapo C200C", house_id=house.id)
@@ -51,11 +78,13 @@ def test_member_without_permission_cannot_claim_another_house():
             asyncio.run(register_device(payload, user, AsyncMock()))
 
     assert exc_info.value.status_code == 403
+    # Không được phép tạo bản ghi thiết bị khi kiểm tra quyền thất bại
     create_device.assert_not_awaited()
 
 
 # Kiểm tra quét lại thiết bị đã có trong cùng nhà trả lỗi xung đột 409.
 def test_rescan_device_in_same_house_raises_conflict():
+    """Kiểm thử quét lại một thiết bị đã đăng ký trong cùng nhà phải trả 409 và không ghi đè."""
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
     existing_dev = SimpleNamespace(
@@ -90,6 +119,7 @@ def test_rescan_device_in_same_house_raises_conflict():
 
 # Kiểm tra quét thiết bị thuộc nhà khác báo lỗi xung đột 409 kèm tên nhà.
 def test_scan_device_belonging_to_another_house_raises_conflict():
+    """Kiểm thử quét thiết bị đang thuộc nhà khác trả 409 kèm tên ngôi nhà đang sở hữu để báo người dùng."""
     user = SimpleNamespace(id=uuid4(), role="member")
     my_house = SimpleNamespace(id=uuid4(), owner_id=user.id)
     other_house = SimpleNamespace(id=uuid4(), owner_id=uuid4(), name="Nhà Cụ An")
@@ -120,7 +150,7 @@ def test_scan_device_belonging_to_another_house_raises_conflict():
 
 
 def test_scan_device_by_mac_matches_existing_sn_device_and_raises_conflict():
-    """Kiểm tra đối soát chéo: người A quét S/N, người B quét MAC cùng 1 thiết bị."""
+    """Kiểm tra đối soát chéo: người A quét S/N, người B quét MAC cùng 1 thiết bị phải báo 409 kèm tên nhà."""
     user = SimpleNamespace(id=uuid4(), role="member")
     my_house = SimpleNamespace(id=uuid4(), owner_id=user.id)
     other_house = SimpleNamespace(id=uuid4(), owner_id=uuid4(), name="Nhà Cụ An")
@@ -154,7 +184,7 @@ def test_scan_device_by_mac_matches_existing_sn_device_and_raises_conflict():
 
 
 def test_rescan_device_in_same_house_with_config_raises_conflict():
-    """Kiểm tra quét lại thiết bị cùng nhà kèm config cũng bị chặn 409, không ghi đè."""
+    """Kiểm thử quét lại thiết bị cùng nhà kèm `config` cũng bị chặn 409 và không gọi `update_config`."""
     user = SimpleNamespace(id=uuid4(), role="member")
     house = SimpleNamespace(id=uuid4(), owner_id=user.id)
     existing_dev = SimpleNamespace(
@@ -193,7 +223,7 @@ def test_rescan_device_in_same_house_with_config_raises_conflict():
 
 
 def test_move_device_from_old_house_owned_by_user_with_config():
-    """Kiểm tra chuyển thiết bị thuộc sở hữu của user từ nhà cũ sang nhà mới có kèm config."""
+    """Kiểm thử chuyển thiết bị cùng chủ sở hữu từ nhà cũ sang nhà mới, cập nhật vị trí/IP/trạng thái và config."""
     user = SimpleNamespace(id=uuid4(), role="member")
     new_house = SimpleNamespace(id=uuid4(), owner_id=user.id)
     old_house = SimpleNamespace(id=uuid4(), owner_id=user.id, name="Nhà Cũ")
@@ -231,6 +261,7 @@ def test_move_device_from_old_house_owned_by_user_with_config():
     ):
         result = asyncio.run(register_device(payload, user, db_mock))
 
+    # Xác nhận thiết bị đã chuyển house_id sang nhà mới, bật trực tuyến và gọi update_config
     assert result is refreshed_dev
     assert existing_dev.house_id == new_house.id
     assert existing_dev.name == "Camera Moi"
@@ -241,7 +272,7 @@ def test_move_device_from_old_house_owned_by_user_with_config():
 
 
 def test_crud_device_update_config_handles_base_update_and_dict():
-    """Kiểm tra hàm crud_device.update_config chấp nhận DeviceConfigBase, DeviceConfigUpdate, và dict."""
+    """Kiểm thử `crud_device.update_config` xử lý đồng nhất cả `DeviceConfigBase`, `DeviceConfigUpdate` và `dict`."""
     config_obj = SimpleNamespace(
         stream_url=None,
         resolution="2K",
@@ -251,18 +282,18 @@ def test_crud_device_update_config_handles_base_update_and_dict():
     device: Any = SimpleNamespace(id=uuid4(), config=config_obj)
     db: Any = AsyncMock()
 
-    # 1. DeviceConfigBase
+    # 1. DeviceConfigBase: ghi đè stream_url và resolution
     base_cfg = DeviceConfigBase(stream_url="rtsp://test/live", resolution="FHD")
     res1 = asyncio.run(crud_device.update_config(db, device, base_cfg))
     assert res1.stream_url == "rtsp://test/live"
     assert res1.resolution == "FHD"
 
-    # 2. DeviceConfigUpdate
+    # 2. DeviceConfigUpdate: cập nhật từng phần (chỉ bật chế độ ngủ)
     update_cfg = DeviceConfigUpdate(is_sleep=True)
     res2 = asyncio.run(crud_device.update_config(db, device, update_cfg))
     assert res2.is_sleep is True
 
-    # 3. dict
+    # 3. dict: truyền trực tiếp từ điển cấu hình thuần
     dict_cfg = {"stream_url": "rtsp://dict/live", "is_ai_protect": False}
     res3 = asyncio.run(crud_device.update_config(db, device, dict_cfg))
     assert res3.stream_url == "rtsp://dict/live"

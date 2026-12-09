@@ -1,6 +1,12 @@
 """
-api.py – Điểm kết nối trung tâm định tuyến REST API (/api/v1) của hệ thống Smart Elderly Care AI.
-Phân nhóm router theo domain nghiệp vụ: admin, auth, camera, doctor và care.
+TỔNG QUAN FILE: api.py (backend/app/api/rest/api.py)
+- Vai trò: Bộ định tuyến trung tâm (Master Router) gom toàn bộ các nhóm API REST dưới tiền tố `/api/v1`
+  của hệ thống Smart Elderly Care AI.
+- Ai gọi: Được `app.main` gắn vào ứng dụng FastAPI ngay khi khởi động server.
+- Cấu trúc nhóm route:
+  1. Camera & Lưu trữ Video (`/camera`, `/camera/archive`).
+  2. Cổng Quản trị Web Admin (`/users`, `/security`, `/system`, `/admin/*`).
+  3. Xác thực, Bác sĩ & Chăm sóc Gia đình (`/auth`, `/houses`, `/devices`, `/vitals`, `/incidents`, `/doctor`, `/chatbot`,...).
 """
 
 from fastapi import APIRouter

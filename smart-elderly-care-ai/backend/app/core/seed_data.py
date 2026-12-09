@@ -1,14 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-seed_data.py – Khởi tạo tài khoản Quản trị & Tiện ích dọn dẹp dữ liệu ảo (Zero Fake Data).
-Vị trí: backend/app/core/seed_data.py
-
-Chính sách dữ liệu:
-- Zero Fake Data: Tuyệt đối không tạo thiết bị ảo, không gán pin/online giả lập, không tạo hồ sơ bệnh án mẫu.
-- Chỉ khởi tạo tài khoản Quản trị tối thiểu (System Admin) và Căn nhà ban đầu nếu chưa tồn tại.
-- Hỗ trợ cờ dòng lệnh:
-    python -m app.core.seed_data --clean   : Xóa sạch toàn bộ thiết bị ảo và dữ liệu giả lập trong Database.
-    python -m app.core.seed_data          : Nạp tài khoản quản trị và căn nhà cơ bản sạch.
+TỔNG QUAN FILE: seed_data.py (core)
+- Vai trò: Script CLI & hàm async khởi tạo tài khoản nền tảng tối thiểu (System Admin và User mặc định) theo chính sách Zero Fake Data, đồng thời hỗ trợ xóa sạch dữ liệu ảo (`--clean`).
+- Ai gọi / Nơi sử dụng: Chạy qua CLI (`python -m app.core.seed_data [--clean]`) hoặc khi thiết lập DB mới.
+- Luồng dữ liệu: Đọc/ghi qua `AsyncSessionFactory` -> tạo tài khoản admin `+84900000000`, user mẫu & căn nhà cơ bản nếu chưa tồn tại (`seed_master_data`), hoặc xóa toàn bộ bảng dữ liệu giả (`clean_mock_data`).
 """
 
 from __future__ import annotations
@@ -166,8 +161,8 @@ async def clean_mock_data() -> None:
             raise
 
 
-# Hàm CLI khởi tạo dữ liệu quản trị gốc hoặc dọn sạch dữ liệu ảo.
 def main() -> None:
+    """Điểm vào CLI phân tích cờ `--clean` để dọn dữ liệu ảo hoặc chạy `seed_master_data`."""
     parser = argparse.ArgumentParser(description="Quản lý dữ liệu Master / Dọn dẹp dữ liệu ảo SECA")
     parser.add_argument(
         "--clean",

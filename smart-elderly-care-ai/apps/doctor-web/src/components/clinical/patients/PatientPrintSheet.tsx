@@ -1,5 +1,9 @@
-// Phiếu tóm tắt hồ sơ bệnh án dành riêng cho bản in.
-// Ẩn trên màn hình; khi in, CSS @media print (index.css) chỉ hiện #patient-print-root và ẩn toàn bộ giao diện.
+/**
+ * TỔNG QUAN FILE: PatientPrintSheet.tsx (apps/doctor-web/src/components/clinical/patients)
+ * - Vai trò: Mẫu phiếu tóm tắt hồ sơ bệnh án tối ưu cho chế độ in trình duyệt (`@media print` qua `#patient-print-root` render bằng `createPortal`).
+ * - Ai gọi / Nơi sử dụng: Ngăn kéo chi tiết bệnh nhân (`PatientDetailDrawer`) trong `doctor-web`.
+ * - Luồng dữ liệu: Đọc thông tin bác sĩ từ `useDoctorAuthStore`, kết hợp chi tiết bệnh nhân, đơn thuốc hiện hành và tối đa 5 lịch khám sắp tới để render trang in A4.
+ */
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { DoctorPatientDetail, PrescriptionItem, AppointmentItem } from '../../../types';
@@ -11,26 +15,34 @@ import {
   isPrescriptionActive,
 } from '../prescriptions/prescriptionHelpers';
 
+/** Props đầu vào cho phiếu in tóm tắt bệnh án `PatientPrintSheet`. */
 interface PatientPrintSheetProps {
+  /** Hồ sơ bệnh nhân chi tiết cần in. */
   patientDetail: DoctorPatientDetail;
+  /** Mã hồ sơ y tế (MR code). */
   mrCode: string;
+  /** Nhóm máu hiển thị. */
   bloodType: string;
+  /** Chỉ số BMI đã tính sẵn. */
   bmi: string;
+  /** Số điện thoại liên hệ khẩn cấp của gia đình (tùy chọn). */
   emergencyPhone?: string;
+  /** Danh sách đơn thuốc của bệnh nhân. */
   prescriptions: PrescriptionItem[];
+  /** Danh sách lịch hẹn khám dùng để lọc các lịch sắp tới. */
   appointments: AppointmentItem[];
 }
 
 const EMPTY = 'Chưa ghi nhận';
 
-// Hàm định dạng chuỗi ngày ISO sang định dạng ngày tiếng Việt hoặc trả dấu gạch ngang.
+/** Định dạng chuỗi ngày ISO sang `DD/MM/YYYY` chuẩn Việt Nam hoặc `'—'` nếu rỗng/lỗi. */
 const fmtDate = (iso?: string) => {
   if (!iso) return '—';
   const d = new Date(iso);
   return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('vi-VN');
 };
 
-// Hàm định dạng chuỗi thời gian ISO sang giờ phút và ngày theo chuẩn tiếng Việt.
+/** Định dạng chuỗi ngày giờ ISO sang `HH:mm DD/MM/YYYY` hoặc `'—'`. */
 const fmtDateTime = (iso?: string) => {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -46,7 +58,7 @@ const VISIT_TYPE_LABEL: Record<string, string> = {
   TELEHEALTH: 'Khám từ xa',
 };
 
-// Thành phần khối mục có tiêu đề gạch chân dùng cho biểu mẫu in hồ sơ bệnh nhân.
+/** Khối mục có tiêu đề gạch chân dùng để chia phần trên phiếu in bệnh án. */
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <section className="mt-4 break-inside-avoid">
     <h2 className="mb-1.5 border-b border-black pb-0.5 text-[11pt] font-bold uppercase">{title}</h2>
@@ -54,7 +66,7 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
   </section>
 );
 
-// Thành phần hiển thị một dòng nhãn và giá trị căn cột trong phiếu in bệnh án.
+/** Dòng nhãn-giá trị hai cột dùng trong bảng thông tin hành chính phiếu in. */
 const Row: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, value }) => (
   <div className="flex gap-2 py-0.5">
     <span className="w-40 shrink-0 text-gray-700">{label}:</span>
@@ -62,7 +74,11 @@ const Row: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, valu
   </div>
 );
 
-// Mẫu phiếu in tổng hợp thông tin bệnh án, đơn thuốc và lịch khám sắp tới.
+/**
+ * Component render phiếu tóm tắt bệnh án vào `#patient-print-root` (ẩn khi xem web, chỉ hiện khi in).
+ *
+ * @param props - Hồ sơ bệnh nhân, mã bệnh án, chỉ số, đơn thuốc và lịch khám sắp tới.
+ */
 export const PatientPrintSheet: React.FC<PatientPrintSheetProps> = ({
   patientDetail: p,
   mrCode,

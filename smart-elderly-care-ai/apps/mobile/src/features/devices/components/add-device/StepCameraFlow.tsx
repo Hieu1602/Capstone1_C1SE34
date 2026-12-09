@@ -1,20 +1,34 @@
-// Component điều hướng bước chọn dòng camera và hướng dẫn chuẩn bị nguồn, reset, kết nối Wi-Fi.
+/**
+ * TỔNG QUAN FILE: StepCameraFlow.tsx (apps/mobile/src/features/devices/components/add-device)
+ * - Vai trò: Điều hướng các bước chọn dòng camera (IP RTSP ONVIF hoặc `SECA_001` SoftAP) và màn hình hướng dẫn kiểm tra nguồn, Wi-Fi, reset.
+ * - Ai gọi / Nơi sử dụng: Màn hình Thêm thiết bị (`AddDeviceScreen`) trong feature `devices` của `apps/mobile`.
+ * - Luồng dữ liệu: Render theo `currentStep` (`FlowStep`) và phát callback tương ứng về màn hình điều phối.
+ */
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { FlowStep } from './types';
 
+/** Props đầu vào cho luồng thiết lập camera `StepCameraFlow`. */
 interface StepCameraFlowProps {
+  /** Bước hiện tại trong quy trình thêm thiết bị. */
   currentStep: FlowStep;
+  /** StyleSheet truyền từ màn hình cha. */
   styles: any;
+  /** Callback chọn dòng/giao thức camera. */
   onSelectCameraModel: (model: string) => void;
+  /** Callback đi tới bước hướng dẫn kết nối Wi-Fi. */
   onGoToWifiGuide: () => void;
+  /** Callback xác nhận camera đã kết nối Wi-Fi để sang bước tìm kiếm. */
   onPressAlreadyConnected: () => void;
+  /** Callback mở hướng dẫn reset camera về mặc định. */
   onOpenResetGuide: () => void;
 }
 
-// Component hướng dẫn chọn mẫu camera và thiết lập kết nối Wi-Fi ban đầu.
+/**
+ * Hiển thị bước chọn dòng camera và các hướng dẫn chuẩn bị nguồn/Wi-Fi khi ghép nối thiết bị.
+ */
 export const StepCameraFlow: React.FC<StepCameraFlowProps> = ({
   currentStep,
   styles,

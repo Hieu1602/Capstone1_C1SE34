@@ -1,11 +1,9 @@
 """
-camera_speaker.py – Dịch vụ tổng hợp giọng nói tiếng Việt (TTS) & phát qua loa camera (go2rtc / Tapo).
-
-Tính năng:
-- Chuyển văn bản tiếng Việt sang MP3 (Google Translate TTS qua httpx, không cần thư viện ngoài).
-- Tạo câu nhắc nhở tiếng Việt tự nhiên, ấm áp theo buổi trong ngày và danh xưng người cao tuổi.
-- Gửi audio tới dịch vụ tapo-camera -> go2rtc (tapo-audio) để phát ra loa camera Tapo.
-- Tôn trọng chế độ riêng tư (is_sleep) và cấu hình loa 2 chiều (has_two_way_audio).
+TỔNG QUAN FILE: camera_speaker.py (backend/app/services/camera_speaker.py)
+- Vai trò: Dịch vụ tạo câu nhắc nhở tiếng Việt tự nhiên (uống thuốc, uống nước, lịch khám bác sĩ),
+  tổng hợp giọng nói MP3 (TTS) và gửi âm thanh tới dịch vụ Tapo Camera / go2rtc để phát ra loa tại nhà.
+- Ai gọi: Scheduler nhắc lịch khám/nhắc uống thuốc (`voice_reminder_scheduler_service`) và các endpoint nhắc nhở.
+- Quy tắc an toàn: Tôn trọng chế độ riêng tư (`is_sleep`) và kiểm tra loa 2 chiều (`has_two_way_audio`) của camera.
 """
 
 from __future__ import annotations
@@ -42,7 +40,13 @@ _TTS_CACHE_MAX = 64
 # ---------------------------------------------------------------------------
 
 def _split_tts_chunks(text: str, max_len: int = 180) -> list[str]:
-    """Tách văn bản tiếng Việt thành các đoạn <= max_len ký tự theo dấu câu."""
+    """
+    Tách đoạn văn bản tiếng Việt dài thành các đoạn nhỏ tối đa `max_len` ký tự (ưu tiên ngắt theo dấu câu) để gọi TTS.
+
+    - text: Chuỗi văn bản cần đọc.
+    - max_len: Độ dài tối đa mỗi đoạn (mặc định 180 ký tự).
+    Trả về: Danh sách các đoạn văn bản ngắn.
+    """
     cleaned = re.sub(r"\s+", " ", text).strip()
     if not cleaned:
         return []
@@ -117,7 +121,16 @@ def build_medication_reminder_text(
     is_repeat: bool = False,
     hour: Optional[int] = None,
 ) -> str:
-    """Gom các thuốc cùng cữ giờ thành một câu nhắc nhở tiếng Việt tự nhiên."""
+    """
+    Ghép danh sách các thuốc cùng cữ giờ thành một câu nhắc nhở tiếng Việt thân thiện để phát ra loa.
+
+    - medications: Danh sách dict thông tin thuốc (`name`, `dose`, `instructions`).
+    - time_hhmm: Khung giờ uống thuốc dạng `'HH:MM'`.
+    - patient_name, gender: Tên và giới tính để xưng hô `'cụ ông'` / `'cụ bà'`.
+    - is_repeat: Đặt `True` nếu là lần nhắc lại nhẹ khi cụ chưa xác nhận đã uống.
+    - hour: Giờ dùng để chọn lời chào buổi (sáng/trưa/chiều/tối).
+    Trả về: Chuỗi lời nhắc tiếng Việt hoàn chỉnh.
+    """
     salutation = build_elderly_salutation(patient_name, gender)
     spoken_time = format_vn_time_spoken(time_hhmm)
 
@@ -193,7 +206,12 @@ def build_appointment_reminder_text(
 # ---------------------------------------------------------------------------
 
 async def synthesize_vietnamese_tts(text: str) -> bytes:
-    """Tổng hợp giọng nói tiếng Việt (MP3) qua Google Translate TTS."""
+    """
+    Tổng hợp chuỗi tiếng Việt thành dữ liệu âm thanh MP3 (kèm cache LRU 64 mục trong RAM).
+
+    - text: Nội dung tiếng Việt cần đọc thành giọng nói.
+    Trả về: Dữ liệu nhị phân `bytes` của tệp MP3; ném `ValueError` nếu nội dung rỗng.
+    """
     chunks = _split_tts_chunks(text)
     # Báo lỗi ValueError sớm nếu văn bản nhắc nhở rỗng để tránh gọi Google TTS và lưu cache rác.
     if not chunks:

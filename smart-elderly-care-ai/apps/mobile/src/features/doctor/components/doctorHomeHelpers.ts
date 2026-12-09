@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Bộ hàm tiện ích hỗ trợ Trang chủ Bác sĩ: bọc timeout API (`withTimeout`), kiểm tra bệnh nhân
+ * trực tuyến (`isPatientOnline`), định dạng giờ/địa chỉ và tính điểm an toàn sức khỏe (`getSafetyScore`).
+ */
 // Tập hợp hàm tiện ích cho trang chủ bác sĩ gồm timeout API, kiểm tra trực tuyến và tính điểm an toàn.
 import { PatientCardData } from './types';
 

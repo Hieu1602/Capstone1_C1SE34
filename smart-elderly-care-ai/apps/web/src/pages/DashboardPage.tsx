@@ -1,4 +1,11 @@
-// Trang tổng quan hiển thị KPI hệ thống, biểu đồ sinh hiệu đa khung thời gian và trạng thái thiết bị thực.
+/**
+ * TỔNG QUAN FILE: DashboardPage.tsx (apps/web/src/pages/DashboardPage.tsx)
+ * - Vai trò: Trang Tổng quan (Dashboard) của Cổng Quản trị Hệ thống (Web Admin), hiển thị các thẻ KPI tổng hợp
+ *   (người dùng, thiết bị IoT online, cảnh báo hôm nay, độ trễ API), biểu đồ sinh hiệu đa khung thời gian và trạng thái thiết bị.
+ * - Nơi sử dụng: Route mặc định `/` của `apps/web`.
+ * - Luồng dữ liệu: Tải song song dữ liệu qua `Promise.all` -> lắng nghe sự cố mới qua `adminWebSocket`
+ *   -> polling sinh hiệu 3 giây/lần khi ở chế độ `live` -> tính toán `stats` & `telemetryData` bằng `useMemo`.
+ */
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -25,7 +32,11 @@ import {
 import { TelemetryChartCard } from '../components/dashboard/TelemetryChartCard';
 import { DeviceStatusPanel } from '../components/dashboard/DeviceStatusPanel';
 
-// Trang tổng quan hiển thị thiết bị, người dùng, sự cố và chỉ số
+/**
+ * Trang tổng quan quản trị hệ thống hiển thị KPI thiết bị IoT, tài khoản, cảnh báo y tế và biểu đồ sinh hiệu trực tiếp.
+ *
+ * @returns Giao diện Dashboard chính của cổng Web Admin.
+ */
 export const DashboardPage: React.FC = () => {
   const { isDark } = useThemeStore();
   const [devices, setDevices] = useState<Device[]>([]);
@@ -46,7 +57,11 @@ export const DashboardPage: React.FC = () => {
   });
   const [loading, setLoading] = useState(true);
 
-  // Bật tắt chỉ số trên biểu đồ sinh hiệu nhưng luôn giữ lại tối thiểu một đường dữ liệu đang hiển thị.
+  /**
+   * Bật hoặc tắt hiển thị một chỉ số trên biểu đồ sinh hiệu (luôn giữ lại ít nhất 1 đường để biểu đồ không trống).
+   *
+   * @param key Mã chỉ số cần bật/tắt (`heartRate`, `spo2`, `bloodPressure`, `fallRisk`, `temperature`).
+   */
   const toggleMetric = (key: MetricKey) => {
     setActiveMetrics((prev) => {
       const activeCount = Object.values(prev).filter(Boolean).length;
@@ -117,11 +132,13 @@ export const DashboardPage: React.FC = () => {
     }
   }, [timeRange]);
 
+  // Chuẩn hóa chuỗi telemetry nhịp tim/SpO2 theo khung giờ hoặc tổng hợp theo ngày
   const telemetryData = useMemo(
     () => buildTelemetryData(rawVitals, timeRange, dailySummary),
     [rawVitals, timeRange, dailySummary]
   );
 
+  // Tính toán bộ chỉ số KPI tổng quan về thiết bị, tài khoản và sự cố trong ngày cho Admin Dashboard
   const stats = useMemo(() => {
     const onlineDevs = devices.filter((d) => d.is_online).length;
     const docCount = users.filter((u) => u.role === 'doctor').length;

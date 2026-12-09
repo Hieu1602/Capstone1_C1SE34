@@ -1,5 +1,8 @@
 """
-vital.py – Pydantic Schemas cho Vital Signs endpoints.
+TỔNG QUAN FILE: vital.py (schemas)
+- Vai trò: Định nghĩa Pydantic DTO cho dữ liệu chỉ số sinh hiệu (`VitalOut`, `VitalCreate`, `VitalCurrentOut`, `VitalStats`).
+- Ai gọi / Nơi sử dụng: Các endpoint `/vitals/*`, `vitals_ws.py`, `mqtt_handlers.py`, `vital_state_machine.py`.
+- Luồng dữ liệu: Tiếp nhận payload từ Smartband/Camera/Edge Hub -> trả về danh sách lịch sử (`VitalOut`), trạng thái tức thời (`VitalCurrentOut`) và thống kê min/max/avg (`VitalStats`).
 """
 
 import uuid
@@ -9,8 +12,8 @@ from typing import Optional
 from pydantic import BaseModel
 
 
-# Schema đầu ra chứa các chỉ số sinh hiệu đã ghi nhận của thiết bị.
 class VitalOut(BaseModel):
+    """Schema đầu ra biểu diễn một bản ghi chỉ số sinh hiệu theo thời gian."""
     id: uuid.UUID
     time: datetime
     device_id: uuid.UUID
@@ -22,16 +25,16 @@ class VitalOut(BaseModel):
     person_count: Optional[int] = None
     fall_detected: Optional[bool] = None
 
-    # Thuộc tính trả về thời gian ghi nhận chỉ số sinh hiệu từ trường time.
     @property
     def recorded_at(self) -> datetime:
+        """Bí danh tương thích ngược trả về mốc thời gian ghi nhận `self.time`."""
         return self.time
 
     model_config = {"from_attributes": True}
 
 
-# Schema đầu vào để tạo mới bản ghi chỉ số sinh hiệu và té ngã.
 class VitalCreate(BaseModel):
+    """Schema đầu vào cho phép tạo bản ghi sinh hiệu và nhận thêm các trường phụ mở rộng từ cảm biến."""
     device_id: Optional[str] = None
     time: Optional[datetime] = None
     heart_rate: Optional[int] = None
@@ -53,8 +56,8 @@ class VitalCreate(BaseModel):
     model_config = {"extra": "allow"}
 
 
-# Schema biểu diễn các chỉ số sinh hiệu và trạng thái té ngã hiện tại.
 class VitalCurrentOut(BaseModel):
+    """Schema biểu diễn trạng thái sinh hiệu tức thời, kết nối thiết bị, gia tốc và bước chân hiện tại."""
     heart_rate: Optional[int] = None
     spo2: Optional[int] = None
     bp_systolic: Optional[int] = None
@@ -83,8 +86,8 @@ class VitalCurrentOut(BaseModel):
     raw_payload: Optional[dict] = None
 
 
-# Schema thống kê giá trị tối thiểu, tối đa, trung bình sinh hiệu và té ngã.
 class VitalStats(BaseModel):
+    """Schema thống kê giá trị nhỏ nhất, lớn nhất, trung bình sinh hiệu và số lần té ngã trong kỳ."""
     device_id: uuid.UUID
     period_hours: int
     heart_rate_min: Optional[float] = None

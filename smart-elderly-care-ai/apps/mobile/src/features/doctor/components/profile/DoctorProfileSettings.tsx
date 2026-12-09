@@ -1,4 +1,9 @@
-// Màn hình cài đặt hồ sơ bác sĩ quản lý thông báo, thiết bị đăng nhập, giao diện tối và chính sách bảo mật.
+/**
+ * TỔNG QUAN FILE: DoctorProfileSettings.tsx (features/doctor/components/profile)
+ * - Vai trò: Hiển thị và xử lý khu vực cài đặt hệ thống trong hồ sơ bác sĩ (thông báo, thiết bị đăng nhập, giao diện tối, chính sách và đăng xuất).
+ * - Nơi sử dụng: DoctorProfileScreen.
+ * - Luồng dữ liệu: Đọc cấu hình thông báo từ AsyncStorage và danh sách phiên đăng nhập từ `usersApi` -> cập nhật switch/dialog -> đồng bộ lại AsyncStorage hoặc kích hoạt callback đổi theme/mật khẩu/đăng xuất.
+ */
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TouchableOpacity, Switch, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,11 +12,13 @@ import { usersApi } from '../../../../services/api';
 import { doctorProfileStyles as styles, ThemeProps } from './doctorProfile.styles';
 import { DialogShell } from './DoctorProfileShells';
 
-// Thành phần cài đặt hệ thống trong hồ sơ bác sĩ (thông báo, bảo mật, thiết bị, giao diện tối)
-/** Props đầu vào cho phần cài đặt hồ sơ bác sĩ. */
+/** Props đầu vào cho khu vực cài đặt hồ sơ bác sĩ. */
 export interface DoctorProfileSettingsProps extends ThemeProps {
+  /** Callback đảo trạng thái giao diện sáng/tối. */
   toggleTheme: () => void;
+  /** Callback mở modal đổi mật khẩu tài khoản bác sĩ. */
   onOpenPasswordModal: () => void;
+  /** Callback mở hộp thoại xác nhận đăng xuất. */
   onOpenLogoutModal: () => void;
 }
 
@@ -31,7 +38,9 @@ const COMPLIANCE_SECTIONS = [
   },
 ];
 
-/** Khu vực cài đặt hệ thống của bác sĩ bao gồm quản lý thiết bị, thông báo, chính sách và đăng xuất. */
+/**
+ * Component cài đặt hệ thống của bác sĩ: bật/tắt thông báo cảnh báo, xem thiết bị đăng nhập, đổi giao diện tối và mở khóa/đăng xuất.
+ */
 export const DoctorProfileSettings: React.FC<DoctorProfileSettingsProps> = ({
   isDarkMode,
   toggleTheme,
@@ -62,22 +71,32 @@ export const DoctorProfileSettings: React.FC<DoctorProfileSettingsProps> = ({
       .catch(() => {});
   }, []);
 
-  // Cập nhật state và lưu cấu hình nhận thông báo khẩn cấp của bác sĩ xuống bộ nhớ cục bộ AsyncStorage.
+  /**
+   * Cập nhật tùy chọn nhận thông báo khẩn cấp và lưu xuống AsyncStorage.
+   * @param val Trạng thái bật (`true`) hoặc tắt (`false`).
+   */
   const handleToggleEmergency = (val: boolean) => {
     setNotifyEmergency(val);
     AsyncStorage.setItem('@doctor_notify_emergency', String(val)).catch(() => {});
   };
-  // Cập nhật state và lưu tùy chọn bật tắt cảnh báo phát hiện té ngã xuống bộ nhớ máy AsyncStorage.
+  /**
+   * Cập nhật tùy chọn nhận cảnh báo phát hiện té ngã và lưu xuống AsyncStorage.
+   * @param val Trạng thái bật (`true`) hoặc tắt (`false`).
+   */
   const handleToggleFallAlert = (val: boolean) => {
     setNotifyFallAlert(val);
     AsyncStorage.setItem('@doctor_notify_fall_alert', String(val)).catch(() => {});
   };
-  // Cập nhật state và lưu tùy chọn nhận thông báo nhắc lịch khám xuống bộ nhớ cục bộ AsyncStorage.
+  /**
+   * Cập nhật tùy chọn nhận nhắc lịch khám và lưu xuống AsyncStorage.
+   * @param val Trạng thái bật (`true`) hoặc tắt (`false`).
+   */
   const handleToggleAppt = (val: boolean) => {
     setNotifyAppt(val);
     AsyncStorage.setItem('@doctor_notify_appt', String(val)).catch(() => {});
   };
 
+  /** Tải danh sách thiết bị đang đăng nhập tài khoản bác sĩ từ API quản lý phiên. */
   const loadTerminals = useCallback(async () => {
     // Gọi API lấy danh sách thiết bị đang đăng nhập và âm thầm bỏ qua lỗi mạng để không gián đoạn cài đặt.
     try {

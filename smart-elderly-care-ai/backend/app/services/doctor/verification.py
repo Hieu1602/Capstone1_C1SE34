@@ -1,11 +1,8 @@
 """
-verification.py – Service tự động xác minh Chứng chỉ hành nghề (CCHN) Bác sĩ.
-Nguồn tra cứu trực tiếp: Cổng thông tin công khai Sở Y tế TP.HCM (https://tracuu.medinet.org.vn/chungchihanhnghey)
-Quy tắc xác minh:
-  - Tra cứu trực tiếp theo thời gian thực trên CSDL Cổng Sở Y tế TP.HCM.
-  - Kiểm tra trạng thái hành nghề (đảm bảo 'Hoạt động', không bị đình chỉ, thu hồi, tước giấy phép).
-  - Trích xuất thông tin người cấp phép, nơi cấp và phạm vi chuyên môn để hiển thị chứng thực.
-  - Không ép buộc khớp họ tên người đăng ký với người sở hữu CCHN.
+TỔNG QUAN FILE: verification.py (services/doctor)
+- Vai trò: Dịch vụ xác minh Chứng chỉ hành nghề (CCHN) bác sĩ trực tiếp theo thời gian thực qua Cổng thông tin Sở Y tế TP.HCM (Medinet).
+- Ai gọi / Nơi sử dụng: Luồng đăng ký tài khoản Bác sĩ (`auth.py` hoặc endpoint xác minh CCHN).
+- Luồng dữ liệu: Nhận `cchn_number` (và `full_name`) -> gửi request POST tra cứu tới Medinet -> phân tích HTML bằng BeautifulSoup để kiểm tra trạng thái hoạt động, người cấp và phạm vi chuyên môn.
 """
 
 import logging
@@ -20,10 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 def normalize_vietnamese_name(text: str) -> str:
-    """
-    Chuẩn hóa chuỗi họ tên để so sánh không phân biệt chữ hoa, chữ thường,
-    loại bỏ tiền tố chức danh (BS, Bác sĩ, Dr, ThS, TS) và khoảng trắng thừa.
-    """
+    """Chuẩn hóa họ tên tiếng Việt về chữ thường Unicode NFC và loại bỏ tiền tố chức danh (`BS`, `ThS`, `TS`, `Dr`...) để đối chiếu."""
     if not text:
         return ""
     cleaned = normalize("NFC", text.strip().lower())
@@ -40,7 +34,7 @@ def normalize_vietnamese_name(text: str) -> str:
 
 
 def is_name_matched(name_a: str, name_b: str) -> bool:
-    """Kiểm tra độ trùng khớp giữa hai họ tên."""
+    """Kiểm tra hai họ tên đã chuẩn hóa có trùng khớp (giống hệt, cùng tập từ đảo thứ tự hoặc chứa nhau) hay không."""
     norm_a = normalize_vietnamese_name(name_a)
     norm_b = normalize_vietnamese_name(name_b)
 
@@ -64,7 +58,7 @@ def is_name_matched(name_a: str, name_b: str) -> bool:
 
 
 def is_license_active(status_text: str) -> bool:
-    """Kiểm tra chứng chỉ hành nghề có đang hoạt động hợp lệ không (không bị đình chỉ/thu hồi)."""
+    """Kiểm tra trạng thái chứng chỉ hành nghề có đang hợp lệ hoạt động hay bị đình chỉ/thu hồi/hết hạn."""
     if not status_text:
         return True
 
@@ -83,12 +77,13 @@ def is_license_active(status_text: str) -> bool:
 
 
 async def verify_doctor_cchn(cchn_number: str, full_name: str = "") -> Dict[str, Any]:
-    """
-    Xác minh Chứng chỉ hành nghề Bác sĩ trực tiếp qua Cổng Sở Y tế TP.HCM (Medinet):
-    1. Gửi truy vấn tra cứu POST tới Cổng https://tracuu.medinet.org.vn/chungchihanhnghey.
-    2. Xác nhận CCHN tồn tại hợp lệ và đang ở trạng thái 'Hoạt động'.
-    3. Trích xuất thông tin người cấp phép, nơi cấp và phạm vi chuyên môn để hiển thị chứng thực.
-    4. Không ép buộc khớp tên đăng ký.
+    """Tra cứu và xác minh tính hợp lệ của số Chứng chỉ hành nghề `cchn_number` trên Cổng Sở Y tế TP.HCM (Medinet).
+
+    Tham số:
+        cchn_number: Số CCHN bác sĩ cần tra cứu.
+        full_name: Họ tên bác sĩ (dùng đối chiếu tham khảo, không chặn nếu khác tên).
+    Trả về:
+        Dict kết quả chứa `valid` (`bool`), `message`, và thông tin chi tiết trích xuất được từ cổng tra cứu.
     """
     clean_cchn = (cchn_number or "").strip()
     clean_name = (full_name or "").strip()

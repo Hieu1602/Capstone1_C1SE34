@@ -1,6 +1,9 @@
-// ==============================================================================
-// ProfileHelpAccordion – Mục thu gọn/mở rộng "Trợ giúp và hỗ trợ" trong Menu
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileHelpAccordion.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Khối accordion thu gọn/mở rộng "Trợ giúp và hỗ trợ" cung cấp lối tắt Gọi cấp cứu 115, Tổng đài CSKH 24/7 và Hướng dẫn sử dụng.
+ * - Ai gọi / Nơi sử dụng: Màn hình Menu / Cá nhân (`ProfileScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Nhận `isExpanded`, `onToggle` và 3 callback hành động (`onCallEmergency`, `onOpenSupport`, `onNavigateAppInfo`).
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';

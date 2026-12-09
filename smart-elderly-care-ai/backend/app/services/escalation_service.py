@@ -1,15 +1,12 @@
 """
-escalation_service.py – Dịch vụ Leo thang Khẩn cấp Tự động (Auto-Escalation SOS v2).
-
-Quy chuẩn vận hành theo Escalation Redesign:
-- Bước 1 (0s - 15s): Chờ người nhà hoặc người tại chỗ xác nhận hỗ trợ (WAITING).
-- Bước 2 (Sau 15s): Hết thời gian chờ, thực hiện RECHECK lâm sàng dữ liệu sinh hiệu 45s gần nhất:
-  + Nếu là TÉ NGÃ: Bắt buộc gọi (Không thể hủy bằng sinh hiệu).
-  + Nếu MẤT TÍN HIỆU / RƠI VÒNG: Coi là tình huống bất tỉnh -> Bắt buộc gọi.
-  + Nếu ĐÃ TỰ HỒI PHỤC ỔN ĐỊNH: Chuyển sang STOOD_DOWN, hủy tự động gọi, lưu theo dõi 5 phút.
-  + Nếu VẪN NGUY HIỂM / VÙNG XÁM: Tự động kích hoạt gọi tới số người nhà: 0898230852.
-- Bước 3 (Tái phát trong 5 phút): Nếu sự cố tái phát trong vòng 5 phút sau STOOD_DOWN,
-  lập tức leo thang gọi điện ngay (delay = 0s).
+TỔNG QUAN FILE: escalation_service.py (backend/app/services/escalation_service.py)
+- Vai trò: Dịch vụ Leo thang Khẩn cấp Tự động (Auto-Escalation SOS v2) khi xảy ra sự cố nguy kịch hoặc té ngã.
+- Ai gọi: Bộ xử lý MQTT cảnh báo (`mqtt_handlers.py`) ngay sau khi tạo bản ghi `Incident` mức cao/nguy kịch.
+- Quy trình 3 bước theo thiết kế lâm sàng:
+  1. Chờ trong cửa sổ quy định (45s mặc định; 60s/90s cho té ngã `HIGH` hoặc 0s nếu tái phát trong 5 phút).
+  2. Chạy `recheck_vitals_recovery`: kiểm tra sinh hiệu 45s gần nhất hoặc dữ liệu đồng hồ đối chiếu.
+     - Té ngã `CRITICAL` hoặc mất tín hiệu -> bắt buộc gọi Cloud VoIP (`place_cloud_emergency_call`) + bắn WebSocket.
+     - Tự hồi phục ổn định -> chuyển sang `STOOD_DOWN`, hủy gọi và ghi nhận theo dõi 5 phút.
 """
 
 import asyncio
@@ -33,7 +30,12 @@ HIGH_FALL_ESCALATION_DELAY_SECONDS = int(os.environ.get("HIGH_FALL_ESCALATION_DE
 
 
 def get_fall_escalation_delay(incident) -> int:
-    """Trả 45s cho té ngã CRITICAL; 60s (có va đập IMPACT) hoặc 90s cho té ngã HIGH."""
+    """
+    Tính số giây chờ trước khi kiểm tra lại (recheck) cho sự cố té ngã.
+
+    - incident: Bản ghi sự cố `Incident` cần tính thời gian chờ.
+    Trả về: `45`s cho té ngã `CRITICAL`; `60`s (có tiếng va đập `IMPACT`) hoặc `90`s cho té ngã `HIGH`.
+    """
     if incident.alert_type not in ("FALL_DETECTED", "AI_FALL_DETECTED") or incident.alert_level == "CRITICAL":
         return DEFAULT_ESCALATION_DELAY_SECONDS
     # Đọc JSON ghi chú sự cố lấy thời gian chờ recheck từ watch fusion và bỏ qua nếu notes sai định dạng.
@@ -94,13 +96,11 @@ async def broadcast_ws_event(payload: dict) -> None:
 
 async def recheck_vitals_recovery(session, incident) -> tuple[bool, str]:
     """
-    Thực hiện RECHECK lâm sàng trước khi quyết định gọi điện:
-    - Té ngã: Bắt buộc gọi (Không hủy bằng sinh hiệu).
-    - Sinh hiệu: Kiểm tra dữ liệu trong 45s gần nhất.
-      + Mất tín hiệu / thiếu dữ liệu: Coi như nguy kịch -> Gọi.
-      + Vẫn nguy hiểm / vùng xám: Gọi.
-      + Hồi phục ổn định theo đúng vị từ lâm sàng: Hủy gọi -> STOOD_DOWN.
-    Trả về: (is_recovered: bool, reason: str)
+    Kiểm tra lại (Recheck) dữ liệu sinh hiệu 45 giây gần nhất trước khi quyết định có leo thang gọi khẩn cấp hay không.
+
+    - session: Phiên làm việc cơ sở dữ liệu bất đồng bộ.
+    - incident: Sự cố cần đánh giá khả năng tự hồi phục.
+    Trả về: `(True, lý_do)` nếu bệnh nhân đã hồi phục ổn định (hủy gọi -> `STOOD_DOWN`), hoặc `(False, lý_do)` nếu phải gọi khẩn cấp.
     """
     if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED"):
         if incident.alert_level == "CRITICAL":

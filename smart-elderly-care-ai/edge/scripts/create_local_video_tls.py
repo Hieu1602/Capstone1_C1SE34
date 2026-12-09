@@ -1,4 +1,9 @@
-"""Create and verify a local-only certificate; never overwrite an existing key."""
+"""
+TỔNG QUAN FILE: create_local_video_tls.py (edge/scripts)
+- Vai trò: Script tiện ích tạo cặp chứng chỉ/khóa TLS tự ký cục bộ (chỉ tạo nếu chưa tồn tại, tuyệt đối không ghi đè khóa cũ) và tự kiểm tra bắt tay TLS trong bộ nhớ.
+- Ai gọi / Nơi sử dụng: Chạy thủ công khi thiết lập dịch vụ metadata video cục bộ (`edge/.local/video-tls`).
+- Luồng dữ liệu: Sinh khóa RSA 2048-bit & chứng chỉ X.509 SAN `video-metadata` (hạn 365 ngày) -> thử handshake `ssl.MemoryBIO` hai chiều để xác minh hợp lệ.
+"""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import ssl
@@ -9,8 +14,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 
-# Tạo chứng chỉ TLS tự ký cục bộ nếu thiếu và kiểm tra bắt tay TLS.
 def main():
+    """Tạo cặp `certificate.pem`/`private-key.pem` cục bộ nếu chưa có và chạy self-check bắt tay TLS hai chiều."""
     directory = Path(__file__).resolve().parents[2] / ".local" / "video-tls"
     directory.mkdir(parents=True, exist_ok=True)
     certificate, private_key = directory / "certificate.pem", directory / "private-key.pem"
@@ -28,7 +33,7 @@ def main():
                 .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
                 .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False,
                     key_encipherment=True, data_encipherment=False, key_agreement=False,
-                    key_cert_sign=True, crl_sign=True, encipher_only=None, decipher_only=None), critical=True)
+                    key_cert_sign=True, crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
                 .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
                 .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
                 .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(key.public_key()), critical=False)

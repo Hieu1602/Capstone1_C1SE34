@@ -1,10 +1,9 @@
-// ============================================================================
-// BỘ QUY TẮC XÁC THỰC HỌ VÀ TÊN (FULL NAME VALIDATION)
-// - Chỉ cho phép chữ cái tiếng Việt và khoảng trắng (không cho số, ký tự đặc biệt)
-// - Bắt buộc phải có cả Họ và Tên (tối thiểu 2 từ tách biệt bởi khoảng trắng)
-// - Độ dài từ 4 đến 50 ký tự
-// - Chặn ký tự vô nghĩa lặp lại và danh sách từ ngữ thô tục / không phù hợp
-// ============================================================================
+/**
+ * TỔNG QUAN FILE: nameValidation.ts (apps/mobile/src/features/auth/utils)
+ * - Vai trò: Bộ quy tắc làm sạch (`sanitizeNameInput`) và kiểm tra hợp lệ họ tên tiếng Việt (`validateFullName`, từ 4–50 ký tự, ít nhất 2 từ, không số/từ cấm).
+ * - Ai gọi / Nơi sử dụng: `RegisterFormStep`, `RegisterScreen`, `ProfileInfoModal` trên `apps/mobile`.
+ * - Luồng dữ liệu: Hàm thuần túy trả về chuỗi đã lọc ký tự lạ hoặc object `{ isValid, message }`.
+ */
 
 export const VIETNAMESE_NAME_REGEX = /^[\p{L}\s]+$/u;
 

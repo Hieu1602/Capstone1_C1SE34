@@ -1,8 +1,13 @@
-// src/utils/dateFilter.ts
-// Bộ trợ giúp lọc và điều hướng ngày, tuần, tháng cho Đồ thị Sinh hiệu Bác sĩ
+/**
+ * TỔNG QUAN FILE: dateFilter.ts (apps/doctor-web/src/utils)
+ * - Vai trò: Bộ tiện ích chuẩn hóa, định dạng ngày giờ và tính khoảng lọc Ngày / Tuần / Tháng (`DAY`, `WEEK`, `MONTH`) cho biểu đồ sinh hiệu Bác sĩ.
+ * - Ai gọi / Nơi sử dụng: Màn hình chi tiết bệnh nhân, đơn thuốc (`prescriptionHelpers.ts`), thông báo (`navbarNotifications.ts`) và bộ lọc ngày trên `doctor-web`.
+ * - Luồng dữ liệu: Parse linh hoạt chuỗi ngày `YYYY-MM-DD`, ISO hoặc `DD/MM/YYYY` -> tính mốc `startDate`/`endDate`/`titleOverride` qua `computeVitalFilter` và dịch bước tới/lùi qua `stepVitalFilter`.
+ */
 
 export type VitalRangeMode = 'DAY' | 'WEEK' | 'MONTH';
 
+/** Trạng thái bộ lọc khoảng thời gian hiển thị biểu đồ sinh hiệu. */
 export interface VitalFilterState {
   mode: VitalRangeMode;
   selectedDate: string; // YYYY-MM-DD
@@ -20,10 +25,10 @@ export const toLocalYMD = (value?: Date | string | null): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Trả về chuỗi ngày hiện tại theo định dạng YYYY-MM-DD ở múi giờ cục bộ.
+/** Trả về chuỗi ngày hôm nay theo định dạng `YYYY-MM-DD` ở múi giờ cục bộ. */
 export const getTodayYMD = (): string => toLocalYMD(new Date());
 
-// Phân tích chuỗi ngày YYYY-MM-DD hoặc ISO thành đối tượng Date hợp lệ.
+/** Phân tích chuỗi ngày (`YYYY-MM-DD`, ISO 8601 hoặc `DD/MM/YYYY`) thành đối tượng `Date` hợp lệ. */
 export const parseYMD = (s?: string | null): Date => {
   if (!s || typeof s !== 'string') return new Date(NaN);
   const raw = s.trim();
@@ -55,7 +60,7 @@ export const parseYMD = (s?: string | null): Date => {
   return new Date(raw);
 };
 
-// Phân tích linh hoạt chuỗi ngày định dạng YYYY-MM-DD hoặc DD/MM/YYYY thành Date.
+/** Phân tích linh hoạt chuỗi ngày `YYYY-MM-DD` hoặc `DD/MM/YYYY` thành `Date` (mặc định về hôm nay nếu không hợp lệ). */
 export const parseFlexibleDate = (s?: string | null, fallbackYear?: number): Date => {
   const raw = String(s || '').trim();
   const ymd = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -69,7 +74,7 @@ export const parseFlexibleDate = (s?: string | null, fallbackYear?: number): Dat
   return isNaN(parsed.getTime()) ? new Date() : parsed;
 };
 
-// Định dạng đối tượng Date thành chuỗi ngày theo mẫu YYYY-MM-DD.
+/** Định dạng đối tượng `Date` thành chuỗi chuẩn `YYYY-MM-DD`. */
 export const formatYMD = (d: Date): string => {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -77,7 +82,7 @@ export const formatYMD = (d: Date): string => {
   return `${y}-${m}-${day}`;
 };
 
-// Định dạng đối tượng Date thành chuỗi ngày theo mẫu DD/MM/YYYY.
+/** Định dạng đối tượng `Date` thành chuỗi `DD/MM/YYYY` (hoặc `'--/--/----'` nếu không hợp lệ). */
 export const formatDMY = (d: Date): string => {
   if (!d || isNaN(d.getTime())) return '--/--/----';
   const day = String(d.getDate()).padStart(2, '0');
@@ -86,7 +91,7 @@ export const formatDMY = (d: Date): string => {
   return `${day}/${m}/${y}`;
 };
 
-// Định dạng đối tượng Date thành chuỗi ngày tháng ngắn dạng DD/MM.
+/** Định dạng đối tượng `Date` thành ngày tháng ngắn `DD/MM` (hoặc `'--/--'`). */
 export const formatDM = (d: Date): string => {
   if (!d || isNaN(d.getTime())) return '--/--';
   const day = String(d.getDate()).padStart(2, '0');
@@ -106,21 +111,23 @@ const WEEKDAY_LABELS_FULL = [
 
 const WEEKDAY_LABELS_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
-// Định dạng chuỗi ngày thành thứ tiếng Việt đầy đủ kèm ngày DD/MM/YYYY.
+/** Định dạng chuỗi ngày thành tên thứ tiếng Việt đầy đủ kèm `DD/MM/YYYY`. */
 export const formatVietnameseWeekdayDMY = (ymd: string): string => {
   const d = parseFlexibleDate(ymd);
   if (isNaN(d.getTime())) return ymd || '--';
   return `${WEEKDAY_LABELS_FULL[d.getDay()]}, ${formatDMY(d)}`;
 };
 
-// Định dạng chuỗi ngày thành tên thứ viết tắt kèm ngày tháng DD/MM.
+/** Định dạng chuỗi ngày thành tên thứ viết tắt (`T2`–`CN`) kèm `DD/MM`. */
 export const formatShortWeekdayDM = (ymd: string, fallbackYear?: number): string => {
   const d = parseFlexibleDate(ymd, fallbackYear);
   if (isNaN(d.getTime())) return ymd || '--';
   return `${WEEKDAY_LABELS_SHORT[d.getDay()]} ${formatDM(d)}`;
 };
 
-// Tính khoảng ngày lọc và tiêu đề biểu đồ sinh hiệu theo ngày, tuần, tháng.
+/**
+ * Tính khoảng ngày bắt đầu/kết thúc, số ngày và tiêu đề hiển thị cho bộ lọc sinh hiệu từ ngày neo `anchorDateStr` (chặn chọn quá hôm nay).
+ */
 export function computeVitalFilter(
   mode: VitalRangeMode,
   anchorDateStr: string
@@ -189,7 +196,9 @@ export function computeVitalFilter(
   };
 }
 
-// Dịch chuyển bộ lọc sinh hiệu tới hoặc lùi một ngày, tuần hoặc tháng.
+/**
+ * Dịch chuyển bộ lọc sinh hiệu tiến (`+1`) hoặc lùi (`-1`) một ngày, một tuần hoặc một tháng theo chế độ hiện tại.
+ */
 export function stepVitalFilter(
   current: VitalFilterState,
   delta: -1 | 1

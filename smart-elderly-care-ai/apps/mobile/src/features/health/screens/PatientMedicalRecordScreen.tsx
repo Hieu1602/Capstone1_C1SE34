@@ -1,3 +1,17 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: PatientMedicalRecordScreen.tsx (apps/mobile/src/features/health/screens)
+ * ============================================================================
+ * - Vai trò: Màn hình Hồ sơ Bệnh án Điện tử Người cao tuổi (mã hóa AES-256), quản lý trọn vẹn:
+ *   + Thông tin nhân thân, nhóm máu, tự tính BMI và ảnh/đăng ký khuôn mặt AI (Face ID).
+ *   + Nhật ký sinh hiệu theo ngày và điều hướng sang biểu đồ chi tiết (`HealthDetailScreen`).
+ *   + Tiền sử bệnh nền, dị ứng thuốc/thực phẩm, lưu ý dinh dưỡng (chỉnh sửa inline).
+ *   + Thông tin Bác sĩ phụ trách, nút gọi nhanh và modal đặt lịch hẹn khám (`FamilyAppointmentsModal`).
+ *   + Thêm mới hoặc xóa hồ sơ người cao tuổi (kèm chọn năm sinh 1920–1970 bằng `BirthYearPickerModal`).
+ * - Ai gọi / Nơi sử dụng: Điều hướng từ `HealthMedicalRecordLink`, `HomeScreen` hoặc navigator sức khỏe.
+ * - Luồng dữ liệu: Nạp hồ sơ từ `useVitalStore.fetchPatientRecord`, đồng bộ số lượt đo qua `patientApi.getVitals`,
+ *   lắng nghe sự kiện WebSocket `alertsWS` để tự làm mới khi bác sĩ hoặc gia đình cập nhật bệnh án/lịch hẹn.
+ */
 // ==============================================================================
 // TỆP: PatientMedicalRecordScreen.tsx
 // PHÂN HỆ: Màn hình Hồ sơ Bệnh án Điện tử Người cao tuổi (Bảo mật chuẩn AES-256)
@@ -27,18 +41,21 @@ import { HealthDatePickerModal } from '../components/HealthDatePickerModal';
 import { BirthYearPickerModal } from '../components/BirthYearPickerModal';
 import { FamilyAppointmentsModal } from '../../home/components/FamilyAppointmentsModal';
 
-// Trả về chuỗi ngày dạng YYYY-MM-DD lùi lại theo số ngày truyền vào.
+/** Trả về chuỗi ngày `YYYY-MM-DD` lùi lại `days` ngày so với hôm nay (dùng cho lọc nhật ký sinh hiệu). */
 const getDaysAgoStr = (days = 0) => {
   const d = new Date(); d.setDate(d.getDate() - days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Chuyển đổi chuỗi ngày YYYY-MM-DD sang định dạng hiển thị DD/MM/YYYY.
+/** Chuyển đổi chuỗi ngày `YYYY-MM-DD` sang định dạng hiển thị Việt Nam `DD/MM/YYYY`. */
 const formatDisplayDateVN = (ymd: string) => {
   const p = ymd?.split('-'); return p?.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : ymd;
 };
 
-// Tính toán BMI chuẩn y tế: BMI = Cân nặng (kg) / (Chiều cao (m) ^ 2)
+/**
+ * Tính toán chỉ số BMI chuẩn y tế (`BMI = cân nặng / chiều cao^2`) và phân loại 4 ngưỡng thể trạng
+ * kèm mã màu chữ/nền tương ứng (`Gầy` / `Bình thường` / `Thừa cân` / `Béo phì`).
+ */
 const calculateBMIInfo = (hStr: string, wStr: string) => {
   const h = parseFloat(hStr) / 100, w = parseFloat(wStr);
   if (h > 0 && w > 0) {
@@ -53,13 +70,16 @@ const calculateBMIInfo = (hStr: string, wStr: string) => {
   return { bmi: '--', category: 'Chưa tính', color: '#64748B', bg: '#F1F5F9' };
 };
 
-// Tính tuổi hiện tại từ chuỗi năm sinh hợp lệ trong khoảng 1900 đến nay.
+/** Tính tuổi hiện tại từ chuỗi năm sinh (chấp nhận năm trong khoảng 1900..năm hiện tại). */
 const calculateAgeFromYear = (yearStr: string) => {
   const y = parseInt(yearStr, 10), cur = new Date().getFullYear();
   return !isNaN(y) && y >= 1900 && y <= cur ? cur - y : 0;
 };
 
-// Màn hình xem, cập nhật hồ sơ y tế và đăng ký khuôn mặt bệnh nhân.
+/**
+ * Màn hình Hồ sơ Bệnh án Điện tử của người cao tuổi: hiển thị và chỉnh sửa thông tin y tế,
+ * đăng ký khuôn mặt AI, quản lý bệnh nền/dị ứng và đặt lịch khám với bác sĩ phụ trách.
+ */
 export default function PatientMedicalRecordScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
   const {
@@ -73,6 +93,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     createPatient,
     deletePatient,
   } = useVitalStore();
+  // Kiểm tra quyền chỉnh sửa: Admin, Chủ hộ, người được phân quyền quản lý hồ sơ hoặc đang ở vai trò Bác sĩ
   const { userRole, role, permissions, viewRole, userPhone, phone_number } = useAuthStore();
   const ownerPhone = (userPhone || phone_number || '').trim();
   const canEdit = Boolean(
@@ -159,6 +180,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     }
   };
 
+  // Tính sẵn tuổi & BMI xem trước ngay trên modal sửa hồ sơ và modal tạo hồ sơ mới
   const draftAge = calculateAgeFromYear(patientDraft.birthYear);
   const draftBMI = calculateBMIInfo(patientDraft.height, patientDraft.weight);
   const createAge = calculateAgeFromYear(createDraft.birthYear);
@@ -225,6 +247,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     );
   };
 
+  // Tải số lần đo sinh hiệu trong ngày của bệnh nhân
   const loadDayVitals = useCallback(async (pId: string | number, dateStr: string) => {
     // Bắt lỗi gọi patientApi.getVitals khi bệnh nhân chưa có dữ liệu đo trong ngày và đưa bộ đếm số lần đo về 0.
     try {
@@ -239,6 +262,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     setDailyVitalsCount(0);
   }, []);
 
+  // Tự động đồng bộ lại danh sách bệnh nhân, hồ sơ y tế và số lượt đo sinh hiệu mỗi khi màn hình được focus
   useFocusEffect(
     useCallback(() => {
       fetchPatientsList();
@@ -475,6 +499,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
     } catch { Alert.alert('Lỗi', 'Không thể tải ảnh khuôn mặt lên server.'); }
   };
 
+  // Chuẩn hóa bảng màu giao diện theo chế độ Sáng / Tối dùng chung cho các thẻ và modal bên dưới
   const bgScreen = isDarkMode ? '#0B0F19' : '#F8FAFC', bgCard = isDarkMode ? '#1E293B' : '#FFFFFF';
   const bgSubtle = isDarkMode ? '#0F172A' : '#F8FAFC', borderCol = isDarkMode ? '#334155' : '#E2E8F0';
   const textTitle = isDarkMode ? '#F8FAFC' : '#0F172A', textSub = isDarkMode ? '#94A3B8' : '#64748B';

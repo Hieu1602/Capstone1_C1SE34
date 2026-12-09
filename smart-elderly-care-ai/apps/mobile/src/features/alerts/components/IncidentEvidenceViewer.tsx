@@ -1,4 +1,9 @@
-// Component xem bằng chứng sự cố hỗ trợ chuyển đổi giữa ảnh nhận diện AI và video clip trên cả web lẫn native
+/**
+ * TỔNG QUAN FILE: IncidentEvidenceViewer.tsx (features/alerts/components)
+ * - Vai trò: Trình xem bằng chứng sự cố cho phép chuyển đổi giữa tab Ảnh nhận diện AI (YOLO-Pose) và tab Video Clip 5 giây trên cả Web, Expo Go và Native build.
+ * - Nơi sử dụng: Màn hình Chi tiết sự cố (`IncidentDetailScreen.tsx`).
+ * - Luồng dữ liệu: Nhận `incident`, `viewMode`, URL `evidenceImg` & `videoUrl` -> chọn trình phát video phù hợp nền tảng (`<video>` / `react-native-video` / `WebView`) và hiển thị nhãn độ tin cậy AI.
+ */
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
@@ -17,21 +22,29 @@ if (Platform.OS !== 'web' && !isExpoGo) {
   try { Video = require('react-native-video').default; } catch {}
 }
 
-/**
- * Trình xem bằng chứng sự cố hỗ trợ chuyển đổi giữa ảnh nhận diện AI và video clip.
- */
+/** Props đầu vào cho trình xem ảnh và video bằng chứng của một sự cố. */
 interface IncidentEvidenceViewerProps {
+  /** Đối tượng sự cố chứa metadata `confidence` và `device_id`. */
   incident: Incident;
+  /** Chế độ tab đang xem (`'ai_box'` xem ảnh AI hoặc `'video'` xem clip). */
   viewMode: 'ai_box' | 'video';
+  /** Hàm chuyển chế độ xem giữa ảnh AI và video clip. */
   setViewMode: (mode: 'ai_box' | 'video') => void;
+  /** URL ảnh chụp khung hình bằng chứng AI (hoặc `null` nếu không có/lỗi tải). */
   evidenceImg: string | null;
+  /** URL luồng phát video clip 5 giây của sự cố (hoặc `null`). */
   videoUrl: string | null;
+  /** Callback báo lỗi tải ảnh để fallback sang giao diện trống an toàn. */
   onImageError: () => void;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
 }
 
-// Component xem ảnh chụp hoặc video bằng chứng của sự cố cảnh báo
+/**
+ * Component xem bằng chứng hình ảnh AI hoặc video clip trích xuất của sự cố cảnh báo trên Web và Mobile.
+ */
 export const IncidentEvidenceViewer: React.FC<IncidentEvidenceViewerProps> = ({
   incident,
   viewMode,

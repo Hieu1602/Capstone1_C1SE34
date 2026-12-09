@@ -1,24 +1,43 @@
-// Tab liệt kê tài khoản ngủ đông theo mốc 3 tháng, 6 tháng, 1 năm và mở xử lý hàng loạt.
+/**
+ * TỔNG QUAN FILE: DormantAccountsTab.tsx (apps/web/src/components/user-management/DormantAccountsTab.tsx)
+ * - Vai trò: Hiển thị danh sách tài khoản "ngủ đông" (lâu ngày không hoạt động) theo 3 mốc: >3 tháng, >6 tháng, >1 năm,
+ *   và cung cấp các nút thao tác hàng loạt (gửi nhắc nhở, khóa tài khoản, xóa).
+ * - Nơi sử dụng: Trang Quản lý Người dùng trên cổng Web Admin (apps/web).
+ * - Luồng dữ liệu: Người quản trị chọn mốc thời gian -> gọi `onSelectLevel` tải `dormantData` -> chọn thao tác hàng loạt hoặc từng tài khoản.
+ */
 import React from 'react';
 import { Moon, AlertTriangle, Lock, Trash2, RefreshCw } from 'lucide-react';
 import { User } from '../../types';
 
+/** Props đầu vào cho tab quản lý tài khoản ngủ đông. */
 export interface DormantAccountsTabProps {
+  /** Mốc thời gian không hoạt động đang được chọn (`3m`, `6m`, `1y`). */
   dormantLevel: '3m' | '6m' | '1y';
+  /** Dữ liệu kết quả danh sách tài khoản ngủ đông theo mốc hiện tại (null khi chưa tải). */
   dormantData: { level: string; threshold_days: number; count: number; items: User[] } | null;
+  /** Cờ báo đang tải dữ liệu từ máy chủ. */
   loadingDormant: boolean;
+  /** Callback khi người quản trị chuyển đổi mốc thời gian ngủ đông. */
   onSelectLevel: (lvl: '3m' | '6m' | '1y') => void;
+  /** Callback mở hộp thoại xác nhận thao tác hàng loạt (`remind`, `lock`, hoặc `delete`). */
   onOpenBatchModal: (action: 'remind' | 'lock' | 'delete') => void;
+  /** Callback mở hộp thoại đổi trạng thái cho một tài khoản cụ thể. */
   onOpenStatusModal: (user: User) => void;
 }
 
+/** Các mốc lọc tài khoản ngủ đông tương ứng nút chuyển tab 3 tháng, 6 tháng và 1 năm. */
 const DORMANT_LEVEL_OPTIONS: Array<{ key: '3m' | '6m' | '1y'; label: string; activeColor: string }> = [
   { key: '3m', label: '> 3 tháng (Nhắc nhở)', activeColor: 'bg-amber-500' },
   { key: '6m', label: '> 6 tháng (Khóa)', activeColor: 'bg-rose-500' },
   { key: '1y', label: '> 1 năm (Đủ đ/k xóa)', activeColor: 'bg-purple-600' },
 ];
 
-// Tab liệt kê tài khoản ngủ đông theo mức và xử lý hàng loạt
+/**
+ * Render tab danh sách tài khoản ngủ đông theo mốc thời gian và các nút xử lý hàng loạt.
+ *
+ * @param props Dữ liệu tài khoản ngủ đông và các hàm callback xử lý.
+ * @returns Giao diện quản lý tài khoản lâu ngày không đăng nhập.
+ */
 export const DormantAccountsTab: React.FC<DormantAccountsTabProps> = ({
   dormantLevel,
   dormantData,
@@ -41,6 +60,7 @@ export const DormantAccountsTab: React.FC<DormantAccountsTabProps> = ({
           </p>
         </div>
 
+        {/* Bộ nút chọn mốc thời gian ngủ đông (>3m, >6m, >1y) */}
         <div className="flex items-center gap-2">
           {DORMANT_LEVEL_OPTIONS.map((opt) => (
             <button
@@ -70,6 +90,7 @@ export const DormantAccountsTab: React.FC<DormantAccountsTabProps> = ({
             </div>
           </div>
 
+          {/* Chỉ hiển thị nút hành động hàng loạt tương ứng với cấp độ ngủ đông đang chọn */}
           {dormantData && dormantData.count > 0 && (
             <div className="flex items-center gap-2">
               {dormantLevel === '3m' && (
@@ -103,6 +124,7 @@ export const DormantAccountsTab: React.FC<DormantAccountsTabProps> = ({
           )}
         </div>
 
+        {/* Hiển thị trạng thái đang quét, danh sách rỗng hoặc bảng tài khoản ngủ đông */}
         {loadingDormant ? (
           <div className="py-12 flex flex-col items-center justify-center space-y-2 text-[#737780]">
             <RefreshCw className="w-6 h-6 animate-spin text-[#FF6B35]" />

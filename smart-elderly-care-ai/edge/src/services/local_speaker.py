@@ -1,9 +1,8 @@
 """
-local_speaker.py
-Phát âm thanh nhắc nhở tiếng Việt qua loa cục bộ.
-
-Sử dụng gTTS (Google Text-to-Speech) để tổng hợp giọng nói
-hoặc pygame / playsound để phát file audio.
+TỔNG QUAN FILE: local_speaker.py (edge/src/services)
+- Vai trò: Dịch vụ phát giọng nói nhắc nhở tiếng Việt (TTS qua `gTTS` / `espeak`) và phát còi báo động SOS qua loa gắn trên Edge Hub (`LocalSpeaker`).
+- Ai gọi / Nơi sử dụng: `EdgeApp` (nhắc lịch uống thuốc) và `AlertDispatcher` (cảnh báo khẩn cấp).
+- Luồng dữ liệu: Tuần tự hóa lượt phát qua `asyncio.Lock` -> tổng hợp MP3 tạm rồi phát đồng bộ trong thread executor qua `pygame` hoặc fallback.
 """
 
 import asyncio
@@ -27,8 +26,8 @@ class LocalSpeaker:
 
     ALERT_SOUND_PATH = "src/assets/alert.wav"  # Còi SOS khẩn cấp
 
-    # Khởi tạo loa cục bộ với trạng thái bật, ngôn ngữ, âm lượng và khóa.
     def __init__(self, config: dict):
+        """Khởi tạo cấu hình bật/tắt loa, ngôn ngữ TTS, âm lượng và khóa tuần tự bất đồng bộ."""
         self.enabled: bool = config.get("enabled", True)
         self.language: str = config.get("language", "vi")
         self.volume: float = config.get("volume", 0.85)

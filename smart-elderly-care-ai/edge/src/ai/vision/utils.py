@@ -1,25 +1,22 @@
 """
-utils.py
-Utility functions for vision AI module.
-
-Provides:
-- Frame annotation / visualization helpers
-- NMS (Non-Maximum Suppression)
-- Coordinate transformation helpers
+TỔNG QUAN FILE: utils.py (edge/src/ai/vision)
+- Vai trò: Tiện ích xử lý ảnh & hình học tư thế cho AI Vision (`draw_text_vi` vẽ tiếng Việt có dấu qua Pillow, `blur_faces` che mặt bảo vệ riêng tư, NMS và tính góc/tâm khung xương COCO).
+- Ai gọi / Nơi sử dụng: `pose_detector.py`, `kinematics.py`, `EdgeApp` và luồng hiển thị/lưu bằng chứng camera.
+- Luồng dữ liệu: Nhận frame BGR `np.ndarray` và keypoints COCO 17 điểm -> chú thích nhãn tiếng Việt có dấu hoặc làm mờ vùng đầu trước khi xuất ảnh.
 """
 
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 import unicodedata
 import numpy as np
 import logging
 
 logger = logging.getLogger(__name__)
 
-_FONT_CACHE: dict[int, object] = {}
+_FONT_CACHE: dict[int, Any] = {}
 
 
-def _get_unicode_font(font_size: int = 18):
+def _get_unicode_font(font_size: int = 18) -> Any:
     """Nạp font TrueType hỗ trợ tiếng Việt (cache theo kích thước)."""
     if font_size in _FONT_CACHE:
         return _FONT_CACHE[font_size]
@@ -88,7 +85,7 @@ def draw_text_vi(
 
     roi = Image.fromarray(cv2.cvtColor(img[y1:y2, x1:x2], cv2.COLOR_BGR2RGB))
     draw = ImageDraw.Draw(roi)
-    rgb_color = (int(color[2]), int(color[1]), int(color[0]))
+    rgb_color = (color[2], color[1], color[0])
     draw.text((2 - l, 2 - t), text, font=font, fill=rgb_color, stroke_width=2, stroke_fill=(0, 0, 0))
     img[y1:y2, x1:x2] = cv2.cvtColor(np.asarray(roi), cv2.COLOR_RGB2BGR)
 

@@ -1,9 +1,8 @@
 """
-alert_dispatcher.py
-Điều phối tổng hợp cảnh báo: gửi MQTT + phát loa cục bộ đồng thời.
-
-Tách biệt trách nhiệm điều phối khỏi EdgeGateway (Single Responsibility).
-Các output channel (MQTT, Speaker) được inject qua constructor (DI).
+TỔNG QUAN FILE: alert_dispatcher.py (edge/src/services)
+- Vai trò: Điều phối phát cảnh báo đa kênh (`AlertDispatcher`) khi có quyết định khẩn cấp từ `DecisionMatrix`.
+- Ai gọi / Nơi sử dụng: `EdgeApp` (`app.py`).
+- Luồng dữ liệu: Nhận `decision` -> xuất clip MP4 + snapshot từ `VideoRingBuffer`, lưu `archive.incident`, gửi gói tin qua `MQTTClient` và phát loa + còi SOS qua `LocalSpeaker`.
 """
 
 import asyncio

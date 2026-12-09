@@ -1,4 +1,10 @@
-"""Integration opt-in: TAPO_TEST_RTSP_URL trỏ tới RTSP test server, không camera thật."""
+"""
+TỔNG QUAN FILE:
+Bài kiểm thử tích hợp opt-in kết nối máy chủ RTSP thực (kích hoạt qua biến môi trường `TAPO_TEST_RTSP_URL`).
+Xác nhận `CameraDriver` đọc được khung hình và `Recorder` ghi ra tệp MP4 hợp lệ.
+
+Integration opt-in: TAPO_TEST_RTSP_URL trỏ tới RTSP test server, không camera thật.
+"""
 import asyncio
 import os
 from pathlib import Path
@@ -28,10 +34,13 @@ class RTSPIntegration(unittest.IsolatedAsyncioTestCase):
                     break
                 await asyncio.sleep(0.1)
             self.assertTrue(camera.is_connected())
-            self.assertEqual(camera.get_latest_frame().shape, (240, 320, 3))
+            frame = camera.get_latest_frame()
+            assert frame is not None
+            self.assertEqual(frame.shape, (240, 320, 3))
             with tempfile.TemporaryDirectory() as directory:
                 recorder = Recorder(url, Path(directory))
                 name = recorder.start(2)
+                assert recorder.task is not None
                 await asyncio.wait_for(recorder.task, 25)
                 self.assertIsNone(recorder.error)
                 capture = cv2.VideoCapture(str(Path(directory) / name))

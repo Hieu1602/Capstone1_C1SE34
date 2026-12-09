@@ -1,7 +1,10 @@
 """
-devices.py – Endpoints Quản lý Thiết bị IoT Master (Camera AI, Smartband, Edge Hub).
-Người làm: DuongVanHieu
-Nghiệp vụ: Quản trị thiết bị ngoại vi, xử lý cấu hình tham số telemetry, heartbeat và điều khiển từ xa.
+TỔNG QUAN FILE: devices.py (backend/app/api/rest/endpoints/care/devices.py)
+- Vai trò: Endpoints quản lý vòng đời Thiết bị IoT (Camera AI, Smartband BLE, Edge Hub, Cảm biến):
+  liệt kê, đăng ký/ghép nối thiết bị mới vào căn nhà, cập nhật thông tin/người đeo (quy tắc 1-1 cho Smartband), cấu hình và heartbeat.
+- Ai gọi: Ứng dụng di động (`apps/mobile`) và Web Admin (`apps/web`).
+- Luồng xử lý chính: Xác thực user -> kiểm tra quyền quản lý thiết bị trong nhà -> chống trùng lặp thiết bị giữa các nhà
+  (hoặc tự chuyển nhà nếu cùng chủ sở hữu) -> ghi DB thông qua `crud_device`.
 """
 
 from typing import List, Optional
@@ -32,7 +35,13 @@ router = APIRouter()
 
 
 async def _get_device_or_404(db: AsyncSession, device_id: str) -> Device:
-    """Tra cứu thiết bị theo ID/UUID hoặc trả về HTTP 404 (Tách logic lặp lại từ lần 3 - Rule DRY)."""
+    """
+    Tra cứu một thiết bị IoT theo UUID hệ thống hoặc chuỗi `device_id` phần cứng; báo HTTP 404 nếu không tồn tại.
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - device_id: UUID hoặc mã phần cứng của thiết bị.
+    Trả về: Entity `Device` tìm được.
+    """
     device = await crud_device.get_by_id_or_device_id(db, id_or_device_id=device_id)
     # Trả lỗi HTTP 404 nếu không tìm thấy thiết bị tương ứng trong cơ sở dữ liệu.
     if not device:
@@ -52,7 +61,12 @@ async def list_devices(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lấy danh sách thiết bị của người dùng hoặc toàn bộ thiết bị nếu là Admin."""
+    """
+    Liệt kê danh sách thiết bị thuộc quyền truy cập của người dùng (Admin xem được toàn bộ thiết bị hệ thống).
+
+    - device_type, group_id, is_online: Bộ lọc tùy chọn theo loại thiết bị, nhóm phòng và trạng thái online.
+    Trả về: Danh sách `DeviceOut`.
+    """
     return await crud_device.get_by_user(
         db,
         user_id=current_user.id,
@@ -71,8 +85,12 @@ async def register_device(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Đăng ký thiết bị IoT mới (thêm thủ công hoặc qua quét mã QR).
-    Tự động liên kết vào căn nhà mặc định của người dùng nếu chưa chỉ định.
+    Đăng ký/ghép nối thiết bị IoT mới vào một căn nhà (tự tạo 'Nhà của tôi' nếu chưa có `house_id`).
+
+    - device_in: Thông tin thiết bị (`device_id`, `device_type`, `mac_address`, `elderly_id`, cấu hình ban đầu...).
+    - current_user: Tài khoản thực hiện ghép nối (phải là Chủ hộ hoặc có quyền `can_manage_devices`).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Thông tin thiết bị vừa tạo hoặc vừa chuyển nhà (giữ nguyên quy tắc 1 người cao tuổi chỉ gắn 1 Smartband).
     """
     # Tìm căn nhà chỉ định hoặc tự tạo nhà mặc định nếu người dùng chưa truyền house_id.
     if device_in.house_id:

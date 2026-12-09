@@ -1,6 +1,9 @@
-// src/store/useDoctorDataStore.ts
-// Quản lý và lưu trữ dữ liệu tập trung (Global Cache + LocalStorage + Stale-While-Revalidate)
-// Cho phép chuyển đổi tab Trang chủ, Lịch khám, Danh sách bệnh nhân với độ trễ 0ms
+/**
+ * TỔNG QUAN FILE: useDoctorDataStore.ts (apps/doctor-web/src/store)
+ * - Vai trò: Store Zustand lưu đệm tập trung dữ liệu Bác sĩ (danh sách bệnh nhân, lịch khám, lời mời hộ gia đình, sự cố) theo cơ chế Stale-While-Revalidate + `localStorage`.
+ * - Ai gọi / Nơi sử dụng: Các trang Dashboard, Lịch khám, Bệnh nhân, Cài đặt và Thông báo trên `doctor-web`.
+ * - Luồng dữ liệu: Khởi tạo ngay từ cache `localStorage` để chuyển tab không trễ -> đồng bộ ngầm bằng `Promise.all` kèm chống trùng lặp `inFlightFetch*`.
+ */
 
 import { create } from 'zustand';
 import { DoctorPatientCard, AppointmentItem, HouseInvite, Incident } from '../types';
@@ -15,7 +18,7 @@ const STORAGE_KEYS = {
   TIMESTAMP: 'seca_cache_timestamp',
 };
 
-// Đọc và giải mã JSON một khóa từ localStorage kèm giá trị dự phòng.
+/** Đọc và parse JSON từ `localStorage` kèm giá trị fallback an toàn khi dữ liệu hỏng hoặc không chạy trên browser. */
 const getStorageItem = <T>(key: string, fallback: T): T => {
   if (typeof window === 'undefined') return fallback;
   // Đọc và giải mã dữ liệu cache từ localStorage, trả về giá trị mặc định nếu dữ liệu hỏng hoặc bị chặn truy cập.
@@ -27,7 +30,7 @@ const getStorageItem = <T>(key: string, fallback: T): T => {
   }
 };
 
-// Lưu giá trị dạng chuỗi JSON vào localStorage theo khóa chỉ định.
+/** Lưu giá trị dạng JSON vào `localStorage` và bỏ qua an toàn nếu trình duyệt chặn/đầy bộ nhớ. */
 const setStorageItem = (key: string, value: any) => {
   if (typeof window === 'undefined') return;
   // Lưu dữ liệu cache xuống localStorage và bỏ qua ngoại lệ đầy bộ nhớ hoặc chế độ ẩn danh để không gián đoạn luồng.

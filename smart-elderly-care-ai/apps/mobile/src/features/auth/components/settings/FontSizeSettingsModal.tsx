@@ -1,6 +1,9 @@
-// ==============================================================================
-// FontSizeSettingsModal – Modal cấu hình kích thước phông chữ (Hệ thống / Tùy chỉnh)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: FontSizeSettingsModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Modal tùy chỉnh kích thước phông chữ (`system` hoặc `custom` qua thanh kéo 5 nấc 0.85x–1.5x kèm khung xem trước trực tiếp).
+ * - Ai gọi / Nơi sử dụng: Màn hình Cài đặt & Khả năng tiếp cận (`ProfileScreen`, `AccessibilitySettingsModal`) trong `mobile`.
+ * - Luồng dữ liệu: Nhận `fontSizeMode`, `customFontScale` -> xử lý cử chỉ chạm/kéo `PanResponder` gọi `onUpdateScale` / `onApplyMode`.
+ */
 
 import React, { useRef, useState } from "react";
 import {

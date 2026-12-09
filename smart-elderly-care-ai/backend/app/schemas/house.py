@@ -1,6 +1,8 @@
 """
-house.py – Pydantic v2 Schemas cho Căn nhà (House) và Phân quyền Thành viên (HouseMember RBAC).
-Vị trí: backend/app/schemas/house.py
+TỔNG QUAN FILE: house.py (schemas)
+- Vai trò: Định nghĩa Pydantic v2 DTO cho quản lý Căn nhà (`House*`), phân quyền thành viên gia đình / bác sĩ (`HouseMember* RBAC`) và xác nhận lời mời vào nhà.
+- Ai gọi / Nơi sử dụng: Các endpoint `houses.py`, `crud_house.py` và màn hình phân quyền hộ gia đình trên Mobile/Web.
+- Luồng dữ liệu: Xác thực tên nhà, chế độ an ninh (`HOME`/`AWAY`/`DISARM`/`ALARM`/`PRIVACY`) và 5 cờ quyền chi tiết của từng thành viên.
 """
 
 from datetime import datetime
@@ -20,25 +22,25 @@ class HouseBase(BaseModel):
     current_mode: str = Field(default="HOME", description="Chế độ an ninh: HOME, AWAY, DISARM, ALARM, PRIVACY")
 
 
-# Schema Pydantic kế thừa HouseBase dùng cho payload tạo mới một ngôi nhà
 class HouseCreate(HouseBase):
+    """Schema kế thừa `HouseBase` dùng khi tạo mới một căn nhà."""
     pass
 
 
-# Schema Pydantic cập nhật thông tin cơ bản và chế độ nhà.
 class HouseUpdate(BaseModel):
+    """Schema cập nhật từng phần tên, địa chỉ và chế độ an ninh của căn nhà."""
     name: Optional[str] = Field(default=None, max_length=150)
     address: Optional[str] = Field(default=None, max_length=300)
     current_mode: Optional[str] = None
 
 
-# Schema Pydantic nhận chế độ hoạt động mới cần chuyển cho nhà.
 class HouseModeUpdate(BaseModel):
+    """Schema nhận tên chế độ hoạt động mới cần chuyển cho căn nhà."""
     mode: str = Field(..., description="Chế độ nhà cần chuyển: HOME, AWAY, DISARM, ALARM, PRIVACY")
 
 
-# Schema Pydantic trả về thông tin chi tiết của một ngôi nhà.
 class HouseOut(HouseBase):
+    """Schema trả về thông tin chi tiết căn nhà kèm ID chủ sở hữu và mốc thời gian."""
     id: UUID
     owner_id: UUID
     created_at: datetime
@@ -63,8 +65,8 @@ class HouseMemberBase(BaseModel):
     can_manage_records: bool = Field(default=False, description="Quản lý hồ sơ bệnh án")
 
 
-# Schema Pydantic mời hoặc thêm thành viên mới kèm quyền hạn vào nhà.
 class HouseMemberCreate(BaseModel):
+    """Schema mời hoặc gán thành viên / bác sĩ mới vào nhà kèm bộ quyền truy cập chi tiết."""
     phone_number: str = Field(..., description="Số điện thoại của thành viên muốn mời/gán quyền")
     full_name: Optional[str] = Field(default=None, description="Họ và tên nếu chưa đăng ký")
     role_in_house: Optional[str] = Field(default="MEMBER", description="Vai trò trong gia đình")
@@ -89,8 +91,8 @@ class HouseMemberPermissionsUpdate(BaseModel):
     can_manage_records: Optional[bool] = None
 
 
-# Schema Pydantic trả về thông tin hồ sơ và vai trò thành viên nhà.
 class HouseMemberOut(BaseModel):
+    """Schema trả về thông tin hồ sơ, vai trò trong nhà và bảng cờ quyền hạn của thành viên."""
     id: UUID
     house_id: UUID
     user_id: UUID
@@ -129,6 +131,6 @@ class UserHousePermissionsOut(BaseModel):
     can_manage_records: bool = False
 
 
-# Schema Pydantic nhận hành động chấp nhận hoặc từ chối lời mời vào nhà.
 class MemberConfirmationRespond(BaseModel):
+    """Schema nhận phản hồi `'accept'` hoặc `'reject'` với lời mời gia nhập căn nhà."""
     action: str = Field(..., description="'accept' | 'reject'")

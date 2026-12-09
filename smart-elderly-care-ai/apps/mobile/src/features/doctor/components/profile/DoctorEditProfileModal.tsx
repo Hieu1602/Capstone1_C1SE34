@@ -1,4 +1,10 @@
-// Modal chỉnh sửa hồ sơ bác sĩ gồm họ tên, giới tính, học vị, chuyên khoa, bệnh viện và ảnh đại diện.
+/**
+ * TỔNG QUAN FILE: DoctorEditProfileModal.tsx (apps/mobile/src/features/doctor/components/profile/DoctorEditProfileModal.tsx)
+ * - Vai trò: Modal bottom-sheet cho phép Bác sĩ cập nhật hồ sơ cá nhân (ảnh đại diện, họ tên, giới tính, SĐT)
+ *   và thông tin hành nghề chuyên môn (học vị, chuyên khoa, bệnh viện, khoa phòng công tác).
+ * - Nơi sử dụng: Màn hình Hồ sơ Bác sĩ (`DoctorProfileScreen`) trên `apps/mobile`.
+ * - Luồng dữ liệu: Nhận giá trị nháp và callbacks `onChange*` từ màn hình cha -> hỗ trợ chọn nhanh từ danh mục gợi ý hoặc nhập tay -> bấm `onSave`.
+ */
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Image, Modal,
@@ -8,27 +14,49 @@ import { Ionicons } from '@expo/vector-icons';
 import { getDoctorInitial } from '../../utils/text';
 import { ThemeProps } from './doctorProfile.styles';
 
+/** Props đầu vào cho modal chỉnh sửa hồ sơ bác sĩ DoctorEditProfileModal. */
 export interface DoctorEditProfileModalProps extends ThemeProps {
+  /** Bật/tắt hiển thị modal sửa hồ sơ. */
   visible: boolean;
+  /** Họ tên bác sĩ đang chỉnh sửa. */
   editName: string;
+  /** Giới tính (`Nam` / `Nữ`). */
   editGender: string;
+  /** Học hàm / học vị (ví dụ: CKI, Thạc sĩ Y khoa). */
   editDegree: string;
+  /** Chuyên khoa phụ trách (ví dụ: Y học Gia đình & Lão khoa). */
   editSpecialty: string;
+  /** Tên bệnh viện hoặc cơ sở y tế công tác. */
   editHospital: string;
+  /** Khoa / phòng công tác. */
   editDepartment: string;
+  /** Số điện thoại liên hệ của bác sĩ. */
   editPhone: string;
+  /** URI ảnh đại diện xem trước hiện tại (hoặc `null` nếu dùng chữ viết tắt). */
   editAvatarUri: string | null;
+  /** Callback cập nhật họ tên. */
   onChangeName: (val: string) => void;
+  /** Callback cập nhật giới tính. */
   onChangeGender: (val: string) => void;
+  /** Callback cập nhật học vị. */
   onChangeDegree: (val: string) => void;
+  /** Callback cập nhật chuyên khoa. */
   onChangeSpecialty: (val: string) => void;
+  /** Callback cập nhật cơ sở y tế. */
   onChangeHospital: (val: string) => void;
+  /** Callback cập nhật khoa/phòng công tác. */
   onChangeDepartment: (val: string) => void;
+  /** Callback cập nhật số điện thoại. */
   onChangePhone: (val: string) => void;
+  /** Callback mở thư viện ảnh chọn ảnh đại diện mới. */
   onPickImage: () => void;
+  /** Callback xóa ảnh đại diện hiện tại (tùy chọn). */
   onClearAvatar?: () => void;
+  /** Callback lưu thông tin hồ sơ bác sĩ lên máy chủ. */
   onSave: () => void;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Cờ báo đang gửi API cập nhật hồ sơ. */
   isSubmitting?: boolean;
 }
 
@@ -37,7 +65,12 @@ const GENDER_OPTIONS = [
   { value: 'Nữ', label: 'Nữ', icon: 'female' as const },
 ];
 
-// Hiển thị modal chỉnh sửa thông tin cá nhân, chuyên môn và ảnh đại diện bác sĩ
+/**
+ * Modal chỉnh sửa thông tin cá nhân, trình độ chuyên môn, nơi công tác và ảnh đại diện cho Bác sĩ.
+ *
+ * @param props Các giá trị form chỉnh sửa, URI ảnh đại diện và callbacks lưu/hủy/chọn ảnh.
+ * @returns Giao diện Modal trượt từ dưới lên để chỉnh sửa hồ sơ bác sĩ.
+ */
 export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
   visible, editName, editGender, editDegree, editSpecialty, editHospital, editDepartment, editPhone,
   editAvatarUri, onChangeName, onChangeGender, onChangeDegree, onChangeSpecialty, onChangeHospital,
@@ -45,10 +78,12 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
   isSubmitting = false,
 }) => {
   const docInitial = getDoctorInitial(editName);
+  // State điều khiển bottom-sheet chọn danh mục chuyên môn và chế độ tự nhập tay
   const [activeSelectKey, setActiveSelectKey] = useState<'degree' | 'specialty' | 'hospital' | 'department' | null>(null);
   const [customSelectText, setCustomSelectText] = useState('');
   const [isCustomMode, setIsCustomMode] = useState(false);
 
+  // Cấu hình 4 trường lựa chọn chuyên môn & nơi công tác kèm danh sách gợi ý sẵn
   const GROUP2_FIELDS = [
     {
       key: 'degree' as const,
@@ -115,6 +150,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
   ];
   const activeField = GROUP2_FIELDS.find((f) => f.key === activeSelectKey) || null;
 
+  // Token style dùng chung cho nhãn và khung nhập liệu theo dark/light mode
   const fieldLabelStyle = { fontSize: 12, fontWeight: '600' as const, color: isDarkMode ? '#CBD5E1' : '#475569', marginBottom: 6 };
   const fieldBoxStyle = {
     height: 46,
@@ -280,6 +316,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
               {GROUP2_FIELDS.map((f, idx, arr) => (
                 <View key={f.key} style={{ marginBottom: idx === arr.length - 1 ? 0 : 12 }}>
                   <Text style={fieldLabelStyle}>{f.label}</Text>
+                  {/* Kiểm tra giá trị hiện tại có thuộc danh sách gợi ý hay không để bật sẵn chế độ tự nhập */}
                   <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={() => {
@@ -301,6 +338,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
                 </View>
               ))}
 
+              {/* Modal chọn giá trị từ danh sách gợi ý hoặc nhập tay mục "Khác" */}
               <Modal visible={Boolean(activeField)} transparent animationType="fade" onRequestClose={() => setActiveSelectKey(null)}>
                 <TouchableOpacity style={localStyles.pickerOverlay} activeOpacity={1} onPress={() => setActiveSelectKey(null)}>
                   <View style={[localStyles.pickerSheet, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]} onStartShouldSetResponder={() => true}>

@@ -1,5 +1,8 @@
 """
-mqtt_handlers.py – Xử lý payload MQTT telemetry và cảnh báo từ Edge Hub.
+TỔNG QUAN FILE: mqtt_handlers.py (services/mqtt)
+- Vai trò: Xây dựng cặp callback `handle_telemetry` và `handle_alert` để xử lý tin nhắn MQTT từ Edge Hub gửi lên (lưu DB, upload S3 clip/ảnh, hợp nhất sinh hiệu té ngã, đẩy WebSocket và gửi FCM).
+- Ai gọi / Nơi sử dụng: `app/main.py` lifespan gọi `create_mqtt_handlers(loop)` để gắn vào `MQTTSubscriber`.
+- Luồng dữ liệu: Thread paho-mqtt -> đẩy coroutine vào `asyncio` event loop chính qua `run_coroutine_threadsafe` -> gọi `crud_vital.create` / `crud_incident.create_from_edge`.
 """
 
 import asyncio
@@ -16,7 +19,13 @@ logger = logging.getLogger(__name__)
 def create_mqtt_handlers(
     loop: asyncio.AbstractEventLoop,
 ) -> tuple[Callable[[dict], None], Callable[[dict], None]]:
-    """Tạo cặp callback (handle_telemetry, handle_alert) chạy trên event loop chính."""
+    """Khởi tạo cặp callback `(handle_telemetry, handle_alert)` chạy an toàn trên event loop chính của FastAPI.
+
+    Tham số:
+        loop: Event loop asyncio chính của server FastAPI.
+    Trả về:
+        Tuple hai hàm đồng bộ `handle_telemetry(payload)` và `handle_alert(payload)` để gắn vào MQTTSubscriber.
+    """
 
     # Tiếp nhận payload telemetry từ thread MQTT và đẩy coroutine lưu chỉ số sinh hiệu vào event loop chính.
     def handle_telemetry(payload: dict) -> None:

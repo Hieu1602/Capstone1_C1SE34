@@ -1,11 +1,25 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: useHealthTabConfig.ts (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Hàm dựng toàn bộ cấu hình hiển thị (banner tổng quan, 4 thẻ chỉ số, dữ liệu biểu đồ
+ *   và lời khuyên phân tích từ Bác sĩ AI) cho từng tab `'DAY' | 'WEEK' | 'MONTH'`.
+ * - Ai gọi / Nơi sử dụng: `HealthDetailScreen` và các banner/scrubber ngày giờ.
+ * - Cách hoạt động:
+ *   1. Xuất các hàm xử lý ngày/giờ chuẩn địa phương (`formatDateYMD`, `formatDisplayDateVN`, `getTodayStr`, `formatTimeHM`...).
+ *   2. Trong `computeHealthTabConfig`: áp dụng ngưỡng `thresholds` động của bệnh nhân (`hrMax`, `hrMin`, `spo2Min`),
+ *      xử lý nhánh `WEEK`/`MONTH` từ dữ liệu tổng hợp, và nhánh `DAY` theo mốc tua `scrubberMinutes`
+ *      kèm sinh khuyến nghị y tế tiếng Việt chi tiết theo từng kịch bản ngã/tương lai/rỗng/nhịp tim/SpO2.
+ */
 // Định nghĩa hàm định dạng ngày giờ và tính toán cấu hình banner, thẻ chỉ số, biểu đồ theo tab ngày tuần tháng.
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 import { VitalCardConfig } from '../HealthVitalsGrid';
 
+/** Khoảng thời gian thống kê hỗ trợ trên màn hình Chi tiết sức khỏe. */
 export type TimeRange = 'DAY' | 'WEEK' | 'MONTH';
 
-// Định dạng đối tượng Date thành chuỗi ngày chuẩn YYYY-MM-DD.
+/** Chuyển đối tượng Date sang chuỗi ngày chuẩn `YYYY-MM-DD` theo múi giờ cục bộ. */
 export const formatDateYMD = (d: Date) => {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -13,7 +27,7 @@ export const formatDateYMD = (d: Date) => {
   return `${y}-${m}-${day}`;
 };
 
-// Chuyển đổi chuỗi ngày YYYY-MM-DD sang định dạng hiển thị DD/MM/YYYY.
+/** Chuyển đổi chuỗi ngày `YYYY-MM-DD` sang định dạng Việt Nam `DD/MM/YYYY`. */
 export const formatDisplayDateVN = (ymd: string) => {
   if (!ymd) return '';
   const parts = ymd.split('-');
@@ -23,20 +37,21 @@ export const formatDisplayDateVN = (ymd: string) => {
   return ymd;
 };
 
-// Trả về chuỗi ngày hôm nay theo định dạng chuẩn YYYY-MM-DD.
+/** Trả về chuỗi ngày hôm nay (`YYYY-MM-DD`). */
 export const getTodayStr = () => formatDateYMD(new Date());
-// Trả về chuỗi ngày hôm qua theo định dạng chuẩn YYYY-MM-DD.
+/** Trả về chuỗi ngày hôm qua (`YYYY-MM-DD`). */
 export const getYesterdayStr = () => formatDateYMD(new Date(Date.now() - 86400000));
-// Trả về chuỗi ngày định dạng YMD cách hiện tại số ngày chỉ định.
+/** Trả về chuỗi ngày cách hôm nay `days` ngày (`YYYY-MM-DD`). */
 export const getDaysAgoStr = (days: number) => formatDateYMD(new Date(Date.now() - 86400000 * days));
 
-// Chuyển đổi tổng số phút trong ngày thành chuỗi giờ dạng HH:MM.
+/** Đổi tổng số phút trong ngày thành chuỗi `HH:MM`. */
 export const formatTimeHM = (minutes: number) => {
   const h = Math.floor(minutes / 60).toString().padStart(2, '0');
   const m = (minutes % 60).toString().padStart(2, '0');
   return `${h}:${m}`;
 };
 
+/** Kết quả cấu hình UI đầy đủ trả về cho màn hình Chi tiết sức khỏe. */
 export interface HealthTabConfigResult {
   bannerTitle: string;
   bannerSubtitle: string;
@@ -53,6 +68,7 @@ export interface HealthTabConfigResult {
   aiAdvice: string;
 }
 
+/** Tham số đầu vào để tính cấu hình giao diện theo tab Ngày / Tuần / Tháng. */
 interface ComputeTabConfigParams {
   selectedRange: TimeRange;
   weekData: {
@@ -74,7 +90,10 @@ interface ComputeTabConfigParams {
   thresholds?: { maxHeartRate?: number; minHeartRate?: number; minSpO2?: number };
 }
 
-// Tính toán cấu hình banner, thẻ chỉ số và biểu đồ theo khoảng thời gian.
+/**
+ * Tổng hợp cấu hình banner, 4 thẻ chỉ số, dữ liệu biểu đồ và lời khuyên Bác sĩ AI
+ * tương ứng với khoảng thời gian (`DAY` / `WEEK` / `MONTH`) và dữ liệu sinh hiệu thực tế.
+ */
 export function computeHealthTabConfig({
   selectedRange,
   weekData,

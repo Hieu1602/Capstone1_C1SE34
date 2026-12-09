@@ -1,8 +1,9 @@
-// ==============================================================================
-// TỆP: IncidentDetailScreen.tsx
-// PHÂN HỆ: Màn hình Chi tiết Sự cố Khẩn cấp & Bằng chứng Video Clip 5 giây
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: IncidentDetailScreen.tsx (features/alerts/screens)
+ * - Vai trò: Màn hình Chi tiết Sự cố Khẩn cấp (té ngã, nhịp tim/SpO2 bất thường, âm thanh kêu cứu), phát video clip bằng chứng 5 giây và xác nhận/mở lại cảnh báo.
+ * - Nơi sử dụng: Mở khi người dùng bấm vào một thẻ cảnh báo sự cố hoặc thông báo đẩy (push notification).
+ * - Luồng dữ liệu: Nhận `incidentId` từ `route.params` -> tải chi tiết từ `incidentsApi` và phân giải URL media bằng `resolveIncidentMediaUrl` -> gọi `acknowledgeIncident` / `reopenIncident` trong `useAlertStore`.
+ */
 
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Platform, Vibration } from 'react-native';
@@ -29,7 +30,13 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
   INACTIVITY: '⏱️ Không có hoạt động',
 };
 
-// Lấy tên hiển thị của người phụ trách đã xác nhận sự cố
+/**
+ * Suy ra tên hiển thị thân thiện của người đã xác nhận xử lý sự cố từ tên lưu sẵn hoặc UUID tài khoản.
+ * @param inc Đối tượng sự cố cần lấy thông tin người xử lý.
+ * @param currentUserName Tên người dùng hiện tại để khớp nếu chính họ vừa xác nhận.
+ * @param currentUserId ID người dùng hiện tại để so sánh với `acknowledged_by`.
+ * @returns Tên người phụ trách dễ đọc cho giao diện.
+ */
 const getHandlerDisplayName = (
   inc: Incident | null,
   currentUserName?: string | null,
@@ -50,7 +57,10 @@ const getHandlerDisplayName = (
   return rawStr;
 };
 
-// Màn hình chi tiết sự cố cho phép xác nhận hoặc mở lại cảnh báo
+/**
+ * Màn hình chi tiết một sự cố khẩn cấp kèm ảnh/video bằng chứng 5 giây và nút xác nhận đã xử lý / mở lại cảnh báo.
+ * @param props Props gồm `route` (chứa `incidentId`/`id`) và `navigation`.
+ */
 export default function IncidentDetailScreen({ route, navigation }: any) {
   const { isDarkMode, colors } = useTheme();
   const { acknowledgeIncident, reopenIncident, setSirenActive, incidents, fetchNotifications } = useAlertStore();
@@ -87,7 +97,7 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
     return () => { active = false; };
   }, [incident?.video_clip_url, incident?.thumbnail_url, incident?.device_id, imgError]);
 
-  // Tải chi tiết sự cố từ API backend theo ID và tắt trạng thái đang tải sau khi hoàn tất.
+  /** Gọi API `incidentsApi.get` để tải lại chi tiết sự cố mới nhất theo `incidentId`. */
   const fetchIncident = async () => {
     // Gọi API lấy thông tin sự cố, gán null nếu lỗi tải dữ liệu và luôn tắt spinner loading.
     try {

@@ -1,13 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-document_loader.py – Bộ trích xuất và phân đoạn tài liệu đa định dạng cho RAG:
-- .pdf: Tài liệu di động (pypdf)
-- .docx: Văn bản Microsoft Word (python-docx)
-- .xlsx: Bảng tính Microsoft Excel (openpyxl)
-- .xls: Bảng tính Microsoft Excel định dạng cũ (xlrd)
-- .txt / .md: Văn bản thuần túy và Markdown đa bảng mã
-
-Vị trí: backend/app/services/chatbot/document_loader.py
+TỔNG QUAN FILE: document_loader.py (services/chatbot)
+- Vai trò: Đọc, trích xuất văn bản từ nhiều định dạng tài liệu cẩm nang y tế (`.pdf`, `.docx`, `.xlsx`, `.xls`, `.txt`, `.md`) và cắt thành từng đoạn (chunk) cho RAG.
+- Ai gọi / Nơi sử dụng: MedicalRetriever (`retriever.py`) gọi khi xây dựng hoặc nạp lại chỉ mục tìm kiếm tài liệu.
+- Luồng dữ liệu: Nhận đường dẫn file hoặc thư mục -> chọn bộ đọc theo đuôi file -> làm sạch văn bản -> chia nhỏ thành danh sách chunk có `chunk_overlap` để bảo toàn ngữ cảnh.
 """
 
 from __future__ import annotations
@@ -22,17 +18,28 @@ logger = logging.getLogger(__name__)
 
 
 class DocumentLoader:
-    """Bộ nạp và xử lý tài liệu đa định dạng cho hệ thống RAG Y tế."""
+    """Bộ nạp và phân đoạn tài liệu đa định dạng phục vụ tìm kiếm tri thức y tế RAG."""
 
     SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".xls", ".txt", ".md"}
 
-    # Khởi tạo bộ tải tài liệu với kích thước đoạn văn bản và độ chồng lấp.
     def __init__(self, chunk_size: int = 1800, chunk_overlap: int = 200):
+        """Khởi tạo bộ tải tài liệu với kích thước đoạn và độ chồng lấp ngữ cảnh.
+
+        Tham số:
+            chunk_size: Số ký tự tối đa mỗi đoạn văn bản sau khi chia.
+            chunk_overlap: Số ký tự lặp lại giữa hai đoạn liên tiếp để tránh đứt ý.
+        """
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
 
     def load_file(self, file_path: Path | str) -> List[Dict[str, Any]]:
-        """Đọc 1 file và trả về danh sách các chunks."""
+        """Đọc một file tài liệu hợp lệ và tách thành danh sách chunk cho RAG.
+
+        Tham số:
+            file_path: Đường dẫn tới file cần nạp.
+        Trả về:
+            Danh sách dict chunk chứa `chunk_id`, `source` và `text` (hoặc rỗng nếu lỗi/không hỗ trợ).
+        """
         path = Path(file_path)
         if not path.is_file() or path.name.startswith("~") or path.name.startswith("."):
             return []
@@ -66,7 +73,14 @@ class DocumentLoader:
         return self.split_text_into_chunks(text, source_name=path.name)
 
     def load_directory(self, dir_path: Path | str, recursive: bool = True) -> List[Dict[str, Any]]:
-        """Quét và nạp tất cả các file tài liệu trong thư mục."""
+        """Quét toàn bộ thư mục tài liệu và gom tất cả các chunk trích xuất được.
+
+        Tham số:
+            dir_path: Thư mục gốc chứa kho tài liệu cẩm nang y tế.
+            recursive: `True` để quét cả thư mục con, `False` chỉ quét cấp hiện tại.
+        Trả về:
+            Danh sách tổng hợp tất cả chunk từ các file hợp lệ trong thư mục.
+        """
         folder = Path(dir_path)
         if not folder.exists() or not folder.is_dir():
             logger.warning("[DocLoader] Thư mục không tồn tại: %s", folder)
@@ -93,9 +107,13 @@ class DocumentLoader:
         return all_chunks
 
     def split_text_into_chunks(self, text: str, source_name: str) -> List[Dict[str, Any]]:
-        """
-        Phân đoạn văn bản dựa trên ranh giới tự nhiên (tiêu đề, đoạn văn, câu)
-        kèm sliding window overlap để bảo toàn ngữ cảnh y tế liên tục.
+        """Phân đoạn văn bản dài theo ranh giới tự nhiên kèm cửa sổ trượt giữ ngữ cảnh y tế.
+
+        Tham số:
+            text: Toàn bộ nội dung văn bản đã trích xuất từ file.
+            source_name: Tên file nguồn để gắn metadata truy xuất.
+        Trả về:
+            Danh sách dict mỗi chunk có `chunk_id`, `source` và `text`.
         """
         # Chuẩn hoá ký tự xuống dòng và khoảng trắng thừa
         text = re.sub(r"\r\n?", "\n", text)
@@ -163,7 +181,13 @@ class DocumentLoader:
 
     @staticmethod
     def _read_text_file(path: Path) -> str:
-        """Đọc file text với fallback bảng mã phổ biến tiếng Việt."""
+        """Đọc nội dung file văn bản `.txt`/`.md`, tự động thử nhiều bảng mã tiếng Việt.
+
+        Tham số:
+            path: Đối tượng `Path` tới file cần đọc.
+        Trả về:
+            Chuỗi nội dung văn bản đã giải mã.
+        """
         encodings = ["utf-8", "utf-8-sig", "cp1258", "latin-1"]
         for enc in encodings:
             # Thử lần lượt nhiều bảng mã khi mở file văn bản để tránh lỗi UnicodeDecodeError trên tài liệu tiếng Việt.
@@ -177,7 +201,14 @@ class DocumentLoader:
 
     @staticmethod
     def _read_pdf_file(path: Path, max_pages: int = 100) -> str:
-        """Trích xuất text từ file PDF an toàn từng trang bằng pypdf."""
+        """Trích xuất văn bản an toàn từng trang từ file PDF bằng `pypdf`.
+
+        Tham số:
+            path: Đường dẫn file PDF.
+            max_pages: Giới hạn số trang tối đa đọc mỗi file (mặc định 100).
+        Trả về:
+            Chuỗi văn bản nối từ các trang trích xuất thành công.
+        """
         from pypdf import PdfReader
 
         # Bọc quá trình mở và đọc file PDF bằng PdfReader để xử lý file hỏng không làm sập trình nạp.
@@ -203,7 +234,13 @@ class DocumentLoader:
 
     @staticmethod
     def _read_docx_file(path: Path) -> str:
-        """Trích xuất text từ file Word .docx (gồm đoạn văn và bảng biểu)."""
+        """Trích xuất văn bản từ file Word `.docx` bao gồm cả đoạn văn và bảng biểu.
+
+        Tham số:
+            path: Đường dẫn file `.docx`.
+        Trả về:
+            Nội dung văn bản ghép từ các đoạn và từng dòng bảng.
+        """
         import docx
 
         doc = docx.Document(str(path))
@@ -223,7 +260,13 @@ class DocumentLoader:
 
     @staticmethod
     def _read_xlsx_file(path: Path) -> str:
-        """Trích xuất dữ liệu từ bảng tính Excel .xlsx (openpyxl)."""
+        """Trích xuất dữ liệu từng sheet từ bảng tính Excel `.xlsx` thành dạng văn bản đọc được.
+
+        Tham số:
+            path: Đường dẫn file `.xlsx`.
+        Trả về:
+            Chuỗi mô tả từng dòng theo cặp `Tên cột: Giá trị`.
+        """
         import openpyxl
 
         wb = openpyxl.load_workbook(filename=str(path), read_only=True, data_only=True)
@@ -261,7 +304,13 @@ class DocumentLoader:
 
     @staticmethod
     def _read_xls_file(path: Path) -> str:
-        """Trích xuất dữ liệu từ bảng tính Excel định dạng cũ .xls (xlrd)."""
+        """Trích xuất dữ liệu từng sheet từ bảng tính Excel định dạng cũ `.xls` qua `xlrd`.
+
+        Tham số:
+            path: Đường dẫn file `.xls`.
+        Trả về:
+            Chuỗi mô tả từng dòng theo tên cột tương ứng.
+        """
         import xlrd
 
         wb = xlrd.open_workbook(filename=str(path))

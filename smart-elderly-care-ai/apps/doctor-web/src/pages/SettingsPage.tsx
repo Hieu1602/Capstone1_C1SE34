@@ -1,5 +1,9 @@
-// src/pages/SettingsPage.tsx
-// Trang Cài đặt & Hồ sơ Bác sĩ Gia đình (Đồng bộ 100% tính năng với tab Cài đặt trên Mobile App)
+/**
+ * TỔNG QUAN FILE: SettingsPage.tsx (apps/doctor-web/src/pages)
+ * - Vai trò: Trang Cài đặt & Hồ sơ Bác sĩ gia đình (quản lý hồ sơ hành nghề, ảnh đại diện, mật khẩu, danh sách thiết bị đang đăng nhập, chính sách bảo mật và công tắc thông báo).
+ * - Ai gọi / Nơi sử dụng: Route `/settings` trong `apps/doctor-web/src/App.tsx`.
+ * - Luồng dữ liệu: Đồng bộ dữ liệu từ `useDoctorAuthStore` + `authApi.getMe()` và phân bố xuống 2 cột (`DoctorProfileColumn`, `SettingsPreferencesColumn`) cùng các modal cài đặt.
+ */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useDoctorAuthStore, getDoctorAvatarUri } from '../store/useDoctorAuthStore';
@@ -21,7 +25,7 @@ import {
 import { KeyRound, FileCheck2, Monitor, CheckCircle2 } from 'lucide-react';
 import { getDoctorInitial } from '../utils/text';
 
-// Trang cài đặt hồ sơ cá nhân, tùy chọn thông báo và giao diện cho bác sĩ.
+/** Trang cài đặt hồ sơ cá nhân, tùy chọn cảnh báo và bảo mật tài khoản cho bác sĩ. */
 export const SettingsPage: React.FC = () => {
   const { user, logout } = useDoctorAuthStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -143,6 +147,7 @@ export const SettingsPage: React.FC = () => {
     showToast(next ? 'Đã bật Chế độ nền tối (Dark mode).' : 'Đã chuyển về Chế độ sáng.');
   };
 
+  // Tải song song số liệu bệnh nhân, lịch khám và danh sách phiên thiết bị đang đăng nhập
   const fetchStatsAndDevices = useCallback(async () => {
     setLoadingTerminals(true);
     // Gọi song song API bệnh nhân, lịch khám và thiết bị bằng Promise.allSettled để tránh lỗi một nhánh làm hỏng toàn bộ.

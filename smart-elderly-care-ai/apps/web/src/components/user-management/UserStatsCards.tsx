@@ -1,4 +1,9 @@
-// Nhóm thẻ thống kê số lượng tài khoản theo tổng số, trạng thái hoạt động và từng vai trò người dùng.
+/**
+ * TỔNG QUAN FILE: UserStatsCards.tsx (apps/web/src/components/user-management)
+ * - Vai trò: Hiển thị hàng thẻ thống kê nhanh số lượng tài khoản theo tổng số, trạng thái hoạt động và từng vai trò.
+ * - Ai gọi / Nơi sử dụng: Trang quản trị người dùng của ứng dụng Web Admin.
+ * - Luồng dữ liệu: Nhận object thống kê `stats` từ component cha -> render danh sách 7 thẻ KPI kèm icon và màu phân biệt.
+ */
 import React from 'react';
 import {
   Users,
@@ -9,6 +14,7 @@ import {
   Heart,
 } from 'lucide-react';
 
+/** Số liệu tổng hợp tài khoản dùng cho các thẻ thống kê người dùng. */
 interface UserStats {
   total: number;
   active: number;
@@ -19,11 +25,17 @@ interface UserStats {
   elderly: number;
 }
 
+/** Props đầu vào cho component `UserStatsCards`. */
 interface UserStatsCardsProps {
+  /** Bộ số liệu thống kê người dùng theo tổng số, trạng thái và vai trò. */
   stats: UserStats;
 }
 
-// Nhóm thẻ hiển thị số liệu thống kê tổng quan tài khoản người dùng
+/**
+ * Hiển thị nhóm 7 thẻ thống kê tổng quan tài khoản người dùng trên giao diện quản trị.
+ *
+ * @param props.stats - Số liệu thống kê tổng số, đang hoạt động và từng nhóm vai trò.
+ */
 export const UserStatsCards: React.FC<UserStatsCardsProps> = ({ stats }) => {
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">

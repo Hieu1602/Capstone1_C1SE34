@@ -1,9 +1,9 @@
-// ==============================================================================
-// ProfileScreen.tsx – Màn hình Menu / Cá nhân & Quản trị hệ thống
-// ------------------------------------------------------------------------------
-// Tổng hợp thẻ hồ sơ người dùng, lưới lối tắt chức năng, tìm kiếm nhanh Menu,
-// các khối accordion Trợ giúp / Cài đặt và các modal thao tác tài khoản.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileScreen.tsx (apps/mobile/src/features/auth/screens)
+ * - Vai trò: Màn hình Menu / Cá nhân hiển thị thẻ người dùng, lưới lối tắt chức năng, tìm kiếm nhanh Menu (`MenuSearchModal`), accordion Trợ giúp/Cài đặt và tham gia hộ gia đình bằng mã mời.
+ * - Ai gọi / Nơi sử dụng: Tab Cá nhân / Menu trong Bottom Tab Navigator của `apps/mobile`.
+ * - Luồng dữ liệu: Dùng hook `useProfileManager` kết nối `useAuthStore`, `useVitalStore` và `householdApi` để mở các modal quản lý hồ sơ, bảo mật & cài đặt.
+ */
 
 import React, { useEffect, useState, useMemo } from 'react';
 import {

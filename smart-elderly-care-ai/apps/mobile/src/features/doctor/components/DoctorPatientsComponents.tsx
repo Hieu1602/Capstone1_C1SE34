@@ -1,7 +1,9 @@
-// DoctorPatientsComponents.tsx
-// Tập hợp các component cho màn hình Quản lý Bệnh nhân (Bác sĩ):
-// 1. DoctorPatientsHeader: Thanh tìm kiếm, đếm số ca cảnh báo, dải pill lọc nhanh & popup lọc (Ảnh 1 & 5)
-// 2. DoctorPatientCard: Thẻ bệnh nhân bo tròn lớn, avatar, badge tình trạng, dải sinh hiệu + sparkline (Ảnh 5)
+/**
+ * TỔNG QUAN FILE: DoctorPatientsComponents.tsx (features/doctor/components)
+ * - Vai trò: Cung cấp các component UI chính cho màn hình quản lý danh sách bệnh nhân của bác sĩ (header tìm kiếm/lọc và thẻ bệnh nhân).
+ * - Nơi sử dụng: DoctorPatientsScreen và các màn hình danh sách bệnh nhân phía bác sĩ.
+ * - Luồng dữ liệu: Nhận danh sách/bộ đếm bệnh nhân và state lọc qua props -> hiển thị thanh tìm kiếm + chip lọc trạng thái + thẻ sinh hiệu/sparkline -> đẩy callback khi người dùng gõ tìm kiếm hoặc đổi tab lọc.
+ */
 
 import React, { useState, RefObject } from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, Image, ActivityIndicator } from 'react-native';
@@ -11,9 +13,10 @@ import { LocalizedText, LocalizedTextInput } from '../../../i18n/LocalizedCompon
 import { PatientCardData, getPatientAvatarUrl } from './types';
 import { formatGenderVN } from '../../../utils/formatters';
 
-// =============================================================
-// MINI SPARKLINE COMPONENT (Lấy cảm hứng từ phần Records ở Ảnh 5)
-// =============================================================
+/**
+ * Biểu đồ đường mini dạng SVG minh họa xu hướng chỉ số sức khỏe trên thẻ bệnh nhân.
+ * @param color Mã màu nét vẽ đường sparkline và điểm cuối (mặc định '#0D9488').
+ */
 const MiniSparkline: React.FC<{ color?: string }> = ({ color = '#0D9488' }) => (
   <Svg width={64} height={24} viewBox="0 0 64 24">
     <Path
@@ -27,29 +30,45 @@ const MiniSparkline: React.FC<{ color?: string }> = ({ color = '#0D9488' }) => (
   </Svg>
 );
 
-// =============================================================
-// 1. HEADER & THANH CÔNG CỤ TÌM KIẾM / LỌC BỆNH NHÂN (Ảnh 1 & 5)
-// =============================================================
+/** Props đầu vào cho thanh tiêu đề, tìm kiếm và bộ lọc màn hình quản lý bệnh nhân của bác sĩ. */
 export interface DoctorPatientsHeaderProps {
+  /** Khoảng đệm vùng an toàn (tai thỏ/thanh điều hướng). */
   insets: { top: number; bottom: number; left: number; right: number };
+  /** Tên bác sĩ đang đăng nhập để hiển thị lời chào. */
   userName?: string | null;
+  /** Tổng số bệnh nhân thuộc danh sách phụ trách. */
   totalPatients: number;
+  /** Số lượng bệnh nhân đang ở mức cảnh báo. */
   warningCount: number;
+  /** Số lượng bệnh nhân đang ở mức nguy hiểm. */
   dangerCount?: number;
+  /** Số lượng bệnh nhân có chỉ số bình thường. */
   normalCount?: number;
+  /** Số lượng bệnh nhân/thiết bị đang ngoại tuyến. */
   offlineCount?: number;
+  /** Chuỗi từ khóa tìm kiếm hiện tại. */
   searchQuery: string;
+  /** Tab trạng thái đang được chọn để lọc danh sách. */
   filterTab: 'ALL' | 'DANGER' | 'WARNING' | 'NORMAL' | 'OFFLINE';
+  /** Callback cập nhật từ khóa tìm kiếm khi người dùng nhập. */
   onChangeSearch: (val: string) => void;
+  /** Callback đổi tab lọc trạng thái bệnh nhân. */
   onChangeFilter: (tab: 'ALL' | 'DANGER' | 'WARNING' | 'NORMAL' | 'OFFLINE') => void;
+  /** Callback làm mới dữ liệu danh sách bệnh nhân. */
   onRefresh: () => void;
+  /** Cờ cho biết danh sách đang tải lại dữ liệu hay không. */
   refreshing?: boolean;
+  /** Bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
+  /** Ref trỏ tới ô nhập tìm kiếm để hỗ trợ focus từ ngoài. */
   searchInputRef?: RefObject<any>;
 }
 
-// Thanh tiêu đề quản lý bệnh nhân kèm ô tìm kiếm và bộ lọc trạng thái.
+/**
+ * Thanh tiêu đề quản lý bệnh nhân dành cho bác sĩ, tích hợp thanh tìm kiếm, thống kê cảnh báo và dải lọc nhanh.
+ */
 export const DoctorPatientsHeader: React.FC<DoctorPatientsHeaderProps> = ({
   insets,
   totalPatients,
@@ -303,6 +322,7 @@ export const DoctorPatientCard: React.FC<DoctorPatientCardProps> = ({
   const isDanger = Boolean(patient.is_online) && patient.health_status === 'DANGER';
 
   const rawName = patient.name || (patient as any).full_name || '';
+  // Chuẩn hóa tên bệnh nhân với tiền tố 'Cụ' khi tên gốc chưa có danh xưng
   const displayName = (() => {
     if (!rawName || rawName.trim().length === 0) return 'Bệnh nhân';
     const clean = rawName.trim();
@@ -310,6 +330,7 @@ export const DoctorPatientCard: React.FC<DoctorPatientCardProps> = ({
     return `Cụ ${clean}`;
   })();
 
+  // Lấy chữ cái đầu của từ tên cuối (bỏ qua danh xưng) để hiển thị avatar ký tự
   const initial = (() => {
     const parts = displayName.replace(/^(cụ|bác|ông|bà)\s+/i, '').trim().split(/\s+/);
     return parts[parts.length - 1]?.[0]?.toUpperCase() || 'B';

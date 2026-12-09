@@ -1,8 +1,8 @@
 """
-crud_device_group.py – CRUD / Repository cho DeviceGroup (Phân vùng nhóm khu vực phòng).
-Người làm: DuongVanHieu
-Nghiệp vụ: Quản lý nhóm phòng, liên kết thiết bị theo vị trí địa lý trong nhà,
-và tự động rollback thiết bị về 'Chưa nhóm' khi giải tán nhóm.
+TỔNG QUAN FILE: crud_device_group.py (crud)
+- Vai trò: Tầng truy xuất dữ liệu (CRUD Repository) cho Nhóm thiết bị / Khu vực phòng (`DeviceGroup`).
+- Ai gọi / Nơi sử dụng: Các endpoint quản lý phòng và nhóm thiết bị (`device_groups.py`, `houses.py`).
+- Luồng dữ liệu: Tạo/cập nhật/xóa nhóm thiết bị trong `house_id` -> gán hoặc giải phóng thiết bị về trạng thái "Chưa nhóm" -> quy đổi sang schema `DeviceGroupOut` kèm thống kê online.
 """
 
 from typing import List, Optional
@@ -18,7 +18,7 @@ from app.schemas.device_group import DeviceGroupCreate, DeviceGroupOut, DeviceGr
 
 
 def _map_to_group_out(g: DeviceGroup) -> DeviceGroupOut:
-    """Chuyển đổi ORM Model DeviceGroup sang Schema hiển thị kèm thống kê thiết bị (DRY)."""
+    """Chuyển đổi ORM model `DeviceGroup` sang schema `DeviceGroupOut` kèm tổng số thiết bị và số thiết bị online."""
     devs = g.devices or []
     return DeviceGroupOut(
         id=g.id,
@@ -35,11 +35,11 @@ def _map_to_group_out(g: DeviceGroup) -> DeviceGroupOut:
     )
 
 
-# Lớp CRUD quản lý nhóm thiết bị trong nhà thông minh
 class CRUDDeviceGroup:
+    """Lớp CRUD quản lý nhóm thiết bị/phòng trong nhà thông minh (`DeviceGroup`)."""
 
-    # Truy vấn nhóm thiết bị theo ID kèm danh sách thiết bị liên kết
     async def get_by_id(self, db: AsyncSession, id: UUID) -> Optional[DeviceGroup]:
+        """Truy vấn một nhóm thiết bị theo UUID kèm nạp sẵn danh sách thiết bị thuộc nhóm."""
         result = await db.execute(
             select(DeviceGroup)
             .options(selectinload(DeviceGroup.devices))
@@ -62,9 +62,7 @@ class CRUDDeviceGroup:
     async def get_groups_by_house(
         self, db: AsyncSession, house_id: UUID
     ) -> List[DeviceGroupOut]:
-        """
-        Lấy danh sách tất cả các nhóm của nhà kèm số lượng thiết bị và số thiết bị đang online.
-        """
+        """Lấy toàn bộ nhóm thiết bị của ngôi nhà `house_id` kèm thống kê số thiết bị và thiết bị đang trực tuyến."""
         result = await db.execute(
             select(DeviceGroup)
             .options(selectinload(DeviceGroup.devices))
@@ -76,9 +74,7 @@ class CRUDDeviceGroup:
     async def create(
         self, db: AsyncSession, house_id: UUID, obj_in: DeviceGroupCreate
     ) -> DeviceGroup:
-        """
-        Tạo nhóm mới và gán các thiết bị ban đầu được chọn vào nhóm.
-        """
+        """Tạo mới một nhóm thiết bị/phòng trong `house_id` và gắn luôn các thiết bị ban đầu (nếu có)."""
         group = DeviceGroup(
             house_id=house_id,
             name=obj_in.name.strip(),

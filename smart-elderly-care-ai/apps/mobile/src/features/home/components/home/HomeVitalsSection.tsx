@@ -1,3 +1,16 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HomeVitalsSection.tsx (apps/mobile/src/features/home/components/home)
+ * ============================================================================
+ * - Vai trò: Khối hiển thị sinh hiệu và xu hướng sức khỏe cho 1 hoặc nhiều người cao tuổi trên Trang chủ.
+ * - Ai gọi / Nơi sử dụng: `HomeScreen`.
+ * - Luồng dữ liệu:
+ *   1. Chuẩn hóa danh sách cụ từ `patientsList` (hoặc fallback từ `patientRecord` nếu danh sách chưa có).
+ *   2. Hàm `getPatientVitalsData` ánh xạ nghiêm ngặt 1-1 mỗi cụ với đúng 1 vòng đeo tay BLE
+ *      (theo `elderly_id` -> `wearer_name` -> fallback vòng chưa gán cho cụ đầu tiên) và đối chiếu `device_id`
+ *      từ WebSocket trước khi cấp dữ liệu vào `VitalsSummaryCard` & `HealthTrendsCard`.
+ *   3. Tự động chuyển sang Carousel vuốt ngang có dấu chấm phân trang khi nhà có từ 2 cụ trở lên.
+ */
 // Hiển thị thẻ tóm tắt sinh hiệu và xu hướng sức khỏe từng cụ theo vòng đeo tay tại trang chủ.
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
@@ -7,6 +20,7 @@ import { Colors } from '../../../../theme/colors';
 import { VitalsSummaryCard } from '../../../health/components/VitalsSummaryCard';
 import { HealthTrendsCard } from '../../../health/components/HealthTrendsCard';
 
+/** Props đầu vào cho khối hiển thị sinh hiệu gia đình (hỗ trợ chế độ đơn lẻ và đa người cao tuổi). */
 interface HomeVitalsSectionProps {
   patientsList: any[];
   patientRecord: any;
@@ -21,7 +35,10 @@ interface HomeVitalsSectionProps {
   navigation: any;
 }
 
-// Component hiển thị thẻ tóm tắt sinh hiệu và xu hướng sức khỏe tại trang chủ.
+/**
+ * Khối tổng hợp sinh hiệu trên Trang chủ: tự động gán 1-1 vòng đeo tay cho từng cụ và render
+ * dạng thẻ đơn (<=1 cụ) hoặc Carousel vuốt ngang (>=2 cụ).
+ */
 export const HomeVitalsSection: React.FC<HomeVitalsSectionProps> = ({
   patientsList,
   patientRecord,

@@ -1,3 +1,15 @@
+/**
+ * TỔNG QUAN FILE: Axios HTTP Client trung tâm và tập hợp toàn bộ REST API Services của Mobile App.
+ * - Vai trò: Khởi tạo instance `api` (Axios), tự động xác định `BASE_URL` theo môi trường, gắn JWT +
+ *   metadata thiết bị + ngôn ngữ vào request, tự động refresh token khi gặp 401 và xuất các nhóm hàm API nghiệp vụ.
+ * - Ai gọi / Nơi sử dụng: Toàn bộ các Store (Zustand), Screen và Service nền trong `apps/mobile/src`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. `getBaseUrl()` chọn URL theo thứ tự: `EXPO_PUBLIC_API_URL` -> host trình duyệt (Web) -> Metro host IP -> AWS EC2.
+ *   2. Request interceptor nạp `custom_server_url` (nếu có), gắn `Bearer <accessToken>`, `x-client-platform`,
+ *      `x-device-name`, `x-device-os` và `Accept-Language`.
+ *   3. Response interceptor bắt lỗi 401 (trừ `/auth/login`, `/auth/refresh`), gọi `/auth/refresh` một lần rồi replay
+ *      request gốc; nếu thất bại thì đăng xuất qua `useAuthStore`.
+ */
 // api.ts
 // Axios client setup – kết nối Frontend React Native với Backend FastAPI (http://localhost:8000/api/v1)
 
@@ -48,6 +60,7 @@ const getBaseUrl = (): string => {
   return 'http://16.178.128.42:8000/api/v1';
 };
 
+/** Địa chỉ API gốc được tự động xác định lúc khởi chạy ứng dụng. */
 export const BASE_URL: string = getBaseUrl();
 
 // Chuẩn hóa URL máy chủ tùy chỉnh, cập nhật API và lưu vào AsyncStorage.
@@ -79,6 +92,7 @@ export const getCustomServerUrl = async (): Promise<string> => {
 };
 
 
+// Tạo Axios instance dùng chung toàn app với timeout 12 giây và body JSON mặc định
 const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   timeout: 12000,
@@ -111,6 +125,7 @@ api.interceptors.request.use(
         const brand = String(pConst.Brand || pConst.Manufacturer || '').trim();
         const model = String(pConst.Model || Constants.deviceName || '').trim();
         let phoneName = '';
+        // Tách riêng tên hãng và tên máy để tránh lặp kiểu "Samsung Samsung Galaxy..."
         if (Platform.OS === 'ios') {
           phoneName = String(Constants.deviceName || pConst.systemName || 'iPhone').trim();
         } else if (model) {
@@ -181,10 +196,12 @@ api.interceptors.response.use(
   },
 );
 
+// Xuất instance Axios đã cấu hình interceptor làm client mặc định
 export default api;
 
-// ---- API Service Functions ----
+// ---- API Service Functions - Các nhóm hàm gọi REST API theo từng phân hệ nghiệp vụ ----
 
+/** Nhóm API xác thực: kiểm tra SĐT, OTP, chứng chỉ hành nghề bác sĩ, đăng nhập/đăng ký, đổi mật khẩu và 2FA. */
 export const authApi = {
   logout: (userName?: string, role?: string) =>
     api.post('/auth/logout', { user_name: userName, role }).catch(() => { }),
@@ -245,7 +262,7 @@ export const authApi = {
     api.post('/auth/login/resend-2fa', { two_factor_token: twoFactorToken }),
 };
 
-// 0. Users API
+// 0. Users API - Quản lý thông tin người dùng, bảo mật 2FA, ngôn ngữ, font chữ, phiên đăng nhập và FCM
 export const usersApi = {
   getMe: () => api.get('/users/me'),
   updateMe: (data: any) => api.patch('/users/me', data),
@@ -314,7 +331,7 @@ export const emergencyApi = {
     api.get<{ address: string | null }>(`/emergency/reverse-geocode?lat=${lat}&lon=${lon}`),
 };
 
-// 1. System Mode API
+// 1. System Mode API - Đọc và thay đổi chế độ an ninh/riêng tư/tắt còi toàn hệ thống
 export const systemApi = {
   getMode: () => api.get('/system/mode'),
   updateMode: (data: {
@@ -326,7 +343,7 @@ export const systemApi = {
   }) => api.put('/system/mode', data),
 };
 
-// 2. Vitals API
+// 2. Vitals API - Truy vấn và ghi nhận chỉ số sinh hiệu (nhịp tim, SpO2, huyết áp, nhiệt độ da, té ngã)
 export const vitalsApi = {
   getCurrent: () => api.get('/vitals/current'),
   getLatest: (deviceId: string) => api.get(`/vitals/${deviceId}/latest`),
@@ -358,7 +375,7 @@ export const vitalsApi = {
   }) => api.post('/vitals', data),
 };
 
-// 3. Reminders API
+// 3. Reminders API - Quản lý lịch nhắc uống thuốc, đơn thuốc và lịch uống nước trong ngày
 export const remindersApi = {
   getToday: (patientId?: string | number) =>
     api.get('/reminders/today', {
@@ -390,7 +407,7 @@ export const remindersApi = {
     api.delete(`/reminders/hydration/${hydrationId}`, { params: patientId ? { patient_id: patientId } : undefined }),
 };
 
-// 4. Patients & Medical Record API
+// 4. Patients & Medical Record API - Quản lý hồ sơ người cao tuổi, bệnh án, đăng ký khuôn mặt và lịch hẹn
 export const patientApi = {
   list: () => api.get<any[]>('/patients'),
   create: (data: any) => api.post('/patients', data),
@@ -425,7 +442,7 @@ export const patientApi = {
     ),
 };
 
-// 5. Notifications & Incidents API
+// 5. Notifications & Incidents API - Xem danh sách thông báo/sự cố và cập nhật trạng thái xử lý (acknowledge/escalate/reopen)
 export const incidentsApi = {
   list: (deviceId?: string, limit = 100, alertTypes?: readonly string[]) =>
     api.get('/notifications', {
@@ -442,8 +459,10 @@ export const incidentsApi = {
     api.post('/incidents/acknowledge-all'),
 };
 
+/** Alias tương thích cho các màn hình cũ dùng tên `notificationsApi`. */
 export const notificationsApi = incidentsApi;
 
+/** Khung giờ bác sĩ đã bận hoặc đang giữ chỗ tạm cho yêu cầu đặt lịch. */
 export interface BusySlotItem {
   id: string;
   scheduled_at: string;
@@ -455,6 +474,7 @@ export interface BusySlotItem {
   is_own?: boolean;
 }
 
+/** Thông tin chi tiết một lịch hẹn khám bệnh giữa bác sĩ và bệnh nhân. */
 export interface AppointmentItem {
   id: string;
   doctor_id?: string;
@@ -480,6 +500,7 @@ export interface AppointmentItem {
   updated_at?: string;
 }
 
+/** Payload tạo mới lịch hẹn khám (hỗ trợ lặp lịch theo tuần/tháng/quý và nhắc qua loa). */
 export interface AppointmentCreateData {
   patient_id: string;
   patient_name?: string;
@@ -496,6 +517,7 @@ export interface AppointmentCreateData {
   recurrence_occurrences?: number;
 }
 
+/** Payload cập nhật thông tin, thời gian hoặc ghi chú lâm sàng của lịch hẹn. */
 export interface AppointmentUpdateData {
   scheduled_at?: string;
   duration_minutes?: number;
@@ -508,7 +530,7 @@ export interface AppointmentUpdateData {
   enable_speaker_reminder?: boolean;
 }
 
-// 6. Doctor Subsystem API
+// 6. Doctor Subsystem API - Nghiệp vụ dành cho bác sĩ: theo dõi bệnh nhân, kê đơn, phân tích, ngưỡng cảnh báo và lịch khám
 export const doctorApi = {
   getPatients: () => api.get('/doctor/patients'),
   getPatientDetail: (id: string) => api.get(`/doctor/patients/${id}`),
@@ -600,12 +622,13 @@ export const doctorApi = {
     api.delete(`/doctor/appointments/${appointmentId}`),
 };
 
-// 7. User & Household Profile API
+// 7. User & Household Profile API - Thông tin cá nhân, thành viên hộ gia đình, phân quyền và lời mời tham gia nhà
 export const userApi = {
   getMe: (params?: { phone?: string; user_id?: number }) => api.get('/users/me', { params }),
   updateProfile: (data: { full_name?: string; phone_number?: string }) => api.put('/users/me', data),
 };
 
+/** API quản lý thành viên căn nhà, phân quyền chi tiết và phản hồi lời mời/yêu cầu gia nhập. */
 export const householdApi = {
   getMembers: (householdId: number | string = 'current') =>
     api.get(`/houses/${householdId}/members`),
@@ -648,6 +671,7 @@ export const householdApi = {
     api.post(`/houses/join-requests/${memberId}/respond`, { action }),
 };
 
+/** API thao tác trực tiếp thông tin và chế độ an ninh của căn nhà hiện tại. */
 export const houseApi = {
   getCurrent: () => api.get('/houses/current'),
   getCurrentHouse: () => api.get('/houses/current'),
@@ -658,7 +682,7 @@ export const houseApi = {
     api.patch('/houses/current', data),
 };
 
-// 8. Chatbot AI API
+// 8. Chatbot AI API - Trò chuyện trợ lý sức khỏe AI, quản lý phiên và nhận diện giọng nói
 export const chatbotApi = {
   chat: (data: { message: string; session_id?: string; context_window?: number; house_id?: string }) =>
     api.post('/chatbot/chat', data, { timeout: 60000 }),
@@ -674,7 +698,7 @@ export const chatbotApi = {
     }),
 };
 
-// 9. Health Reports API (Báo cáo sức khỏe tổng hợp thực tế từ backend)
+// 9. Health Reports API (Báo cáo sức khỏe tổng hợp thực tế từ backend & URL xuất PDF/Excel kèm JWT)
 export const reportsApi = {
   getSummary: (period: 'WEEK' | 'MONTH' = 'WEEK', patientId?: string, deviceId?: string) =>
     api.get('/reports/summary', { params: { period, patient_id: patientId, device_id: deviceId } }),
@@ -698,7 +722,7 @@ export const reportsApi = {
   },
 };
 
-// 10. Support & Documentation API (CSKH 24/7 & Hướng dẫn sử dụng)
+// 10. Support & Documentation API (CSKH 24/7, tài liệu hướng dẫn, FAQ và phiếu hỗ trợ)
 export const supportApi = {
   getHotline: () => api.get('/support/hotline'),
   getDocumentation: () => api.get('/support/documentation'),
@@ -717,7 +741,7 @@ export const supportApi = {
 
 
 
-// 11. System Notifications / Admin Broadcasts API
+// 11. System Notifications / Admin Broadcasts API - Bản tin thông báo chung từ quản trị viên hệ thống
 export interface SystemAnnouncement {
   id: string;
   title: string;
@@ -730,6 +754,7 @@ export interface SystemAnnouncement {
   expires_at?: string;
 }
 
+/** API lấy các thông báo broadcast đang hiệu lực phù hợp với vai trò người dùng. */
 export const adminBroadcastsApi = {
   getActive: (targetAudience?: string) =>
     api.get<SystemAnnouncement[]>('/system-notifications/broadcasts/active', {

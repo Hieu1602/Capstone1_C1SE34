@@ -1,6 +1,9 @@
-// ==============================================================================
-// CustomerSupportModal – Hộp thoại xác nhận gọi tổng đài hỗ trợ kỹ thuật CSKH 24/7
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: CustomerSupportModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Hộp thoại xác nhận trước khi gọi trực tiếp tới tổng đài hỗ trợ kỹ thuật CSKH 24/7.
+ * - Ai gọi / Nơi sử dụng: Màn hình Hồ sơ / Hỗ trợ khách hàng trong ứng dụng di động (`mobile`).
+ * - Luồng dữ liệu: Nhận `visible`, `hotlineNumber`, `onClose`, `onCall` -> hiển thị số tổng đài và kích hoạt `onCall` khi người dùng bấm xác nhận gọi.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from "react";

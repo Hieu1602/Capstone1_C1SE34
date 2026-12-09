@@ -1,19 +1,35 @@
-// Tab hiển thị danh mục phân quyền của vai trò, hỗ trợ tìm kiếm và bật tắt quyền khi chỉnh sửa.
+/**
+ * TỔNG QUAN FILE: RolePermissionsTab.tsx (apps/web/src/components/role-manager)
+ * - Vai trò: Tab quản lý ma trận phân quyền của vai trò theo từng nhóm chức năng, hỗ trợ tìm kiếm và bật/tắt nhanh cả nhóm hoặc từng quyền.
+ * - Ai gọi / Nơi sử dụng: Giao diện chi tiết vai trò (`RoleManager`) trong Web Admin.
+ * - Luồng dữ liệu: Lọc danh mục quyền từ `SECA_PERMISSION_CATEGORIES` theo `searchQuery` -> hiển thị switch/trạng thái quyền dựa trên `draftRole.permissions` và phát callback khi chỉnh sửa.
+ */
 import React from 'react';
 import { Search, Info, Sliders } from 'lucide-react';
 import { SystemRole, PermissionCategory } from './types';
 import { SECA_PERMISSION_CATEGORIES } from './constants';
 
+/** Props đầu vào cho tab ma trận phân quyền `RolePermissionsTab`. */
 interface RolePermissionsTabProps {
+  /** Bản nháp vai trò chứa danh sách mã quyền `permissions` hiện tại. */
   draftRole: SystemRole;
+  /** Cờ cho phép bật/tắt quyền hay chỉ xem. */
   isEditMode: boolean;
+  /** Từ khóa tìm kiếm tên/mô tả quyền hạn. */
   searchQuery: string;
+  /** Callback cập nhật từ khóa tìm kiếm quyền. */
   onSearchChange: (query: string) => void;
+  /** Callback bật/tắt một quyền đơn lẻ theo `permId`. */
   onTogglePermission: (permId: string) => void;
+  /** Callback bật hoặc tắt toàn bộ quyền thuộc một nhóm `PermissionCategory`. */
   onToggleCategoryPermissions: (cat: PermissionCategory, enableAll: boolean) => void;
 }
 
-// Tab tìm kiếm và bật tắt phân quyền theo từng nhóm cho vai trò
+/**
+ * Tab tìm kiếm và bật/tắt chi tiết phân quyền theo từng nhóm chức năng cho vai trò.
+ *
+ * @param props - Bản nháp vai trò, trạng thái chỉnh sửa, từ khóa tìm kiếm và các handler thay đổi quyền.
+ */
 export const RolePermissionsTab: React.FC<RolePermissionsTabProps> = ({
   draftRole,
   isEditMode,

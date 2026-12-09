@@ -1,5 +1,9 @@
-// AlertDetailModal.tsx
-// Modal xem nhanh & Đánh giá lâm sàng sự cố/cảnh báo tại chỗ (không chuyển trang)
+/**
+ * TỔNG QUAN FILE: AlertDetailModal.tsx (features/alerts/components)
+ * - Vai trò: Modal xem nhanh chi tiết lâm sàng của một cảnh báo/sự cố ngay tại chỗ (có biểu đồ cửa sổ sinh hiệu và nút xác nhận đã xử lý).
+ * - Nơi sử dụng: Mở khi người dùng chọn một mục từ danh sách cảnh báo (`AlertsListScreen`).
+ * - Luồng dữ liệu: Nhận `item` + `currentVitals` từ store -> phân tích mức độ qua `analyzeAlertDetails` -> tải bổ sung sinh hiệu nếu cảnh báo té ngã cũ -> cho phép xem `AlertWindowChart` hoặc bấm `onConfirmHandled`.
+ */
 
 import React, { useEffect, useState } from 'react';
 import { View, Modal, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -19,24 +23,39 @@ import {
 import { AlertWindowChart } from './AlertWindowChart';
 import { styles } from './AlertDetailModal.styles';
 
+/** Props đầu vào cho modal xem nhanh và đánh giá lâm sàng cảnh báo. */
 interface AlertDetailModalProps {
+  /** Cờ bật/tắt hiển thị modal. */
   visible: boolean;
+  /** Dữ liệu cảnh báo/sự cố đang xem chi tiết. */
   item: any;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback đánh dấu đã xử lý cảnh báo. */
   onConfirmHandled: (item: any) => Promise<void> | void;
+  /** Cờ báo đang gửi API xác nhận (khóa nút tránh bấm trùng). */
   isResponding?: boolean;
+  /** Cờ bật/tắt chế độ giao diện tối. */
   isDarkMode?: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors?: any;
+  /** Đối tượng `navigation` để điều hướng tới màn hình sự cố đầy đủ khi cần. */
   navigation?: any;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Trả về mã màu hiển thị theo trạng thái nguy hiểm hay cảnh báo
+/**
+ * Trả về mã màu hiển thị chỉ số lâm sàng tương ứng mức độ (`danger`, `warning`, hoặc bình thường).
+ * @param status Trạng thái phân tích của chỉ số (`'danger' | 'warning' | string`).
+ */
 const getMetricStatusColor = (status: string): string =>
   status === 'danger' ? '#DC2626' : status === 'warning' ? '#EA580C' : '#10B981';
 
-// Định dạng chuỗi tên người đã xác nhận xử lý cảnh báo
+/**
+ * Định dạng hậu tố tên người phụ trách đã xác nhận xử lý cảnh báo (ẩn chuỗi UUID thô).
+ * @param item Bản ghi cảnh báo chứa `acknowledged_by_name` hoặc `acknowledged_by`.
+ */
 const formatAcknowledgedBy = (item: any): string => {
   const name = item.acknowledged_by_name?.trim();
   if (name) return ` bởi ${name}`;
@@ -45,7 +64,10 @@ const formatAcknowledgedBy = (item: any): string => {
   return UUID_REGEX.test(raw) ? ' bởi Bác sĩ / Người phụ trách' : ` bởi ${raw}`;
 };
 
-// Kiểm tra loại cảnh báo sinh hiệu có hỗ trợ hiển thị biểu đồ không
+/**
+ * Kiểm tra loại cảnh báo sinh hiệu có hỗ trợ mở biểu đồ cửa sổ biến thiên (`AlertWindowChart`) hay không.
+ * @param alertType Mã loại cảnh báo (ví dụ: `HIGH_HEART_RATE`, `LOW_SPO2`, `CRITICAL_TRIAD`).
+ */
 const supportsWindowChart = (alertType?: string): boolean =>
   Boolean(
     alertType?.includes('HEART') ||
@@ -57,7 +79,9 @@ const supportsWindowChart = (alertType?: string): boolean =>
       alertType === 'EXERTION_HYPOXIA'
   );
 
-// Modal hiển thị chi tiết cảnh báo và cho phép xác nhận đã xử lý
+/**
+ * Modal hiển thị phân tích chi tiết cảnh báo sinh hiệu/té ngã kèm biểu đồ xu hướng và nút xác nhận đã xử lý.
+ */
 export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
   visible,
   item,

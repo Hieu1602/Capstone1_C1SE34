@@ -1,13 +1,8 @@
 """
-local_stream.py
-RTSP / WebRTC Live Streaming Server cho Edge Hub.
-
-Cung cấp live stream từ camera để mobile app và web dashboard
-có thể xem trực tiếp không qua cloud.
-
-Hỗ trợ:
-- RTSP re-streaming qua MediaMTX (rtsp-simple-server)
-- WebRTC signaling qua aiortc
+TỔNG QUAN FILE: local_stream.py (edge/src/services)
+- Vai trò: Module phát trực tiếp luồng video cục bộ qua RTSP MediaMTX (`RTSPStreamer`, legacy) và báo hiệu WebRTC `aiortc` (`WebRTCStreamer`).
+- Ai gọi / Nơi sử dụng: `EdgeApp` (`app.py`) khi bật tùy chọn streaming cục bộ.
+- Luồng dữ liệu: Đẩy frame thô BGR vào stdin pipe của tiến trình `ffmpeg` hướng tới MediaMTX hoặc phục vụ luồng WebRTC cục bộ.
 """
 
 import asyncio
@@ -33,8 +28,8 @@ class RTSPStreamer:
     Yêu cầu: ffmpeg và mediamtx binary cài trên hệ thống.
     """
 
-    # Khởi tạo bộ phát luồng RTSP legacy với cổng, FPS và kích thước khung hình.
     def __init__(self, config: dict):
+        """Khởi tạo bộ đẩy luồng RTSP MediaMTX (legacy) với cổng RTSP, FPS và kích thước khung hình mặc định."""
         logger.warning("[DEPRECATION] RTSPStreamer (MediaMTX) là legacy. Hệ thống chính hiện dùng Go2RTC cho WebRTC/streaming.")
         self.rtsp_port: int = config.get("rtsp_port", 8554)
         self.fps: int = config.get("fps", 25)
@@ -105,8 +100,8 @@ class RTSPStreamer:
             self._ffmpeg_proc = None
         logger.info("[RTSPStreamer] Stopped.")
 
-    # Dừng và khởi động lại luồng RTSP nếu streamer vẫn đang ở trạng thái chạy.
     def _restart(self) -> None:
+        """Dừng pipe FFmpeg cũ và khởi động lại luồng RTSP nếu streamer vẫn đang bật."""
         self.stop()
         if self._running:
             self.start(self.width, self.height)

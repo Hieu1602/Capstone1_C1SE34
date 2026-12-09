@@ -1,37 +1,8 @@
 """
-stream_xiaomi_band7.py
-Script kết nối, xác thực và truyền dữ liệu thời gian thực từ Xiaomi Smart Band 7 (Mi Band 7) vào hệ thống SECA.
-
-Hỗ trợ:
-- Tích hợp công cụ huami-token (--get-token) để tự động lấy Auth Key từ tài khoản Xiaomi / Zepp Life.
-- Xác thực mật mã AES-128 challenge-response qua giao thức Huami BLE khi có Auth Key.
-- Tự động quét (BLE Scan) và phát hiện Xiaomi Band 7 qua tên hoặc Service UUID 0x180D.
-- Đọc % Pin thiết bị (Battery Service 0x180F -> 0x2A19).
-- Đọc thông tin phần cứng/firmware (Device Information 0x180A).
-- Nhận thông báo nhịp tim liên tục (GATT Heart Rate Service 0x180D -> 0x2A37).
-- Đẩy dữ liệu trực tiếp lên FastAPI Backend (POST /api/v1/vitals) để hiển thị trên Mobile App và Doctor Web.
-- Tự động kết nối lại (Auto-reconnect) khi mất sóng.
-- Lưu trữ và nạp tự động Auth Key / MAC từ edge/config/config.yaml.
-- Chế độ giả lập (--simulate) để kiểm thử luồng khi vòng chưa sạc hoặc chưa kích hoạt broadcast.
-
-Cách sử dụng:
-    1. Lấy Auth Key từ tài khoản Xiaomi / Mi Fitness (chạy 1 lần):
-       python edge/scripts/stream_xiaomi_band7.py --get-token
-
-    2. Kết nối và truyền dữ liệu thời gian thực:
-       python edge/scripts/stream_xiaomi_band7.py --mac C1:BD:70:58:2D:F5
-
-    3. Truyền kèm Auth Key trực tiếp:
-       python edge/scripts/stream_xiaomi_band7.py --mac C1:BD:70:58:2D:F5 --auth-key 0x1234567890abcdef1234567890abcdef
-
-    4. Tự động tìm và kết nối theo cấu hình config.yaml:
-       python edge/scripts/stream_xiaomi_band7.py --auto
-
-    5. Quét tìm thiết bị xung quanh:
-       python edge/scripts/stream_xiaomi_band7.py --scan
-
-    6. Chế độ kiểm thử đường truyền (mô phỏng):
-       python edge/scripts/stream_xiaomi_band7.py --simulate
+TỔNG QUAN FILE: stream_xiaomi_band7.py (edge/scripts)
+- Vai trò: Script kết nối, xác thực AES-128 / ECDH NIST B-163 (Zepp OS / Huami BLE) và stream dữ liệu sinh hiệu thời gian thực từ Xiaomi Smart Band 7 lên hệ thống SECA.
+- Ai gọi / Nơi sử dụng: Chạy trực tiếp qua CLI (`--get-token`, `--scan`, `--auto`, `--mac`, `--simulate`) hoặc cung cấp `authenticate_huami_band` cho `ble_band.py`.
+- Luồng dữ liệu: Quét/kết nối BLE Xiaomi Band 7 -> xác thực Auth Key -> đọc nhịp tim, SpO2, bước chân & pin -> đẩy lên Backend (`POST /api/v1/vitals`).
 """
 
 import argparse
@@ -97,8 +68,8 @@ _B163_GX = (0x00000003 << 160) | (0xF0EBA162 << 128) | (0x86A2D57E << 96) | (0xA
 _B163_GY = (0x00000000 << 160) | (0xD51FBC6C << 128) | (0x71A0094F << 96) | (0xA2CDD545 << 64) | (0xB11C5C0C << 32) | 0x797324F1
 
 
-# Thực hiện phép nhân hai đa thức trong trường hữu hạn GF(2^163).
 def _gf2_mul(a: int, b: int) -> int:
+    """Thực hiện phép nhân hai đa thức trong trường hữu hạn `GF(2^163)` theo đa thức tối giản `_B163_POLY`."""
     res = 0
     while b:
         if b & 1:
@@ -110,8 +81,8 @@ def _gf2_mul(a: int, b: int) -> int:
     return res
 
 
-# Tính nghịch đảo nhân trong trường GF(2^163) bằng thuật toán Euclid mở rộng.
 def _gf2_inv(a: int) -> int:
+    """Tính nghịch đảo nhân trong trường `GF(2^163)` bằng thuật toán Euclid mở rộng phục vụ bắt tay ECDH."""
     u, v, g1, g2 = a, _B163_POLY, 1, 0
     while u != 1:
         j = u.bit_length() - v.bit_length()

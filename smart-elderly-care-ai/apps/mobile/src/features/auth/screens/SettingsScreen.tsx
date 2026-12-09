@@ -1,14 +1,9 @@
-// ============================================================================
-// MÀN HÌNH CÀI ĐẶT HỆ THỐNG (SETTINGS SCREEN)
-// Hệ thống: Smart Elderly Care AI (SECA)
-// Giao diện: Đồng bộ tông cam chủ đạo (Colors.primary) & hỗ trợ Sáng / Tối
-// Chức năng:
-//   - Quản trị hồ sơ người giám sát & Hồ sơ bệnh án người cao tuổi (Bảo mật AES-256)
-//   - Cài đặt chung (Vùng, Ngôn ngữ Tiếng Việt / Tiếng Anh, Chế độ Sáng / Tối)
-//   - Khả năng tiếp cận (Kích thước phông chữ tùy chỉnh & Độ tương phản hiển thị)
-//   - Thông tin (Điều khoản sử dụng & Phiên bản ứng dụng)
-//   - Thiết lập thông báo & Phản hồi rung khi có cảnh báo hệ thống
-// ============================================================================
+/**
+ * TỔNG QUAN FILE: SettingsScreen.tsx (apps/mobile/src/features/auth/screens)
+ * - Vai trò: Màn hình Cài đặt hệ thống quản lý hồ sơ người giám sát, ngôn ngữ (`vi`/`en`), chế độ Sáng/Tối, cỡ chữ, thông báo cảnh báo, rung và thông tin phiên bản.
+ * - Ai gọi / Nơi sử dụng: Navigator cài đặt / liên kết từ `ProfileScreen` trong `apps/mobile`.
+ * - Luồng dữ liệu: Kết hợp `useProfileManager`, `useTheme`, `AsyncStorage`, `usersApi`/`supportApi` và mở các modal con trong `components/settings` & `components/profile`.
+ */
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {

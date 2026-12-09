@@ -1,13 +1,8 @@
 """
-kinematics.py
-Temporal Kinematic & Posture Analysis Engine for Fall & Stroke Detection.
-Inspired by ElderCare Vision & Fall-Stroke Monitoring System.
-
-Calculates:
-- Spine orientation angle (relative to vertical)
-- Hip drop velocity normalized by body height (fall dynamic)
-- Bounding box aspect ratio (W/H)
-- Motion energy / Keypoint displacement over time (for prolonged immobility / stroke warning)
+TỔNG QUAN FILE: kinematics.py (edge/src/ai/vision)
+- Vai trò: Bộ phân tích động học tư thế theo chuỗi thời gian (`KinematicFallEngine`) phát hiện té ngã, bất động kéo dài (nguy cơ đột quỵ) và thống kê sinh hoạt hằng ngày (`ADLStatistics`).
+- Ai gọi / Nơi sử dụng: `pose_detector.py` và `EdgeApp` trong luồng Vision Edge.
+- Luồng dữ liệu: Nhận chuỗi `FrameKeypointSnapshot` từ 17 keypoint COCO -> tính góc nghiêng cột sống, vận tốc hạ hông, tỷ lệ W/H & mức dịch chuyển -> xuất `PostureState` (kèm fallback Random Forest ML nếu có).
 """
 
 import logging
@@ -24,8 +19,8 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
-# Enum định nghĩa các trạng thái tư thế và té ngã của người được theo dõi.
 class PostureState(str, Enum):
+    """Các trạng thái tư thế và mức độ té ngã/bất động của người cao tuổi được theo dõi."""
     STANDING = "STANDING"
     SITTING = "SITTING"
     LYING = "LYING"          # Nằm nghỉ ngơi / Ngủ bình thường (không có gia tốc ngã)
@@ -67,8 +62,8 @@ class KinematicFallEngine:
     và trạng thái bất động kéo dài (nguy cơ đột quỵ/hôn mê).
     """
 
-    # Khởi tạo các ngưỡng vận tốc rơi, góc nghiêng, tỷ lệ khung và thời gian ngã.
     def __init__(self, config: Optional[dict] = None):
+        """Khởi tạo các ngưỡng vận tốc rơi, góc nghiêng, tỷ lệ khung và thời gian xác nhận ngã/bất động."""
         cfg = config or {}
         # Ngưỡng vận tốc rơi hông (tính theo số lần chiều cao cơ thể / giây)
         self.drop_velocity_threshold: float = cfg.get("drop_velocity_threshold", 1.2)
@@ -92,8 +87,8 @@ class KinematicFallEngine:
         self.ml_classifier = None
         self._load_ml_model()
 
-    # Tìm đường dẫn tệp model phân loại té ngã để chuẩn bị nạp vào bộ nhớ.
     def _load_ml_model(self) -> None:
+        """Tìm tệp model phân loại té ngã ML (`fall_classifier.pkl`) và nạp qua `joblib` nếu tồn tại."""
         if not self.classifier_model_path:
             return
         p = Path(self.classifier_model_path)

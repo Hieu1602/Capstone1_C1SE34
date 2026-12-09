@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HomeScreenHeader.tsx (apps/mobile/src/features/home/screens)
+ * ============================================================================
+ * - Vai trò: Chứa 3 thành phần phần đầu của Trang chủ (`HomeScreen`):
+ *   1. `HomeModeToast`: Hộp toast nổi báo kết quả chuyển chế độ an ninh hoặc lỗi.
+ *   2. `HomeTopHeader`: Thanh tên ngôi nhà (bấm đổi nhà), nút chuyển Sáng/Tối, chuông thông báo chưa đọc và nút `+` thêm thiết bị.
+ *   3. `HomeSecurityModesRow`: Hàng 3 nút chọn nhanh chế độ `Xa` (`AWAY`), `Ở nhà` (`HOME`) và `Tạm tắt / Snooze`.
+ * - Ai gọi / Nơi sử dụng: `HomeScreen.tsx`.
+ */
 // Các thành phần phần đầu của màn hình Trang chủ: toast chế độ, header trên cùng và hàng chế độ an ninh
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
@@ -6,6 +16,7 @@ import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { ModeToastState } from './HomeScreenHelpers';
 import { styles } from './HomeScreen.styles';
 
+/** Props cho thanh thông báo nổi (Toast) hiển thị phản hồi khi chuyển chế độ an ninh. */
 interface HomeModeToastProps {
   modeToast: ModeToastState | null;
   isDarkMode: boolean;
@@ -47,6 +58,7 @@ export function HomeModeToast({ modeToast, isDarkMode, colors }: HomeModeToastPr
   );
 }
 
+/** Props cho thanh tiêu đề trên cùng của Trang chủ gồm bộ chọn nhà và các nút chức năng. */
 interface HomeTopHeaderProps {
   houseTitle: string;
   isDarkMode: boolean;
@@ -110,6 +122,7 @@ export function HomeTopHeader({
   );
 }
 
+/** Props cho hàng nút chọn chế độ bảo vệ của ngôi nhà (Xa / Ở nhà / Tạm tắt). */
 interface HomeSecurityModesRowProps {
   currentMode: string;
   isSnoozeActive: boolean;

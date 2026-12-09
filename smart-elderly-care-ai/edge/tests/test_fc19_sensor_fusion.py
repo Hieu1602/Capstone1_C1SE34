@@ -1,4 +1,9 @@
-"""Automated verification suite for Multimodal Sensor Fusion Engine (Module FC18 / TC-FC19-01 .. TC-FC19-12).
+"""
+TỔNG QUAN FILE:
+Bộ kiểm thử tự động cho bộ hợp nhất cảm biến đa phương thức (Module FC18 / TC-FC19-01..12).
+Đánh giá `DecisionMatrix` (Edge), `fall_watch_fusion` (Backend) và phát lại video GMDCSA-24 qua `PoseDetector`, đồng thời ghi báo cáo JSON/Markdown đối chiếu Expected vs Actual.
+
+Automated verification suite for Multimodal Sensor Fusion Engine (Module FC18 / TC-FC19-01 .. TC-FC19-12).
 
 Evaluates the real Edge `DecisionMatrix` (`edge/src/fusion/decision_matrix.py`), real Backend
 `fall_watch_fusion` (`backend/app/services/fall_watch_fusion.py`), and replays a recorded
@@ -91,7 +96,7 @@ def _fuse_with_watch(matrix_res, *, hr: int | None, spo2: int | None = 98, is_wo
         else None
     )
     watch = watch_fusion.assess_watch(vitals, now=now)
-    watch_fusion.apply_to_alert(payload, watch, watch_fell=False)
+    watch_fusion.apply_to_alert(payload, watch)
     return payload
 
 
@@ -303,7 +308,7 @@ def test_tc_fc19_07_decision_score_boundary_069_vs_070() -> None:
 def test_tc_fc19_08_correlation_window_5s_boundary() -> None:
     dm_src = inspect.getsource(DecisionMatrix.evaluate)
     has_5s_audio_window = "5.0" in dm_src or ("timestamp" in dm_src and "audio" in dm_src)
-    watch_window = watch_fusion.WATCH_FALL_WINDOW_SEC
+    watch_window = getattr(watch_fusion, "WATCH_FALL_WINDOW_SEC", None)
     _record(
         "TC-FC19-08",
         "[BB-BVA] Verify the correlation time window boundary (assumed 5 seconds)",
@@ -346,8 +351,10 @@ def test_tc_fc19_10_weighted_scoring_arithmetic() -> None:
     dm = _matrix()
     src = inspect.getsource(DecisionMatrix.evaluate)
     r1 = dm.evaluate(SensorSignals(fall_detected_camera=True, emergency_sound_detected=False))
+    assert r1 is not None
     dm.reset_debounce(AlertType.FALL_DETECTED)
     r2 = dm.evaluate(SensorSignals(fall_detected_camera=True, emergency_sound_detected=True, audio_class="Thud"))
+    assert r2 is not None
     uses_weighted_sum = "weight" in src.lower()
     _record(
         "TC-FC19-10",

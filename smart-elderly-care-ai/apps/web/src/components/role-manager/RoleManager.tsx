@@ -1,4 +1,9 @@
-// Điều phối giao diện quản lý vai trò theo chế độ danh sách, chi tiết và chỉnh sửa kèm lưu localStorage.
+/**
+ * TỔNG QUAN FILE: RoleManager.tsx (web/components/role-manager)
+ * - Vai trò: Component điều phối trung tâm cho giao diện quản lý vai trò & phân quyền hệ thống (chế độ danh sách, xem chi tiết và chỉnh sửa Master-Detail).
+ * - Nơi sử dụng: Trang Quản lý người dùng / phân quyền trong Web Admin (`UserManagementPage` hoặc wrapper `components/RoleManager.tsx`).
+ * - Luồng dữ liệu: Đọc/lưu cấu hình vai trò qua `localStorage` (`seca_system_roles`) kết hợp danh sách `users` -> đồng bộ form nháp `draftRole` -> cảnh báo thay đổi chưa lưu trước khi chuyển tab/vai trò.
+ */
 import React, { useState, useMemo, useEffect } from 'react';
 import { Eye, Edit2, RotateCcw, X, AlertTriangle } from 'lucide-react';
 import { SystemRole, RoleManagerProps, RoleViewMode, RoleDetailTab, PermissionCategory } from './types';
@@ -11,7 +16,9 @@ import { RoleMembersTab } from './RoleMembersTab';
 import { RoleUnsavedFloatingBar } from './RoleUnsavedFloatingBar';
 import { ConfirmActionModal } from '../user-management/ConfirmActionModal';
 
-// Component điều phối quản lý vai trò theo chế độ danh sách, chi tiết, sửa
+/**
+ * Component điều phối giao diện quản lý vai trò theo 3 chế độ (`list`, `detail`, `edit`) với các tab hiển thị, quyền hạn và thành viên.
+ */
 export const RoleManager: React.FC<RoleManagerProps> = ({
   users,
   onBackToAccounts,

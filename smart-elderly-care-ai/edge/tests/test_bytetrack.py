@@ -1,4 +1,10 @@
-"""ByteTrack trong PersonTracker: giữ ID qua detection điểm thấp và khi di chuyển."""
+"""
+TỔNG QUAN FILE:
+Bộ unit test cho bộ theo dõi đa đối tượng ByteTrack (`PersonTracker`).
+Kiểm chứng việc giữ ID khi điểm tin cậy tạm tụt (che khuất) và khi nhiều người di chuyển giao nhau bằng bộ lọc Kalman.
+
+ByteTrack trong PersonTracker: giữ ID qua detection điểm thấp và khi di chuyển.
+"""
 import unittest
 
 from src.ai.vision.tracker import PersonTracker
@@ -16,7 +22,7 @@ class ByteTrackTest(unittest.TestCase):
     # Khởi tạo PersonTracker và giả lập hàm nhận diện khuôn mặt cho mỗi test.
     def setUp(self):
         self.tracker = PersonTracker(high_score_threshold=0.6)
-        self.tracker.face_manager.identify_face = lambda crop: (None, None, 0.0)
+        setattr(self.tracker.face_manager, "identify_face", lambda crop: (None, None, 0.0))
 
     # Chạy một bước cập nhật tracker và trả về từ điển track ID và bbox.
     def step(self, boxes, scores, t):

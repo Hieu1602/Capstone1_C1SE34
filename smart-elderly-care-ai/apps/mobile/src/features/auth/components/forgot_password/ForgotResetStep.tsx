@@ -1,6 +1,9 @@
-// ==============================================================================
-// ForgotResetStep.tsx – Bước 3 Quên mật khẩu: Nhập và xác nhận mật khẩu mới
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ForgotResetStep.tsx (apps/mobile/src/features/auth/components/forgot_password)
+ * - Vai trò: Bước 3 của luồng Quên mật khẩu: nhập và xác nhận mật khẩu mới kèm hướng dẫn tiêu chuẩn độ dài/ký tự và nút bật/tắt hiện mật khẩu.
+ * - Ai gọi / Nơi sử dụng: Màn hình Quên mật khẩu (`ForgotPasswordScreen`) trong feature `auth` của `mobile`.
+ * - Luồng dữ liệu: Controlled component nhận giá trị 2 ô mật khẩu, trạng thái `showPassword`/`showConfirmPassword` và các callback tương ứng từ cha.
+ */
 
 import React from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';

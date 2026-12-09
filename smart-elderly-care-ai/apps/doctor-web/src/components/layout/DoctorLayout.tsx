@@ -1,5 +1,11 @@
-// src/components/layout/DoctorLayout.tsx
-// Bố cục tổng thể trang Bác sĩ: Navbar + Sidebar + Vùng nội dung (#F4F7FE)
+/**
+ * TỔNG QUAN FILE: DoctorLayout.tsx (apps/doctor-web/src/components/layout/DoctorLayout.tsx)
+ * - Vai trò: Khung bố cục gốc (Root Layout) của toàn bộ cổng Bác sĩ (`apps/doctor-web`), gồm thanh điều hướng trên,
+ *   menu bên trái, banner thông báo Admin, vùng nội dung `<Outlet />` và kết nối WebSocket thời gian thực duy nhất.
+ * - Nơi sử dụng: Bọc toàn bộ các route đã đăng nhập của `apps/doctor-web`.
+ * - Luồng dữ liệu: Mở kết nối `doctorWebSocket` -> tải trước toàn bộ dữ liệu vào `useDoctorDataStore` -> xử lý sự kiện real-time
+ *   (té ngã, cập nhật sinh hiệu, lịch hẹn mới, đồng bộ trạng thái đã đọc từ Mobile) -> phát chuông và thông báo đẩy trình duyệt.
+ */
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Outlet } from 'react-router-dom';
@@ -20,7 +26,11 @@ import {
 } from '../../utils/browserNotification';
 import { AlertCircle, X, Bell, Calendar } from 'lucide-react';
 
-// Layout chính của cổng bác sĩ gồm thanh điều hướng, sidebar và kết nối WebSocket.
+/**
+ * Component khung bố cục gốc của Cổng Bác sĩ, duy trì WebSocket thời gian thực và hiển thị toast/cảnh báo toàn cục.
+ *
+ * @returns Layout chứa Navbar, Sidebar, thông báo real-time và vùng nội dung trang con.
+ */
 export const DoctorLayout: React.FC = () => {
   const [realtimeAlert, setRealtimeAlert] = useState<{
     id?: string;
@@ -39,6 +49,9 @@ export const DoctorLayout: React.FC = () => {
     return isBrowserNotificationSupported() && getBrowserNotificationPermission() === 'default';
   });
 
+  /**
+   * Xin quyền hiển thị Web Push Notification từ trình duyệt và bắn thông báo xác nhận nếu bác sĩ đồng ý.
+   */
   const handleEnableNotifications = useCallback(async () => {
     const granted = await requestBrowserNotificationPermission();
     if (granted) {

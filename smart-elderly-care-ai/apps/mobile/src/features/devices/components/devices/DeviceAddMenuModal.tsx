@@ -1,21 +1,36 @@
-// Modal menu nổi cho phép chọn thêm thiết bị thủ công, quét mã vạch camera hoặc tạo nhóm.
+/**
+ * TỔNG QUAN FILE: DeviceAddMenuModal.tsx (features/devices/components/devices)
+ * - Vai trò: Menu nổi (popover menu) hiển thị 3 tùy chọn nhanh khi bấm dấu cộng (+): Thêm thiết bị thủ công, Quét mã vạch camera và Tạo/quản lý nhóm.
+ * - Nơi sử dụng: Màn hình Quản lý thiết bị (`DevicesScreen.tsx`).
+ * - Luồng dữ liệu: Nhận trạng thái `visible` -> chạm ra ngoài gọi `onClose` -> chọn mục tương ứng đẩy sang `onSelectManual`, `onSelectQr` hoặc `onSelectGroup`.
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, TouchableWithoutFeedback } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Shadows } from '../../../../theme/colors';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 
+/** Props đầu vào cho trình đơn nổi chọn cách thêm thiết bị hoặc tạo nhóm mới. */
 interface DeviceAddMenuModalProps {
+  /** Cờ bật/tắt hiển thị menu nổi. */
   visible: boolean;
+  /** Callback đóng menu nổi khi chạm ra ngoài. */
   onClose: () => void;
+  /** Callback mở luồng thêm thiết bị thủ công (Camera Wi-Fi, BLE, IoT Hub). */
   onSelectManual: () => void;
+  /** Callback mở trình quét mã vạch / QR ở đáy camera. */
   onSelectQr: () => void;
+  /** Callback mở luồng tạo nhóm thiết bị/phòng mới. */
   onSelectGroup: () => void;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode?: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors?: any;
 }
 
-// Modal trình đơn chọn thêm thiết bị thủ công, quét QR hoặc tạo nhóm.
+/**
+ * Trình đơn nổi chọn thêm thiết bị thủ công, quét mã vạch camera hoặc quản lý nhóm phòng.
+ */
 export const DeviceAddMenuModal: React.FC<DeviceAddMenuModalProps> = ({
   visible,
   onClose,

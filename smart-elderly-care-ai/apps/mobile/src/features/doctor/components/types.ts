@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Định nghĩa các interface TypeScript dùng chung cho toàn bộ phân hệ Bác sĩ (`ConditionItem`,
+ * `PrescriptionItem`, `PatientDetail`, `PatientOption`, `AnalyticsData`, v.v.).
+ */
 // Khai báo kiểu dữ liệu dùng chung cho phân hệ bác sĩ và hàm chuẩn hóa danh sách, ảnh đại diện bệnh nhân.
 import type { AppointmentEventItem } from './AppointmentHistoryLine';
 import { BASE_URL } from '../../../services/api';

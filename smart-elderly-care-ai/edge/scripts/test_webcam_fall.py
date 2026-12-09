@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
 """
-test_webcam_fall.py – Thử nhận diện té ngã bằng webcam (và micro nếu có) của laptop.
-
-Dùng đúng PoseDetector / ngưỡng / Face Re-ID (SFace) / bộ lọc âm thanh như camera service,
-nhưng CHẠY KHÔ: không gửi MQTT, không tạo sự cố, không gọi điện khẩn cấp.
-
-Chạy (từ thư mục edge/):
-    python scripts/test_webcam_fall.py              # webcam 0, có micro nếu cài sounddevice
-    python scripts/test_webcam_fall.py --camera 1   # webcam khác
-    python scripts/test_webcam_fall.py --no-audio
-Phím: q / Esc để thoát.  Micro cần: pip install sounddevice
+TỔNG QUAN FILE: test_webcam_fall.py (edge/scripts)
+- Vai trò: Script kiểm thử khô (dry-run) nhận diện té ngã từ webcam và micro laptop bằng đúng pipeline `PoseDetector` + Face Re-ID + `SoundClassifier`, không phát cảnh báo thật.
+- Ai gọi / Nơi sử dụng: Chạy thủ công từ thư mục `edge/` khi tinh chỉnh tham số ngã/âm thanh trên máy cá nhân.
+- Luồng dữ liệu: Đọc webcam OpenCV + luồng micro `sounddevice` 16kHz -> hiển thị khung xương & banner trạng thái lên màn hình (bấm `q` hoặc `Esc` để thoát).
 """
 import argparse
 from collections import deque
@@ -86,8 +80,8 @@ def start_microphone(audio: SimpleNamespace) -> bool:
     return True
 
 
-# Chạy thử nghiệm nhận diện té ngã bằng webcam và micro ở chế độ chạy khô.
 def main() -> None:
+    """Phân tích tham số `--camera`/`--no-audio` và chạy vòng lặp webcam + micro ở chế độ chạy khô."""
     parser = argparse.ArgumentParser(description="Test nhận diện té ngã bằng webcam laptop (chạy khô, không gửi cảnh báo)")
     parser.add_argument("--camera", type=int, default=0, help="Chỉ số webcam (mặc định 0)")
     parser.add_argument("--no-audio", action="store_true", help="Không dùng micro")

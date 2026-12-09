@@ -1,4 +1,9 @@
-// Modal tạo mới hoặc cập nhật tài khoản người dùng gồm chọn vai trò, đặt lại mật khẩu và cảnh báo chưa lưu.
+/**
+ * TỔNG QUAN FILE: CreateEditUserModal.tsx (web/components/user-management)
+ * - Vai trò: Modal tạo mới hoặc cập nhật tài khoản người dùng (họ tên, SĐT, mật khẩu, vai trò, nhà gán) kèm phát hiện thay đổi chưa lưu (`isDirty`) và hộp thoại xác nhận.
+ * - Nơi sử dụng: Trang Quản lý tài khoản người dùng (`UserManagementPage`).
+ * - Luồng dữ liệu: Nhận `editingUser` và cặp state/setter form từ trang cha -> kiểm tra `isDirty` khi đóng -> xác nhận lưu/đặt lại mật khẩu/hủy thay đổi trước khi gọi `onSubmit`.
+ */
 import React, { useState, useMemo } from 'react';
 import {
   KeyRound,
@@ -15,24 +20,41 @@ import { User, UserRole } from '../../types';
 import { ROLE_CONFIG, SELECTABLE_ROLES } from './constants';
 import { ConfirmActionModal } from './ConfirmActionModal';
 
+/** Props đầu vào cho modal tạo mới hoặc chỉnh sửa tài khoản người dùng. */
 interface CreateEditUserModalProps {
+  /** Cờ bật/tắt hiển thị modal. */
   isOpen: boolean;
+  /** Callback đóng modal hoàn toàn. */
   onClose: () => void;
+  /** Thông tin người dùng đang chỉnh sửa (`null` nếu đang tạo tài khoản mới). */
   editingUser: User | null;
+  /** Họ tên hiển thị trong form. */
   formName: string;
+  /** Hàm cập nhật họ tên trong form. */
   setFormName: (v: string) => void;
+  /** Số điện thoại / tên đăng nhập trong form. */
   formPhone: string;
+  /** Hàm cập nhật số điện thoại trong form. */
   setFormPhone: (v: string) => void;
+  /** Mật khẩu mới (bắt buộc khi tạo mới, tùy chọn khi cập nhật). */
   formPassword: string;
+  /** Hàm cập nhật mật khẩu trong form. */
   setFormPassword: (v: string) => void;
+  /** Vai trò hệ thống được chọn (`admin`, `doctor`, `caregiver`, `owner`...). */
   formRole: UserRole;
+  /** Hàm đổi vai trò được chọn. */
   setFormRole: (v: UserRole) => void;
+  /** Tên/ID ngôi nhà được gán cho tài khoản. */
   formHouse: string;
+  /** Hàm cập nhật ngôi nhà được gán. */
   setFormHouse: (v: string) => void;
+  /** Callback gửi form tạo mới hoặc cập nhật tài khoản. */
   onSubmit: (e: React.FormEvent) => void;
 }
 
-// Modal tạo mới hoặc cập nhật thông tin tài khoản người dùng
+/**
+ * Modal tạo mới hoặc chỉnh sửa thông tin tài khoản người dùng, tích hợp kiểm tra thay đổi chưa lưu và xác nhận đặt lại mật khẩu.
+ */
 export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
   isOpen,
   onClose,
@@ -78,7 +100,7 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
     }
   }, [editingUser, formName, formPhone, formRole, formHouse, formPassword]);
 
-  // Đóng modal: nếu có thay đổi thì hỏi xác nhận
+  /** Xử lý yêu cầu đóng modal: mở hộp thoại cảnh báo nếu form đang có thay đổi chưa lưu (`isDirty`). */
   const handleRequestClose = () => {
     if (isDirty) {
       setShowUnsavedModal(true);
@@ -87,7 +109,7 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
     }
   };
 
-  // Khôi phục giá trị cũ và đóng modal
+  /** Khôi phục lại giá trị ban đầu của form trước khi hủy thay đổi và đóng modal. */
   const handleDiscardChanges = () => {
     if (editingUser) {
       setFormName(editingUser.full_name);

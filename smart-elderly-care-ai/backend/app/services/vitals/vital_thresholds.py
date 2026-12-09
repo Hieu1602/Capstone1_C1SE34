@@ -1,10 +1,12 @@
 """
-vital_thresholds.py – Tiện ích dùng chung cho ngưỡng cảnh báo sinh hiệu (Nhịp tim, SpO2).
-Hệ thống chỉ theo dõi Nhịp tim, SpO2, Bước chân, Tư thế/Âm thanh – không dùng Huyết áp / Nhiệt độ.
-
-Nguồn dữ liệu duy nhất (source of truth) là bản ghi DeviceConfig trong PostgreSQL. Mọi nội dung thông báo
-và payload WebSocket gửi cho Bác sĩ / Người nhà phải được dựng từ `serialize_thresholds(cfg)` SAU KHI đã
-`commit()` + `refresh()`, để tránh dùng giá trị cũ hoặc gán nhầm cặp min/max.
+================================================================================
+TỔNG QUAN FILE: vital_thresholds.py (backend/app/services/vitals/)
+================================================================================
+- Vai trò: Tập trung quy tắc đọc, kiểm tra tính hợp lệ và format ngưỡng cảnh báo Nhịp tim / SpO2.
+- Ai gọi: Endpoint thiết bị (`devices.py`), bác sĩ (`doctor.py` / `analytics.py`) và unit tests.
+- Nguyên tắc: Nguồn chuẩn duy nhất là bảng `DeviceConfig` trong PostgreSQL; luôn serialize sau khi
+  `commit()` + `refresh()` để đồng bộ thống nhất giữa Backend, Mobile và Web Bác sĩ.
+================================================================================
 """
 
 from __future__ import annotations
@@ -37,7 +39,11 @@ THRESHOLD_BOUNDS: Dict[str, tuple[int, int, str]] = {
 
 
 def serialize_thresholds(cfg: Any) -> Dict[str, Any]:
-    """Đọc toàn bộ ngưỡng hiện hành từ DeviceConfig (đã refresh) thành dict phẳng."""
+    """
+    Đọc ngưỡng hiện hành từ bản ghi `DeviceConfig` thành dict phẳng (lấp giá trị mặc định nếu thiếu).
+    - Tham số `cfg`: Object ORM `DeviceConfig` (hoặc `None`).
+    - Trả về: `{hr_threshold_low, hr_threshold_high, spo2_threshold_low}`.
+    """
     out: Dict[str, Any] = {}
     for field in THRESHOLD_FIELDS:
         value = getattr(cfg, field, None) if cfg is not None else None
@@ -46,7 +52,11 @@ def serialize_thresholds(cfg: Any) -> Dict[str, Any]:
 
 
 def apply_thresholds(cfg: Any, updates: Dict[str, Any]) -> None:
-    """Ghi các ngưỡng có trong `updates` (bỏ qua None) vào DeviceConfig."""
+    """
+    Ghi đè các trường ngưỡng khác `None` từ `updates` vào bản ghi ORM `cfg`.
+    - `cfg`: Bản ghi `DeviceConfig` cần cập nhật.
+    - `updates`: Dict chứa các giá trị ngưỡng mới từ request.
+    """
     for field in THRESHOLD_FIELDS:
         value = updates.get(field)
         if value is not None:
@@ -54,7 +64,11 @@ def apply_thresholds(cfg: Any, updates: Dict[str, Any]) -> None:
 
 
 def validate_threshold_pairs(values: Dict[str, Any]) -> Optional[str]:
-    """Kiểm tra ngưỡng nằm trong giới hạn y tế an toàn và min < max."""
+    """
+    Kiểm tra các ngưỡng có nằm trong khoảng sinh lý an toàn và ngưỡng thấp < ngưỡng cao hay không.
+    - Tham số `values`: Dict chứa ngưỡng cần kiểm tra.
+    - Trả về: Chuỗi thông báo lỗi tiếng Việt nếu vi phạm; `None` nếu hợp lệ hoàn toàn.
+    """
     for field, (lo, hi, label) in THRESHOLD_BOUNDS.items():
         val = values.get(field)
         if val is not None and not (lo <= val <= hi):
@@ -67,5 +81,7 @@ def validate_threshold_pairs(values: Dict[str, Any]) -> Optional[str]:
 
 
 def format_thresholds_summary(t: Dict[str, Any]) -> str:
-    """Chuỗi mô tả đầy đủ các ngưỡng, map đúng từng cặp min - max."""
+    """
+    Biến dict ngưỡng `t` thành câu mô tả dễ đọc (vd: 'Nhịp tim: 50 - 120 bpm; SpO2 tối thiểu: 90%') dùng trong thông báo.
+    """
     return f"Nhịp tim: {t['hr_threshold_low']} - {t['hr_threshold_high']} bpm; SpO2 tối thiểu: {t['spo2_threshold_low']}%"

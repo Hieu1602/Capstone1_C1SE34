@@ -1,4 +1,15 @@
-// Thành phần thẻ hiển thị lịch hẹn khám trên dòng thời gian cùng trạng thái, thông tin bệnh nhân và nút thao tác.
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: AppointmentCard.tsx (apps/mobile/src/features/doctor/components/appointments/)
+ * ============================================================================
+ * - Vai trò: Vẽ 1 thẻ lịch khám trên dòng thời gian (Timeline) trong app Bác sĩ.
+ * - Cấu trúc thẻ:
+ *   + Cột trái: Giờ khám, ngày/tháng và đường nối chấm tròn timeline.
+ *   + Khối phải: Tên loại khám, nhãn trạng thái, thông tin bệnh nhân, dặn dò/lý do hủy,
+ *     trạng thái xác nhận từ gia đình và các nút thao tác (Xác nhận / Hồ sơ / Đã khám / Dời / Hủy / Xóa).
+ * - Ai dùng: Màn hình Lịch khám Bác sĩ (DoctorAppointmentsScreen).
+ * ============================================================================
+ */
 import React from 'react';
 import { View, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,7 +29,11 @@ const RECURRENCE_LABELS: Record<string, string> = {
   QUARTERLY: 'Hàng quý',
 };
 
-// Trả về màu nền, màu chữ và nhãn trạng thái cho thẻ lịch hẹn
+/**
+ * Hàm getStatusPillConfig: Tính màu nền, màu chữ và nhãn tiếng Việt cho huy hiệu trạng thái lịch hẹn.
+ * - Tham số: `status` (UPCOMING/CONFIRMED/COMPLETED/CANCELLED), các cờ `isUpcoming`/`isCompleted`/`isOverdue`, và `isDarkMode`.
+ * - Trả về: Object `{ bg, color, label }` để gắn style lên badge.
+ */
 const getStatusPillConfig = (
   status: string | undefined,
   isUpcoming: boolean,
@@ -62,7 +77,11 @@ const getStatusPillConfig = (
   };
 };
 
-// Định dạng chuỗi thời gian lịch hẹn thành giờ phút và ngày tháng tiếng Việt
+/**
+ * Hàm formatTimelineTime: Tách chuỗi ISO thời gian hẹn thành giờ (HH:mm) và ngày (dd/MM) hiển thị ở trục trái.
+ * - Tham số: `scheduledAt` (chuỗi ngày giờ ISO).
+ * - Trả về: `{ time, dateStr }` (nếu chuỗi lỗi hoặc trống thì trả về `'--:--'`).
+ */
 const formatTimelineTime = (scheduledAt?: string) => {
   if (!scheduledAt) return { time: '--:--', dateStr: '--' };
   // Chống văng lỗi khi parse chuỗi thời gian lịch hẹn sai định dạng và trả về chuỗi giờ ngày dự phòng.
@@ -78,23 +97,41 @@ const formatTimelineTime = (scheduledAt?: string) => {
   }
 };
 
+/** Đầu vào (Props) truyền vào thẻ lịch khám AppointmentCard */
 export interface AppointmentCardProps {
+  /** Dữ liệu chi tiết 1 lịch hẹn */
   appointment: AppointmentItem;
+  /** True nếu là thẻ đầu tiên -> ẩn nửa đường kẻ timeline phía trên */
   isFirst?: boolean;
+  /** True nếu là thẻ cuối cùng -> ẩn nửa đường kẻ timeline phía dưới */
   isLast?: boolean;
+  /** True nếu lịch này đang diễn ra hoặc sắp tới ngay -> hiện nhãn "BÂY GIỜ" */
   isCurrentOrNext?: boolean;
+  /** True nếu đã quá giờ hẹn mà chưa hoàn tất -> hiện màu cam "QUÁ GIỜ" */
   isOverdue?: boolean;
+  /** Mở màn hình hồ sơ chi tiết của bệnh nhân theo `patientId` */
   onViewPatient: (patientId: string) => void;
+  /** Bác sĩ xác nhận lịch hẹn do gia đình yêu cầu */
   onConfirm?: (aptId: string) => void;
+  /** Đánh dấu lịch hẹn đã khám xong */
   onMarkCompleted: (aptId: string) => void;
+  /** Mở form dời/chỉnh sửa lịch hẹn */
   onEdit: (apt: AppointmentItem) => void;
+  /** Mở hộp thoại hủy lịch hẹn */
   onCancel?: (apt: AppointmentItem) => void;
+  /** Xóa vĩnh viễn lịch đã hoàn tất/đã hủy */
   onDelete: (aptId: string, examType: string) => void;
+  /** Bật/tắt giao diện nền tối */
   isDarkMode: boolean;
+  /** Bảng màu theo theme */
   colors: any;
 }
 
-// Hiển thị thẻ lịch hẹn trên dòng thời gian kèm các nút thao tác nhanh
+/**
+ * Component AppointmentCard: Vẽ 1 thẻ lịch hẹn trên trục thời gian của Bác sĩ.
+ * - Đầu vào: object `appointment`, các cờ vị trí (`isFirst`, `isLast`, `isOverdue`, `isCurrentOrNext`) và callback hành động.
+ * - Đầu ra: JSX thẻ lịch khám đầy đủ thông tin và nút thao tác phù hợp trạng thái.
+ */
 export const AppointmentCard: React.FC<AppointmentCardProps> = ({
   appointment: apt,
   isFirst = false,
@@ -110,6 +147,7 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({
   isDarkMode,
   colors,
 }) => {
+  // Bước 1: Phân loại trạng thái hiện tại của lịch hẹn và xem lịch này do gia đình gửi yêu cầu hay bác sĩ tự tạo
   const isUpcoming = apt.status === 'UPCOMING' || apt.status === 'CONFIRMED';
   const isCompleted = apt.status === 'COMPLETED';
   const isCancelled = apt.status === 'CANCELLED';

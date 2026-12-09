@@ -1,4 +1,9 @@
-// Modal biểu mẫu cho phép bác sĩ chỉnh sửa thông tin hồ sơ chuyên môn và ảnh đại diện
+/**
+ * TỔNG QUAN FILE: DoctorEditProfileModal.tsx (apps/doctor-web/src/components/settings)
+ * - Vai trò: Hộp thoại biểu mẫu cho phép bác sĩ cập nhật thông tin cá nhân, học vị, chuyên khoa, đơn vị công tác, khoa và ảnh đại diện.
+ * - Ai gọi / Nơi sử dụng: Trang Cài đặt hồ sơ bác sĩ trên `doctor-web` (render qua `createPortal`).
+ * - Luồng dữ liệu: Binding `editForm`/`setEditForm`, hỗ trợ chọn dropdown gợi ý hoặc tự nhập giá trị tùy chỉnh và submit qua `onSave`.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -20,6 +25,7 @@ import {
 import { DoctorProfileInfo } from '../../types';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
+/** Danh sách tùy chọn giới tính kèm icon SVG hiển thị trong form hồ sơ bác sĩ. */
 export const GENDER_OPTIONS = [
   {
     value: 'Nam',
@@ -45,17 +51,29 @@ export const GENDER_OPTIONS = [
   },
 ];
 
+/** Props đầu vào cho modal chỉnh sửa hồ sơ `DoctorEditProfileModal`. */
 export interface DoctorEditProfileModalProps {
+  /** Dữ liệu hồ sơ bác sĩ đang chỉnh sửa trong biểu mẫu. */
   editForm: DoctorProfileInfo;
+  /** Hàm cập nhật state biểu mẫu chỉnh sửa. */
   setEditForm: React.Dispatch<React.SetStateAction<DoctorProfileInfo>>;
+  /** Ký tự đại diện mặc định khi chưa có avatar. */
   doctorInitial: string;
+  /** Trạng thái đang lưu hồ sơ. */
   savingProfile: boolean;
+  /** Callback đóng hộp thoại. */
   onClose: () => void;
+  /** Callback submit lưu thông tin hồ sơ lên API. */
   onSave: (e: React.FormEvent) => void;
+  /** Callback kích hoạt hộp chọn tệp ảnh đại diện mới. */
   onTriggerFileInput: () => void;
 }
 
-// Modal biểu mẫu chỉnh sửa thông tin hồ sơ chuyên môn và ảnh đại diện bác sĩ.
+/**
+ * Hộp thoại biểu mẫu chỉnh sửa hồ sơ chuyên môn, đơn vị công tác và ảnh đại diện bác sĩ.
+ *
+ * @param props - State biểu mẫu, trạng thái lưu và các callback tương tác.
+ */
 export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
   editForm,
   setEditForm,

@@ -1,18 +1,32 @@
-// Modal xác nhận xóa vĩnh viễn tài khoản người dùng kèm lý do ghi nhận kiểm toán.
+/**
+ * TỔNG QUAN FILE: DeleteUserModal.tsx (web/components/user-management)
+ * - Vai trò: Hộp thoại xác nhận xóa vĩnh viễn một tài khoản người dùng kèm trường nhập lý do bắt buộc phục vụ Audit Log.
+ * - Nơi sử dụng: Trang Quản lý người dùng Web Admin (`UserManagementPage`).
+ * - Luồng dữ liệu: Nhận `user`, `reason` và `isSubmitting` từ trang cha -> bắt buộc nhập `reason` rồi gọi `onConfirm` khi submit.
+ */
 import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { User } from '../../types';
 
+/** Props đầu vào cho hộp thoại xóa vĩnh viễn tài khoản người dùng. */
 export interface DeleteUserModalProps {
+  /** Tài khoản mục tiêu chuẩn bị xóa (`null` nếu modal đóng). */
   user: User | null;
+  /** Chuỗi lý do xóa tài khoản dùng ghi nhận nhật ký kiểm toán. */
   reason: string;
+  /** Callback cập nhật lý do khi quản trị viên nhập liệu. */
   onReasonChange: (val: string) => void;
+  /** Cờ báo request xóa đang thực thi (khóa nút tránh gửi trùng). */
   isSubmitting: boolean;
+  /** Callback đóng hộp thoại xóa. */
   onClose: () => void;
+  /** Callback gửi lệnh xóa vĩnh viễn tài khoản. */
   onConfirm: (e: React.FormEvent) => void;
 }
 
-// Hiển thị hộp thoại nhập lý do bắt buộc trước khi xóa tài khoản.
+/**
+ * Hộp thoại yêu cầu nhập lý do bắt buộc trước khi thực hiện xóa vĩnh viễn tài khoản người dùng.
+ */
 export const DeleteUserModal: React.FC<DeleteUserModalProps> = ({
   user,
   reason,

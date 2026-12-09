@@ -1,6 +1,9 @@
-// ==============================================================================
-// LogoutConfirmModal – Hộp thoại xác nhận đăng xuất tài khoản
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: LogoutConfirmModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Hộp thoại xác nhận trước khi đăng xuất khỏi tài khoản Smart Elderly Care, hỗ trợ lồng bên trên modal khác via `useModal={false}`.
+ * - Ai gọi / Nơi sử dụng: Màn hình Hồ sơ / Menu / Cài đặt trên ứng dụng di động (`mobile`).
+ * - Luồng dữ liệu: Trả `null` khi `visible === false`; nhấn Hủy gọi `onClose`, nhấn Xác nhận gọi `onConfirm`.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from "react";

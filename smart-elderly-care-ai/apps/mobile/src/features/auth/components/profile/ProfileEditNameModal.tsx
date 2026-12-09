@@ -1,6 +1,9 @@
-// ==============================================================================
-// ProfileEditNameModal – Modal toàn màn hình để chỉnh sửa họ và tên người dùng
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileEditNameModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Modal toàn màn hình cho phép người dùng chỉnh sửa họ tên kèm validate lỗi và spinner đang lưu.
+ * - Ai gọi / Nơi sử dụng: `ProfileInfoModal` trong feature `auth` của `mobile`.
+ * - Luồng dữ liệu: Controlled component nhận `draftValue`, `setDraftValue`, `error`, `isSaving`, `onClose`, `onSave`.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from "react";

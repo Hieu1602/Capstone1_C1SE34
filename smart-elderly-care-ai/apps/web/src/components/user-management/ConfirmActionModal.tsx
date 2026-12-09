@@ -1,21 +1,39 @@
-// Hộp thoại xác nhận dùng chung cho các thao tác lưu, bỏ thay đổi chưa lưu, xóa hoặc đặt lại mật khẩu.
+/**
+ * TỔNG QUAN FILE: ConfirmActionModal.tsx (web/components/user-management)
+ * - Vai trò: Hộp thoại xác nhận đa năng dùng chung cho các hành động: lưu thay đổi, cảnh báo thay đổi chưa lưu, xóa, đổi trạng thái hoặc đặt lại mật khẩu.
+ * - Nơi sử dụng: Các modal và trang quản trị trong phân hệ Quản lý người dùng & vai trò (`CreateEditUserModal`, `RoleManager`...).
+ * - Luồng dữ liệu: Nhận `isOpen`, `type`, `title`, `message` và callback -> đổi màu/biểu tượng theo `type` -> hiển thị thêm nút "Không lưu" (`onDiscard`) khi `type === 'unsaved'`.
+ */
 import React from 'react';
 import { AlertTriangle, CheckCircle2, HelpCircle, Trash2, X } from 'lucide-react';
 
+/** Props đầu vào cho hộp thoại xác nhận hành động quản trị dùng chung. */
 export interface ConfirmActionModalProps {
+  /** Cờ bật/tắt hiển thị hộp thoại. */
   isOpen: boolean;
+  /** Ngữ cảnh hành động để tự động phối màu & icon (`'save' | 'unsaved' | 'delete' | 'status' | 'reset-pwd'`). */
   type?: 'save' | 'unsaved' | 'delete' | 'status' | 'reset-pwd';
+  /** Tiêu đề hộp thoại xác nhận. */
   title: string;
+  /** Nội dung thông điệp chi tiết hỏi xác nhận. */
   message: string;
+  /** Nhãn nút xác nhận chính (mặc định `'Xác nhận'`). */
   confirmLabel?: string;
+  /** Nhãn nút hủy/đóng hộp thoại (mặc định `'Hủy'`). */
   cancelLabel?: string;
+  /** Nhãn nút hủy bỏ thay đổi khi `type === 'unsaved'` (mặc định `'Không lưu'`). */
   discardLabel?: string;
+  /** Callback thực thi khi người dùng bấm nút xác nhận chính. */
   onConfirm: () => void;
+  /** Callback đóng hộp thoại và giữ nguyên trạng thái trước đó. */
   onCancel: () => void;
+  /** Callback tùy chọn hủy bỏ các thay đổi chưa lưu. */
   onDiscard?: () => void;
 }
 
-// Hộp thoại xác nhận thao tác lưu, hủy hoặc bỏ qua thay đổi
+/**
+ * Hộp thoại xác nhận dùng chung cho các thao tác lưu, cảnh báo chưa lưu, xóa hoặc đặt lại mật khẩu.
+ */
 export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
   isOpen,
   type = 'save',

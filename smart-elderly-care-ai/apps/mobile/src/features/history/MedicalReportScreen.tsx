@@ -1,6 +1,9 @@
-// MedicalReportScreen.tsx
-// Màn hình Lịch sử Y Tế & Xuất Báo Cáo PDF / Excel (Proposal FR13)
-// Hỗ trợ người chăm sóc & bác sĩ xem xu hướng và tải file báo cáo định kỳ thực tế từ Backend
+/**
+ * TỔNG QUAN FILE: MedicalReportScreen.tsx (features/history)
+ * - Vai trò: Màn hình Lịch sử Y tế & Xuất Báo cáo (PDF / Excel) theo tuần hoặc theo tháng cho người chăm sóc và bác sĩ.
+ * - Nơi sử dụng: Luồng điều hướng Lịch sử / Báo cáo y tế trên ứng dụng Mobile.
+ * - Luồng dữ liệu: Lấy danh sách người cao tuổi từ `usePatientStore` và cảnh báo từ `useAlertStore` -> gọi `reportsApi` tải báo cáo tổng hợp theo kỳ `WEEK`/`MONTH` -> hợp nhất thống kê cảnh báo, vẽ biểu đồ nhịp tim/SpO2 và mở liên kết tải báo cáo.
+ */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
@@ -38,7 +41,11 @@ const NON_MEDICAL_ALERT_TYPES = new Set([
   'APPOINTMENT_CANCELLED',
 ]);
 
-// Kiểm tra một sự cố cảnh báo có thuộc nhóm y tế khẩn cấp hay không.
+/**
+ * Kiểm tra một bản ghi cảnh báo có phải là sự cố y tế khẩn cấp (té ngã, SOS, mức CRITICAL/EMERGENCY) hay không.
+ * @param item Bản ghi cảnh báo/thông báo từ store hoặc backend.
+ * @returns `true` nếu là sự cố y tế khẩn cấp, ngược lại bỏ qua các thông báo quản trị hộ gia đình/lịch hẹn.
+ */
 function isCriticalIncidentItem(item: any): boolean {
   const aType = String(item?.alert_type || '').trim().toUpperCase();
   const lvl = String(item?.alert_level || '').trim().toUpperCase();
@@ -56,6 +63,7 @@ function isCriticalIncidentItem(item: any): boolean {
   );
 }
 
+/** Cấu trúc dữ liệu báo cáo sức khỏe định kỳ (theo tuần hoặc tháng) hiển thị trên màn hình. */
 interface ReportData {
   period: 'WEEK' | 'MONTH';
   days: number;
@@ -106,7 +114,10 @@ const DEFAULT_REPORT: ReportData = {
   hasData: false,
 };
 
-// Màn hình xem lịch sử y tế theo kỳ và xuất báo cáo PDF hoặc Excel.
+/**
+ * Màn hình xem lịch sử chỉ số y tế theo tuần/tháng, biểu đồ xu hướng và xuất báo cáo PDF/Excel từ Backend.
+ * @param props Props gồm `navigation` (điều hướng) và `route` (có thể truyền `patientId`, `deviceId`).
+ */
 export default function MedicalReportScreen({ navigation, route }: any) {
   const { isDarkMode } = useTheme();
   const storeIncidents = useAlertStore((state) => state.incidents);
@@ -145,6 +156,7 @@ export default function MedicalReportScreen({ navigation, route }: any) {
     }
   }, [effectivePatientsList, selectedPatientId]);
 
+  // Lấy thông tin người cao tuổi đang được chọn trong báo cáo
   const currentSenior = useMemo(() => {
     // Trả về null khi chưa có nhà hoặc danh sách bệnh nhân rỗng để tránh lỗi truy xuất phần tử không tồn tại.
     if (hasNoHouse || !effectivePatientsList || effectivePatientsList.length === 0) return null;
@@ -156,6 +168,7 @@ export default function MedicalReportScreen({ navigation, route }: any) {
 
   const currentSeniorName = hasNoHouse ? '' : (currentSenior?.full_name || currentSenior?.name || '');
 
+  // Tính thống kê cảnh báo nghiêm trọng từ store làm nguồn dự phòng và hợp nhất
   const storeCriticalStats = useMemo(() => {
     const daysWindow = period === 'WEEK' ? 7 : 30;
     const cutoffMs = Date.now() - daysWindow * 24 * 60 * 60 * 1000;
@@ -200,6 +213,7 @@ export default function MedicalReportScreen({ navigation, route }: any) {
     storeCriticalStats.count
   );
 
+  // Hợp nhất danh sách loại sự cố nghiêm trọng từ API và store không trùng lặp
   const effectiveCriticalEvents = useMemo(() => {
     const merged: string[] = [];
     for (const ev of [...(report.criticalEvents || []), ...storeCriticalStats.events]) {
@@ -213,6 +227,7 @@ export default function MedicalReportScreen({ navigation, route }: any) {
 
   const hasAlertWarning = effectiveCriticalCount > 0 || (Number(report.falls) || 0) > 0;
 
+  // Tải đồng thời báo cáo tổng hợp sức khỏe theo kỳ và thông báo mới nhất
   const fetchReport = useCallback(async (isPullRefresh = false) => {
     if (!patientsList || patientsList.length === 0) {
       setLoading(false);

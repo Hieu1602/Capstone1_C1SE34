@@ -1,4 +1,8 @@
 """
+TỔNG QUAN FILE:
+Tiện ích quét và gán nhãn thư mục video dataset (GMDCSA-24 và video tự quay) dùng chung cho `train_fall_detector.py` và `evaluate_fall_videos.py`.
+Tự động tách nhóm hard-negative (`sleeping`, `bending`, `sitting`, `exercising`) dựa trên CSV mô tả hành động.
+
 fall_dataset.py
 Liệt kê video té ngã / không té ngã từ cấu trúc thư mục, dùng chung cho train và evaluate.
 

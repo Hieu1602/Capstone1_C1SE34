@@ -1,16 +1,26 @@
-// Hộp thoại xem trước nội dung, phân loại và đối tượng nhận của thông báo hệ thống qua React portal trước khi phát hành.
+/**
+ * TỔNG QUAN FILE: NotificationPreviewModal.tsx (web/components/notification-management)
+ * - Vai trò: Hộp thoại xem trước giao diện thông báo mô phỏng trên Mobile App kèm thông tin phân loại, đối tượng, hạn dùng và số liệu phân phối.
+ * - Nơi sử dụng: Trang Quản lý thông báo (`NotificationManagementPage.tsx`) khi admin bấm nút Xem trước trên bảng.
+ * - Luồng dữ liệu: Nhận object `notification` (hoặc `null`) -> tra badge từ `constants.ts` -> render portal mô phỏng thẻ push notification.
+ */
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { SystemNotification } from '../../types';
 import { TYPE_CONFIG, AUDIENCE_CONFIG, STATUS_CONFIG } from './constants';
 
+/** Props đầu vào cho hộp thoại xem trước thông báo hệ thống. */
 interface NotificationPreviewModalProps {
+  /** Đối tượng thông báo cần xem trước (hoặc `null` khi modal đóng). */
   notification: SystemNotification | null;
+  /** Callback đóng hộp thoại xem trước. */
   onClose: () => void;
 }
 
-// Hộp thoại xem trước nội dung thông báo hệ thống bằng React portal.
+/**
+ * Hộp thoại portal mô phỏng cách thông báo hiển thị trên ứng dụng di động kèm thông tin chi tiết và thống kê gửi.
+ */
 export const NotificationPreviewModal: React.FC<NotificationPreviewModalProps> = ({
   notification,
   onClose,

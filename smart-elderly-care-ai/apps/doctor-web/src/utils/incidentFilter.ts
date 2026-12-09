@@ -1,9 +1,20 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: incidentFilter.ts (apps/doctor-web/src/utils/)
+ * ============================================================================
+ * - Vai trò: Tiện ích lọc danh sách cảnh báo/sự cố theo đúng 1 bệnh nhân cụ thể.
+ * - Quy tắc lọc:
+ *   + Cảnh báo từ vòng đeo tay (có `elderly_id`) -> chỉ giữ của đúng bệnh nhân đó.
+ *   + Cảnh báo từ camera gắn theo nhà (chưa có `elderly_id`) -> ghép theo `house_id` để hiện cho bệnh nhân thuộc căn nhà đó.
+ * ============================================================================
+ */
 import type { Incident } from '../types';
 
 /**
- * Lọc cảnh báo của 1 bệnh nhân.
- * - Thiết bị gắn bệnh nhân (vòng tay: nhịp tim, SpO2, SOS) -> khớp elderly_id.
- * - Thiết bị cấp nhà không gắn ai (camera té ngã) -> khớp house_id, tính chung cho mọi người trong nhà.
+ * Hàm filterIncidentsByPatient: Lọc ra các cảnh báo thuộc về 1 bệnh nhân.
+ * - Tham số `incidents`: toàn bộ mảng sự cố lấy từ API.
+ * - Tham số `patient`: đối tượng bệnh nhân `{ id, house_id }` (nếu null/undefined thì trả nguyên mảng gốc).
+ * - Trả về: Mảng `Incident[]` thuộc về bệnh nhân hoặc căn nhà của bệnh nhân đó.
  */
 export function filterIncidentsByPatient(
   incidents: Incident[],

@@ -1,5 +1,9 @@
-// DoctorPatientDetailScreen.tsx
-// Chi tiết hồ sơ bệnh nhân, quản lý phác đồ điều trị, danh mục bệnh lý, dị ứng, dinh dưỡng & kê đơn thuốc cho Bác sĩ
+/**
+ * TỔNG QUAN FILE: DoctorPatientDetailScreen.tsx (features/doctor/screens)
+ * - Vai trò: Màn hình chi tiết hồ sơ bệnh nhân dành cho bác sĩ (bệnh án, dị ứng, dinh dưỡng, sinh hiệu và kê/sửa đơn thuốc).
+ * - Nơi sử dụng: Luồng điều hướng chi tiết bệnh nhân từ danh sách bệnh nhân hoặc lịch khám của bác sĩ.
+ * - Luồng dữ liệu: Nhận `patientId`/snapshot từ route -> dựng dữ liệu tạm thời (optimistic) rồi tải chi tiết từ API với timeout -> render các tab/modal điều trị và gửi cập nhật lên backend.
+ */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -25,14 +29,24 @@ import { useTheme } from '../../../store/useThemeStore';
 import { useDoctorPatientsStore } from '../../../store/useDoctorPatientsStore';
 import { doctorApi } from '../../../services/api';
 
-// Bọc một Promise với thời gian chờ tối đa để tránh treo yêu cầu API
+/**
+ * Giới hạn thời gian chờ của một Promise API để tránh màn hình bị treo vô hạn khi mạng chậm.
+ * @param promise Promise gọi API cần theo dõi.
+ * @param ms Thời gian chờ tối đa tính bằng mili-giây (mặc định 8000ms).
+ * @returns Giá trị của `promise` nếu hoàn tất kịp, hoặc reject lỗi `'API Timeout'`.
+ */
 const withTimeout = <T,>(promise: Promise<T>, ms = 8000): Promise<T> =>
   Promise.race([
     promise,
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error('API Timeout')), ms)),
   ]);
 
-// Tạo dữ liệu chi tiết bệnh nhân tạm thời từ thông tin tóm tắt ban đầu
+/**
+ * Tạo dữ liệu chi tiết bệnh nhân tạm thời từ bản tóm tắt truyền qua navigation để hiển thị tức thì trước khi API trả về.
+ * @param p Object tóm tắt bệnh nhân nhận từ màn hình trước.
+ * @param fallbackId ID bệnh nhân dự phòng khi `p` chưa có trường `id`.
+ * @returns Object `PatientDetail` tạm thời hoặc `null` nếu thiếu dữ liệu đầu vào.
+ */
 const buildOptimisticDetail = (p: any, fallbackId: string): PatientDetail | null => {
   // Trả về null ngay khi dữ liệu bệnh nhân tóm tắt rỗng để tránh lỗi đọc thuộc tính lúc tạo bản ghi tạm thời.
   if (!p) return null;
@@ -79,7 +93,12 @@ const DEFAULT_MED_ROW: MedicationFormItem = {
   instructions: 'Uống sau ăn 15 phút',
 };
 
-// Hiển thị hộp thoại cảnh báo tương thích cả trình duyệt web và thiết bị di động
+/**
+ * Hiển thị hộp thoại thông báo/xác nhận tương thích cả trình duyệt Web lẫn thiết bị di động (React Native Alert).
+ * @param title Tiêu đề hộp thoại.
+ * @param msg Nội dung thông báo hiển thị cho bác sĩ.
+ * @param onOk Callback tùy chọn chạy sau khi người dùng nhấn xác nhận.
+ */
 const showPlatformAlert = (title: string, msg: string, onOk?: () => void) => {
   // Phân nhánh dùng window.alert trên trình duyệt web hoặc Alert.alert trên mobile để đảm bảo hộp thoại hiển thị đúng đa nền tảng.
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -90,7 +109,9 @@ const showPlatformAlert = (title: string, msg: string, onOk?: () => void) => {
   }
 };
 
-// Màn hình chi tiết bệnh nhân gồm hồ sơ bệnh án, đơn thuốc và sinh hiệu
+/**
+ * Màn hình chi tiết bệnh nhân của bác sĩ: quản lý hồ sơ bệnh án, danh mục dị ứng, dinh dưỡng, sinh hiệu và đơn thuốc.
+ */
 export default function DoctorPatientDetailScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
@@ -224,6 +245,7 @@ export default function DoctorPatientDetailScreen() {
     }
   }, [patientId, setPatientDetailCache, setPrescriptionsCache]);
 
+  // Làm mới riêng danh sách đơn thuốc hiện tại của bệnh nhân
   const fetchPrescriptionsOnly = useCallback(async () => {
     if (!patientId) return;
     // Gọi API tải riêng danh sách đơn thuốc với timeout 8s và bắt lỗi âm thầm để giữ nguyên dữ liệu đã cache.

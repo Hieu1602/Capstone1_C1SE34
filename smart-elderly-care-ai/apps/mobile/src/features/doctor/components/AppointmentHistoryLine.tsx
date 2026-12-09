@@ -1,17 +1,29 @@
-// Lịch sử thao tác lịch khám (dùng chung app Bác sĩ & app Người nhà):
-// 1 dòng "Dời lịch · 14:32 28/11/2026 · BS. Nghĩa", bấm để mở dòng thời gian đầy đủ.
+/**
+ * TỔNG QUAN FILE: AppointmentHistoryLine.tsx (features/doctor/components)
+ * - Vai trò: Component hiển thị dòng tóm tắt thao tác lịch khám gần nhất ("Dời lịch · 14:32 · BS. Nghĩa") dùng chung cho cả App Bác sĩ và App Người nhà, bấm vào sẽ tải và mở rộng dòng thời gian lịch sử thay đổi.
+ * - Nơi sử dụng: Thẻ lịch khám trên Mobile App (`AppointmentCard`, `FamilyAppointmentsModal`).
+ * - Luồng dữ liệu: Nhận `appointmentId`, `lastEvent`, `patientId` -> tự phân nhánh endpoint Bác sĩ hoặc Người nhà khi người dùng chạm mở rộng -> gọi `describeChanges` định dạng chi tiết từng trường đổi.
+ */
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import api from '../../../services/api';
 
+/** Cấu trúc một bản ghi sự kiện thay đổi trạng thái/thời gian lịch khám. */
 export interface AppointmentEventItem {
+  /** ID duy nhất của sự kiện lịch sử. */
   id: string;
+  /** Mã hành động (`CREATED`, `RESCHEDULED`, `CONFIRMED`, `CANCELLED`...). */
   action: string;
+  /** Tên người thực hiện thao tác. */
   actor_name?: string | null;
+  /** Vai trò người thực hiện (`doctor`, `owner`, `member`, `admin`...). */
   actor_role?: string | null;
+  /** Bản đồ cặp `[giá_trị_cũ, giá_trị_mới]` theo từng tên trường bị thay đổi. */
   changes?: Record<string, [unknown, unknown]> | null;
+  /** Ghi chú đính kèm sự kiện (nếu có). */
   note?: string | null;
+  /** Thời điểm phát sinh sự kiện theo chuẩn ISO. */
   created_at: string;
 }
 
@@ -50,10 +62,13 @@ const VALUE_LABEL: Record<string, string> = {
   TELEHEALTH: 'Khám từ xa',
 };
 
-// Định dạng số nguyên thành chuỗi hai chữ số có số 0 ở đầu.
+/** Chuyển một số nguyên thành chuỗi tối thiểu 2 chữ số (thêm số `'0'` ở đầu nếu < 10). */
 const pad = (n: number) => String(n).padStart(2, '0');
 
-// Định dạng mốc thời gian ISO sang chuỗi HH:mm DD/MM/YYYY để hiển thị.
+/**
+ * Định dạng chuỗi thời gian ISO sang `'HH:mm DD/MM/YYYY'` để hiển thị trong dòng lịch sử lịch hẹn.
+ * @param iso Chuỗi ngày giờ ISO cần chuyển đổi.
+ */
 export function formatEventTime(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -61,13 +76,18 @@ export function formatEventTime(iso?: string | null): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
-// Tạo chuỗi tóm tắt sự kiện lịch hẹn gồm hành động, thời gian và người thực hiện.
+/**
+ * Tạo chuỗi tóm tắt một dòng cho sự kiện lịch khám theo mẫu `"Hành động · Giờ Ngày · Người thực hiện"`.
+ * @param ev Sự kiện lịch sử `AppointmentEventItem`.
+ */
 export function formatEventSummary(ev: AppointmentEventItem): string {
   const actor = ev.actor_name || (ev.actor_role && ROLE_LABEL[ev.actor_role]) || 'Hệ thống';
   return [ACTION_LABEL[ev.action] || ev.action, formatEventTime(ev.created_at), actor].filter(Boolean).join(' · ');
 }
 
-// Định dạng giá trị trường thay đổi của lịch hẹn sang chuỗi tiếng Việt dễ đọc.
+/**
+ * Định dạng giá trị trường thay đổi (`scheduled_at`, `duration_minutes`, `visit_type`...) sang tiếng Việt dễ đọc.
+ */
 function formatValue(field: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '(trống)';
   if (field === 'scheduled_at') return formatEventTime(String(v)) || String(v);
@@ -75,7 +95,7 @@ function formatValue(field: string, v: unknown): string {
   return VALUE_LABEL[String(v)] || String(v);
 }
 
-// Chuyển danh sách thay đổi của sự kiện lịch hẹn thành các dòng mô tả chi tiết.
+/** Chuyển đối tượng `ev.changes` thành mảng mô tả chi tiết dạng `"Trường: Cũ -> Mới"`. */
 function describeChanges(ev: AppointmentEventItem): string[] {
   if (!ev.changes) return [];
   return Object.entries(ev.changes)
@@ -86,16 +106,23 @@ function describeChanges(ev: AppointmentEventItem): string[] {
     });
 }
 
+/** Props đầu vào cho component dòng lịch sử thao tác lịch khám có thể mở rộng. */
 interface Props {
+  /** ID lịch khám cần xem lịch sử thay đổi. */
   appointmentId: string;
+  /** Sự kiện gần nhất truyền sẵn từ danh sách để hiển thị ngay không cần chờ tải. */
   lastEvent?: AppointmentEventItem | null;
+  /** Thời điểm tạo lịch khám (dùng fallback nếu chưa có `lastEvent`). */
   createdAt?: string;
-  /** Có patientId -> dùng API của người nhà; không có -> API bác sĩ */
+  /** Nếu có `patientId` sẽ gọi endpoint của người nhà; nếu không sẽ gọi endpoint bác sĩ. */
   patientId?: string;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode?: boolean;
 }
 
-// Component dòng lịch sử thao tác có thể mở rộng để tải chi tiết từ API.
+/**
+ * Component hiển thị 1 dòng tóm tắt thao tác lịch khám gần nhất và cho phép chạm để mở timeline lịch sử đầy đủ.
+ */
 export const AppointmentHistoryLine: React.FC<Props> = ({ appointmentId, lastEvent, createdAt, patientId, isDarkMode }) => {
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<AppointmentEventItem[] | null>(null);

@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Thẻ hiển thị bảng thông số phần cứng vòng đeo tay (CooSpo HW706, PPG 1Hz, BLE 5.0, IP67)
+ * kèm nút lối tắt chuyển nhanh tới màn hình cấu hình ngưỡng cảnh báo nhịp tim và SpO2.
+ */
 // Thẻ hiển thị thông số kỹ thuật phần cứng vòng tay CooSpo HW706 và lối tắt cài đặt ngưỡng AI.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';

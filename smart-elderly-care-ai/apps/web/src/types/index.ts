@@ -1,7 +1,15 @@
-// types/index.ts - Core types for Admin Web Portal
+/**
+ * TỔNG QUAN FILE: index.ts (apps/web/src/types/index.ts)
+ * - Vai trò: Khai báo toàn bộ TypeScript interfaces & type dùng chung trên Cổng Quản trị Hệ thống (Web Admin).
+ * - Nơi sử dụng: Toàn bộ pages, components, API services và store trong `apps/web`.
+ * - Nhóm kiểu chính: Người dùng & phân quyền (`User`, `UserRole`, `PermissionRule`), Bảo mật (`SecurityPolicy`, `ActiveSession`,
+ *   `SecurityAuditLog`), Hạ tầng & Database (`ServiceHealth`, `SystemIncident`, `BackupItem`, `DatabaseStatus`) và IoT (`Device`, `DeviceConfig`).
+ */
 
+/** Vai trò tài khoản hợp lệ trên hệ thống (Web Admin, Doctor Portal và Mobile App). */
 export type UserRole = 'admin' | 'doctor' | 'caregiver' | 'user' | 'elderly' | 'owner' | 'member';
 
+/** Quy tắc phân quyền chi tiết theo vai trò và phân hệ chức năng. */
 export interface PermissionRule {
   id: string;
   name: string;
@@ -17,6 +25,7 @@ export interface PermissionRule {
   updated_at?: string;
 }
 
+/** Hồ sơ người dùng quản trị kèm trạng thái khóa, độ ngủ đông và phiên bản token thu hồi JWT. */
 export interface User {
   id: string;
   phone: string;
@@ -39,6 +48,7 @@ export interface User {
   role_title?: string;
 }
 
+/** Chính sách bảo mật toàn hệ thống (xác thực, phiên, kiểm soát truy cập, bảo vệ dữ liệu). */
 export interface SecurityPolicy {
   id: string;
   name: string;
@@ -49,6 +59,7 @@ export interface SecurityPolicy {
   is_immutable?: boolean;
 }
 
+/** Phiên đăng nhập đang hoạt động của tài khoản trong hệ thống. */
 export interface ActiveSession {
   id: string;
   user_name: string;
@@ -60,6 +71,7 @@ export interface ActiveSession {
   status: 'active' | 'warning' | 'expired';
 }
 
+/** Bản ghi nhật ký kiểm toán bảo mật (Audit Log). */
 export interface SecurityAuditLog {
   id: string;
   timestamp: string;
@@ -70,6 +82,7 @@ export interface SecurityAuditLog {
   details: string;
 }
 
+/** Trạng thái sức khỏe vi dịch vụ hạ tầng (API, MQTT, Redis, AI Worker). */
 export interface ServiceHealth {
   id: string;
   name: string;
@@ -125,8 +138,10 @@ export interface DatabaseStatus {
   };
 }
 
+/** Phân loại phần cứng IoT hỗ trợ trong hệ thống Smart Elderly Care AI. */
 export type DeviceType = 'CAMERA' | 'SMARTBAND' | 'EDGE_HUB' | 'SENSOR';
 
+/** Cấu hình ngưỡng sinh hiệu, chế độ riêng tư và trạng thái đồng bộ MQTT của một thiết bị. */
 export interface DeviceConfig {
   device_id: string;
   stream_url?: string;
@@ -150,6 +165,7 @@ export interface DeviceConfig {
   updated_at?: string;
 }
 
+/** Thực thể thiết bị IoT (Camera AI, Smartband, Edge Hub, Sensor) hiển thị trên giám sát. */
 export interface Device {
   id: string;
   device_id: string;
@@ -170,6 +186,7 @@ export interface Device {
   last_seen_seconds?: number;
 }
 
+// Chẩn đoán Redis, nhật ký kỹ thuật hệ thống, trạng thái các mô hình AI và chế độ báo động nhà
 export interface SystemServiceStatus {
   name: string;
   status: 'healthy' | 'degraded' | 'down';
@@ -254,6 +271,7 @@ export interface SystemNotification {
   updated_at: string;
 }
 
+// Payload tạo mới và cập nhật bản tin thông báo hệ thống
 export interface CreateNotificationPayload {
   title: string;
   body: string;

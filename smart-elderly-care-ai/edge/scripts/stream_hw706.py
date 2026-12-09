@@ -1,11 +1,8 @@
 """
-stream_hw706.py
-Script chạy độc lập trên Edge / Laptop để kết nối và stream nhịp tim liên tục từ CooSpo HW706.
-Hỗ trợ:
-- Tự động đọc MAC và cấu hình từ config/config.yaml
-- Tự động kết nối lại (Auto-reconnect) khi mất sóng
-- Đọc % Pin, Nhịp tim thời gian thực (~1Hz), HRV (RR-intervals), Trạng thái tiếp xúc da
-- Bấm Ctrl+C để dừng an toàn.
+TỔNG QUAN FILE: stream_hw706.py (edge/scripts)
+- Vai trò: Script độc lập kết nối Bluetooth Low Energy tới vòng đeo tay CooSpo HW706 (đọc nhịp tim, HRV RR-intervals, tiếp xúc da, % pin) và tự động kết nối lại khi mất sóng.
+- Ai gọi / Nơi sử dụng: Chạy trực tiếp trên laptop/Orange Pi khi theo dõi bằng thiết bị BLE CooSpo HW706.
+- Luồng dữ liệu: Đọc MAC/UUID từ `edge/config/config.yaml` -> giải mã gói GATT trong `handle_hr_data` -> đẩy ngầm lên `POST /api/v1/vitals` của FastAPI Backend.
 """
 
 import asyncio
@@ -66,14 +63,14 @@ def _send_to_backend(hr: int, battery: int | None):
         pass
 
 
-# Xử lý sự kiện mất kết nối BLE HW706 và bật cờ chờ kết nối lại.
 def on_disconnected(client):
+    """Callback kích hoạt cờ `disconnected_event` khi vòng CooSpo HW706 mất kết nối BLE để vòng lặp tự kết nối lại."""
     print("\n⚠️ [BLE] Mất kết nối tới HW706! Đang chờ kết nối lại...", flush=True)
     disconnected_event.set()
 
 
-# Giải mã gói nhịp tim BLE, đẩy lên backend và in trạng thái nhịp tim.
 def handle_hr_data(sender, data: bytearray):
+    """Giải mã gói thông báo GATT nhịp tim & RR-intervals, đẩy ngầm lên Backend và in trạng thái ra console."""
     global readings_count
     readings_count += 1
     now_str = datetime.datetime.now().strftime("%H:%M:%S")

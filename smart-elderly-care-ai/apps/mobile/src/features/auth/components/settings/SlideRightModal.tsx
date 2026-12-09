@@ -1,6 +1,9 @@
-// ==============================================================================
-// SlideRightModal – Container Modal dùng chung với hiệu ứng trượt từ phải sang trái
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: SlideRightModal.tsx (apps/mobile/src/features/auth/components/settings)
+ * - Vai trò: Component container dùng chung bọc `<Modal>` của React Native với hiệu ứng trượt từ cạnh phải sang trái giống chuyển màn hình native.
+ * - Ai gọi / Nơi sử dụng: Hầu hết các modal cài đặt/hồ sơ (`GeneralSettingsModal`, `SecurityCenterModal`, `AboutAppModal`...) trong `mobile`.
+ * - Luồng dữ liệu: Điều phối `Animated.timing` trên `translateX` theo prop `visible` và chỉ unmount `<Modal>` sau khi animation đóng chạy xong.
+ */
 
 import React, { useEffect, useRef, useState } from "react";
 import {

@@ -1,12 +1,8 @@
 """
-pose_detector.py
-YOLOv8-Pose Fall Detection module for Orange Pi 5 (RKNN / ONNX fallback).
-
-Responsibilities:
-- Load YOLOv8-Pose model (RKNN NPU-accelerated or ONNX CPU fallback)
-- Detect human keypoints from camera frames
-- Analyze pose to determine fall events
-- Expose PoseDetector class consumed by main pipeline
+TỔNG QUAN FILE: pose_detector.py (edge/src/ai/vision)
+- Vai trò: Bộ suy luận tư thế con người YOLOv8-Pose (`PoseDetector`), ưu tiên chạy tăng tốc NPU RKNN trên Orange Pi 5 và fallback ONNX CPU.
+- Ai gọi / Nơi sử dụng: `EdgeApp` (`app.py`) và dịch vụ phân tích hình ảnh Tapo trên Edge.
+- Luồng dữ liệu: Nhận frame camera -> chạy detect 17 keypoint COCO -> chuyển cho `PersonTracker` theo dõi & phân tích té ngã/bất động -> làm mờ mặt (`blur_faces`) và trả `PoseResult`.
 """
 
 import logging
@@ -64,8 +60,8 @@ class PoseDetector:
         result = detector.detect(frame)
     """
 
-    # Khởi tạo bộ phát hiện tư thế với ngưỡng tin cậy, theo dõi và té ngã.
     def __init__(self, config: dict):
+        """Khởi tạo bộ phát hiện tư thế với ngưỡng tin cậy, theo dõi ByteTrack, cấu hình té ngã và làm mờ mặt."""
         self.config = config
         self.model: Any = None
         self.backend = None  # 'rknn' | 'onnx'
@@ -103,6 +99,7 @@ class PoseDetector:
 
     @staticmethod
     def _resolve_path(path_str: str) -> str:
+        """Tìm đường dẫn thực tế của tệp weights (tuyệt đối, tương đối gốc Edge hoặc thư mục `models/`)."""
         if not path_str:
             return path_str
         p = Path(path_str)

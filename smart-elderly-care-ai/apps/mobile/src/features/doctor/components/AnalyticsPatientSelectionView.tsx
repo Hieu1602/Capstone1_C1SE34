@@ -1,5 +1,10 @@
-// AnalyticsPatientSelectionView.tsx
-// Màn hình chọn bệnh nhân trước khi xem báo cáo phân tích sinh hiệu
+/**
+ * TỔNG QUAN FILE: AnalyticsPatientSelectionView.tsx (apps/mobile/src/features/doctor/components/AnalyticsPatientSelectionView.tsx)
+ * - Vai trò: Màn hình/View trung gian cho phép bác sĩ tìm kiếm, lọc theo mức nguy cơ (`Tất cả` / `Cần chú ý` / `Ổn định`)
+ *   và chọn một bệnh nhân trước khi mở báo cáo phân tích sinh hiệu chi tiết.
+ * - Nơi sử dụng: Màn hình Báo cáo & Phân tích Y khoa của phân hệ Bác sĩ trong `apps/mobile`.
+ * - Luồng dữ liệu: Nhận `patients`, `filteredPatients` và các callback tìm kiếm/lọc/chọn từ màn hình cha.
+ */
 
 import React from 'react';
 import { View, TouchableOpacity, ScrollView, StatusBar } from 'react-native';
@@ -9,24 +14,44 @@ import { PatientOption } from './types';
 import { formatGenderVN } from '../../../utils/formatters';
 import { analyticsStyles as styles } from './AnalyticsComponents.styles';
 
+/** Props đầu vào cho màn hình chọn bệnh nhân PatientSelectionView. */
 export interface PatientSelectionViewProps {
+  /** Khoảng đệm vùng an toàn màn hình (tai thỏ, thanh điều hướng) từ `useSafeAreaInsets`. */
   insets: { top: number; bottom: number; left: number; right: number };
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors: any;
+  /** Toàn bộ danh sách bệnh nhân bác sĩ phụ trách (dùng đếm tổng số). */
   patients: PatientOption[];
+  /** Danh sách bệnh nhân sau khi đã áp dụng từ khóa tìm kiếm và bộ lọc trạng thái. */
   filteredPatients: PatientOption[];
+  /** Chuỗi từ khóa tìm kiếm theo tên bệnh nhân. */
   searchQuery: string;
+  /** Bộ lọc trạng thái sức khỏe đang chọn (`ALL`, `WARNING`, `NORMAL`). */
   filterStatus: 'ALL' | 'WARNING' | 'NORMAL';
+  /** Số lượng bệnh nhân đang ở trạng thái Cảnh báo / Nguy cấp. */
   warningCount: number;
+  /** Số lượng bệnh nhân đang Ổn định. */
   normalCount: number;
+  /** Callback cập nhật từ khóa tìm kiếm. */
   onSearchChange: (val: string) => void;
+  /** Callback thay đổi bộ lọc trạng thái. */
   onFilterChange: (status: 'ALL' | 'WARNING' | 'NORMAL') => void;
+  /** Callback khi bác sĩ chạm chọn một bệnh nhân để xem báo cáo phân tích. */
   onSelectPatient: (patient: PatientOption) => void;
+  /** Callback tải lại danh sách bệnh nhân mới nhất. */
   onReload: () => void;
+  /** Callback quay lại màn hình trước (tùy chọn). */
   onBack?: () => void;
 }
 
-// Giao diện tìm kiếm, lọc và chọn bệnh nhân trước khi xem báo cáo sinh hiệu.
+/**
+ * Giao diện tìm kiếm, lọc theo mức nguy cơ và chọn bệnh nhân để mở báo cáo phân tích sinh hiệu.
+ *
+ * @param props Danh sách bệnh nhân, bộ lọc, trạng thái theme và các callback tương tác.
+ * @returns Màn hình chọn bệnh nhân phân tích sinh hiệu cho bác sĩ.
+ */
 export const PatientSelectionView: React.FC<PatientSelectionViewProps> = ({
   insets,
   isDarkMode,
@@ -46,6 +71,7 @@ export const PatientSelectionView: React.FC<PatientSelectionViewProps> = ({
   <View style={[styles.container, { backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC' }]}>
     <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
 
+    {/* Thanh tiêu đề trên cùng: nút quay lại (nếu có), tiêu đề và nút tải lại danh sách */}
     <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF', borderBottomColor: colors.border }]}>
       <View style={styles.headerTopRow}>
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
@@ -68,6 +94,7 @@ export const PatientSelectionView: React.FC<PatientSelectionViewProps> = ({
         Chọn một bệnh nhân bên dưới để xem báo cáo lâm sàng và đồ thị diễn tiến:
       </LocalizedText>
 
+      {/* Thanh tìm kiếm theo tên bệnh nhân và 3 chip lọc trạng thái (Tất cả / Cần chú ý / Ổn định) */}
       <View style={[styles.searchBox, { backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
         <Ionicons name="search" size={17} color="#94A3B8" style={{ marginRight: 8 }} />
         <LocalizedTextInput
@@ -106,6 +133,7 @@ export const PatientSelectionView: React.FC<PatientSelectionViewProps> = ({
       </View>
     </View>
 
+    {/* Danh sách thẻ bệnh nhân hiển thị trạng thái nguy cơ, bệnh nền và 3 chỉ số sinh hiệu mới nhất */}
     <ScrollView contentContainerStyle={styles.listContainer} showsVerticalScrollIndicator={false}>
       {filteredPatients.length === 0 ? (
         <View style={styles.emptyBox}>

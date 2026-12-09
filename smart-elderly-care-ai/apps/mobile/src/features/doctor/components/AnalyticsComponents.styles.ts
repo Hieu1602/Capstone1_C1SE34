@@ -1,8 +1,26 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: AnalyticsComponents.styles.ts (apps/mobile/src/features/doctor/components)
+ * ============================================================================
+ * - Vai trò: Định nghĩa `analyticsStyles` cho toàn bộ các component trực quan hóa
+ *   và phân tích dữ liệu sinh hiệu bệnh nhân phía Bác sĩ (danh sách bệnh nhân,
+ *   thẻ điểm AI, lưới KPI, biểu đồ cột xu hướng, bảng nhật ký và modal lịch ngày).
+ * - Ai gọi / Nơi sử dụng:
+ *   + `AnalyticsComponents.tsx`: dùng cho `AnalyticsOverviewCards`, `AnalyticsTrendChart`,
+ *     `AnalyticsVitalsTable`.
+ *   + `AnalyticsModals.tsx`: dùng cho `DayVitalsDetailModal` và `DayFilterSelectorModal`.
+ *   + `AnalyticsPatientSelectionView.tsx`: dùng cho màn chọn bệnh nhân cần phân tích.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Xuất `analyticsStyles` với các thuộc tính hình học/bố cục; màu nền, viền và
+ *     màu chữ hỗ trợ Dark Mode được các component truyền vào qua mảng style dùng
+ *     `isDarkMode` và `colors` từ `useTheme()`.
+ * ============================================================================
+ */
 // Bảng style cho các component phân tích sức khỏe phía Bác sĩ (danh sách bệnh nhân, biểu đồ, bảng và modal chi tiết ngày)
 import { StyleSheet } from 'react-native';
 
 export const analyticsStyles = StyleSheet.create({
-  // Phần header, thanh tìm kiếm và bộ lọc trạng thái danh sách bệnh nhân
+  // ---- 1. Khung màn hình, thanh Header, ô tìm kiếm & bộ lọc trạng thái bệnh nhân ----
   container: { flex: 1 },
   header: { paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   headerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
@@ -20,7 +38,8 @@ export const analyticsStyles = StyleSheet.create({
   listContainer: { padding: 16, paddingBottom: 95 },
   emptyBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
   emptyText: { fontSize: 14, marginTop: 10, textAlign: 'center' },
-  // Thẻ bệnh nhân trong danh sách tổng quan kèm chỉ số sinh tồn
+
+  // ---- 2. Thẻ bệnh nhân trong danh sách tổng quan kèm hàng chỉ số sinh tồn ----
   rosterCard: { borderRadius: 14, padding: 14, borderWidth: 1, marginBottom: 12, elevation: 2 },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center' },
   avatarCircle: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, justifyContent: 'center', alignItems: 'center' },
@@ -38,7 +57,8 @@ export const analyticsStyles = StyleSheet.create({
   vitalVal: { fontSize: 12, fontWeight: '700' },
   cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E2E8F0', paddingTop: 8 },
   cardActionText: { fontSize: 12.5, fontWeight: '700', color: '#2563EB' },
-  // Thẻ điểm đánh giá sức khỏe tổng hợp và lưới KPI sinh hiệu
+
+  // ---- 3. Thẻ điểm đánh giá ổn định sức khỏe AI & lưới 2 cột KPI sinh hiệu ----
   assessmentCard: { borderRadius: 14, padding: 14, borderWidth: 1, marginBottom: 12 },
   scoreRow: { flexDirection: 'row', alignItems: 'center' },
   scoreCircle: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
@@ -49,15 +69,18 @@ export const analyticsStyles = StyleSheet.create({
   assessmentTitle: { fontSize: 14, fontWeight: '700' },
   assessmentDesc: { fontSize: 11.5, marginTop: 2, lineHeight: 16 },
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  // Mỗi thẻ KPI chiếm ~48.5% chiều ngang để xếp gọn 2 thẻ mỗi hàng
   statCard: { width: '48.5%', borderRadius: 12, padding: 12, borderWidth: 1 },
   statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   statUnit: { fontSize: 10.5, color: '#94A3B8' },
   statVal: { fontSize: 20, fontWeight: '800', marginBottom: 2 },
   statLbl: { fontSize: 11.5, fontWeight: '600', color: '#64748B' },
   statSubRange: { fontSize: 9.5, color: '#94A3B8', marginTop: 2 },
+  // Nhãn nhỏ hiện lên trên thẻ KPI khi bác sĩ đang lọc riêng theo chỉ số đó
   filterActiveBadge: { backgroundColor: '#EFF6FF', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, borderWidth: 1, borderColor: '#BFDBFE' },
   filterActiveBadgeText: { fontSize: 9, fontWeight: '700', color: '#2563EB' },
-  // Biểu đồ thanh xu hướng theo ngày và bảng tổng hợp chỉ số
+
+  // ---- 4. Biểu đồ thanh ngang xu hướng theo ngày & bảng tổng hợp nhật ký ----
   chartCard: { borderRadius: 14, padding: 14, borderWidth: 1, marginBottom: 14 },
   chartHeader: { marginBottom: 10 },
   chartTitle: { fontSize: 15, fontWeight: '800' },
@@ -82,7 +105,8 @@ export const analyticsStyles = StyleSheet.create({
   tableRow: { flexDirection: 'row', alignItems: 'center' },
   tableCell: { fontSize: 11.5 },
   highlightColCell: { backgroundColor: '#EFF6FF', borderRadius: 4, paddingVertical: 2 },
-  // Modal xem chi tiết sinh hiệu từng ngày và dòng thời gian các phiên đo
+
+  // ---- 5. Modal xem chi tiết sinh hiệu từng ngày & trục dòng thời gian các lần đo ----
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'center', alignItems: 'center', padding: 16 },
   modalContentCard: { width: '100%', maxWidth: 540, maxHeight: '88%', borderRadius: 20, borderWidth: 1, overflow: 'hidden', elevation: 8 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
@@ -100,6 +124,7 @@ export const analyticsStyles = StyleSheet.create({
   modalKpiVal: { fontSize: 18, fontWeight: '800', marginBottom: 1 },
   modalKpiLbl: { fontSize: 11, fontWeight: '600', color: '#64748B' },
   modalKpiSub: { fontSize: 9.5, color: '#94A3B8', marginTop: 2 },
+  // Dòng thời gian (Timeline) chi tiết các phiên đo trong ngày bên trong Modal
   timelineSection: { marginBottom: 16 },
   timelineSectionTitle: { fontSize: 13.5, fontWeight: '800' },
   timelineSectionSub: { fontSize: 11, marginTop: 1 },
@@ -115,6 +140,7 @@ export const analyticsStyles = StyleSheet.create({
   timelineMetricsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   miniMetricChip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#CBD5E1', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, gap: 3 },
   miniMetricText: { fontSize: 10.5, fontWeight: '700', color: '#334155' },
+  // Hộp ghi chú nhận định của bác sĩ & cụm nút chân modal
   modalDoctorNoteBox: { borderRadius: 12, borderWidth: 1, padding: 12, marginBottom: 14 },
   modalDoctorNoteTitle: { fontSize: 12.5, fontWeight: '700', color: '#1E40AF' },
   modalDoctorNoteContent: { fontSize: 11.5, lineHeight: 17 },
@@ -128,7 +154,8 @@ export const analyticsStyles = StyleSheet.create({
   dayOptionSub: { fontSize: 11.5, marginTop: 2 },
   dayOptionDetailBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EFF6FF', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#BFDBFE', gap: 2 },
   dayOptionDetailBtnText: { fontSize: 11, fontWeight: '700', color: '#2563EB' },
-  // Lịch chọn ngày theo tháng bên trong modal lọc dữ liệu
+
+  // ---- 6. Lưới lịch tháng chọn ngày (7 cột x 14.285%) bên trong modal lọc dữ liệu ----
   calendarCard: { borderRadius: 14, borderWidth: 1, padding: 12, marginTop: 4 },
   calendarMonthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   calendarNavBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

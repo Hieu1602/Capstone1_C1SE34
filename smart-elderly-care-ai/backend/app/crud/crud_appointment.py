@@ -1,6 +1,8 @@
 """
-crud_appointment.py – Asynchronous CRUD operations for Appointments and Reminders.
-Implements conflict verification, recurrence series generation, and reminder management.
+TỔNG QUAN FILE: crud_appointment.py (crud)
+- Vai trò: Tầng truy xuất dữ liệu bất đồng bộ (CRUD Repository) quản lý vòng đời lịch hẹn khám bệnh (`Appointment`) và nhắc lịch (`AppointmentReminder`).
+- Ai gọi / Nơi sử dụng: Các endpoint lịch khám phía bác sĩ và gia đình (`appointments.py`).
+- Luồng dữ liệu: Kiểm tra trùng lịch (`check_conflict` có đệm ±60p cho khám tại nhà) -> tạo đơn/chuỗi lịch định kỳ + tự sinh nhắc nhở 24h/2h -> chuyển trạng thái xác nhận/hoàn tất/hủy.
 """
 
 from __future__ import annotations
@@ -28,15 +30,15 @@ from app.schemas.appointment import (
 )
 
 
-# Chuyển đổi đối tượng datetime sang múi giờ chuẩn UTC.
 def _to_utc(dt: datetime) -> datetime:
+    """Chuẩn hóa đối tượng `datetime` (naive hoặc có timezone) về múi giờ chuẩn UTC."""
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
-# Truy vấn và trả về ánh xạ từ mã hồ sơ sang họ tên người cao tuổi.
 async def get_patient_names_map(
     db: AsyncSession, patient_ids: Iterable[uuid.UUID]
 ) -> Dict[uuid.UUID, str]:
+    """Truy vấn hàng loạt họ tên người cao tuổi từ tập `patient_ids` để tránh N+1 query khi dựng danh sách lịch khám."""
     ids = list({pid for pid in patient_ids if pid})
     if not ids:
         return {}
@@ -57,13 +59,13 @@ def classify_busy_slot(status: Optional[str], created_by: Any, doctor_id: Any) -
     return "BUSY"
 
 
-# Chuyển đổi thực thể lịch khám Appointment thành đối tượng phản hồi AppointmentResponse.
 def build_appointment_response(
     apt: Appointment,
     patient_name: Optional[str] = None,
     doctor_name: Optional[str] = None,
     created_appointments: Optional[List[AppointmentResponse]] = None,
 ) -> AppointmentResponse:
+    """Chuyển đổi bản ghi ORM `Appointment` sang schema phản hồi API `AppointmentResponse` kèm tên bác sĩ và bệnh nhân."""
     resolved_doctor = doctor_name or (apt.doctor.full_name if apt.doctor else "Bác sĩ")
     return AppointmentResponse(
         id=str(apt.id),
@@ -92,7 +94,7 @@ def build_appointment_response(
 
 
 class CRUDAppointment:
-    """Async database operations for the Appointment lifecycle."""
+    """Lớp CRUD bất đồng bộ quản lý toàn bộ vòng đời lịch hẹn khám và nhắc nhở lịch hẹn."""
 
     async def check_conflict(
         self,
@@ -104,11 +106,18 @@ class CRUDAppointment:
         exclude_id: Optional[uuid.UUID] = None,
         visit_type: Optional[str] = None,
     ) -> bool:
-        """
-        Kiểm tra xem khoảng thời gian [start_time, end_time) có bị trùng với
-        bất kỳ lịch khám nào (trạng thái khác CANCELLED) của cùng Bác sĩ hoặc Bệnh nhân.
-        Với lịch khám tại nhà (HOME_VISIT), áp dụng khoảng đệm ±60 phút cho thời gian di chuyển.
-        Trả về True nếu bị trùng lịch (Conflict), ngược lại False.
+        """Kiểm tra khoảng giờ `[start_time, start_time + duration]` có trùng lịch khám khác của bác sĩ hoặc bệnh nhân hay không.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            start_time: Thời điểm bắt đầu dự kiến.
+            duration_minutes: Thời lượng buổi khám tính bằng phút.
+            patient_id: UUID bệnh nhân.
+            doctor_id: UUID bác sĩ phụ trách (nếu có).
+            exclude_id: UUID lịch hẹn cần loại trừ khi kiểm tra lúc sửa/dời lịch.
+            visit_type: Hình thức khám (`HOME_VISIT` được áp dụng vùng đệm di chuyển ±60 phút).
+        Trả về:
+            `True` nếu bị trùng lịch, ngược lại `False`.
         """
         norm_start = _to_utc(start_time)
         dur = duration_minutes if (duration_minutes and duration_minutes > 0) else 30

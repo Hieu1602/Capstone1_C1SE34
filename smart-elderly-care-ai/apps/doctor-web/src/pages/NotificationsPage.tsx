@@ -1,6 +1,10 @@
-// src/pages/NotificationsPage.tsx
-// Trung tâm Thông báo & Cảnh báo Lâm sàng (Linear Inbox SaaS Y tế)
-// Tối ưu gọn gàng, chia nhóm theo ngày, phân biệt viền mức độ, phân trang và dọn dẹp văn bản
+/**
+ * TỔNG QUAN FILE: NotificationsPage.tsx (apps/doctor-web/src/pages/NotificationsPage.tsx)
+ * - Vai trò: Trang Trung tâm Thông báo & Cảnh báo Lâm sàng (Linear Inbox) cho phép bác sĩ lọc theo nhóm tab
+ *   (Cảnh báo, Lịch khám, Lời mời, Admin), lọc mức độ nghiêm trọng, tìm kiếm, phân trang và phản hồi lời mời vào nhà.
+ * - Nơi sử dụng: Route `/notifications` trên `apps/doctor-web`.
+ * - Luồng dữ liệu: Hiển thị ngay từ `useDoctorDataStore` -> gọi song song 4 API trong `loadData()` -> đồng bộ trạng thái đọc 2 chiều với Navbar & Mobile.
+ */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -34,7 +38,11 @@ import { Bell, CheckCheck, RefreshCw, Search, ShieldAlert, Inbox, X } from 'luci
 
 const PAGE_SIZE = 10;
 
-// Trang hộp thư thông báo tổng hợp hỗ trợ lọc loại, mức độ, tìm kiếm và phân trang.
+/**
+ * Trang Hộp thư Thông báo tổng hợp dành cho Bác sĩ với bộ lọc loại, mức độ, phân trang và đồng bộ trạng thái đọc tức thì.
+ *
+ * @returns Giao diện Trung tâm Thông báo Lâm sàng.
+ */
 export const NotificationsPage: React.FC = () => {
   const navigate = useNavigate();
   const { patients: cachedPatients, appointments: cachedAppointments, incidents: cachedIncidents } = useDoctorDataStore();
@@ -80,6 +88,9 @@ export const NotificationsPage: React.FC = () => {
     }
   }, [cachedIncidents, cachedPatients, cachedAppointments, readIds]);
 
+  /**
+   * Tải lại đồng thời danh sách sự cố, bệnh nhân, lịch hẹn và thông báo Admin bằng `Promise.allSettled`.
+   */
   const loadData = useCallback(async () => {
     setIsRefreshing(true);
     // Gọi song song API sự cố, bệnh nhân, lịch hẹn và thông báo bằng Promise.allSettled để tránh một lỗi làm hỏng cả trang.
@@ -123,7 +134,11 @@ export const NotificationsPage: React.FC = () => {
   // Đưa phân trang thông báo về trang 1 mỗi khi người dùng thay đổi tab, mức độ cảnh báo hoặc từ khóa tìm kiếm.
   useEffect(() => setPage(1), [activeTab, severity, search]);
 
-  // Đánh dấu đã đọc khi xem chi tiết
+  /**
+   * Đánh dấu một thông báo là đã đọc khi bác sĩ bấm vào xem và mở hộp thoại chi tiết.
+   *
+   * @param item Mục thông báo được chọn.
+   */
   const handleItemClick = (item: UnifiedNotification) => {
     const next = markAsRead(item.id, item.rawIncidentId);
     syncReadToServer(item.rawIncidentId, item.rawIncident);
@@ -133,7 +148,11 @@ export const NotificationsPage: React.FC = () => {
     setShowModal(true);
   };
 
-  // Xác nhận tiếp nhận xử lý sự cố trên server, đánh dấu đã đọc cục bộ và gắn tên bác sĩ vào bản ghi.
+  /**
+   * Xác nhận tiếp nhận xử lý sự cố lên máy chủ, đánh dấu đã đọc cục bộ và cập nhật tên bác sĩ lên UI.
+   *
+   * @param item Thông báo sự cố cần xác nhận.
+   */
   const handleAcknowledge = async (item: UnifiedNotification) => {
     if (item.rawIncidentId) incidentsApi.acknowledge(item.rawIncidentId).catch(console.warn);
     const next = markAsRead(item.id, item.rawIncidentId);
@@ -148,7 +167,11 @@ export const NotificationsPage: React.FC = () => {
     setSelectedNotif((curr) => (curr && isMatch(curr) ? applyAcknowledgeToItem(curr, doctorName) : curr));
   };
 
-  // Đảo trạng thái Đã đọc <-> Chưa đọc
+  /**
+   * Chuyển đổi trạng thái Đã đọc <-> Chưa đọc cho một thông báo và đồng bộ lên backend khi đánh dấu đã đọc.
+   *
+   * @param item Thông báo cần đảo trạng thái đọc.
+   */
   const handleToggleRead = (item: UnifiedNotification) => {
     if (!item.isRead && item.rawIncidentId) {
       syncReadToServer(item.rawIncidentId, item.rawIncident);
@@ -162,7 +185,9 @@ export const NotificationsPage: React.FC = () => {
     );
   };
 
-  // Đánh dấu tất cả đã đọc
+  /**
+   * Đánh dấu tất cả thông báo hợp lệ (trừ lời mời chưa xử lý) là đã đọc và gửi acknowledgeAll lên server.
+   */
   const handleMarkAllRead = async () => {
     incidentsApi.acknowledgeAll().catch(console.warn);
     const eligible = notifications.filter((n) => n.type !== 'INVITE' || n.isRead);

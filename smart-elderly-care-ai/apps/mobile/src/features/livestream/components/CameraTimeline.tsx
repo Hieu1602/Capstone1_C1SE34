@@ -1,4 +1,25 @@
-// Component dòng thời gian camera tải vùng phủ bản ghi, tua xem lại HLS và lưu đoạn video.
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: CameraTimeline.tsx (apps/mobile/src/features/livestream/components/)
+ * ============================================================================
+ * - Vai trò: Giao diện xem lại (Playback) lịch sử ghi hình của camera theo trục
+ *   thời gian 24 giờ trong ngày, gồm trình phát HLS (`ArchivePlayer`), bộ chọn ngày,
+ *   thước thời gian kéo/phóng to thu nhỏ, thanh vùng phủ bản ghi, nút tua ±10s và
+ *   nút lưu đoạn video đang chọn vào mục Tải xuống.
+ * - Ai gọi / Nơi sử dụng:
+ *   + Được `CameraDetailScreen.tsx` render bên trong tab `"Xem lại"` của modal Bản ghi.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1) Khi thay đổi `cameraId` hoặc ngày (`day`), `loadCoverage()` gọi `cameraApi.coverage()`
+ *      lấy các khoảng có video và tự động tua đến trước cuối đoạn mới nhất 30 giây.
+ *   2) Hàm `seek(value, refresh)` kiểm tra xem thời điểm cần xem đã nằm trong phiên HLS
+ *      hiện tại còn hạn hay chưa; nếu chưa thì gọi `cameraApi.hls()` lấy phiên 30 phút
+ *      mới, xác định offset bằng `playbackPosition()` và đồng bộ `ArchivePlayer`.
+ *   3) Khi người dùng cuộn thanh timeline, debounce tính toán thời điểm đích rồi gọi `seek`;
+ *      khi `ArchivePlayer` báo tiến trình `onProgress`, cập nhật `playhead` và cuộn thanh
+ *      theo (kèm cơ chế guard 2.5s sau khi tua để tránh thanh bị giật lùi bởi frame cũ).
+ *   4) Một `useEffect` đặt hẹn giờ tự làm mới URL HLS trước khi hết hạn 60 giây.
+ * ============================================================================
+ */
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -30,16 +51,27 @@ import {
 } from "../services/archivePlayback";
 import ArchivePlayer from "./ArchivePlayer";
 
+/** Bề rộng (px) đại diện cho 1 giờ trên thanh thời gian theo 7 mức thu phóng (`0.5×` -> `4×`). */
 const HOUR_WIDTHS = [50, 75, 100, 150, 225, 300, 400];
+/** Khoảng chia vạch (tính bằng phút) tương ứng với từng mức thu phóng trong `HOUR_WIDTHS`. */
 const TICK_MINUTES_BY_ZOOM = [60, 60, 60, 30, 15, 10, 5];
 
-// So sánh hai đối tượng Date xem có cùng ngày tháng năm địa phương không.
+/**
+ * So sánh hai đối tượng `Date` xem có rơi vào cùng một ngày/tháng/năm theo giờ địa phương không.
+ * @param a - Mốc thời gian thứ nhất.
+ * @param b - Mốc thời gian thứ hai.
+ * @returns `true` nếu cùng ngày địa phương.
+ */
 const sameLocalDay = (a: Date, b: Date) =>
     a.getFullYear() === b.getFullYear() &&
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate();
 
-// Định dạng đối tượng Date thành chuỗi giờ phút giây theo chuẩn 24 giờ.
+/**
+ * Định dạng đối tượng `Date` thành chuỗi `HH:MM:SS` theo chuẩn 24 giờ.
+ * @param value - Thời điểm cần hiển thị.
+ * @returns Chuỗi giờ phút giây dạng 2 chữ số.
+ */
 const formatTime = (value: Date) =>
     value.toLocaleTimeString([], {
         hour: "2-digit",
@@ -48,10 +80,17 @@ const formatTime = (value: Date) =>
         hour12: false,
     });
 
-// Component dòng thời gian camera giúp xem lại bản ghi và chọn ngày phát.
+/**
+ * Component dòng thời gian camera giúp xem lại bản ghi lưu trữ, chọn ngày, tua HLS và tải đoạn video.
+ * @param props - Đối tượng props.
+ * @param props.cameraId - ID của camera cần tải dữ liệu lịch sử phát lại (tùy chọn).
+ * @returns Giao diện gồm khung phát `ArchivePlayer`, bộ chọn ngày, thước timeline 24h và nút điều khiển.
+ */
 export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
+    // Lấy màu theme hiện tại và khởi tạo mốc ngày/giờ ban đầu là thời điểm hiện tại.
     const { colors } = useTheme();
     const initial = new Date();
+    // Ngày đang được chọn để xem lại (mốc 00:00:00 địa phương).
     const [day, setDay] = useState(
         () =>
             new Date(
@@ -60,36 +99,58 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                 initial.getDate(),
             ),
     );
+    // Mốc thời gian hiện tại của kim chỉ trên trục timeline.
     const [playhead, setPlayhead] = useState(initial);
+    // Danh sách các khoảng thời gian có bản ghi trong ngày (dùng vẽ dải màu xanh trên thước).
     const [coverage, setCoverage] = useState<ArchiveCoverage[]>([]);
+    // Bản ghi cụ thể đang nằm dưới vị trí kim chỉ (dùng cho nút tải clip).
     const [selected, setSelected] = useState<HlsRecording>();
+    // URL luồng phát HLS/video hiện tại truyền cho ArchivePlayer.
     const [uri, setUri] = useState("");
+    // Vị trí bắt đầu phát (tính bằng giây) bên trong phiên HLS hiện tại.
     const [startAt, setStartAt] = useState(0);
+    // Phiên phát HLS gồm danh sách clip, URL và thời điểm hết hạn token.
     const [session, setSession] = useState<HlsSession>();
+    // Số phiên bản tua để báo ArchivePlayer nhảy tới startAt mới mỗi lần seek.
     const [seekVersion, setSeekVersion] = useState(0);
+    // Cờ báo người dùng đang kéo thước timeline bằng tay (tạm dừng video trong lúc kéo).
     const [dragging, setDragging] = useState(false);
+    // Chiều rộng thực tế của khung nhìn timeline (dùng căn giữa kim playhead).
     const [viewport, setViewport] = useState(0);
+    // Chỉ số mức thu phóng hiện tại trong HOUR_WIDTHS (mặc định index 2 -> 100px/giờ = 1×).
     const [zoomIndex, setZoomIndex] = useState(2);
+    // Cờ đang tải vùng phủ bản ghi hoặc phiên phát HLS.
     const [busy, setBusy] = useState(true);
+    // Cờ người dùng chủ động bấm tạm dừng trình phát.
     const [userPaused, setUserPaused] = useState(false);
+    // Cờ đang gửi yêu cầu lưu/tải xuống đoạn video đang chọn.
     const [downloading, setDownloading] = useState(false);
+    // Thông báo lỗi khi không có bản ghi hoặc không tải được video.
     const [error, setError] = useState("");
+    // Ref trỏ tới ScrollView ngang của thước thời gian để cuộn lập trình.
     const timeline = useRef<React.ElementRef<typeof ScrollView>>(null);
+    // Bộ đếm chống race condition cho request tải coverage và request tua/nạp HLS.
     const coverageRequest = useRef(0);
     const playbackRequest = useRef(0);
+    // Timer debounce thao tác cuộn thước trước khi gọi API seek.
     const scrollSeekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
         undefined,
     );
+    // Ref giữ giá trị playhead và selected mới nhất cho các callback bất đồng bộ / timer.
     const playheadRef = useRef(playhead);
     playheadRef.current = playhead;
     const selectedRef = useRef(selected);
     selectedRef.current = selected;
+    // Các ref chống giật kim playhead ngay sau khi tua do player có thể phát ra vài mốc giây cũ.
     const seekGuardUntilRef = useRef(0);
     const seekTargetSecRef = useRef(0);
     const lastReportedSecRef = useRef<number | null>(null);
     const preSeekSecRef = useRef<number | null>(null);
+    // Mốc thời gian lần cuộn lập trình gần nhất để bỏ qua sự kiện onScroll do code tự cuộn.
     const programmaticScrollAtRef = useRef(0);
+    // Mốc cập nhật UI đồng hồ gần nhất khi kéo thước (throttle 80ms để mượt hơn).
     const dragUiAtRef = useRef(0);
+    // Tính toán kích thước thước kẻ và khoảng thời gian đầu/cuối của ngày đang chọn.
     const hourWidth = HOUR_WIDTHS[zoomIndex];
     const dayWidth = 24 * hourWidth;
     const tickMinutes = TICK_MINUTES_BY_ZOOM[zoomIndex];
@@ -121,6 +182,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
             if (current === coverageRequest.current) {
                 setCoverage(data.items);
                 const latest = data.items[data.items.length - 1];
+                // Nếu ngày này có bản ghi và người dùng chưa tua thủ công sang chỗ khác, tự phát 30s cuối của đoạn mới nhất.
                 if (latest && playbackRequest.current === playbackVersion) {
                     const target = new Date(
                         Math.max(
@@ -151,6 +213,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         let loaded = session;
         const first = loaded?.items[0];
         const last = loaded?.items[loaded.items.length - 1];
+        // Kiểm tra mốc value có còn nằm trong phiên HLS đang tải (và URL còn hạn tối thiểu 60s) để tránh gọi API thừa.
         const isCurrentChunk = (
             !refresh &&
             loaded &&
@@ -164,6 +227,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         // Nạp phiên phát HLS mới nếu ngoài vùng đệm hiện tại, tính vị trí tua và đồng bộ thanh thời gian.
         try {
             if (!isCurrentChunk || !loaded) {
+                // Yêu cầu nạp phiên HLS mới kéo dài tối đa 30 phút tính từ mốc thời gian cần xem (giới hạn trong ngày).
                 setBusy(true);
                 const start = new Date(
                     Math.max(
@@ -183,13 +247,16 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                     cameraId,
                 );
             }
+            // Quy đổi mốc Date cần xem thành số giây offset tương ứng trong danh sách đoạn video của session.
             let position = playbackPosition(loaded.items, value);
+            // Nếu mốc chọn rơi vào khoảng trống giữa các đoạn, lấy ngay đầu đoạn đầu tiên trả về.
             if (!position && loaded.items.length > 0) {
                 position = { item: loaded.items[0], seconds: 0 };
             }
             // Ném lỗi thiếu đoạn phát khi không tìm thấy vị trí video hợp lệ trong phiên HLS vừa tải.
             if (!position) throw new Error("missing");
             if (current === playbackRequest.current) {
+                // Kích hoạt lớp bảo vệ 2.5s tránh onProgress cũ làm thanh thời gian nhảy giật lùi sau khi tua.
                 preSeekSecRef.current = lastReportedSecRef.current;
                 seekTargetSecRef.current = position.seconds;
                 seekGuardUntilRef.current = Date.now() + 2500;
@@ -198,6 +265,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                 setStartAt(position.seconds);
                 setSeekVersion(current);
                 setUri(loaded.url);
+                // Đồng bộ lại vị trí playhead và thanh cuộn theo thời gian thực tế của đoạn phát khớp được.
                 const actual = recordingAtProgress(
                     loaded.items,
                     position.seconds,
@@ -238,6 +306,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         const next = new Date(day);
         next.setDate(next.getDate() + amount);
         const now = new Date();
+        // Nếu chuyển về ngày hôm nay thì đặt mốc tạm tại giờ hiện tại; ngày cũ hơn đặt ở 12:00 trưa.
         const target = sameLocalDay(next, now)
             ? now
             : timeAtSeconds(next, 12 * 3600);
@@ -258,6 +327,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         const request = playbackRequest.current;
         // Gọi API lưu đoạn video đang chọn theo UUID hoặc tên tệp và báo lỗi nếu lưu thất bại.
         try {
+            // Phân biệt ID dạng UUID (recording_id trên DB) với tên file thô để gửi đúng payload lưu clip.
             const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected.id);
             const saveRes = await cameraApi.saveClip?.(
                 isUuid
@@ -305,6 +375,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         return () => clearTimeout(timer);
     }, [session]);
 
+    // Tính mốc 00:00:00 (ms) của ngày đang chọn và nhãn ngày tiếng Việt để hiển thị trên thanh chọn ngày.
     const midnight = new Date(
         day.getFullYear(),
         day.getMonth(),
@@ -318,6 +389,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
 
     return (
         <View style={styles.container}>
+            {/* Khung trình phát video lưu trữ (ArchivePlayer) hoặc màn hình chờ/chưa có video */}
             {uri && selected ? (
                 <ArchivePlayer
                     uri={uri}
@@ -341,15 +413,18 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                             seconds,
                         );
                         if (!position) return;
+                        // Cập nhật bản ghi đang chọn nếu player vừa phát nối tiếp sang đoạn tiếp theo.
                         if (position.item.id !== selectedRef.current?.id) {
                             setSelected(position.item);
                         }
+                        // Chỉ cập nhật UI và cuộn thanh thời gian khi kim lệch >= 800ms để giảm số lần re-render.
                         if (Math.abs(position.time.getTime() - playheadRef.current.getTime()) >= 800) {
                             setPlayhead(position.time);
                             scrollTo(position.time);
                         }
                     }}
                     onEnd={() => {
+                        // Khi phát hết đoạn cuối của phiên HLS 30 phút hiện tại, tự động nạp tiếp đoạn kế tiếp.
                         const last = session?.items[session.items.length - 1];
                         if (!busy && !dragging && last)
                             void seek(
@@ -385,6 +460,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                 </View>
             )}
 
+            {/* Thanh điều hướng chuyển ngày (Ngày trước / Nhãn ngày / Ngày sau) và biểu tượng nguồn lưu trữ */}
             <View style={styles.dayPicker}>
                 <TouchableOpacity
                     accessibilityRole="button"
@@ -418,6 +494,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                         }
                     />
                 </TouchableOpacity>
+                {/* Chỉ báo nguồn lưu trữ (Cloud / Bộ nhớ thiết bị) */}
                 <View style={styles.storageToggle}>
                     <View style={styles.toggleItem}>
                         <Ionicons
@@ -436,8 +513,10 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                 </View>
             </View>
 
+            {/* Khi ngày này có bản ghi: hiện nút zoom, thước timeline 24h và cụm điều khiển phát; ngược lại hiện màn hình trống */}
             {coverage.length > 0 ? (
                 <>
+                    {/* Thanh điều chỉnh mức thu phóng trục thời gian (thu nhỏ / hệ số × / phóng to) */}
                     <View style={styles.zoomControls}>
                         <TouchableOpacity
                             accessibilityRole="button"
@@ -495,6 +574,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                             />
                         </TouchableOpacity>
                     </View>
+                    {/* Khung thước thời gian 24 giờ cuộn ngang; paddingHorizontal = viewport/2 để 00:00 và 24:00 chạm đúng kim giữa */}
                     <View
                         onLayout={(event) =>
                             setViewport(event.nativeEvent.layout.width)
@@ -514,10 +594,12 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                                 paddingHorizontal: viewport / 2,
                             }}
                             onScrollBeginDrag={() => {
+                                // Khi người dùng bắt đầu chạm kéo thước, hủy timer tua cũ và tạm dừng phát video.
                                 clearTimeout(scrollSeekTimer.current);
                                 setDragging(true);
                             }}
                             onScroll={(event) => {
+                                // Bỏ qua sự kiện onScroll ngay sau khi code vừa tự động cuộn để tránh vòng lặp tua ngược.
                                 if (Date.now() - programmaticScrollAtRef.current < 180) return;
                                 const offset = event.nativeEvent.contentOffset.x;
                                 const seconds = Math.max(
@@ -528,11 +610,13 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                                     ),
                                 );
                                 if (!dragging) setDragging(true);
+                                // Giới hạn tần suất cập nhật đồng hồ playhead trên UI mỗi 80ms trong lúc kéo.
                                 const now = Date.now();
                                 if (now - dragUiAtRef.current >= 80) {
                                     dragUiAtRef.current = now;
                                     setPlayhead(timeAtSeconds(day, seconds));
                                 }
+                                // Debounce 220ms sau khi ngừng cuộn mới gọi API seek (hữu ích cả trên Web/wheel scroll).
                                 clearTimeout(scrollSeekTimer.current);
                                 scrollSeekTimer.current = setTimeout(() => {
                                     setDragging(false);
@@ -540,6 +624,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                                 }, 220);
                             }}
                             onScrollEndDrag={(event) => {
+                                // Khi nhả tay kéo (không quán tính), chờ 150ms phòng onMomentumScrollBegin sẽ chạy tiếp.
                                 const offset =
                                     event.nativeEvent.contentOffset.x;
                                 scrollSeekTimer.current = setTimeout(() => {
@@ -557,6 +642,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                             }
                             onMomentumScrollEnd={seekFromScroll}
                         >
+                            {/* Dải thước 24 giờ gồm các vạch chia mốc giờ/phút và các băng màu xanh vùng phủ bản ghi */}
                             <View
                                 testID="camera-timeline-content"
                                 style={[
@@ -567,6 +653,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                                     },
                                 ]}
                             >
+                                {/* Sinh các vạch chia theo bước tickMinutes từ 00:00 đến 24:00 */}
                                 {Array.from(
                                     {
                                         length: (24 * 60) / tickMinutes + 1,
@@ -630,6 +717,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                                         );
                                     },
                                 )}
+                                {/* Vẽ các băng màu xanh nhạt biểu thị khoảng thời gian có dữ liệu ghi hình trong ngày */}
                                 {coverage.map((band, index) => {
                                     const start = Math.max(
                                         0,
@@ -663,6 +751,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                                 })}
                             </View>
                         </ScrollView>
+                        {/* Kim chỉ thời gian hiện tại (playhead) cố định giữa khung kèm bong bóng giờ HH:MM:SS */}
                         <View pointerEvents="none" style={styles.playhead}>
                             <View style={styles.timeBubble}>
                                 <Text style={styles.timeBubbleText}>{formatTime(playhead)}</Text>
@@ -678,6 +767,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                         </View>
                     </View>
 
+                    {/* Hàng nút điều khiển phát: Lùi 10 giây, Phát/Tạm dừng, Đồng hồ thời gian và Tới 10 giây */}
                     <View style={styles.controls}>
                         <TouchableOpacity
                             accessibilityRole="button"
@@ -760,6 +850,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                     </View>
                 </>
             ) : (
+                /* Trạng thái trống khi đã tải xong nhưng ngày này không có bản ghi nào */
                 !busy && (
                     <View style={styles.emptyArchive}>
                         <View style={styles.emptyIcon}>
@@ -804,6 +895,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                     </View>
                 )
             )}
+            {/* Nút lưu đoạn video đang chọn vào thư mục Download trên Cloud/mục Tải xuống */}
             {selected && (
                 <TouchableOpacity
                     accessibilityRole="button"
@@ -831,9 +923,11 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                     </Text>
                 </TouchableOpacity>
             )}
+            {/* Vòng xoay chờ khi đang nạp phiên HLS mới trong lúc đã có trình phát hiển thị */}
             {busy && !!uri && (
                 <ActivityIndicator accessibilityLabel="Đang tải video" />
             )}
+            {/* Thông báo lỗi phát video (ví dụ hết hạn link) kèm nút Thử lại khi ngày đã có bản ghi */}
             {!!error && coverage.length > 0 && (
                 <Text
                     accessibilityRole="alert"
@@ -859,6 +953,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
     );
 }
 
+// Bảng style cho trình phát lưu trữ, bộ chọn ngày, thước thời gian 24h, kim playhead, nút tua và nút tải clip.
 const styles = StyleSheet.create({
     container: { gap: 12 },
     dayPicker: {

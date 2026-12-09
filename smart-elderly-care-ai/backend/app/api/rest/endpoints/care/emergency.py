@@ -1,12 +1,15 @@
 # API tiếp nhận SOS khẩn cấp gửi FCM tới người thân cùng hộ, trả số 115, tổng đài CSKH và giải mã GPS.
 import httpx
 """
-emergency.py - API tiếp nhận yêu cầu SOS khẩn cấp.
-
-Luồng xử lý:
-1. Tìm các thành viên đang hoạt động cùng hộ với người gửi SOS.
-2. Gửi thông báo SOS kèm địa chỉ/tọa độ chỉ khi người gửi chủ động cung cấp.
-3. Trả số 115 cho ứng dụng mở trình gọi trên điện thoại.
+TỔNG QUAN FILE: emergency.py (backend/app/api/rest/endpoints/care/emergency.py)
+- Vai trò: Cung cấp các API xử lý tình huống khẩn cấp: phát tín hiệu SOS (đẩy thông báo FCM tới người thân cùng hộ
+  và trả số gọi 115), trả số tổng đài CSKH 24/7 (`0898230852`) và ghi nhận yêu cầu hỗ trợ kỹ thuật.
+- Ai gọi: Nút SOS khẩn cấp & màn hình Hỗ trợ trên Mobile App (`apps/mobile`).
+- Luồng xử lý chính:
+  1. Kiểm tra quyền `ensure_can_trigger_emergency` (tài khoản bác sĩ không được bấm SOS thay gia đình).
+  2. Tìm các thành viên đang hoạt động có quyền xử lý khẩn cấp trong cùng hộ (`_get_household_recipients`).
+  3. Gửi thông báo đẩy FCM ưu tiên cao trong thread phụ (`_send_sos_notifications`) kèm địa chỉ/tọa độ nếu có.
+  4. Luôn trả về `dial_number="115"` và `dial_uri="tel:115"` để app mở trình gọi ngay.
 """
 
 import asyncio
@@ -46,7 +49,13 @@ async def _get_household_recipients(
     db: AsyncSession,
     current_user_id: UUID,
 ) -> list[User]:
-    """Find active accounts sharing a household with the user who raised SOS."""
+    """
+    Tìm danh sách tài khoản người thân / chủ hộ đang hoạt động trong cùng hộ gia đình (trừ người gửi SOS).
+
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - current_user_id: UUID của người dùng vừa kích hoạt SOS.
+    Trả về: Danh sách `User` đủ điều kiện nhận thông báo đẩy khẩn cấp (`can_handle_emergency = True` hoặc Chủ hộ).
+    """
     house_result = await db.execute(
         select(House.id)
         .outerjoin(HouseMember, HouseMember.house_id == House.id)
@@ -88,7 +97,14 @@ def _send_sos_notifications(
     body: str,
     data: dict[str, str],
 ) -> dict[str, int]:
-    """Send FCM notifications in a worker thread so the API event loop stays responsive."""
+    """
+    Khởi tạo Firebase `FCMService` và gửi thông báo đẩy SOS mức ưu tiên cao (chạy trong worker thread để không nghẽn API).
+
+    - tokens: Danh sách FCM device token của người thân.
+    - title, body: Tiêu đề và nội dung cảnh báo (kèm địa chỉ nếu có).
+    - data: Payload dữ liệu đính kèm (`type`, `user_id`, `latitude`, `longitude`...).
+    Trả về: Dict thống kê `{"success_count": int, "failure_count": int}`.
+    """
     service = FCMService()
     credentials_path = Path(settings.FCM_SERVICE_ACCOUNT_PATH)
     if not credentials_path.is_absolute() and not credentials_path.is_file():
@@ -112,7 +128,14 @@ async def trigger_emergency_sos(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> EmergencySOSResponse:
-    """Notify household accounts and return 115 for the mobile app's phone dialer."""
+    """
+    Tiếp nhận yêu cầu SOS khẩn cấp: báo đẩy FCM cho người thân trong hộ và trả về `tel:115` cho app mở trình gọi.
+
+    - payload: Lời nhắn khẩn cấp, địa chỉ và tọa độ GPS (nếu người dùng cấp quyền vị trí).
+    - current_user: Tài khoản đang kích hoạt SOS (bị chặn HTTP 403 nếu là tài khoản bác sĩ).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: `EmergencySOSResponse` gồm số 115 và số lượng thông báo đẩy thành công/thất bại.
+    """
     ensure_can_trigger_emergency(current_user)
     recipients = await _get_household_recipients(db, current_user.id)
     # Bỏ token trống và token trùng để chỉ gửi một thông báo đến mỗi thiết bị.
@@ -172,7 +195,7 @@ async def trigger_emergency_sos(
 # ------------------------------------------------------------------------------
 @router.get("/support-hotline", response_model=SupportCallResponse)
 async def get_support_hotline() -> SupportCallResponse:
-    """Return the 24/7 technical customer support hotline number (0898230852)."""
+    """Trả về thông tin số đường dây nóng hỗ trợ kỹ thuật CSKH 24/7 (`0898230852`) kèm `tel:` URI."""
     return SupportCallResponse(
         status="accepted",
         hotline_name=SUPPORT_HOTLINE_NAME,
@@ -186,7 +209,7 @@ async def trigger_support_call(
     payload: SupportCallRequest,
     current_user: User = Depends(get_current_user),
 ) -> SupportCallResponse:
-    """Record a 24/7 customer support call request and return dial URI for 0898230852."""
+    """Ghi log yêu cầu gọi hỗ trợ kỹ thuật của người dùng và trả về `tel:0898230852`."""
     topic = payload.topic or "Hỗ trợ kết nối camera, vòng tay, hub AI"
     logger.info(
         "Support hotline (%s) requested by user %s (%s) - topic: %s",

@@ -1,4 +1,14 @@
-// Component khu vực camera an ninh trên Trang chủ (bị khóa quyền, đang xem 1/nhiều camera, hoặc chưa kết nối)
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HomeCameraSection.tsx (apps/mobile/src/features/home/components/home/)
+ * ============================================================================
+ * - Vai trò: Vẽ khối "Camera an ninh" trên màn hình Trang chủ (HomeScreen).
+ * - Có 3 trạng thái hiển thị tùy theo quyền & thiết bị của căn nhà:
+ *   1) Bị khóa quyền -> Hiện thẻ thông báo Chủ hộ đã tắt quyền xem camera.
+ *   2) Có quyền & có camera -> Hiện thanh "Nhiều chế độ xem" + 1 thẻ camera (hoặc carousel lướt ngang nhiều camera).
+ *   3) Có quyền nhưng chưa gắn camera -> Hiện thẻ hướng dẫn thêm camera.
+ * ============================================================================
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,29 +16,53 @@ import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../../theme/colors';
 import { HomeCameraCard } from '../HomeCameraCard';
 
+/** Đầu vào (Props) mà HomeScreen truyền cho khu vực Camera */
 interface HomeCameraSectionProps {
+  /** True nếu tài khoản bị Chủ hộ tắt quyền xem camera */
   isCameraExplicitlyBlocked: boolean;
+  /** True nếu tài khoản đã liên kết vào 1 căn nhà */
   hasLinkedHouse: boolean;
+  /** True nếu tài khoản được phép xem camera */
   canViewCamera: boolean;
+  /** True nếu nhà đã có ít nhất 1 camera hợp lệ */
   hasValidCamera: boolean;
+  /** Danh sách camera hiển thị trên Trang chủ */
   effectiveCameraList: any[];
+  /** Chiều rộng mỗi thẻ camera khi cuộn ngang */
   cardWidth: number;
+  /** Chỉ số camera đang được lướt tới trong carousel */
   activeCamIndex: number;
+  /** Cập nhật chỉ số camera đang xem khi lướt ngang */
   setActiveCamIndex: (idx: number) => void;
+  /** Thông tin căn nhà hiện tại */
   house: any;
+  /** Bật/tắt chế độ nền tối */
   isDarkMode: boolean;
+  /** Bộ màu hiện tại */
   colors: any;
+  /** Đối tượng điều hướng React Navigation */
   navigation: any;
+  /** True nếu là Chủ hộ hoặc Admin -> cho phép hiện nút "Thêm Camera an ninh" */
   isOwnerOrAdmin: boolean;
+  /** True nếu có quyền quản lý thiết bị */
   canManageDevices: boolean;
+  /** True nếu đang bật micro đàm thoại 2 chiều */
   isMicSpeaking: boolean;
+  /** Mở màn hình xem nhiều camera cùng lúc */
   onMultiView: () => void;
+  /** Bật/tắt chế độ che riêng tư */
   onTogglePrivacyMode: () => void;
+  /** Xử lý khi bấm nút micro đàm thoại */
   onMicPress: () => void;
+  /** Bật/tắt chế độ AI bảo vệ phát hiện ngã */
   onToggleAIProtect: () => void;
 }
 
-/** Khu vực hiển thị luồng camera an ninh theo quyền truy cập và số lượng camera của ngôi nhà */
+/**
+ * Component HomeCameraSection: Tự chọn giao diện camera phù hợp với quyền và số camera của nhà.
+ * - Đầu vào: quyền xem/quản lý camera, danh sách `effectiveCameraList` và các callback điều khiển.
+ * - Đầu ra: Khối thẻ Camera (bị khóa / xem đơn / carousel nhiều cam / chưa có camera) hoặc `null`.
+ */
 export const HomeCameraSection: React.FC<HomeCameraSectionProps> = ({
   isCameraExplicitlyBlocked,
   hasLinkedHouse,

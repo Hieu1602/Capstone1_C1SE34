@@ -1,6 +1,8 @@
 """
-object_storage.py
-Upload clip 5s / ảnh lên Cloud Object Storage (AWS S3).
+TỔNG QUAN FILE: object_storage.py (services/storage)
+- Vai trò: Dịch vụ upload video clip 5 giây, ảnh thumbnail hoặc byte stream lên AWS S3 / Object Storage và tạo URL ký sẵn (presigned URL).
+- Ai gọi / Nơi sử dụng: `mqtt_handlers.py` và các endpoint cần lưu/truy xuất tệp media sự cố trên S3.
+- Luồng dữ liệu: Đọc cấu hình S3 từ `settings` -> khởi tạo `boto3` client qua `initialize()` -> thực thi `upload_file`, `upload_bytes` (mã hóa AES256) hoặc `get_presigned_url`.
 """
 
 import logging
@@ -19,8 +21,8 @@ class ObjectStorageService:
         url = storage.upload_file(file_path, object_name)
     """
 
-    # Khởi tạo cấu hình kết nối AWS S3 từ thiết lập hệ thống.
     def __init__(self):
+        """Nạp cấu hình S3 (`endpoint`, `access_key`, `secret_key`, `bucket`, `region`) từ đối tượng `settings`."""
         from app.core.config import settings
         self.endpoint   = settings.AWS_S3_ENDPOINT
         self.access_key = settings.AWS_ACCESS_KEY_ID
@@ -30,8 +32,8 @@ class ObjectStorageService:
         self.region     = getattr(settings, "AWS_REGION", "ap-southeast-2")
         self._client    = None
 
-    # Tạo đường dẫn URL công khai cho tệp lưu trữ trên AWS S3.
     def _get_url(self, object_name: str) -> str:
+        """Tạo URL công khai tới đối tượng `object_name` theo cấu hình S3 AWS chuẩn hoặc endpoint tùy chỉnh (MinIO)."""
         scheme = "https" if self.secure else "http"
         if self.endpoint:
             ep = self.endpoint.removeprefix("https://").removeprefix("http://")
@@ -42,7 +44,7 @@ class ObjectStorageService:
         return f"https://{self.bucket}.s3{region_part}.amazonaws.com/{object_name}"
 
     def initialize(self) -> None:
-        """Khởi tạo AWS S3 client qua boto3."""
+        """Khởi tạo `boto3.client('s3')` dựa trên endpoint và khóa truy cập đã cấu hình."""
         # Khởi tạo boto3 S3 client kèm endpoint và thông tin xác thực, ghi log lỗi nếu thiếu thư viện hoặc cấu hình sai.
         try:
             import boto3
@@ -67,16 +69,14 @@ class ObjectStorageService:
         object_name: Optional[str] = None,
         content_type: str = "video/mp4",
     ) -> Optional[str]:
-        """
-        Upload file lên AWS S3 bucket.
+        """Tải một tệp từ đường dẫn local `file_path` lên bucket S3 kèm mã hóa AES256.
 
-        Args:
-            file_path: Đường dẫn file local
-            object_name: Tên object trong bucket (mặc định là tên file)
-            content_type: MIME type
-
-        Returns:
-            URL của object, hoặc None nếu lỗi
+        Tham số:
+            file_path: Đường dẫn file trên ổ đĩa backend.
+            object_name: Tên key lưu trên bucket (mặc định dùng tên file gốc).
+            content_type: Chuỗi MIME type của file (`"video/mp4"`, `"image/jpeg"`...).
+        Trả về:
+            URL công khai của file vừa upload hoặc `None` nếu thất bại/không tồn tại.
         """
         if self._client is None:
             self.initialize()

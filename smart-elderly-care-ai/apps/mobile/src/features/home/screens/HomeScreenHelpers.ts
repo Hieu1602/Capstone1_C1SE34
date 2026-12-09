@@ -1,10 +1,27 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HomeScreenHelpers.ts (apps/mobile/src/features/home/screens)
+ * ============================================================================
+ * - Vai trò: Tập hợp các hàm thuần xử lý logic nghiệp vụ và tính quyền cho Trang chủ (`HomeScreen`).
+ * - Ai gọi / Nơi sử dụng: `HomeScreen`, `HomeScreenHeader`, `HomeCameraCard`.
+ * - Các hàm & hằng số chính:
+ *   1. `MODE_TOAST_MESSAGES`: Thông điệp phản hồi khi đổi chế độ bảo vệ `AWAY` / `HOME` / `DISARM`.
+ *   2. `computeHousePermissions`: Phân biệt 3 nhóm tài khoản (`isNewAccount`, `isMemberInLinkedHouse`,
+ *      `isOwnerOrAdmin`) và tính quyền xem camera, sinh hiệu, quản lý thiết bị.
+ *   3. `resolveAppointmentPatientInfo`: Suy ra `id` và tên cụ từ tag `PATIENT:` / `NAME:` trong notice.
+ *   4. `buildEffectiveCameraList`: Chuẩn hóa danh sách camera hiển thị từ thiết bị IoT.
+ *   5. `formatSnoozeButtonLabel` & `findNextDueMedication`: Tạo nhãn nút tắt chuông và tìm cữ thuốc sắp tới giờ.
+ */
 // Cung cấp thông điệp toast chuyển chế độ, hàm tính quyền thành viên nhà và phân giải thông tin bệnh nhân.
+
+/** Kiểu dữ liệu cấu hình thông báo toast chuyển chế độ an ninh trên header Trang chủ. */
 export type ModeToastState = {
   title: string;
   body: string;
   tone: 'home' | 'away' | 'error';
 };
 
+/** Bảng thông điệp chuẩn hiển thị khi người dùng bật chế độ Ra ngoài, Ở nhà hoặc Tắt báo động. */
 export const MODE_TOAST_MESSAGES: Record<'AWAY' | 'HOME' | 'DISARM', { title: string; body: string; tone: 'home' | 'away' }> = {
   AWAY: {
     title: 'Đã bật chế độ Ra ngoài',
@@ -23,6 +40,7 @@ export const MODE_TOAST_MESSAGES: Record<'AWAY' | 'HOME' | 'DISARM', { title: st
   },
 };
 
+/** Tập hợp thông tin nhà, vai trò và quyền chi tiết truyền vào hàm tính quyền Trang chủ. */
 export interface HousePermissionInputs {
   house: any;
   userRole: any;
@@ -36,7 +54,9 @@ export interface HousePermissionInputs {
   iotDevices: any[];
 }
 
-// Tính toán vai trò thành viên và quyền xem camera, sinh hiệu, quản lý thiết bị.
+/**
+ * Tính toán vai trò thực tế của tài khoản trong nhà và các cờ quyền xem camera, sinh hiệu, thêm thiết bị.
+ */
 export function computeHousePermissions({
   house,
   userRole,
@@ -110,7 +130,10 @@ export function computeHousePermissions({
   };
 }
 
-// Trích xuất ID và tên bệnh nhân từ thông báo lịch hẹn hoặc danh sách dự phòng.
+/**
+ * Trích xuất mã và tên bệnh nhân từ thông báo lịch hẹn (`PATIENT:` / `NAME:` / regex câu thông báo)
+ * với fallback sang danh sách bệnh nhân hiện có trong store.
+ */
 export function resolveAppointmentPatientInfo(
   pendingAppointmentNotice: any,
   patientsList: any[],
@@ -157,12 +180,15 @@ export function resolveAppointmentPatientInfo(
   };
 }
 
-// Chuẩn hóa tên camera bằng cách loại bỏ tiền tố Camera bị lặp ở đầu chuỗi.
+/** Chuẩn hóa tên hiển thị camera bằng cách xóa chữ "Camera Camera " bị lặp ở đầu chuỗi. */
 export function normalizeCameraName(name?: string, fallback = 'Camera an ninh AI') {
   return (name || fallback).replace(/^Camera\s+Camera\s+/i, 'Camera ');
 }
 
-// Tạo danh sách cấu hình camera hiển thị từ danh sách thiết bị IoT lọc được.
+/**
+ * Xây dựng mảng camera hiển thị từ `iotDevices` (lọc `type === 'camera'`),
+ * hoặc fallback sang object camera đơn lẻ nếu danh sách IoT chưa đồng bộ.
+ */
 export function buildEffectiveCameraList(iotDevices: any[], camera: any) {
   const cameraDevices = (iotDevices || []).filter((d) => d.type?.toLowerCase() === 'camera');
   if (cameraDevices.length > 0) {
@@ -190,7 +216,7 @@ export function buildEffectiveCameraList(iotDevices: any[], camera: any) {
   return [];
 }
 
-// Định dạng nhãn nút tắt chuông báo động theo trạng thái và thời gian còn lại.
+/** Định dạng nhãn nút tắt chuông tạm thời kèm số phút đếm ngược còn lại hoặc trạng thái vô hạn. */
 export function formatSnoozeButtonLabel(alarmSnooze: any, remainingMinutes: number) {
   if (!alarmSnooze?.active) return 'Tắt báo động';
   if (alarmSnooze.until && remainingMinutes > 0) return `Tắt chuông: còn ${remainingMinutes}p`;
@@ -198,7 +224,7 @@ export function formatSnoozeButtonLabel(alarmSnooze: any, remainingMinutes: numb
   return 'Tắt chuông: Đang bật';
 }
 
-// Tìm lịch uống thuốc chưa dùng sắp đến giờ hoặc quá hạn trong khoảng quy định.
+/** Tìm cữ thuốc chưa uống gần nhất trong khung từ quá hạn 60 phút đến sắp đến hạn 15 phút. */
 export function findNextDueMedication(medications: any[] | undefined, nowMinutes: number) {
   const dueMeds = (medications || [])
     .filter((m) => {

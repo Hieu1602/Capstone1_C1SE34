@@ -1,5 +1,10 @@
-// src/pages/DashboardPage.tsx
-// Trang chủ Bác sĩ gia đình: 4 tầng trực quan (Hero Banner, 4 KPI Cards, Biểu đồ Cảnh báo Y tế Cột chồng + Lịch tháng thu nhỏ, Bảng Theo dõi Bệnh nhân & Cảnh báo Lâm sàng)
+/**
+ * TỔNG QUAN FILE: DashboardPage.tsx (apps/doctor-web/src/pages/DashboardPage.tsx)
+ * - Vai trò: Trang Chủ (Dashboard) của Cổng Bác sĩ gia đình gồm 4 tầng trực quan:
+ *   Hero Banner ca khám kế tiếp, 4 thẻ KPI, Biểu đồ phân loại cảnh báo + Lịch tháng thu nhỏ, Bảng theo dõi bệnh nhân & Lời mời vào nhà.
+ * - Nơi sử dụng: Route `/` trên `apps/doctor-web`.
+ * - Luồng dữ liệu: Đọc dữ liệu tập trung từ `useDoctorDataStore` -> cập nhật sinh hiệu tức thì qua `doctorWebSocket` + polling 15s.
+ */
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -34,7 +39,11 @@ const DATA_REFRESH_EVENTS = [
   'INCIDENT_ESCALATED',
 ];
 
-// Trang tổng quan bác sĩ hiển thị thống kê bệnh nhân, cảnh báo, lịch và lời mời.
+/**
+ * Trang tổng quan Dashboard của Bác sĩ gia đình hiển thị thống kê KPI, biểu đồ cảnh báo, lịch khám và danh sách bệnh nhân.
+ *
+ * @returns Giao diện trang chủ Cổng Bác sĩ.
+ */
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useDoctorAuthStore();
@@ -66,6 +75,7 @@ export const DashboardPage: React.FC = () => {
     handleMonthSelect,
   } = useAlertChartPeriod();
 
+  // Tìm ca khám sắp tới hoặc đang xác nhận gần nhất (cho phép trễ tối đa 15 phút)
   const nextAppointment = useMemo(() => {
     const nowMs = Date.now() - 15 * 60_000;
     const upcomingList = appointments
@@ -80,6 +90,7 @@ export const DashboardPage: React.FC = () => {
     () => patients.map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
     [patients],
   );
+  // Tổng hợp số liệu cảnh báo theo bệnh nhân và khung thời gian cho biểu đồ miền
   const alertStats = useMemo(() => {
     const patient = chartPatientId ? patients.find((p) => p.id === chartPatientId) : null;
     return computeAlertStats(filterIncidentsByPatient(clinicalIncidents, patient), chartRange, chartAnchorDate);
@@ -103,12 +114,20 @@ export const DashboardPage: React.FC = () => {
   // Pop-up Modal chi tiết lịch khám theo ngày đã chọn
   const [showDayScheduleModal, setShowDayScheduleModal] = useState(false);
 
-  // Handler khi click chọn bất kỳ ngày nào trên Mini Calendar
+  /**
+   * Cập nhật ngày đang chọn khi bác sĩ bấm vào một ô ngày trên Lịch thu nhỏ.
+   *
+   * @param dateStr Chuỗi ngày định dạng `YYYY-MM-DD`.
+   */
   const handleSelectCalendarDate = useCallback((dateStr: string) => {
     setSelectedDate(dateStr);
   }, []);
 
-  // Handler mở tạo lịch khám mới gắn với ngày đang chọn
+  /**
+   * Mở modal tạo lịch khám mới với ngày mặc định được điền sẵn theo ngày vừa chọn trên lịch.
+   *
+   * @param dateStr Chuỗi ngày `YYYY-MM-DD` được chọn.
+   */
   const handleOpenCreateForDate = useCallback((dateStr: string) => {
     setCreateModalAppointment({
       id: '',

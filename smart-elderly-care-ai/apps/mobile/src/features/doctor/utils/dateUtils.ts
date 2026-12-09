@@ -1,4 +1,8 @@
 /**
+ * TỔNG QUAN FILE:
+ * Bộ hàm xử lý ngày giờ theo múi giờ địa phương (`toLocalYMD`, `isTodayLocal`,
+ * `isAppointmentOverdue`, `isAppointmentFamilyConfirmed`, v.v.) cho Trang chủ, Lịch hẹn và Thông báo Bác sĩ.
+ *
  * Local-timezone date helpers for Doctor Home, Appointments, and Notifications.
  * Normalizes all comparisons to local YYYY-MM-DD to prevent UTC off-by-one-day shifts.
  */

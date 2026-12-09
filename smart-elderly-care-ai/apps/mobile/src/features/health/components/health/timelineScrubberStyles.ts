@@ -1,8 +1,27 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: timelineScrubberStyles.ts (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Định nghĩa `timelineScrubberStyles` cho thành phần thanh trượt tua
+ *   dòng thời gian sinh hiệu trong ngày (giúp người dùng kéo xem lại nhịp tim,
+ *   SpO2, huyết áp theo từng mốc giờ từ 00:00 đến 23:55).
+ * - Ai gọi / Nơi sử dụng:
+ *   + `HealthTimelineScrubber.tsx`: dùng cho khung thẻ, header giờ đang chọn,
+ *     thanh trượt tương tác `PanResponder` và hàng nút chọn nhanh Sáng/Trưa/Chiều/Tối.
+ *   + `HealthTimelineVitalCard.tsx`: dùng cho hộp hiển thị chỉ số nổi bật tại mốc
+ *     đã chọn và hộp trạng thái trống khi ngày/mốc giờ chưa có dữ liệu đo.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Dùng `Shadows.soft` từ `../../../../theme/colors` cho bóng thẻ chính.
+ *   + Màu nền thẻ, rãnh trượt, nút chọn nhanh và hộp chỉ số được ghép thêm màu động
+ *     `colors` khi bật Dark Mode ở component gọi.
+ * ============================================================================
+ */
 // Bảng style cho thanh trượt tua mốc thời gian sinh hiệu trong ngày
 import { StyleSheet } from 'react-native';
 import { Shadows } from '../../../../theme/colors';
 
 export const timelineScrubberStyles = StyleSheet.create({
+  // ---- 1. Khung thẻ chính, tiêu đề & badge hiển thị mốc giờ đang chọn ----
   // Khung thẻ chính và tiêu đề kèm badge giờ đang chọn
   timelineCard: {
     backgroundColor: '#FFFFFF',
@@ -41,6 +60,7 @@ export const timelineScrubberStyles = StyleSheet.create({
     lineHeight: 18,
     marginBottom: 12,
   },
+  // Badge nền xanh nhạt hiển thị chính xác giờ:phút hiện tại của con trỏ trượt
   timeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -56,10 +76,13 @@ export const timelineScrubberStyles = StyleSheet.create({
     fontWeight: '800',
     color: '#2563EB',
   },
+
+  // ---- 2. Khu vực thanh trượt tua mốc thời gian (Track, Progress, Thumb & Nhãn trục) ----
   // Khu vực thanh trượt tua mốc thời gian và nút kéo
   sliderContainer: {
     marginBottom: 12,
   },
+  // Vùng chạm cao 38px giúp người lớn tuổi hoặc người chăm sóc dễ kéo thanh trượt hơn
   sliderTouchArea: {
     height: 38,
     justifyContent: 'center',
@@ -78,6 +101,7 @@ export const timelineScrubberStyles = StyleSheet.create({
     backgroundColor: '#2563EB',
     borderRadius: 4,
   },
+  // Nút tròn kéo trượt (Thumb) nổi lên trên thanh tiến trình, vị trí `left` tính động theo phút
   sliderMockThumb: {
     position: 'absolute',
     width: 24,
@@ -102,6 +126,8 @@ export const timelineScrubberStyles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
   },
+
+  // ---- 3. Hàng nút chọn nhanh khung giờ trong ngày (Sáng / Trưa / Chiều / Tối) ----
   // Hàng nút chọn nhanh khung giờ trong ngày
   quickJumpRow: {
     flexDirection: 'row',
@@ -129,6 +155,8 @@ export const timelineScrubberStyles = StyleSheet.create({
     color: '#1D4ED8',
     fontWeight: '700',
   },
+
+  // ---- 4. Hộp hiển thị chỉ số nổi bật tại mốc thời gian & hộp trạng thái trống ----
   // Hộp hiển thị chỉ số nổi bật tại mốc thời gian đang chọn và trạng thái rỗng
   highlightBox: {
     borderRadius: 12,
@@ -178,6 +206,7 @@ export const timelineScrubberStyles = StyleSheet.create({
     width: 1,
     height: 24,
   },
+  // Khung viền nét đứt thông báo khi ngày đang xem không có bản ghi sinh hiệu
   timelineEmptyBox: {
     padding: 20,
     borderRadius: 12,

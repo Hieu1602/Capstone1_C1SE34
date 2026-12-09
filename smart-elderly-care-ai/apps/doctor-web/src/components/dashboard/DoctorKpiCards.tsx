@@ -1,20 +1,35 @@
-// Component hiển thị 4 thẻ KPI tổng quan trên bảng điều khiển của bác sĩ
+/**
+ * TỔNG QUAN FILE: DoctorKpiCards.tsx (doctor-web/components/dashboard)
+ * - Vai trò: Hiển thị cụm 4 thẻ KPI tổng quan trên Dashboard Bác sĩ (Bệnh nhân phụ trách, Cần lưu ý sức khỏe, Ca khám hôm nay, Smartband kết nối).
+ * - Nơi sử dụng: Trang chủ Dashboard của cổng Web Bác sĩ (`DoctorDashboardPage`).
+ * - Luồng dữ liệu: Nhận các bộ đếm tổng hợp từ trang chủ -> render lưới 4 thẻ chỉ số kèm xu hướng -> gọi `onNavigatePatients` / `onNavigateAppointments` khi bác sĩ bấm vào thẻ.
+ */
 import React from 'react';
 import { Users, AlertTriangle, CalendarCheck, Activity, ArrowUpRight } from 'lucide-react';
 
-/** Props đầu vào cho cụm thẻ KPI bác sĩ */
+/** Props đầu vào cho cụm 4 thẻ KPI trên bảng điều khiển Bác sĩ. */
 export interface DoctorKpiCardsProps {
+  /** Tổng số bệnh nhân bác sĩ đang phụ trách. */
   patientCount: number;
+  /** Số bệnh nhân đang có cảnh báo nhịp tim hoặc SpO2 lệch ngưỡng. */
   warningCount: number;
+  /** Số ca khám có lịch trong ngày hôm nay. */
   todayAppointmentsCount: number;
+  /** Số lịch hẹn sắp tới tính từ thời điểm hiện tại. */
   upcomingCount: number;
+  /** Số thiết bị Smartband đang trực tuyến. */
   onlineCount: number;
+  /** Callback điều hướng sang danh sách bệnh nhân khi bấm thẻ tương ứng. */
   onNavigatePatients: () => void;
+  /** Callback điều hướng sang trang lịch khám khi bấm thẻ Ca khám hôm nay. */
   onNavigateAppointments: () => void;
+  /** Cờ hiển thị trạng thái đang tải dữ liệu KPI. */
   loading?: boolean;
 }
 
-/** Hiển thị các thẻ KPI về bệnh nhân, cảnh báo sức khỏe, ca khám và thiết bị Smartband */
+/**
+ * Hiển thị cụm 4 thẻ KPI lâm sàng về bệnh nhân phụ trách, cảnh báo sức khỏe, ca khám hôm nay và thiết bị Smartband kết nối.
+ */
 export const DoctorKpiCards: React.FC<DoctorKpiCardsProps> = ({
   patientCount,
   warningCount,

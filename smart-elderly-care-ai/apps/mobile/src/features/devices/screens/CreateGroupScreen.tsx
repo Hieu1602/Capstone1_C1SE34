@@ -1,6 +1,10 @@
-// CreateGroupScreen.tsx
-// Màn hình Quản lý & Tạo Nhóm Thiết Bị dạng nhiều trang (Full Screen Multi-Step Flow)
-// Tương tự AddDeviceScreen (Thêm thủ công): SELECT -> REVIEW -> CONFIRM -> SUCCESS
+/**
+ * TỔNG QUAN FILE: CreateGroupScreen.tsx (apps/mobile/src/features/devices/screens/CreateGroupScreen.tsx)
+ * - Vai trò: Màn hình Tạo Nhóm / Khu vực Thiết bị dạng Wizard 4 bước (`SELECT -> REVIEW -> CONFIRM -> SUCCESS`),
+ *   cho phép đặt tên nhóm duy nhất, lọc và chọn nhiều thiết bị IoT (Camera, Đồng hồ) để gom vào một phòng.
+ * - Nơi sử dụng: Điều hướng từ màn hình Quản lý Thiết bị (`DevicesScreen`) trong `apps/mobile`.
+ * - Luồng dữ liệu: Kiểm tra quyền `canManageDevices` -> kiểm tra tên không rỗng & không trùng + chọn >= 1 thiết bị -> lưu vào `useVitalStore` & backend.
+ */
 
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -17,7 +21,12 @@ import { createThemeStyles, useTheme } from '../../../store/useThemeStore';
 type GroupStep = 'SELECT' | 'REVIEW' | 'CONFIRM' | 'SUCCESS';
 type GroupDeviceFilter = 'Tất cả' | 'Camera' | 'Đồng hồ';
 
-// Màn hình nhiều bước để tạo nhóm và gán các thiết bị IoT vào nhóm.
+/**
+ * Màn hình nhiều bước hỗ trợ đặt tên nhóm phòng và chọn thiết bị IoT gán vào nhóm.
+ *
+ * @param props Props điều hướng `navigation`.
+ * @returns Giao diện luồng 4 bước tạo nhóm thiết bị.
+ */
 export default function CreateGroupScreen({ navigation }: any) {
   const { iotDevices, deviceGroups, addDeviceGroup, assignDevicesToGroup, syncAllWithBackend, house } = useVitalStore();
   const { userRole, role, permissions } = useAuthStore();
@@ -45,6 +54,7 @@ export default function CreateGroupScreen({ navigation }: any) {
   }, [canManageDevices, navigation]);
 
   const { isDarkMode, colors } = useTheme();
+  // Tạo bộ style tương ứng với theme sáng/tối cho màn hình tạo nhóm thiết bị
   const styles = useMemo(
     () => createThemeStyles(baseStyles, isDarkMode, colors),
     [isDarkMode, colors],
@@ -136,14 +146,20 @@ export default function CreateGroupScreen({ navigation }: any) {
     currentTabDeviceIds.length > 0 &&
     currentTabDeviceIds.every((id) => selectedDeviceIds.includes(id));
 
-  // Bật hoặc bỏ chọn một thiết bị theo ID trong danh sách thiết bị được chọn để tạo nhóm.
+  /**
+   * Bật hoặc bỏ chọn một thiết bị theo `id` trong danh sách thiết bị gán vào nhóm mới.
+   *
+   * @param id Mã định danh thiết bị cần chuyển trạng thái chọn.
+   */
   const toggleDeviceSelection = (id: string) => {
     setSelectedDeviceIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
 
-  // Chọn tất cả hoặc bỏ chọn toàn bộ thiết bị thuộc tab đang lọc mà vẫn giữ lựa chọn ở tab khác.
+  /**
+   * Chọn tất cả hoặc bỏ chọn tất cả thiết bị nằm trong tab bộ lọc hiện tại (vẫn giữ nguyên các thiết bị đã chọn ở tab khác).
+   */
   const handleToggleSelectAll = () => {
     if (isAllCurrentTabSelected) {
       setSelectedDeviceIds((prev) =>

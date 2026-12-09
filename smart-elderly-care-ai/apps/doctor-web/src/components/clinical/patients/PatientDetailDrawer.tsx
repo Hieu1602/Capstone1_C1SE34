@@ -1,4 +1,9 @@
-// Ngăn kéo chi tiết bệnh nhân quản lý tab tổng quan, sinh hiệu, đơn thuốc, lịch khám và mẫu in hồ sơ.
+/**
+ * TỔNG QUAN FILE: PatientDetailDrawer.tsx (doctor-web/components/clinical/patients)
+ * - Vai trò: Ngăn kéo (Drawer) hiển thị chi tiết toàn diện một bệnh nhân cho bác sĩ gồm: Hồ sơ tổng quan, Biểu đồ sinh hiệu, Đơn thuốc, Lịch khám và Mẫu in bệnh án.
+ * - Nơi sử dụng: Mở đè bên phải từ trang Danh sách bệnh nhân trên Web Bác sĩ.
+ * - Luồng dữ liệu: Nhận `patientDetail`, danh sách `prescriptions`, `patientAppointments` và `analytics` -> tự suy luận trạng thái khẩn cấp nếu thiếu cờ -> điều phối chuyển tab và mở các modal chỉnh sửa hồ sơ/kê đơn/hẹn khám.
+ */
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Edit } from 'lucide-react';
@@ -18,29 +23,51 @@ import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 
 export type { DrawerTabKey };
 
+/** Props đầu vào cho ngăn kéo chi tiết hồ sơ bệnh nhân trên Web Bác sĩ. */
 export interface PatientDetailDrawerProps {
+  /** Chi tiết hồ sơ bệnh án đầy đủ của bệnh nhân đang xem. */
   patientDetail: DoctorPatientDetail;
+  /** Dữ liệu thẻ bệnh nhân dùng làm giá trị bổ sung/dự phòng khi chưa tải xong chi tiết. */
   selectedPatientCard?: DoctorPatientCard;
+  /** Mã hồ sơ y tế hiển thị trên tiêu đề ngăn kéo. */
   selectedMrCode: string;
+  /** Danh sách đơn thuốc hiện tại và lịch sử của bệnh nhân. */
   prescriptions: PrescriptionItem[];
+  /** Danh sách lịch hẹn khám liên quan tới bệnh nhân. */
   patientAppointments: AppointmentItem[];
+  /** Dữ liệu phân tích sinh hiệu dùng vẽ biểu đồ trong tab Sinh hiệu. */
   analytics: AnalyticsData | null;
+  /** Cờ đang tải thông tin chi tiết bệnh án. */
   isLoadingDetail?: boolean;
+  /** Cờ đang tải dữ liệu phân tích sinh hiệu. */
   isLoadingAnalytics?: boolean;
+  /** Cờ đang tải danh sách đơn thuốc. */
   isLoadingPrescriptions?: boolean;
+  /** Cờ đang tải danh sách lịch khám. */
   isLoadingAppointments?: boolean;
+  /** Bộ lọc khoảng thời gian/loại biểu đồ sinh hiệu hiện tại. */
   vitalFilter?: any;
+  /** Callback cập nhật bộ lọc sinh hiệu khi bác sĩ đổi khoảng thời gian. */
   onVitalFilterChange?: (next: any) => void;
+  /** Callback thông báo ra ngoài khi bác sĩ chuyển tab bên trong drawer. */
   onTabChange?: (tab: DrawerTabKey) => void;
+  /** Callback đóng ngăn kéo chi tiết. */
   onClose: () => void;
+  /** Callback mở modal cập nhật bệnh sử, dị ứng và sinh hiệu nền. */
   onOpenRecordModal: () => void;
+  /** Callback mở modal kê đơn thuốc mới. */
   onOpenPrescriptionModal: () => void;
+  /** Callback mở modal đặt lịch hẹn khám mới. */
   onOpenAppointmentModal: () => void;
+  /** Callback làm mới dữ liệu sau khi bác sĩ lưu ngưỡng cảnh báo riêng. */
   onThresholdsSaved?: () => void;
+  /** Callback tải lại toàn bộ dữ liệu hồ sơ bệnh nhân. */
   onRefresh?: () => void;
 }
 
-// Ngăn kéo hiển thị chi tiết hồ sơ bệnh nhân, sinh hiệu, đơn thuốc, lịch khám và bản in.
+/**
+ * Ngăn kéo chi tiết hồ sơ bệnh nhân của bác sĩ với các tab Hồ sơ, Sinh hiệu, Đơn thuốc, Lịch khám và hỗ trợ in ấn.
+ */
 export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
   patientDetail,
   selectedPatientCard,
@@ -93,7 +120,10 @@ export const PatientDetailDrawer: React.FC<PatientDetailDrawerProps> = ({
 
   useBodyScrollLock();
 
-  // Chuyển tab đang xem trong ngăn kéo bệnh nhân và báo về component cha qua callback onTabChange nếu có.
+  /**
+   * Chuyển tab nội dung trong ngăn kéo bệnh nhân và báo về component cha nếu có callback `onTabChange`.
+   * @param tab Khóa tab mục tiêu (`RECORD` | `VITALS` | `PRESCRIPTIONS` | `APPOINTMENTS`).
+   */
   const handleSelectTab = (tab: DrawerTabKey) => {
     setActiveTab(tab);
     onTabChange?.(tab);

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Nhận diện tên thuốc / dụng cụ y tế bị gõ sai, không dấu, viết tắt.
-
-Quy trình: chuẩn hóa -> so khớp mờ trên danh mục -> quyết định theo độ tin cậy
-(chấp nhận / hỏi lại / không nhận ra) -> (tùy chọn) nhờ LLM chọn trong danh sách ứng viên.
-Chỉ dùng cho nhận diện tên, không đưa ra liều thuốc.
+"""
+TỔNG QUAN FILE: entity_resolver.py (services/chatbot)
+- Vai trò: Nhận diện và chuẩn hóa tên thuốc / dụng cụ y tế bị gõ sai chính tả, không dấu hoặc viết tắt trong câu hỏi người dùng.
+- Ai gọi / Nơi sử dụng: ChatbotRAGService (`rag_service.py`) gọi thông qua `MedicalEntityResolver` trước bước truy xuất tài liệu.
+- Luồng dữ liệu: Câu hỏi gốc -> chuẩn hóa (`norm`) -> tách cửa sổ từ và so khớp mờ trên từ điển `aliases.json` (`Resolver`) -> sinh câu truy vấn viết lại và danh sách `ResolvedEntity` kèm cảnh báo/xác nhận.
 """
 from __future__ import annotations
 
@@ -31,7 +31,13 @@ STRENGTH_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(mg|mcg|g)\b")
 
 
 def norm(text: str) -> str:
-    """Chữ thường, bỏ dấu, gộp 'spo 2' -> 'spo2', giữ số thập phân."""
+    """Chuẩn hóa chuỗi: chuyển chữ thường, bỏ dấu tiếng Việt, gộp `spo 2` thành `spo2`, giữ dấu thập phân.
+
+    Tham số:
+        text: Chuỗi văn bản đầu vào cần chuẩn hóa.
+    Trả về:
+        Chuỗi đã chuẩn hóa gọn khoảng trắng.
+    """
     s = text.lower().replace("đ", "d")
     s = unicodedata.normalize("NFD", s)
     s = "".join(c for c in s if unicodedata.category(c) != "Mn")
@@ -47,9 +53,9 @@ strip_accents = norm
 clean_normalized_text = norm
 
 
-# Lớp dữ liệu lưu kết quả khớp thực thể y tế và cảnh báo nguy cơ.
 @dataclass
 class Match:
+    """Lưu kết quả so khớp một thực thể y tế (thuốc hoặc thiết bị) trong câu hỏi cùng điểm tin cậy."""
     span: str
     entity_id: str
     canonical: str
@@ -60,8 +66,12 @@ class Match:
     warnings: list[str] = field(default_factory=list)
     alternatives: list[tuple[str, float]] = field(default_factory=list)
 
-    # Tạo câu hỏi xác nhận hoặc làm rõ khi thực thể khớp chưa chắc chắn.
     def question(self) -> str | None:
+        """Tạo câu hỏi xác nhận hoặc làm rõ khi thực thể khớp còn mơ hồ hoặc cần người dùng kiểm tra lại.
+
+        Trả về:
+            Câu hỏi tiếng Việt yêu cầu xác nhận, hoặc `None` nếu đã khớp chắc chắn (`accepted`).
+        """
         if self.status == "accepted":
             return None
         if self.status == "ambiguous":
@@ -70,8 +80,8 @@ class Match:
         extra = " Đây là thuốc cần dùng đúng chỉ định, vui lòng kiểm tra lại trên hộp thuốc." if self._high() else ""
         return f"Ý bạn là {self.canonical} đúng không?{extra}"
 
-    # Kiểm tra thực thể khớp có chứa cảnh báo thuốc nguy cơ cao hay không.
     def _high(self) -> bool:
+        """Kiểm tra thực thể khớp có gắn cờ cảnh báo thuốc nguy cơ cao (`high_risk`) hay không."""
         return "high_risk" in self.warnings
 
 
@@ -87,8 +97,12 @@ class ResolvedEntity:
     strength: Optional[str] = None
     confirmation_question: Optional[str] = None
 
-    # Tạo thông điệp nhắc xác nhận hoặc cảnh báo thuốc nguy cơ cao cho prompt.
     def build_prompt_clarification(self) -> Optional[str]:
+        """Tạo thông điệp nhắc xác nhận tên thuốc hoặc cảnh báo nhóm thuốc nguy cơ cao để đưa vào prompt.
+
+        Trả về:
+            Chuỗi ghi chú hướng dẫn làm rõ hoặc `None` nếu không cần.
+        """
         if self.confirmation_question:
             return self.confirmation_question
         if getattr(self, "status", None) == "NEED_CONFIRM":
@@ -98,10 +112,15 @@ class ResolvedEntity:
         return None
 
 
-# Lớp phân giải và tra cứu thực thể y tế từ từ điển alias chuẩn hóa.
 class Resolver:
-    # Nạp tệp từ điển alias y tế và lập chỉ mục khóa tra cứu chuẩn hóa.
+    """Bộ phân giải và tra cứu thực thể y tế bằng so khớp mờ trên từ điển alias chuẩn hóa."""
+
     def __init__(self, path: str | Path | None = None):
+        """Nạp tệp từ điển alias y tế và lập chỉ mục khóa tra cứu đã chuẩn hóa.
+
+        Tham số:
+            path: Đường dẫn file JSON từ điển alias (mặc định tự tìm `aliases.json` hoặc `medical_aliases.json`).
+        """
         if path:
             path = Path(path)
         else:
@@ -156,8 +175,8 @@ class Resolver:
                 out.append(e)
         return out
 
-    # Trả về danh sách các nhóm thực thể y tế duy nhất đã sắp xếp.
     def groups(self) -> list[str]:
+        """Trả về danh sách tên các nhóm thuốc/thiết bị y tế duy nhất đã sắp xếp tăng dần."""
         return sorted({e.get("group", "") for e in self.entities.values()})
 
     def define(self, entity_id: str) -> dict:
@@ -241,8 +260,15 @@ class Resolver:
         return sorted({m.entity_id: m.score for m in self.resolve(text, include_low=True)}.items(),
                       key=lambda x: -x[1])[:k]
 
-    # Chuẩn hóa văn bản và tìm kiếm các cụm từ khớp thực thể y tế.
     def resolve(self, text: str, include_low: bool = False) -> list[Match]:
+        """Chuẩn hóa câu hỏi, trượt cửa sổ tìm cụm từ khớp danh mục thực thể y tế và trích xuất hàm lượng thuốc.
+
+        Tham số:
+            text: Câu hỏi đầu vào của người dùng.
+            include_low: `True` để giữ cả kết quả có điểm khớp thấp (`status == "none"`).
+        Trả về:
+            Danh sách `Match` không chồng lấn theo thứ tự ưu tiên độ tin cậy.
+        """
         n = norm(text)
         toks = [(m.group(), m.start(), m.end()) for m in re.finditer(r"[a-z0-9]+(?:\.[0-9]+)?", n)]
         found = []   # (score, length, i, j, [(eid, score), ...])
@@ -297,6 +323,16 @@ class Resolver:
 
 # ---- bước LLM tùy chọn: chỉ được chọn trong danh sách ứng viên ----
 def llm_pick(resolver: Resolver, text: str, cands: list[tuple[str, float]], model: str | None = None) -> str | None:
+    """Nhờ mô hình LLM chọn đúng một thực thể y tế trong danh sách ứng viên sẵn có khi câu gõ sai nhiều.
+
+    Tham số:
+        resolver: Instance `Resolver` chứa từ điển thực thể hợp lệ.
+        text: Câu văn gốc người dùng nhập.
+        cands: Danh sách cặp `(entity_id, score)` ứng viên rút gọn.
+        model: Tên mô hình LLM tùy chọn (mặc định đọc biến môi trường `ANTHROPIC_MODEL`).
+    Trả về:
+        `entity_id` nằm trong `cands` nếu LLM chọn hợp lệ, ngược lại trả về `None`.
+    """
     import os
     import anthropic
 
@@ -322,14 +358,20 @@ def llm_pick(resolver: Resolver, text: str, cands: list[tuple[str, float]], mode
 
 
 class MedicalEntityResolver:
-    """Wrapper tương thích ngược cho kiến trúc RAG hiện tại của hệ thống SmartCare."""
+    """Lớp bọc tương thích ngược cung cấp API chuẩn hóa thực thể y tế cho luồng RAG SmartCare."""
 
-    # Khởi tạo bộ phân giải thực thể y tế bọc quanh lớp Resolver nội bộ.
     def __init__(self, path: Optional[Path] = None):
+        """Khởi tạo bộ phân giải thực thể y tế bọc quanh lớp `Resolver` nội bộ."""
         self.resolver = Resolver(path=path)
 
     def rewrite_and_enrich_query(self, query: str) -> Tuple[str, List[ResolvedEntity]]:
-        """Chuẩn hóa câu hỏi và trích xuất thực thể y tế."""
+        """Chuẩn hóa câu hỏi, thay thế từ gõ sai bằng tên chuẩn và trả về danh sách thực thể nhận diện được.
+
+        Tham số:
+            query: Câu hỏi gốc người dùng gửi tới chatbot.
+        Trả về:
+            Tuple gồm `(câu_hỏi_đã_chuẩn_hóa, danh_sách_ResolvedEntity)`.
+        """
         matches = self.resolver.resolve(query)
         resolved_entities: List[ResolvedEntity] = []
         rewritten = query

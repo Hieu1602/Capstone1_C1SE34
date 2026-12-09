@@ -1,8 +1,8 @@
 """
-device_group.py – SQLAlchemy ORM Model cho Phân vùng Nhóm / Khu vực phòng (DeviceGroup).
-Người làm: DuongVanHieu
-Nghiệp vụ: Quản lý nhóm phòng, ràng buộc duy nhất tên nhóm trong căn nhà,
-và điều phối thiết bị theo phòng.
+TỔNG QUAN FILE: device_group.py (models)
+- Vai trò: Định nghĩa ORM Model `DeviceGroup` (bảng `device_groups`) phân vùng khu vực/phòng bên trong mỗi căn nhà.
+- Ai gọi / Nơi sử dụng: `crud_device_group.py` và các màn hình phân phòng thiết bị IoT trên Mobile/Web.
+- Luồng dữ liệu: Thuộc 1 `House` (ràng buộc tên phòng duy nhất theo từng nhà) và gom danh sách nhiều `Device` cùng icon, màu sắc hiển thị.
 """
 
 from __future__ import annotations

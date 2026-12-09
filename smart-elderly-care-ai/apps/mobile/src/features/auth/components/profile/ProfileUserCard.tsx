@@ -1,6 +1,9 @@
-// ==============================================================================
-// ProfileUserCard – Thẻ thông tin người dùng, huy hiệu vai trò & hành động nhà
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileUserCard.tsx (features/auth/components/profile)
+ * - Vai trò: Thẻ hồ sơ tóm tắt ở đầu tab Menu hiển thị ảnh đại diện, tên, huy hiệu vai trò (Chủ hộ / Bác sĩ gia đình / Thành viên / Tài khoản mới) và nút Thêm thành viên hoặc Tham gia nhà.
+ * - Nơi sử dụng: Màn hình Menu / Hồ sơ người dùng (`ProfileScreen`).
+ * - Luồng dữ liệu: Đồng bộ quyền `fetchMyPermissions` & thông tin nhà `fetchHouseFromBackend` -> xác định huy hiệu và màu sắc -> kích hoạt callback `onPressProfile`, `onPressAddMember`, `onPressJoinHouse`.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React, { useEffect } from 'react';

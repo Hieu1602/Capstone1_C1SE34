@@ -1,9 +1,9 @@
-// ==============================================================================
-// TỆP: AdminMarqueeBanner.tsx
-// PHÂN HỆ: Thanh thông báo từ Admin (Marquee / Chữ chạy từ trái sang phải)
-// DÀNH CHO: Giao diện Bác sĩ (Doctor) & Người dùng gia đình (Owner, Member)
-// LƯU Ý: Lấy 100% dữ liệu thực từ Backend API, không dùng mock frontend.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: AdminMarqueeBanner.tsx (mobile/components)
+ * - Vai trò: Thanh chữ chạy ngang (marquee từ trái sang phải) hiển thị thông báo phát sóng từ Quản trị viên hệ thống lấy trực tiếp từ Backend API.
+ * - Nơi sử dụng: Màn hình Trang chủ / Dashboard của Bác sĩ và Gia đình trên Mobile App.
+ * - Luồng dữ liệu: Gọi `adminBroadcastsApi.getActive(targetAudience)` -> đo `containerWidth`/`textWidth` -> chạy vòng lặp `Animated.timing` và mở modal chi tiết khi người dùng chạm vào banner.
+ */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
@@ -21,16 +21,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../store/useThemeStore';
 import { adminBroadcastsApi, SystemAnnouncement } from '../services/api';
 
+/** Props đầu vào cho banner chữ chạy thông báo hệ thống từ quản trị viên. */
 interface AdminMarqueeBannerProps {
-  /** Phân loại đối tượng nhận: 'doctors' | 'caregivers' | 'all' */
+  /** Phân loại đối tượng nhận thông báo: `'doctors'`, `'caregivers'` hoặc `'all'`. */
   targetAudience?: 'doctors' | 'caregivers' | 'all';
-  /** Tốc độ chạy chữ (pixel mỗi giây, mặc định 45px/s cho tốc độ đọc tự nhiên) */
+  /** Tốc độ chạy chữ tính bằng pixel/giây (mặc định `45` px/s). */
   speed?: number;
-  /** Cho phép tắt/ẩn thanh thông báo tạm thời */
+  /** Cờ cho phép người dùng tạm ẩn banner trên màn hình. */
   allowDismiss?: boolean;
 }
 
-// Component hiển thị banner chữ chạy thông báo hệ thống lấy từ backend
+/**
+ * Banner chạy chữ từ trái sang phải hiển thị các thông báo hệ thống đang kích hoạt từ Backend API.
+ */
 export default function AdminMarqueeBanner({
   targetAudience = 'all',
   speed = 45,
@@ -53,7 +56,7 @@ export default function AdminMarqueeBanner({
   const animationRef = useRef<Animated.CompositeAnimation | null>(null);
   const isPausedRef = useRef(false);
 
-  // Tải danh sách thông báo hoạt động từ API Backend
+  /** Tải danh sách thông báo đang hiệu lực từ Backend theo đối tượng `targetAudience`. */
   const fetchBroadcasts = useCallback(async () => {
     // Bắt lỗi gọi API lấy thông báo quản trị đang kích hoạt để banner không gây crash giao diện.
     try {

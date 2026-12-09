@@ -1,3 +1,20 @@
+/**
+ * TỔNG QUAN FILE:
+ * - Vai trò: Bộ kiểm thử hiệu năng & độ trễ E2E Playwright cho yêu cầu phi chức năng NFC01
+ *   (Response Time & Performance Latency), đo lường thời gian phản hồi của các API trọng yếu,
+ *   tốc độ truyền sinh hiệu qua WebSocket thời gian thực, độ trễ dưới mạng 4G mô phỏng (CDP),
+ *   kiểm thử chịu tải 10 người dùng ảo đồng thời trong 2 phút và thời gian khởi động lạnh (cold start) của Dashboard.
+ * - Ai gọi / Nơi sử dụng: Được chạy thủ công bằng Playwright CLI từ `apps/web` (thường dùng
+ *   `vinh.playwright.config.ts` hoặc `playwright.config.ts`), cho phép truyền biến môi trường
+ *   như `SECA_API_BASE`, `SECA_WEB_BASE`, `SECA_DOCTOR_WEB_BASE`, hoặc `NFC01_SMOKE=1` để chạy nhanh.
+ * - Luồng kiểm thử / Cách hoạt động:
+ *   1. Thực thi 8 kịch bản đo đạc hiệu năng (`TC-NFC01-01` .. `TC-NFC01-08`), tính các chỉ số
+ *      thống kê Min, Avg, P95, Max (đơn vị mili-giây) và đối chiếu ngưỡng SLA (< 1.000 ms cho API/UI,
+ *      < 2.000 ms cho WebSocket).
+ *   2. Mỗi test case tự vẽ thẻ bảng HTML tóm tắt chỉ số, chụp ảnh PNG, đính kèm file ảnh + JSON vào
+ *      Playwright report và ghi vào `screenshots/nfc01/nfc01-results.json` + `.md`.
+ *   3. `afterAll`: Đọc file JSON kết quả và xuất ảnh bảng tổng hợp toàn module `tc-nfc01-summary-table.png`.
+ */
 // Suite đo hiệu năng và độ trễ API, WebSocket, tải đồng thời và khởi động lạnh dashboard cho module NFC01
 import fs from 'node:fs';
 import path from 'node:path';
@@ -5,43 +22,52 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, APIRequestContext, Page, TestInfo } from '@playwright/test';
 
 /**
- * SECA Performance & Latency E2E Suite (Module NFC01: TC-NFC01-01 .. TC-NFC01-08).
+ * Bộ kiểm thử Hiệu năng & Độ trễ SECA (Module NFC01: TC-NFC01-01 .. TC-NFC01-08).
+ * Số lần lặp mặc định tuân theo đúng đặc tả:
+ * - TC-NFC01-01: 100x Đăng nhập (< 1.0s)
+ * - TC-NFC01-02: 100x Dữ liệu sinh hiệu Dashboard (< 1.0s)
+ * - TC-NFC01-03: 50x Tạo + 50x Cập nhật hồ sơ người cao tuổi (< 1.0s)
+ * - TC-NFC01-04: 50x Danh sách thành viên hộ + 50x Mã mời (< 1.0s)
+ * - TC-NFC01-05: 50x Gửi và nhận sinh hiệu qua WebSocket (< 2.0s)
+ * - TC-NFC01-06: 30x Đăng nhập + 30x Dashboard trên mạng 4G mô phỏng (< 1.0s)
+ * - TC-NFC01-07: 10 Người dùng ảo đồng thời x 120s (< 1.0s, 0 lỗi)
+ * - TC-NFC01-08: 10x Khởi động lạnh Dashboard (<= 1.0s render sau khi API phản hồi)
  *
- * Defaults follow the exact specification counts:
- * - TC-NFC01-01: 100x Login (< 1.0s)
- * - TC-NFC01-02: 100x Dashboard Vitals (< 1.0s)
- * - TC-NFC01-03: 50x Create + 50x Update Elderly (< 1.0s)
- * - TC-NFC01-04: 50x List Members + 50x Invite Code (< 1.0s)
- * - TC-NFC01-05: 50x WebSocket Telemetry Readings (< 2.0s)
- * - TC-NFC01-06: 30x Login + 30x Dashboard on 4G Emulation (< 1.0s)
- * - TC-NFC01-07: 10 Concurrent Virtual Users x 120s (< 1.0s, 0 errors)
- * - TC-NFC01-08: 10x Dashboard Cold Start (<= 1.0s post-API render)
- *
- * Environment overrides:
- * - SECA_API_BASE=http://16.178.128.42:8000 (Cloud EC2) or http://127.0.0.1:8000 (Local)
- * - SECA_WEB_BASE=https://smart-elderly-care-ai-cap1.web.app (Firebase) or http://localhost:3000
+ * Biến môi trường ghi đè:
+ * - SECA_API_BASE=http://16.178.128.42:8000 (Cloud EC2) hoặc http://127.0.0.1:8000 (Local)
+ * - SECA_WEB_BASE=https://smart-elderly-care-ai-cap1.web.app (Firebase) hoặc http://localhost:3000
  * - SECA_DOCTOR_WEB_BASE=https://smart-elderly-care-doctor.web.app
- * - NFC01_SMOKE=1 -> fast 2-iteration smoke mode for quick verification
+ * - NFC01_SMOKE=1 -> chế độ chạy thử nhanh 2 vòng lặp để xác minh nhanh kịch bản
  */
 
+// --- Hằng số cấu hình địa chỉ máy chủ, WebSocket và tài khoản kiểm thử ---
+// URL gốc của API Backend (mặc định local cổng 8000, có thể trỏ lên EC2 qua SECA_API_BASE)
 const API_BASE = process.env.SECA_API_BASE || 'http://127.0.0.1:8000';
+// URL gốc của Web Admin Portal
 const WEB_BASE = process.env.SECA_WEB_BASE || 'http://localhost:3000';
+// URL gốc của Cổng Bác sĩ (nếu để trống sẽ bỏ qua phần đo khởi động lạnh cho trang bác sĩ)
 const DOCTOR_WEB_BASE = process.env.SECA_DOCTOR_WEB_BASE || '';
+// URL WebSocket tự động chuyển giao thức http/https sang ws/wss dựa trên API_BASE
 const WS_BASE = API_BASE.replace(/^http/, 'ws');
 
+// Thông tin đăng nhập tài khoản Chủ hộ (Owner), Quản trị viên (Admin) và Bác sĩ (Doctor)
 const OWNER_PHONE = process.env.SECA_OWNER_PHONE || '+84905123456';
 const OWNER_PASS = process.env.SECA_OWNER_PASS || '12345678';
 const ADMIN_PHONE = process.env.SECA_ADMIN_PHONE || '+84900000000';
 const ADMIN_PASS = process.env.SECA_ADMIN_PASS || '12345678';
 const DOCTOR_PHONE = process.env.SECA_DOCTOR_PHONE || '+84905111222';
 const DOCTOR_PASS = process.env.SECA_DOCTOR_PASS || '12345678';
+// Mã thiết bị giả lập dùng riêng cho bài đo WebSocket telemetry
 const DEVICE_ID = process.env.SECA_TEST_DEVICE_ID || 'NFC01_PROBE_DEV';
+// Cờ bật chế độ smoke test nhanh (giảm số vòng lặp từ 100/50/30 xuống 2 và tải 120s xuống 4s)
 const IS_SMOKE = process.env.NFC01_SMOKE === '1';
 
+// Đường dẫn thư mục xuất ảnh chụp và tệp bảng tổng hợp NFC01
 const SHOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'screenshots', 'nfc01');
 const RESULTS_JSON = path.join(SHOT_DIR, 'nfc01-results.json');
 const RESULTS_MD = path.join(SHOT_DIR, 'nfc01-results-table.md');
 
+// Kiểu dữ liệu thống kê độ trễ (số mẫu, min, trung bình, bách phân vị thứ 95, max - tính theo ms)
 type LatencySummary = {
   count: number;
   minMs: number;
@@ -50,6 +76,7 @@ type LatencySummary = {
   maxMs: number;
 };
 
+// Kiểu dữ liệu một dòng đo đạc chi tiết của một endpoint/hành động dùng để vẽ bảng ảnh báo cáo từng TC
 type MetricRow = {
   tcId: string;
   endpoint: string;
@@ -59,6 +86,7 @@ type MetricRow = {
   note?: string;
 };
 
+// Kiểu dữ liệu một dòng trong bảng tổng hợp NFC01 (JSON + Markdown)
 type SummarySheetRow = {
   tcId: string;
   description: string;
@@ -69,14 +97,14 @@ type SummarySheetRow = {
   comments: string;
 };
 
-// Lấy số lần lặp từ biến môi trường hoặc trả về mặc định theo chế độ smoke.
+// Hàm helper: Lấy số lần lặp từ biến môi trường nếu có; nếu không và đang bật NFC01_SMOKE=1 thì trả `smokeDefault`, ngược lại trả `fullDefault`.
 function countFor(envName: string, fullDefault: number, smokeDefault = 2): number {
   const raw = process.env[envName];
   if (raw) return Number(raw);
   return IS_SMOKE ? smokeDefault : fullDefault;
 }
 
-// Tính thống kê độ trễ gồm số mẫu, nhỏ nhất, trung bình, p95 và lớn nhất.
+// Hàm helper: Tính thống kê độ trễ gồm tổng số mẫu, nhỏ nhất (min), trung bình (avg), p95 và lớn nhất (max) làm tròn 1 chữ số thập phân.
 function summarize(samples: number[]): LatencySummary {
   const sorted = [...samples].sort((a, b) => a - b);
   const sum = sorted.reduce((acc, v) => acc + v, 0);
@@ -90,12 +118,12 @@ function summarize(samples: number[]): LatencySummary {
   };
 }
 
-// Thoát các ký tự HTML đặc biệt để chèn chuỗi an toàn vào bảng báo cáo.
+// Hàm helper: Thoát các ký tự HTML đặc biệt (&, <, >) để chèn chuỗi an toàn vào bảng báo cáo.
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// Lưu hoặc cập nhật dòng kết quả hiệu năng NFC01 vào tệp JSON và bảng Markdown.
+// Hàm helper: Lưu hoặc cập nhật dòng kết quả hiệu năng NFC01 theo `tcId` vào tệp JSON và bảng Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
@@ -128,7 +156,7 @@ function upsertSheetRow(entry: SummarySheetRow) {
   fs.writeFileSync(RESULTS_MD, mdLines.join('\n'), 'utf8');
 }
 
-// Dựng bảng HTML kết quả đo hiệu năng từ các metric và chụp ảnh lưu lại.
+// Hàm helper: Dựng trang HTML bảng thống kê Min/Avg/P95/Max từ mảng `MetricRow`, chụp ảnh PNG và đính kèm cả ảnh lẫn JSON vào `testInfo`.
 async function renderAndSaveReportShot(
   page: Page,
   testInfo: TestInfo,
@@ -138,6 +166,7 @@ async function renderAndSaveReportShot(
   filename: string
 ) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
+  // Duyệt từng dòng metric, kiểm tra có lỗi 500/ERR hay vượt SLA không để gắn nhãn PASS/FAIL màu xanh hoặc đỏ
   const trHtml = rows
     .map((r) => {
       const hasErr = r.statuses.includes('500') || r.statuses.includes('ERR') || /err=[1-9]/.test(r.statuses);
@@ -160,6 +189,7 @@ async function renderAndSaveReportShot(
     })
     .join('');
 
+  // Nạp HTML vào trang Playwright và chụp ảnh toàn bảng báo cáo
   await page.setContent(`
     <html>
       <body style="font-family:Segoe UI,Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:24px">
@@ -204,7 +234,7 @@ async function renderAndSaveReportShot(
   });
 }
 
-// Thực thi yêu cầu bất đồng bộ, đo thời gian phản hồi và ghi nhận mã HTTP.
+// Hàm helper: Thực thi một lời gọi HTTP bất đồng bộ, đo độ trễ bằng `performance.now()` (ms) và ghi nhận mã trạng thái vào tập `codes`.
 async function timedCall(
   times: number[],
   codes: Set<string>,
@@ -224,7 +254,7 @@ async function timedCall(
   }
 }
 
-// Gửi yêu cầu đăng nhập qua API và trả về mã trạng thái, độ trễ, token.
+// Hàm helper: Gửi yêu cầu POST đăng nhập qua API `/api/v1/auth/login` và trả về mã HTTP, độ trễ (ms), accessToken cùng thông tin user.
 async function loginApi(request: APIRequestContext, username = OWNER_PHONE, password = OWNER_PASS) {
   const t0 = performance.now();
   const res = await request.post(`${API_BASE}/api/v1/auth/login`, {
@@ -235,7 +265,7 @@ async function loginApi(request: APIRequestContext, username = OWNER_PHONE, pass
   return { status: res.status(), ms, accessToken: body?.access_token as string, user: body?.user };
 }
 
-// Kiểm tra một dòng metric có đạt SLA và không phát sinh lỗi 500 hay ERR.
+// Hàm helper: Kiểm tra một dòng `MetricRow` có đạt SLA hay không (không có lỗi 500/ERR, có ít nhất 1 mẫu và độ trễ lớn nhất < `slaMs`).
 function rowPassed(r: MetricRow): boolean {
   const hasErr = r.statuses.includes('500') || r.statuses.includes('ERR') || /err=[1-9]/.test(r.statuses);
   return !hasErr && r.summary.count > 0 && r.summary.maxMs < r.slaMs;
@@ -243,14 +273,17 @@ function rowPassed(r: MetricRow): boolean {
 
 // Khai báo bộ test hiệu năng NFC01 kiểm tra độ trễ API, WebSocket, mạng 4G và tải đồng thời
 test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
+  // Timeout cho mỗi test: 2 phút khi chạy smoke test, hoặc 15 phút (900.000 ms) khi chạy full tải 100 vòng / 120s
   test.setTimeout(IS_SMOKE ? 120_000 : 900_000);
 
   // Kiểm thử TC-NFC01-01 đo độ trễ API đăng nhập qua 100 lần gọi đảm bảo dưới 1 giây
+  // Mục tiêu: Gọi tuần tự 100 lần `POST /api/v1/auth/login` (hoặc 2 lần ở chế độ smoke), đảm bảo không lỗi và max latency < 1.000 ms.
   test('TC-NFC01-01: [BB-EP] Login API response time < 1.0s (100 iterations)', async ({ page, request }, testInfo) => {
     const iterations = countFor('NFC01_01_N', 100);
     const times: number[] = [];
     const codes = new Set<string>();
 
+    // Lặp gọi API đăng nhập và thu thập thời gian từng lần
     for (let i = 0; i < iterations; i++) {
       const t0 = performance.now();
       // Gọi API đăng nhập và ghi thời gian phản hồi, bắt lỗi kết nối để gắn cờ ERR thay vì dừng vòng lặp
@@ -264,6 +297,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
       }
     }
 
+    // Tổng hợp Min/Avg/P95/Max, lưu báo cáo, chụp ảnh và assert đạt ngưỡng < 1000ms
     const row: MetricRow = {
       tcId: 'TC-NFC01-01',
       endpoint: 'POST /api/v1/auth/login',
@@ -289,6 +323,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
   });
 
   // Kiểm thử TC-NFC01-02 đo thời gian phản hồi API dữ liệu dashboard qua 100 lượt gọi có xác thực
+  // Mục tiêu: Đăng nhập 1 lần lấy token, sau đó gọi 100 lần `GET /api/v1/vitals/current` và assert mọi lần đều < 1.000 ms.
   test('TC-NFC01-02: [BB-EP] Dashboard data API response time < 1.0s (100 iterations)', async ({ page, request }, testInfo) => {
     const iterations = countFor('NFC01_02_N', 100);
     const auth = await loginApi(request);
@@ -297,6 +332,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
 
     const times: number[] = [];
     const codes = new Set<string>();
+    // Đo thời gian gọi API lấy chỉ số sinh hiệu hiện tại qua `iterations` vòng lặp
     for (let i = 0; i < iterations; i++) {
       await timedCall(times, codes, () => request.get(`${API_BASE}/api/v1/vitals/current`, { headers }));
     }
@@ -326,6 +362,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
   });
 
   // Kiểm thử TC-NFC01-03 đo độ trễ API tạo và cập nhật hồ sơ người cao tuổi qua 50 cặp gọi
+  // Mục tiêu: Tạo 50 hồ sơ bệnh nhân mới (`POST /api/v1/patients`), cập nhật hồ sơ bệnh án (`PUT /medical-record`), xóa dọn sạch bản ghi test và assert cả hai API < 1.000 ms.
   test('TC-NFC01-03: [BB-EP] Elderly profile create & update API response time < 1.0s (50 + 50)', async ({ page, request }, testInfo) => {
     const iterations = countFor('NFC01_03_N', 50);
     const auth = await loginApi(request);
@@ -337,6 +374,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
     const createCodes = new Set<string>();
     const updateCodes = new Set<string>();
 
+    // Lặp tạo mới người cao tuổi -> cập nhật thông số bệnh án cho chính ID vừa tạo -> xóa dọn dữ liệu rác
     for (let i = 0; i < iterations; i++) {
       const createdRes = await timedCall(createTimes, createCodes, () =>
         request.post(`${API_BASE}/api/v1/patients`, {
@@ -356,6 +394,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
       }
     }
 
+    // Tổng hợp thống kê cho cả 2 API (Create & Update), xuất ảnh và assert cả 2 dòng đều đạt SLA < 1000ms
     const rows: MetricRow[] = [
       { tcId: 'TC-NFC01-03 (Create)', endpoint: 'POST /api/v1/patients', statuses: [...createCodes].join(','), slaMs: 1000, summary: summarize(createTimes), note: `${iterations} iterations (+cleanup)` },
       { tcId: 'TC-NFC01-03 (Update)', endpoint: 'PUT /api/v1/patients/{id}/medical-record', statuses: [...updateCodes].join(','), slaMs: 1000, summary: summarize(updateTimes), note: `${iterations} iterations` },
@@ -377,6 +416,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
   });
 
   // Kiểm thử TC-NFC01-04 đo độ trễ API danh sách thành viên hộ gia đình và lời mời qua 50 cặp gọi
+  // Mục tiêu: Gọi 50 lần `GET /houses/current/members` và `GET /houses/current/invite-code`, assert cả hai không lỗi 500 và max < 1.000 ms.
   test('TC-NFC01-04: [BB-EP] Household list & invitation APIs response time < 1.0s (50 + 50)', async ({ page, request }, testInfo) => {
     const iterations = countFor('NFC01_04_N', 50);
     const auth = await loginApi(request);
@@ -388,6 +428,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
     const memberCodes = new Set<string>();
     const inviteCodes = new Set<string>();
 
+    // Lặp gọi song song tuần tự hai API thành viên hộ gia đình và mã mời
     for (let i = 0; i < iterations; i++) {
       await timedCall(memberTimes, memberCodes, () => request.get(`${API_BASE}/api/v1/houses/current/members`, { headers }));
       await timedCall(inviteTimes, inviteCodes, () => request.get(`${API_BASE}/api/v1/houses/current/invite-code`, { headers }));
@@ -414,10 +455,13 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
   });
 
   // Kiểm thử TC-NFC01-05 đo độ trễ truyền dữ liệu sinh hiệu qua WebSocket từ lúc gửi 50 bản ghi
+  // Mục tiêu: Mở kết nối WebSocket từ trình duyệt tới `/ws/vitals/{DEVICE_ID}`, gửi 50 bản ghi `POST /api/v1/vitals` với nhịp tim thay đổi (70..89),
+  // đo cả thời gian chặng WebSocket (sau khi POST xong -> trình duyệt nhận gói `vital_update`) và tổng thời gian POST+DB+WS, assert < 2.000 ms và 0 lỗi.
   test('TC-NFC01-05: [BB-EP] WebSocket telemetry delivery latency < 2.0s (50 readings)', async ({ page, request }, testInfo) => {
     const count = countFor('NFC01_05_N', 50);
     const wsUrl = `${WS_BASE}/ws/vitals/${encodeURIComponent(DEVICE_ID)}`;
 
+    // Mở trang cùng origin với API rồi nạp HTML nhỏ để mở kết nối WebSocket hợp lệ trong trình duyệt
     await page.goto(`${API_BASE}/docs`);
     await page.setContent(`
       <html><body style="font-family:monospace;padding:16px">
@@ -427,6 +471,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
       </body></html>
     `);
 
+    // Khởi tạo WebSocket trong ngữ cảnh trang trình duyệt và lắng nghe mọi thông điệp `vital_update` kèm mốc thời gian nhận `Date.now()`
     await page.evaluate(async (url: string) => {
       const w = window as any;
       w.__wsMsgs = [];
@@ -458,6 +503,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
     const codes = new Set<string>();
     let wsErrors = 0;
 
+    // Lần lượt gửi `count` bản ghi sinh hiệu qua POST API và đợi đúng gói WebSocket chứa `heart_rate` tương ứng về tới trình duyệt
     for (let i = 1; i <= count; i++) {
       const hr = 70 + (i % 20);
       const startIndex = await page.evaluate(() => (window as any).__wsMsgs.length);
@@ -475,6 +521,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
           continue;
         }
 
+        // Chờ trong mảng `window.__wsMsgs` xuất hiện phần tử mới có `heart_rate === hr` (tối đa 25 giây)
         await page.waitForFunction(
           ({ fromIdx, targetHr }) => {
             const list = (window as any).__wsMsgs || [];
@@ -484,6 +531,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
           { timeout: 25000 }
         );
 
+        // Tính hai chỉ số độ trễ: `wsDelivery` (server broadcast -> trình duyệt) và `postPlusWs` (gửi POST -> DB -> WS -> trình duyệt)
         const match = await page.evaluate(
           ({ fromIdx, targetHr }) => {
             const list = (window as any).__wsMsgs || [];
@@ -499,6 +547,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
       }
     }
 
+    // Đóng kết nối WebSocket sau khi đo xong
     await page.evaluate(() => (window as any).__ws?.close());
 
     const statusStr = wsErrors > 0 ? `${[...codes].join(',')} (err=${wsErrors})` : [...codes].join(',');
@@ -523,8 +572,11 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
   });
 
   // Kiểm thử TC-NFC01-06 mô phỏng mạng 4G qua CDP để đo độ trễ API bảo đảm dưới 1 giây
+  // Mục tiêu: Sử dụng Chrome DevTools Protocol (CDP) bóp băng thông trình duyệt về mạng 4G (4 Mbps tải xuống, 1.5 Mbps tải lên, trễ 60ms),
+  // thực hiện 30 lần `fetch` đăng nhập và 30 lần `fetch` dashboard trực tiếp từ trình duyệt, assert tất cả < 1.000 ms.
   test('TC-NFC01-06: [BB-EP] API response time on 4G network < 1.0s (30 + 30)', async ({ context, page }, testInfo) => {
     const count = countFor('NFC01_06_N', 30);
+    // Tạo phiên CDP và cấu hình giả lập điều kiện mạng 4G (đơn vị throughput của CDP là byte/giây)
     const cdp = await context.newCDPSession(page);
     await cdp.send('Network.emulateNetworkConditions', {
       offline: false,
@@ -533,6 +585,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
       latency: 60,
     });
 
+    // Mở trang `/docs` để chạy `fetch` cùng origin chịu sự điều tiết mạng 4G của CDP
     await page.goto(`${API_BASE}/docs`);
     const metrics = await page.evaluate(
       async ({ apiBase, username, password, total }) => {
@@ -541,6 +594,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
         let errors = 0;
         let token = '';
 
+        // 30 lượt gọi đăng nhập trên mạng 4G
         for (let i = 0; i < total; i++) {
           const t0 = performance.now();
           const r1 = await fetch(`${apiBase}/api/v1/auth/login`, {
@@ -555,6 +609,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
           }
           token = (await r1.json()).access_token;
         }
+        // 30 lượt gọi API vitals dashboard trên mạng 4G
         for (let i = 0; i < total; i++) {
           const t1 = performance.now();
           const r2 = await fetch(`${apiBase}/api/v1/vitals/current`, {
@@ -589,6 +644,8 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
   });
 
   // Kiểm thử TC-NFC01-07 giả lập 10 người dùng ảo đồng thời trong 2 phút kiểm tra độ trễ và tỷ lệ lỗi
+  // Mục tiêu: Khởi chạy đồng thời `vus` (mặc định 10) luồng song song liên tục đăng nhập + lấy vitals trong `durationMs` (120s, smoke 4s),
+  // đảm bảo không có lỗi và mọi request đều < 1.000 ms.
   test('TC-NFC01-07: [BB-EP] 10 concurrent virtual users x 2 min < 1.0s & 0 errors', async ({ page, request }, testInfo) => {
     const vus = Number(process.env.NFC01_07_VUS || 10);
     const durationMs = Number(process.env.NFC01_07_DURATION_MS || (IS_SMOKE ? 4_000 : 120_000));
@@ -598,6 +655,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
     const allDashMs: number[] = [];
     let errors = 0;
 
+    // Tạo `vus` worker bất đồng bộ chạy song song qua `Promise.all` cho tới khi hết thời gian `stopAt`
     await Promise.all(
       Array.from({ length: vus }, async () => {
         do {
@@ -647,6 +705,8 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
   });
 
   // Kiểm thử TC-NFC01-08 đo thời gian khởi động nguội trang dashboard admin qua 10 ngữ cảnh trình duyệt mới
+  // Mục tiêu: Tạo 10 `browserContext` hoàn toàn mới (không có cache/session sẵn), tiêm sẵn JWT vào `localStorage`, mở trang chủ Web Admin
+  // và đo độ trễ render sau khi API `/api/v1/` cuối cùng hoàn tất (`<= 1.000 ms`) cũng như tổng thời gian `goto -> KPI hiển thị`.
   test('TC-NFC01-08: [BB-EG] Dashboard cold start load time <= 1.0s after request (Cold start x 10)', async ({ browser, page, request }, testInfo) => {
     const coldRuns = countFor('NFC01_08_N', 10);
     const { status, accessToken, user } = await loginApi(request, ADMIN_PHONE, ADMIN_PASS);
@@ -656,8 +716,10 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
     const totalMs: number[] = [];
     fs.mkdirSync(SHOT_DIR, { recursive: true });
 
+    // Chạy `coldRuns` lần khởi tạo context trình duyệt mới tinh để đo thời gian cold start
     for (let i = 1; i <= coldRuns; i++) {
       const ctx = await browser.newContext();
+      // Tiêm token & user vào localStorage trước khi tải bất kỳ script nào của trang để bỏ qua bước điền form login
       await ctx.addInitScript(
         ({ tok, usr }: { tok: string; usr: unknown }) => {
           localStorage.setItem('seca_admin_token', tok);
@@ -668,6 +730,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
 
       const coldPage = await ctx.newPage();
       let lastApiFinished = performance.now();
+      // Theo dõi thời điểm request `/api/v1/` cuối cùng hoàn tất để tách riêng thời gian render UI sau API
       coldPage.on('requestfinished', (req) => {
         if (req.url().includes('/api/v1/')) lastApiFinished = performance.now();
       });
@@ -681,6 +744,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
       totalMs.push(Number((renderedAt - navStart).toFixed(1)));
       postApiMs.push(Number(Math.max(0, renderedAt - lastApiFinished).toFixed(1)));
 
+      // Ở lần chạy cuối cùng, chụp lại ảnh giao diện Dashboard đang sống để lưu làm bằng chứng
       if (i === coldRuns) {
         const dashPng = await coldPage.screenshot({ path: path.join(SHOT_DIR, 'tc-nfc01-08-dashboard-live.png'), fullPage: true });
         await testInfo.attach('tc-nfc01-08-dashboard-live.png', { body: dashPng, contentType: 'image/png' });
@@ -731,6 +795,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
       );
     }
 
+    // Assert kỳ vọng: Thời gian render giao diện Web Admin sau khi API xong phải <= 1.000 ms ở mọi lần chạy
     const passed = rows[0].summary.maxMs <= 1000;
     upsertSheetRow({
       tcId: 'TC-NFC01-08',
@@ -747,6 +812,7 @@ test.describe('SECA Response Time & Performance Latency (NFC01)', () => {
     expect(rows[0].summary.maxMs).toBeLessThanOrEqual(1000);
   });
 
+  // Hook afterAll: Đọc file `nfc01-results.json`, dựng bảng HTML tổng hợp 8 bài đo hiệu năng và chụp ảnh `tc-nfc01-summary-table.png`
   test.afterAll(async ({ browser }) => {
     if (!fs.existsSync(RESULTS_JSON)) return;
     const list: SummarySheetRow[] = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));

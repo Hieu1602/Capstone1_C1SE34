@@ -1,4 +1,12 @@
 /**
+ * TỔNG QUAN FILE: Lớp API client quản lý Căn nhà (Houses), Nhóm thiết bị (Device Groups) và Thiết bị IoT (Devices).
+ * - Vai trò: Định nghĩa schema TypeScript khớp với Backend FastAPI và cung cấp các nhóm hàm `houseApi`,
+ *   `deviceGroupApi`, `devicesApi` để thêm/sửa/xóa thiết bị, đổi chế độ nhà, gán phòng và chỉnh ngưỡng sinh hiệu.
+ * - Ai gọi / Nơi sử dụng: DevicesScreen, HomeScreen, các modal cài đặt ngưỡng và store thiết bị/hệ thống.
+ * - Luồng dữ liệu / Cách hoạt động: Gọi HTTP qua axios instance `api` (đã gắn JWT & BASE_URL) tới các endpoint
+ *   `/houses/*`, `/device-groups/*` và `/devices/*`.
+ */
+/**
  * deviceService.ts
  * Dịch vụ REST API gọi Backend cho Thiết bị (Devices), Nhóm (Device Groups), và Căn nhà (Houses).
  * Người làm: DuongVanHieu
@@ -12,6 +20,7 @@ import api from './api';
 // TypeScript Interfaces đồng bộ Backend
 // ==========================================
 
+/** Cấu hình kỹ thuật và ngưỡng cảnh báo y tế riêng của từng thiết bị (camera hoặc vòng đeo tay). */
 export interface DeviceConfigBackend {
   stream_url?: string | null;
   resolution?: string;
@@ -35,6 +44,7 @@ export interface DeviceConfigBackend {
   updated_at?: string;
 }
 
+/** Thông tin bản ghi thiết bị phần cứng IoT (Camera, Vòng đeo tay, Cảm biến, Edge Hub) từ Backend. */
 export interface DeviceBackend {
   id: string;
   device_id: string;
@@ -58,6 +68,7 @@ export interface DeviceBackend {
   config?: DeviceConfigBackend | null;
 }
 
+/** Thông tin nhóm / phòng chức năng dùng để gom các thiết bị trong một căn nhà. */
 export interface DeviceGroupBackend {
   id: string;
   house_id: string;
@@ -70,6 +81,7 @@ export interface DeviceGroupBackend {
   updated_at: string;
 }
 
+/** Thông tin căn nhà hiện tại cùng chế độ an ninh/bảo vệ đang kích hoạt. */
 export interface HouseBackend {
   id: string;
   owner_id: string;
@@ -80,8 +92,10 @@ export interface HouseBackend {
   updated_at: string;
 }
 
+/** Tập hợp chế độ hoạt động hợp lệ của căn nhà (ở nhà, đi vắng, ban đêm, tắt còi, báo động, riêng tư). */
 export type HouseMode = HouseBackend['current_mode'];
 
+/** Payload tạo mới hoặc cập nhật nhóm thiết bị và danh sách thiết bị gán kèm. */
 export interface DeviceGroupPayload {
   name: string;
   icon?: string;
@@ -91,53 +105,64 @@ export interface DeviceGroupPayload {
 }
 
 // ==========================================
-// House APIs
+// House APIs - Quản lý thông tin và chế độ căn nhà
 // ==========================================
 
 export const houseApi = {
+  /** Lấy thông tin căn nhà hiện tại của hộ gia đình đang đăng nhập. */
   getCurrentHouse: () => api.get<HouseBackend>('/houses/current'),
 
+  /** Cập nhật tên hoặc địa chỉ căn nhà hiện tại. */
   updateHouse: (data: { name?: string; address?: string }) =>
     api.patch<HouseBackend>('/houses/current', data),
 
+  /** Chuyển đổi chế độ hoạt động toàn căn nhà (HOME, AWAY, NIGHT, DISARM, ALARM, PRIVACY). */
   updateHouseMode: (mode: HouseMode) =>
     api.patch<HouseBackend>('/houses/current/mode', { mode }),
 };
 
 // ==========================================
-// Device Groups APIs
+// Device Groups APIs - Quản lý phòng / nhóm thiết bị
 // ==========================================
 
 export const deviceGroupApi = {
+  /** Lấy danh sách tất cả nhóm/phòng thiết bị trong căn nhà. */
   listGroups: () => api.get<DeviceGroupBackend[]>('/device-groups'),
 
+  /** Tạo mới một nhóm thiết bị theo phòng hoặc khu vực. */
   createGroup: (data: DeviceGroupPayload) =>
     api.post<DeviceGroupBackend>('/device-groups', data),
 
+  /** Lấy chi tiết một nhóm thiết bị theo ID. */
   getGroup: (groupId: string) =>
     api.get<DeviceGroupBackend>(`/device-groups/${groupId}`),
 
+  /** Cập nhật thông tin tên, biểu tượng, màu sắc hoặc thứ tự của nhóm. */
   updateGroup: (groupId: string, data: Partial<DeviceGroupPayload>) =>
     api.put<DeviceGroupBackend>(`/device-groups/${groupId}`, data),
 
+  /** Xóa nhóm thiết bị khỏi căn nhà. */
   deleteGroup: (groupId: string) =>
     api.delete<{ message: string }>(`/device-groups/${groupId}`),
 
+  /** Gán hàng loạt thiết bị vào một nhóm cụ thể (hoặc `null` để bỏ phân nhóm). */
   assignDevices: (deviceIds: string[], groupId: string | null) =>
     api.post<{ message: string; updated_count: number }>('/device-groups/assign', {
       device_ids: deviceIds,
       group_id: groupId,
     }),
 
+  /** Lấy danh sách các thiết bị đang thuộc một nhóm theo ID. */
   getGroupDevices: (groupId: string) =>
     api.get<DeviceBackend[]>(`/device-groups/${groupId}/devices`),
 };
 
 // ==========================================
-// Devices APIs
+// Devices APIs - CRUD, cấu hình ngưỡng và trạng thái phần cứng
 // ==========================================
 
 export const devicesApi = {
+  /** Liệt kê thiết bị trong hộ gia đình, hỗ trợ lọc theo loại, nhóm và trạng thái online. */
   listDevices: (params?: {
     device_type?: 'CAMERA' | 'SMARTBAND';
     group_id?: string;
@@ -146,9 +171,11 @@ export const devicesApi = {
     limit?: number;
   }) => api.get<DeviceBackend[]>('/devices', { params }),
 
+  /** Lấy thông tin chi tiết một thiết bị theo UUID nội bộ hoặc `device_id`. */
   getDevice: (idOrDeviceId: string) =>
     api.get<DeviceBackend>(`/devices/${idOrDeviceId}`),
 
+  /** Đăng ký thêm một thiết bị phần cứng mới vào hệ thống. */
   createDevice: (data: {
     device_id: string;
     name: string;
@@ -162,6 +189,7 @@ export const devicesApi = {
     config?: Partial<DeviceConfigBackend>;
   }) => api.post<DeviceBackend>('/devices', data),
 
+  /** Cập nhật thông tin hiển thị, vị trí, nhóm hoặc người đeo của thiết bị. */
   updateDevice: (
     idOrDeviceId: string,
     data: Partial<{
@@ -176,15 +204,19 @@ export const devicesApi = {
     }>
   ) => api.put<DeviceBackend>(`/devices/${idOrDeviceId}`, data),
 
+  /** Gỡ bỏ thiết bị khỏi căn nhà hiện tại. */
   deleteDevice: (idOrDeviceId: string) =>
     api.delete<{ message: string }>(`/devices/${idOrDeviceId}`),
 
+  /** Đọc cấu hình kỹ thuật và ngưỡng sinh hiệu hiện tại của thiết bị. */
   getDeviceConfig: (idOrDeviceId: string) =>
     api.get<DeviceConfigBackend>(`/devices/${idOrDeviceId}/config`),
 
+  /** Cập nhật một phần cấu hình hoặc ngưỡng cảnh báo y tế cho thiết bị. */
   updateDeviceConfig: (idOrDeviceId: string, config: Partial<DeviceConfigBackend>) =>
     api.patch<DeviceConfigBackend>(`/devices/${idOrDeviceId}/config`, config),
 
+  /** Cập nhật trạng thái trực tuyến, mức pin và mô tả trạng thái tức thời của thiết bị. */
   updateDeviceStatus: (
     idOrDeviceId: string,
     status: {
@@ -194,6 +226,7 @@ export const devicesApi = {
     }
   ) => api.patch<DeviceBackend>(`/devices/${idOrDeviceId}/status`, status),
 
+  /** Gửi tín hiệu nhịp tim (heartbeat) xác nhận thiết bị đang hoạt động. */
   sendHeartbeat: (idOrDeviceId: string) =>
     api.post<{ message: string; last_heartbeat: string }>(
       `/devices/${idOrDeviceId}/heartbeat`

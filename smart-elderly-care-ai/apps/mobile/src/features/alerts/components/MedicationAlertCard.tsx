@@ -1,4 +1,9 @@
-// Component tính trạng thái uống thuốc và hiển thị thẻ nhắc cữ thuốc kèm nút xác nhận, hoãn nhắc và phát loa
+/**
+ * TỔNG QUAN FILE: MedicationAlertCard.tsx (features/alerts/components)
+ * - Vai trò: Tính toán trạng thái uống thuốc theo giờ thực tế và hiển thị thẻ nhắc cữ thuốc kèm nút xác nhận đã uống, báo lại (snooze) và phát loa nhắc nhở.
+ * - Nơi sử dụng: Danh sách nhắc nhở/cảnh báo (`AlertsListScreen`) và các view nhắc thuốc của người thân/bệnh nhân.
+ * - Luồng dữ liệu: Nhận slot cữ thuốc `item` -> tính trạng thái `TAKEN`/`OVERDUE`/`UPCOMING` qua `getMedicationStatus` -> render giao diện tương ứng và gọi callback xử lý.
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +13,9 @@ import type { ReminderItem } from '../../../store/usePatientStore';
 import type { DoseSlotGroup } from '../../doctor/utils/prescriptionUtils';
 
 /**
- * Tính trạng thái cữ uống thuốc (đã uống, quá giờ > 15 phút, hoặc sắp đến giờ).
+ * Tính trạng thái hiện tại của một cữ uống thuốc (đã uống, trễ quá 15 phút, hay sắp/đúng giờ).
+ * @param item Object chứa giờ uống `time`, cờ `taken` và thời điểm đã uống `takenAt`.
+ * @returns Trạng thái `state`, nhãn hiển thị và bộ màu/biểu tượng tương ứng cho badge.
  */
 export const getMedicationStatus = (item: Pick<DoseSlotGroup<ReminderItem>, 'time' | 'taken' | 'takenAt'>) => {
   if (item.taken) {
@@ -56,20 +63,27 @@ export const getMedicationStatus = (item: Pick<DoseSlotGroup<ReminderItem>, 'tim
   };
 };
 
-/**
- * Thẻ nhắc uống thuốc theo từng cữ với các nút xác nhận, nhắc lại và phát loa Edge Hub.
- */
+/** Props đầu vào cho thẻ nhắc cữ uống thuốc trên màn hình Cảnh báo & Nhắc nhở. */
 interface MedicationAlertCardProps {
+  /** Nhóm thuốc theo khung giờ uống cần hiển thị. */
   item: DoseSlotGroup<ReminderItem>;
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
+  /** Callback mở modal xem chi tiết các thuốc trong cữ uống. */
   onPress: () => void;
+  /** Callback xác nhận bệnh nhân đã uống cữ thuốc này. */
   onConfirm: (slot: DoseSlotGroup<ReminderItem>) => void;
+  /** Callback hoãn/nhắc lại cữ thuốc sau một khoảng thời gian. */
   onSnooze: (slot: DoseSlotGroup<ReminderItem>) => void;
+  /** Callback phát lời nhắc uống thuốc qua loa Edge Hub/camera. */
   onReplaySpeaker: (slot: DoseSlotGroup<ReminderItem>) => void;
 }
 
-// Thẻ nhắc uống thuốc với nút xác nhận, báo lại hoặc phát loa
+/**
+ * Thẻ nhắc uống thuốc theo từng khung giờ kèm trạng thái đúng giờ/trễ hạn và các nút xác nhận, hoãn hoặc phát loa.
+ */
 export const MedicationAlertCard: React.FC<MedicationAlertCardProps> = ({
   item,
   isDarkMode,

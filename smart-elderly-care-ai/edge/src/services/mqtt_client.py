@@ -1,9 +1,8 @@
 """
-mqtt_client.py
-MQTT Client – Gửi telemetry và alert lên EMQX Broker.
-
-Sử dụng paho-mqtt với reconnect tự động.
-Hỗ trợ TLS và authentication.
+TỔNG QUAN FILE: mqtt_client.py (edge/src/services)
+- Vai trò: MQTT Publisher/Client (`MQTTClient`) chạy trên Edge Gateway để gửi telemetry sinh hiệu và cảnh báo khẩn cấp lên EMQX Broker (hỗ trợ TLS & tự reconnect).
+- Ai gọi / Nơi sử dụng: `EdgeApp` và `AlertDispatcher`.
+- Luồng dữ liệu: Kết nối tới EMQX qua `paho-mqtt` (`loop_start`) -> đóng gói payload JSON có `device_id`/`timestamp` gửi lên topic `telemetry` hoặc `alert`.
 """
 
 import json
@@ -25,8 +24,8 @@ class MQTTClient:
         client.publish_alert(alert_data)
     """
 
-    # Khởi tạo MQTT client với thông số broker, TLS, thông tin đăng nhập và QoS.
     def __init__(self, config: dict):
+        """Khởi tạo cấu hình broker EMQX, tùy chọn TLS, tài khoản xác thực, mẫu topic và QoS."""
         self.broker_host: str = config.get("broker_host", "localhost")
         self.broker_port: int = config.get("broker_port", 1883)
         self.use_tls: bool = config.get("use_tls", False)

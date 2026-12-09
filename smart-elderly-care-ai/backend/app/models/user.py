@@ -1,5 +1,8 @@
 """
-user.py – SQLAlchemy ORM Model cho User (Caregiver / Bác sĩ)
+TỔNG QUAN FILE: user.py (models)
+- Vai trò: Định nghĩa SQLAlchemy ORM Model `User` (bảng `users`) cùng hằng số vai trò (`UserRole`) và trạng thái khóa (`UserStatus`).
+- Ai gọi / Nơi sử dụng: Toàn bộ các CRUD, endpoint xác thực, phân quyền nhà (`HouseMember`) và quản trị tài khoản.
+- Luồng dữ liệu: Ánh xạ cột CSDL gồm thông tin đăng nhập, cài đặt cá nhân (ngôn ngữ/font/âm thanh/2FA), chuyên môn bác sĩ (CCHN/chuyên khoa) và cờ khóa tài khoản.
 """
 # pyright: reportMissingImports=false
 
@@ -22,8 +25,8 @@ from sqlalchemy.sql import func
 from app.core.database import Base
 
 
-# Lớp hằng số chuỗi định nghĩa các vai trò người dùng trong hệ thống
 class UserRole(str):
+    """Tập hằng số chuỗi định nghĩa các vai trò tài khoản trong hệ thống (`owner`, `member`, `caregiver`, `doctor`, `admin`)."""
     OWNER     = "owner"
     USER      = "owner"
     MEMBER    = "member"
@@ -32,15 +35,15 @@ class UserRole(str):
     ADMIN     = "admin"
 
 
-# Lớp hằng số chuỗi định nghĩa các trạng thái hoạt động và khóa của tài khoản
 class UserStatus(str):
+    """Tập hằng số chuỗi định nghĩa trạng thái hoạt động hoặc khóa tài khoản (`active`, `locked_auto`, `locked_admin`)."""
     ACTIVE       = "active"
     LOCKED_AUTO  = "locked_auto"
     LOCKED_ADMIN = "locked_admin"
 
 
-# Model SQLAlchemy ánh xạ bảng users lưu tài khoản, mật khẩu băm và số điện thoại
 class User(Base):
+    """ORM Model ánh xạ bảng `users` lưu tài khoản, mật khẩu băm bcrypt, tùy chọn cá nhân, thông tin bác sĩ và kiểm soát bảo mật."""
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(

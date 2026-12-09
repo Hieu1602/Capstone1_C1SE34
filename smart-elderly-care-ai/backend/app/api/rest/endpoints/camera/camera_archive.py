@@ -1,4 +1,11 @@
-"""Device-scoped ingestion and permission-checked timeline/playback."""
+"""
+TỔNG QUAN FILE: camera_archive.py (backend/app/api/rest/endpoints/camera/camera_archive.py)
+- Vai trò: Quản lý lưu trữ video/ảnh chụp camera trên S3 (tiếp nhận metadata bản ghi từ thiết bị Edge,
+  truy vấn timeline lịch sử 30 ngày, xuất URL phát lại / tải clip) có kiểm tra quyền theo từng hộ gia đình.
+- Ai gọi: Thiết bị Edge Camera (gửi POST ingest metadata) và Mobile App (xem lịch sử ghi hình & ảnh sự cố).
+- Luồng xử lý chính: Edge tải tệp lên S3 rồi POST metadata kèm Bearer token -> Backend đối chiếu file thực trên S3
+  -> lưu bảng `CameraRecording` -> gắn link playback vào `Incident` (nếu là bằng chứng sự cố) và phát WebSocket.
+"""
 import asyncio
 import hmac
 import json
@@ -26,8 +33,8 @@ router = APIRouter()
 router.include_router(hls_router, prefix="/hls")
 
 
-# Schema Pydantic mô tả siêu dữ liệu bản ghi phân đoạn, sự cố, ảnh chụp.
 class RecordingMetadata(BaseModel):
+    """Schema metadata do Edge gửi lên khi nạp đoạn video 2s (`segment`), clip sự cố (`incident`) hoặc ảnh (`snapshot`)."""
     id: UUID
     device_id: UUID
     kind: Literal["segment", "incident", "snapshot"]
@@ -37,9 +44,9 @@ class RecordingMetadata(BaseModel):
     object_key: str = Field(max_length=255)
     incident_id: UUID | None = None
 
-    # Kiểm tra object_key của bản ghi khớp thư mục và định dạng hợp lệ.
     @model_validator(mode="after")
     def validate_object(self):
+        """Kiểm tra `object_key`, thời lượng và `incident_id` phải đúng quy tắc cho từng loại bản ghi."""
         suffix = ".jpg" if self.kind == "snapshot" else ".mp4"
         folder = "incidents" if self.kind in ("incident", "snapshot") else "cameras"
         allowed = [
@@ -65,14 +72,14 @@ class RecordingMetadata(BaseModel):
         return self
 
 
-# Schema Pydantic biểu diễn khoảng thời gian bắt đầu và kết thúc có bản ghi.
 class CoverageBand(BaseModel):
+    """Schema biểu diễn một dải thời gian liên tục (bắt đầu - kết thúc) có dữ liệu ghi hình."""
     start: AwareDatetime
     end: AwareDatetime
 
 
-# Schema Pydantic biểu diễn mục lưu trữ video hoặc ảnh chụp của camera.
 class ArchiveItem(BaseModel):
+    """Schema thông tin một bản ghi lưu trữ video hoặc ảnh chụp trả về cho client."""
     id: UUID
     device_id: UUID
     kind: Literal["segment", "incident", "snapshot", "manual_snapshot", "manual_clip"]
@@ -83,16 +90,22 @@ class ArchiveItem(BaseModel):
     incident_id: UUID | None = None
 
 
-# Schema Pydantic yêu cầu lưu clip kèm tên tệp, mã bản ghi và thời lượng.
 class SaveClipRequest(BaseModel):
+    """Schema yêu cầu lưu thủ công một đoạn clip từ luồng ghi hình kèm tên tệp tùy chọn."""
     file_name: str | None = Field(default=None, max_length=180)
     recording_id: UUID | None = None
     started_at: AwareDatetime | None = None
     duration: float = Field(default=0, ge=0, le=3600, allow_inf_nan=False)
 
 
-# Xác thực token Bearer nạp dữ liệu camera dựa trên biến môi trường.
 def authenticate_ingest(device_id, authorization):
+    """
+    Xác thực Bearer token của thiết bị Edge dựa trên cấu hình `VIDEO_INGEST_TOKENS` (so sánh timing-safe).
+
+    - device_id: UUID camera đang gửi metadata.
+    - authorization: Giá trị header `Authorization` nhận được.
+    Ném HTTP 401 nếu token ngắn hơn 32 ký tự hoặc không khớp.
+    """
     # Bắt lỗi parse JSON hoặc header khi đối chiếu token ingest camera theo chuẩn timing-safe.
     try:
         tokens = json.loads(os.getenv("VIDEO_INGEST_TOKENS", "{}"))
@@ -106,9 +119,16 @@ def authenticate_ingest(device_id, authorization):
         raise HTTPException(401, "Invalid camera ingest credential")
 
 
-# Endpoint tiếp nhận và lưu siêu dữ liệu bản ghi gửi từ camera.
 @router.post("")
 async def ingest(body: RecordingMetadata, authorization: str = Header(default=""), db: AsyncSession = Depends(get_db)):
+    """
+    Tiếp nhận và lưu metadata bản ghi từ thiết bị Edge sau khi xác thực tệp thực tế đã tồn tại trên S3.
+
+    - body: Metadata bản ghi (`RecordingMetadata`).
+    - authorization: Bearer token xác thực thiết bị ingest.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: `{"id": "<recording_uuid>"}` sau khi ghi DB và cập nhật URL media cho sự cố liên quan (nếu có).
+    """
     authenticate_ingest(body.device_id, authorization)
     device = await db.get(Device, body.device_id)
     # Trả lỗi 404 nếu thiết bị không tồn tại, không phải camera hoặc chưa gắn nhà.
@@ -183,13 +203,21 @@ async def ingest(body: RecordingMetadata, authorization: str = Header(default=""
     return {"id": str(body.id)}
 
 
-# Endpoint truy vấn danh sách bản ghi lưu trữ theo thời gian và con trỏ.
 @router.get("")
 async def timeline(start: AwareDatetime, end: AwareDatetime,
                    after_time: AwareDatetime | None = None, after_id: UUID | None = None,
                    incident_id: UUID | None = None, kinds: str | None = None,
                    limit: int = Query(100, ge=1, le=300),
                    context=Depends(viewer), db: AsyncSession = Depends(get_db)):
+    """
+    Truy vấn danh sách các bản ghi lưu trữ trong khoảng thời gian `[start, end)` hỗ trợ phân trang con trỏ.
+
+    - start, end: Khoảng thời gian cần lấy (tối đa 30 ngày).
+    - after_time, after_id: Con trỏ phân trang kế tiếp (phải truyền đủ cặp hoặc bỏ trống cả hai).
+    - incident_id, kinds: Bộ lọc tùy chọn theo sự cố hoặc danh sách loại bản ghi.
+    - limit: Số lượng bản ghi tối đa mỗi trang (1..300).
+    - context: Ngữ cảnh camera và quyền xem từ dependency `viewer`.
+    """
     # Giới hạn khoảng truy vấn tối đa 30 ngày và buộc đủ cặp cursor phân trang, sai báo 400.
     if end <= start or end - start > timedelta(days=30) or (after_time is None) != (after_id is None):
         raise HTTPException(400, "Use a time range up to 30 days and a complete cursor")

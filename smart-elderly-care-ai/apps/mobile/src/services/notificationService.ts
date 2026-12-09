@@ -1,26 +1,75 @@
+/**
+ * ============================================================================
+ * TỆP: notificationService.ts
+ * TỔNG QUAN FILE:
+ * - Vai trò: Dịch vụ quản lý thông báo đẩy cục bộ (Local Notifications), xin quyền
+ *   hệ thống Android/iOS, điều khiển rung thiết bị, phát còi báo động khẩn cấp
+ *   (trên Native Android & Web Audio) và khởi chạy Foreground Service chạy nền.
+ * - Ai gọi / Nơi sử dụng:
+ *   + `App.tsx`: Gọi `init()` và `startBackgroundMonitor()` khi khởi động app.
+ *   + `services/api.ts`: Gọi `startBackgroundMonitor()` khi đổi URL server tùy chỉnh.
+ *   + `services/websocket.ts` & `services/fcm.ts`: Gọi `triggerEmergencyNotification()`,
+ *     `isCriticalAlert()`, `stopEmergencyAlarm()` khi nhận cảnh báo từ WebSocket / FCM.
+ *   + `store/useAuthStore.ts`: Kích hoạt theo dõi nền khi đăng nhập và tắt khi đăng xuất.
+ *   + `store/useAlertStore.ts` & `store/usePatientStore.ts`: Tắt còi khi xác nhận xử lý
+ *     hoặc phát thông báo nhẹ qua `showTingTingNotification()`.
+ *   + `components/CriticalEscalationModal.tsx`, `AlertsListScreen.tsx`, `IncidentDetailScreen.tsx`:
+ *     Gọi `stopEmergencyAlarm()` khi người dùng tắt báo động hoặc bấm "Đã xử lý".
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. `init()`: Xin quyền `POST_NOTIFICATIONS` (Android 13+) hoặc quyền iOS, đồng thời
+ *      nhắc mở Cài đặt nếu thông báo hệ thống đang bị tắt.
+ *   2. `triggerEmergencyNotification(payload)`: Kiểm tra chống trùng lặp sự cố theo
+ *      `incident_id` (`_tryClaimIncident`) -> phân loại khẩn cấp hay thường (`isCriticalAlert`).
+ *   3. Nếu khẩn cấp: rung mạnh lặp lại + hú còi Native Android (tự quay số sau 30s) hoặc Web Siren.
+ *      Nếu bình thường: rung nhẹ 1 nhịp + phát tiếng "ting ting" qua Native / `expo-notifications` / Web.
+ *   4. `stopEmergencyAlarm()`: Ngắt rung và tắt còi báo động ngay lập tức trên cả Mobile và Web.
+ * ============================================================================
+ */
+
 // notificationService.ts
 // Quản lý thông báo đẩy cục bộ (Local Notifications), quyền hệ thống và rung thiết bị khi có thông báo bác sĩ / khẩn cấp
 // Hỗ trợ hiển thị trực tiếp trên thanh thông báo (Notification Drawer / Status Bar) của điện thoại Android & iOS
 
 import { Platform, NativeModules, Vibration, PermissionsAndroid, Alert, Linking } from 'react-native';
 
+/** Module native viết bằng Java/Kotlin (Android) để phát còi báo động, kiểm tra quyền và chạy service nền. */
 const { NativeNotificationModule } = NativeModules;
 
+/**
+ * Cấu trúc dữ liệu đầu vào khi yêu cầu hiển thị một thông báo cục bộ.
+ */
 export interface NotificationPayload {
+  /** Tiêu đề hiển thị đậm trên thanh thông báo hệ thống. */
   title: string;
+  /** Nội dung chi tiết mô tả cảnh báo hoặc nhắc nhở. */
   body: string;
+  /** Dữ liệu đính kèm (ví dụ: `incident_id`, `alert_type`, `alert_level`, `appointment_id`) để phân loại và chống lặp. */
   data?: Record<string, any>;
 }
 
+/**
+ * Lớp dịch vụ đơn (Singleton) phụ trách toàn bộ thông báo cục bộ, quyền hệ thống,
+ * chuông/còi báo động và dịch vụ chạy nền theo dõi cảnh báo.
+ */
 // Dịch vụ quản lý thông báo cục bộ, quyền hệ thống và còi báo động
 class NotificationService {
+  /** Cờ đánh dấu dịch vụ đã chạy `init()` hay chưa nhằm tránh xin quyền trùng lặp. */
   private isInitialized = false;
+  /** Tập hợp ID sự cố đã thông báo gần đây (tối đa 200 ID) để chống bắn thông báo trùng lặp. */
   private notifiedIncidentIds: Set<string> = new Set();
+  /** Đối tượng Web AudioContext dùng để tổng hợp âm thanh còi/chuông báo khi chạy trên trình duyệt Web. */
   private webAudioCtx: any = null;
+  /** ID timer `setInterval` điều khiển nhịp phát còi báo động liên tục trên Web. */
   private webAlarmTimer: any = null;
+  /** ID timer `setInterval` điều khiển nhịp rung lặp lại trên trình duyệt di động. */
   private webVibTimer: any = null;
+  /** Cờ trạng thái cho biết còi báo động trên Web có đang phát hay không. */
   private webIsAlarmPlaying = false;
 
+  /**
+   * Khởi tạo mới hoặc khôi phục `AudioContext` trên trình duyệt Web để phát còi báo động / chuông nhẹ.
+   * Trả về `null` nếu đang chạy ngoài môi trường trình duyệt hoặc trình duyệt không hỗ trợ Web Audio API.
+   */
   // Khởi tạo hoặc khôi phục Web AudioContext để phát âm thanh trên web
   private _getAudioContext(): any {
     // Trả về null để tránh lỗi truy cập đối tượng window khi chạy ngoài môi trường trình duyệt web
@@ -37,6 +86,11 @@ class NotificationService {
     return this.webAudioCtx;
   }
 
+  /**
+   * Kích hoạt đồng thời hai hiệu ứng khẩn cấp trên Web:
+   * (1) Rung lặp lại qua `navigator.vibrate` (trên trình duyệt Android) và
+   * (2) Tiếng còi hú luân phiên hai tần số 960Hz / 720Hz qua Web Audio API.
+   */
   // Kích hoạt rung liên tục và phát còi báo động trên trình duyệt web
   private _startWebAlarm(): void {
     if (typeof window === 'undefined') return;
@@ -56,7 +110,7 @@ class NotificationService {
       } catch (_) {}
     }
 
-    // 2. Chuông còi hú báo động liên tục (Web Audio Siren)
+    // 2. Chuông còi hú báo động liên tục (Web Audio Siren) — bọc try/catch tránh lỗi autoplay policy của trình duyệt
     try {
       const ctx = this._getAudioContext();
       if (!ctx) return;
@@ -86,6 +140,10 @@ class NotificationService {
     } catch (_) {}
   }
 
+  /**
+   * Phát một tiếng chuông "ting" nhẹ nhàng (sóng sine 1150Hz trong 0.28s) trên Web
+   * dành cho các thông báo không khẩn cấp (lịch khám, nhắc thuốc, gia đình).
+   */
   // Phát âm thanh chuông báo nhẹ một lần bằng Web Audio API
   private _playWebChime(): void {
     if (typeof window === 'undefined') return;
@@ -106,6 +164,9 @@ class NotificationService {
     } catch (_) {}
   }
 
+  /**
+   * Dừng ngay lập tức cả tiếng còi Web Audio lẫn các timer rung đang chạy trên trình duyệt Web.
+   */
   // Dừng ngay còi báo động âm thanh và rung trên trình duyệt web
   private _stopWebAlarm(): void {
     this.webIsAlarmPlaying = false;
@@ -125,6 +186,10 @@ class NotificationService {
     }
   }
 
+  /**
+   * Khởi tạo dịch vụ thông báo khi mở app: xin quyền hiển thị thông báo trên Android 13+ / iOS
+   * và nhắc người dùng bật lại quyền trong Cài đặt hệ thống nếu đang bị tắt.
+   */
   // Khởi tạo dịch vụ và xin quyền thông báo trên Android hoặc iOS
   async init(): Promise<void> {
     if (this.isInitialized) return;
@@ -227,6 +292,10 @@ class NotificationService {
     }
   }
 
+  /**
+   * Khởi chạy Android Foreground Service chạy nền kết nối tới `serverUrl` (kèm JWT `accessToken`)
+   * để vẫn nhận được cảnh báo khẩn cấp ngay cả khi người dùng đóng ứng dụng.
+   */
   // Khởi chạy dịch vụ chạy nền Android theo dõi cảnh báo từ máy chủ
   startBackgroundMonitor(serverUrl: string): void {
     // Chỉ kích hoạt dịch vụ theo dõi chạy nền khi ứng dụng đang chạy trên Android có native module
@@ -248,6 +317,9 @@ class NotificationService {
     }
   }
 
+  /**
+   * Dừng Android Foreground Service theo dõi nền (thường gọi khi người dùng đăng xuất tài khoản).
+   */
   // Dừng dịch vụ chạy nền theo dõi cảnh báo trên Android
   stopBackgroundMonitor(): void {
     if (Platform.OS === 'android' && NativeNotificationModule?.stopBackgroundMonitor) {
@@ -360,6 +432,11 @@ class NotificationService {
     });
   }
 
+  /**
+   * Cơ chế chống trùng lặp (Deduplication) theo `incidentId`:
+   * Kiểm tra ở cả bộ nhớ JS (`notifiedIncidentIds`, giới hạn 200 phần tử) lẫn tầng Native Android
+   * để một sự cố nhận đồng thời qua WebSocket, FCM và Foreground Service chỉ thông báo 1 lần.
+   */
   // Kiểm tra và đánh dấu sự cố đã thông báo để tránh lặp
   private async _tryClaimIncident(incidentId: string): Promise<boolean> {
     const cleanId = incidentId.trim();
@@ -368,6 +445,7 @@ class NotificationService {
       return false;
     }
     this.notifiedIncidentIds.add(cleanId);
+    // Giới hạn kích thước Set tối đa 200 ID (xóa phần tử cũ nhất theo thứ tự chèn) để tránh phình RAM
     if (this.notifiedIncidentIds.size > 200) {
       const oldest = this.notifiedIncidentIds.values().next().value;
       if (oldest !== undefined) {
@@ -389,7 +467,9 @@ class NotificationService {
   }
 
   /**
-   * Bắn thông báo đẩy lên thanh thông báo hệ thống của điện thoại (Notification Tray / Status Bar)
+   * Bắn thông báo đẩy lên thanh thông báo hệ thống của điện thoại (Notification Tray / Status Bar).
+   * Tự động chọn mức độ phản hồi (hú còi + rung liên tục vs. ting ting + rung nhẹ) và cơ chế fallback đa nền tảng:
+   * Android NativeNotificationModule -> `expo-notifications` -> Browser Web Notification + Web Audio.
    */
   async triggerEmergencyNotification(payload: NotificationPayload): Promise<void> {
     const { title, body, data } = payload;
@@ -439,7 +519,7 @@ class NotificationService {
         }
       }
 
-      // 3. Fallback qua expo-notifications nếu có
+      // 3. Fallback qua expo-notifications nếu không có NativeNotificationModule (ví dụ iOS hoặc Expo Go)
       try {
         const Notifications = require('expo-notifications');
         Notifications.setNotificationHandler({
@@ -462,7 +542,7 @@ class NotificationService {
         });
         return;
       } catch (e) {
-        // Fallback im lặng
+        // Fallback im lặng nếu expo-notifications chưa được cấu hình
       }
     }
 
@@ -521,4 +601,7 @@ class NotificationService {
   }
 }
 
+/**
+ * Instance singleton quản lý thông báo và chuông báo động trên toàn ứng dụng.
+ */
 export const notificationService = new NotificationService();

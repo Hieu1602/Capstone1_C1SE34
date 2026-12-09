@@ -1,4 +1,9 @@
-// Bảng hiển thị danh sách tài khoản người dùng kèm thông tin hộ gia đình, trạng thái và các nút thao tác quản trị.
+/**
+ * TỔNG QUAN FILE: UserTable.tsx (web/components/user-management)
+ * - Vai trò: Hiển thị bảng danh sách tài khoản người dùng kèm badge vai trò, hộ gia đình phụ trách, trạng thái khóa và các nút thao tác quản trị.
+ * - Nơi sử dụng: Trang Quản lý người dùng Web Admin (`UserManagementPage`).
+ * - Luồng dữ liệu: Nhận danh sách `users` đã lọc -> render từng dòng với nút xem quyền, sửa thông tin, khóa/mở khóa, xem thiết bị đầu cuối và xóa tài khoản.
+ */
 import React from 'react';
 import {
   Users,
@@ -15,16 +20,25 @@ import {
 import { User } from '../../types';
 import { ROLE_CONFIG } from './constants';
 
+/** Props đầu vào cho bảng quản lý danh sách tài khoản người dùng. */
 interface UserTableProps {
+  /** Danh sách tài khoản người dùng cần hiển thị trong bảng. */
   users: User[];
+  /** Callback mở modal soi chi tiết các quyền hạn đang áp dụng cho `user`. */
   onInspectPermissions: (user: User) => void;
+  /** Callback mở modal chỉnh sửa thông tin tài khoản `user`. */
   onEditUser: (user: User) => void;
+  /** Callback khóa hoặc mở khóa trạng thái hoạt động của `user`. */
   onToggleStatus: (user: User) => void;
+  /** Callback mở hộp thoại xác nhận xóa tài khoản `user`. */
   onDeleteUser: (user: User) => void;
+  /** Callback tùy chọn mở danh sách thiết bị đang đăng nhập của `user`. */
   onViewTerminals?: (user: User) => void;
 }
 
-// Bảng danh sách người dùng kèm thao tác xem quyền, sửa, khóa và xóa
+/**
+ * Bảng danh sách tài khoản người dùng với các thao tác xem quyền, sửa hồ sơ, khóa/mở khóa, quản lý thiết bị và xóa.
+ */
 export const UserTable: React.FC<UserTableProps> = ({
   users,
   onInspectPermissions,

@@ -1,4 +1,10 @@
-"""Add device metadata columns required by the current ORM model.
+"""TỔNG QUAN FILE: Migration Alembic `002_device_model_columns` bổ sung cột metadata cho bảng `devices`.
+
+- Vai trò: Đồng bộ schema bảng `devices` với ORM model hiện tại bằng cách thêm các cột mô tả phần cứng,
+  pin, địa chỉ MAC/IP và liên kết tới hộ gia đình (`houses`), nhóm (`device_groups`) và người cao tuổi.
+- Ai gọi / Nơi sử dụng: Alembic CLI (`alembic upgrade` / `alembic downgrade`).
+- Luồng dữ liệu / Cách hoạt động: `upgrade()` thêm 10 cột mới kèm 3 khóa ngoại (`CASCADE`/`SET NULL`);
+  `downgrade()` gỡ 3 khóa ngoại và xóa các cột theo thứ tự ngược lại.
 
 Revision ID: 002_device_model_columns
 Revises: 001_create_sprint_schema
@@ -16,6 +22,8 @@ depends_on = None
 
 # Bổ sung các cột thông tin thiết bị mới vào bảng devices.
 def upgrade() -> None:
+    """Thêm 10 cột metadata phần cứng/quan hệ và 3 ràng buộc khóa ngoại vào bảng `devices`."""
+    # Thêm cột loại thiết bị, tên phụ, pin, IP/MAC và liên kết house/group/elderly
     op.add_column("devices", sa.Column("sub_title", sa.String(length=255), nullable=True))
     op.add_column(
         "devices",
@@ -33,6 +41,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
 
+    # Gắn 3 khóa ngoại tới houses, device_groups và elderly_profiles
     op.create_foreign_key(
         "fk_devices_house_id", "devices", "houses", ["house_id"], ["id"], ondelete="CASCADE"
     )
@@ -46,6 +55,7 @@ def upgrade() -> None:
 
 # Gỡ bỏ khóa ngoại và các cột đã thêm khỏi bảng devices.
 def downgrade() -> None:
+    """Hoàn tác migration: xóa 3 khóa ngoại trước rồi gỡ từng cột đã bổ sung khỏi bảng `devices`."""
     op.drop_constraint("fk_devices_elderly_id", "devices", type_="foreignkey")
     op.drop_constraint("fk_devices_group_id", "devices", type_="foreignkey")
     op.drop_constraint("fk_devices_house_id", "devices", type_="foreignkey")

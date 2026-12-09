@@ -1,12 +1,8 @@
 """
-run_pose_monitor.py
-Chạy giám sát camera thời gian thực với mô hình YOLOv8-Pose.
-Tự động vẽ khung xương 17 khớp, phát hiện té ngã / bất động và gửi cảnh báo MQTT kèm video clip.
-
-Cách chạy:
-    .venv\\Scripts\\python edge/run_pose_monitor.py --view
-Hoặc chạy ngầm:
-    .venv\\Scripts\\python edge/run_pose_monitor.py
+TỔNG QUAN FILE: run_pose_monitor.py (edge)
+- Vai trò: Script dòng lệnh chạy giám sát camera thời gian thực bằng YOLOv8-Pose (`PoseDetector`), vẽ khung xương 17 khớp và phát hiện té ngã/bất động kèm gửi cảnh báo MQTT.
+- Ai gọi / Nơi sử dụng: Khởi chạy trực tiếp trên Edge/laptop qua `.venv\\Scripts\\python edge/run_pose_monitor.py [--view]`.
+- Luồng dữ liệu: Nạp `.env` dự án -> chọn nguồn RTSP Tapo hoặc webcam (`get_video_source`) -> chạy `PoseDetector.detect` từng frame và phát cảnh báo qua `try_connect_mqtt`.
 """
 
 import argparse
@@ -94,8 +90,8 @@ def try_connect_mqtt():
         return None
 
 
-# Phân tích tham số dòng lệnh và chạy bộ giám sát tư thế YOLOv8-Pose.
 def main():
+    """Phân tích tham số dòng lệnh (--view, --source, ngưỡng ngã) và chạy vòng lặp giám sát camera YOLOv8-Pose."""
     parser = argparse.ArgumentParser(description="YOLOv8-Pose Camera Monitor")
     parser.add_argument("--view", action="store_true", help="Hiển thị cửa sổ video trực tiếp kèm khung xương (Press 'q' to quit)")
     parser.add_argument("--source", type=str, default="", help="Nguồn video (RTSP URL, file mp4, hoặc index webcam)")
@@ -143,9 +139,9 @@ def main():
         if not cap.isOpened():
             cap = cv2.VideoCapture(cam_idx)
     else:
-        cap = cv2.VideoCapture(str(source), cv2.CAP_FFMPEG)
+        cap = cv2.VideoCapture(source, cv2.CAP_FFMPEG)
         if not cap.isOpened():
-            cap = cv2.VideoCapture(str(source))
+            cap = cv2.VideoCapture(source)
 
     if not cap.isOpened():
         if not is_numeric:

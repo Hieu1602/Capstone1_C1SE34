@@ -1,5 +1,11 @@
-// src/components/layout/DoctorNavbar.tsx
-// Thanh điều hướng trên cùng mang phong cách Y Tế Clinical Care (kèm thanh tìm kiếm nhanh ⌘K & Trung tâm thông báo lâm sàng đồng bộ 100% với Mobile App & Backend)
+/**
+ * TỔNG QUAN FILE: DoctorNavbar.tsx (apps/doctor-web/src/components/layout/DoctorNavbar.tsx)
+ * - Vai trò: Thanh điều hướng trên cùng của Cổng Bác sĩ (`apps/doctor-web`), cung cấp ô tìm kiếm nhanh phím tắt `⌘K`/`Ctrl+K`,
+ *   nút đổi giao diện Sáng/Tối, chuông trung tâm thông báo lâm sàng đồng bộ 2 chiều với Mobile App và menu tài khoản bác sĩ.
+ * - Nơi sử dụng: Bên trong `DoctorLayout.tsx`.
+ * - Luồng dữ liệu: Tải danh sách thông báo tổng hợp (`fetchDoctorNavbarNotifications`) -> lắng nghe `doctorWebSocket` & `NOTIFS_SYNC_EVENT`
+ *   -> xử lý đánh dấu đã đọc, xác nhận sự cố và mở modal chi tiết.
+ */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -35,7 +41,11 @@ const NOTIF_REFRESH_EVENTS = [
   'INCIDENTS_ACKNOWLEDGED',
 ];
 
-// Thanh điều hướng trên cùng với tìm kiếm nhanh, chuyển giao diện tối và thông báo.
+/**
+ * Thanh điều hướng trên cùng của Cổng Bác sĩ với tìm kiếm nhanh, chuyển theme Sáng/Tối và trung tâm thông báo.
+ *
+ * @returns Header Navbar hoàn chỉnh kèm popover chuông thông báo và modal chi tiết sự cố.
+ */
 export const DoctorNavbar: React.FC = () => {
   const navigate = useNavigate();
   const { user, logout } = useDoctorAuthStore();
@@ -57,7 +67,9 @@ export const DoctorNavbar: React.FC = () => {
 
   const doctorAvatar = useDoctorAvatar();
 
-  // Chuyển đổi giao diện sáng tối trên thẻ html và lưu tùy chọn vào localStorage
+  /**
+   * Chuyển đổi giao diện Sáng / Tối trên thẻ `<html>` và lưu lựa chọn vào `localStorage`.
+   */
   const toggleTheme = () => {
     const next = !isDark;
     setIsDark(next);
@@ -84,6 +96,9 @@ export const DoctorNavbar: React.FC = () => {
     };
   }, []);
 
+  /**
+   * Tải danh sách thông báo lâm sàng tổng hợp cho chuông Navbar (giữ danh sách cũ nếu lỗi mạng).
+   */
   const fetchNotifData = useCallback(async () => {
     // Tải danh sách thông báo tổng hợp và bỏ qua lỗi mạng để giữ nguyên danh sách cũ
     try {
@@ -157,7 +172,12 @@ export const DoctorNavbar: React.FC = () => {
     );
   };
 
-  // Đảo trạng thái Đã đọc <-> Chưa đọc cho một thông báo cụ thể
+  /**
+   * Đảo trạng thái Đã đọc <-> Chưa đọc cho một dòng thông báo cụ thể (ngăn nổi bọt sự kiện click vào dòng).
+   *
+   * @param e Sự kiện click chuột từ nút đánh dấu đọc.
+   * @param item Mục thông báo cần đổi trạng thái đọc.
+   */
   const handleToggleSingleRead = (e: React.MouseEvent, item: UnifiedNotification) => {
     e.stopPropagation();
     if (!item.isRead && item.rawIncidentId) {
@@ -173,7 +193,11 @@ export const DoctorNavbar: React.FC = () => {
     );
   };
 
-  // Click vào một thông báo: Đánh dấu đã đọc & mở ngay Modal chi tiết
+  /**
+   * Đánh dấu đã đọc khi bác sĩ click vào một thông báo, đồng bộ lên server và mở modal chi tiết.
+   *
+   * @param item Mục thông báo vừa được chọn.
+   */
   const handleNotificationClick = (item: UnifiedNotification) => {
     markAsRead(item.id, item.rawIncidentId);
     syncReadToServer(item.rawIncidentId, item.rawIncident);
@@ -183,7 +207,11 @@ export const DoctorNavbar: React.FC = () => {
     setShowDetailModal(true);
   };
 
-  // Xác nhận tiếp nhận sự cố lên backend, đánh dấu đã đọc và cập nhật UI ngay lập tức
+  /**
+   * Gửi xác nhận tiếp nhận sự cố (Acknowledge) lên backend, đánh dấu đã đọc và cập nhật UI ngay lập tức.
+   *
+   * @param item Thông báo sự cố cần bác sĩ xác nhận tiếp nhận.
+   */
   const handleAcknowledgeNotification = async (item: UnifiedNotification) => {
     if (item.rawIncidentId) {
       // Gọi API xác nhận sự cố và ghi log nếu lỗi để vẫn đánh dấu đã đọc trên UI

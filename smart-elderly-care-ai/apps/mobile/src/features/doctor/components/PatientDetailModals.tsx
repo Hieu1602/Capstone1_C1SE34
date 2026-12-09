@@ -1,5 +1,9 @@
-// PatientDetailModals.tsx
-// Tập hợp các Modal nghiệp vụ cho màn hình Chi tiết Bệnh nhân
+/**
+ * TỔNG QUAN FILE: PatientDetailModals.tsx (features/doctor/components)
+ * - Vai trò: Tập hợp các modal thao tác nghiệp vụ của bác sĩ trên màn hình chi tiết bệnh nhân (ví dụ: form kê/sửa đơn thuốc).
+ * - Nơi sử dụng: DoctorPatientDetailScreen và các màn hình quản lý điều trị phía bác sĩ.
+ * - Luồng dữ liệu: Nhận trạng thái mở modal, dữ liệu form đơn thuốc và callback thay đổi từ màn hình cha -> người dùng chỉnh sửa thông tin thuốc/lịch uống -> nhấn Lưu để gọi `onSave`.
+ */
 
 import React from 'react';
 import { View, Text, TouchableOpacity, Switch, ScrollView } from 'react-native';
@@ -23,6 +27,7 @@ import {
   formatShortDate,
 } from '../utils/prescriptionUtils';
 
+// Re-export các modal chỉnh sửa hồ sơ y tế và bộ chọn giờ uống thuốc để màn hình chi tiết import tập trung
 export {
   DoctorNotesModal,
   ConditionFormModal,
@@ -35,50 +40,85 @@ export type {
   AllergiesDietModalProps,
   ThresholdsConfigModalProps,
 } from './MedicalRecordEditModals';
+// Re-export các modal chỉnh sửa hồ sơ y tế và bộ chọn giờ uống thuốc để màn hình chi tiết import tập trung
 export { ScheduleTimesSelector } from './ScheduleTimesSelector';
 export type { ScheduleTimesSelectorProps } from './ScheduleTimesSelector';
 
-// =============================================================
-// MODAL KÊ ĐƠN THUỐC / SỬA ĐƠN THUỐC
-// =============================================================
+/** Props đầu vào cho modal tạo mới hoặc chỉnh sửa đơn thuốc của bệnh nhân. */
 export interface PrescriptionFormModalProps {
+  /** Cờ bật/tắt hiển thị modal. */
   visible: boolean;
+  /** Cờ phân biệt chế độ sửa đơn cũ (`true`) hay tạo đơn mới (`false`). */
   isEditing: boolean;
+  /** Chẩn đoán bệnh lý chính cho đơn thuốc. */
   diagnosis?: string;
+  /** Ghi chú chung của bác sĩ cho toàn đơn thuốc. */
   generalNotes?: string;
+  /** Số ngày dùng thuốc dự kiến dạng chuỗi. */
   durationDays?: string;
+  /** Danh sách các dòng thuốc trong form đa thuốc. */
   medications?: MedicationFormItem[];
+  /** Callback cập nhật nội dung chẩn đoán. */
   onChangeDiagnosis?: (val: string) => void;
+  /** Callback cập nhật ghi chú chung của đơn thuốc. */
   onChangeGeneralNotes?: (val: string) => void;
+  /** Callback cập nhật số ngày dùng thuốc. */
   onChangeDurationDays?: (val: string) => void;
+  /** Callback thêm một dòng thuốc mới vào đơn. */
   onAddMedication?: () => void;
+  /** Callback xóa một dòng thuốc khỏi đơn theo vị trí `index`. */
   onRemoveMedication?: (index: number) => void;
+  /** Callback cập nhật một trường cụ thể của dòng thuốc tại vị trí `index`. */
   onUpdateMedication?: (index: number, field: keyof MedicationFormItem, value: string) => void;
+  /** Tên thuốc (dùng cho form đơn lẻ tương thích ngược). */
   medName?: string;
+  /** Số lượng thuốc dạng chuỗi. */
   quantity?: string;
+  /** Liều lượng dùng mỗi lần. */
   dosage?: string;
+  /** Tần suất dùng thuốc trong ngày. */
   frequency?: string;
+  /** Các khung giờ nhắc uống thuốc. */
   scheduleTimes?: string;
+  /** Hướng dẫn sử dụng chi tiết cho từng thuốc. */
   instructions?: string;
+  /** Callback đổi tên thuốc (form đơn lẻ). */
   onChangeMedName?: (val: string) => void;
+  /** Callback đổi số lượng thuốc. */
   onChangeQuantity?: (val: string) => void;
+  /** Callback đổi liều lượng. */
   onChangeDosage?: (val: string) => void;
+  /** Callback đổi tần suất uống. */
   onChangeFrequency?: (val: string) => void;
+  /** Callback đổi khung giờ nhắc uống thuốc. */
   onChangeScheduleTimes?: (val: string) => void;
+  /** Callback đổi hướng dẫn sử dụng. */
   onChangeInstructions?: (val: string) => void;
+  /** Cờ bật/tắt phát nhắc nhở uống thuốc qua loa thiết bị AI/camera. */
   enableSpeaker: boolean;
+  /** Callback bật/tắt tùy chọn nhắc qua loa. */
   onToggleEnableSpeaker: (val: boolean) => void;
+  /** Cờ báo form đang gửi API lưu đơn thuốc (khóa nút bấm chống double-submit). */
   isSubmitting: boolean;
+  /** Callback xác nhận lưu đơn thuốc. */
   onSave: () => void;
+  /** Callback đóng modal và hủy chỉnh sửa. */
   onClose: () => void;
+  /** Bật/tắt chế độ giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
+  /** Tên bệnh nhân hiển thị trên tiêu đề modal. */
   patientName?: string;
+  /** Tiêu đề tùy biến ghi đè tiêu đề mặc định của modal. */
   customTitle?: string;
+  /** Nhãn nút xác nhận tùy biến thay cho nút Lưu mặc định. */
   customSubmitText?: string;
 }
 
-// Hiển thị modal tạo mới hoặc chỉnh sửa đơn thuốc cho bệnh nhân
+/**
+ * Hiển thị modal cho phép bác sĩ tạo mới hoặc cập nhật đơn thuốc kèm chẩn đoán, danh sách thuốc và tùy chọn nhắc loa.
+ */
 export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
   visible,
   isEditing,
@@ -115,6 +155,7 @@ export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
   customTitle,
   customSubmitText,
 }) => {
+  // Dùng chung cho hai chế độ: sửa 1 thuốc có sẵn (isEditing=true) hoặc kê đơn nhiều thuốc (isEditing=false)
   const cardBg = isDarkMode ? '#0F172A' : '#F8FAFC';
   const borderCol = isDarkMode ? '#334155' : '#E2E8F0';
 
@@ -142,6 +183,7 @@ export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
         ) : null}
 
         {isEditing ? (
+          /* Chế độ sửa một loại thuốc đơn lẻ trong toa đã kê */
           <View style={{ marginTop: 4 }}>
             <LabeledField label="Tên thuốc (*)" value={medName} onChangeText={onChangeMedName} placeholder="VD: Amlodipine 5mg..." colors={colors} />
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
@@ -159,6 +201,7 @@ export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
             <LabeledField label="Dặn dò cách uống" value={instructions} onChangeText={onChangeInstructions} placeholder="VD: Uống sau ăn 15 phút..." colors={colors} />
           </View>
         ) : (
+          /* Chế độ kê đơn mới nhiều loại thuốc: chẩn đoán, số ngày dùng, dặn dò và danh sách thuốc */
           <View style={{ marginTop: 4 }}>
             <LabeledField
               label="Chẩn đoán của Bác sĩ / Tên đơn thuốc (*)"
@@ -231,6 +274,7 @@ export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
                       label="Đơn vị (*)"
                       value={extractUnitFromText(item.quantity || item.dosage)}
                       options={PRESCRIPTION_UNITS}
+                      // Khi đổi đơn vị (viên, gói, ml...), tự cập nhật lại đơn vị trong liều dùng và tính lại tổng số lượng
                       onChangeText={(newUnit) => {
                         const baseDose = item.dosage.replace(/(viên|gói|tuýp|ống|ml|chai|vỉ|hộp|giọt)/gi, '').trim() || '1';
                         const cleanDose = baseDose.includes('/lần')
@@ -342,6 +386,7 @@ export const PrescriptionFormModal: React.FC<PrescriptionFormModalProps> = ({
           </View>
         )}
 
+                  {/* Công tắc bật/tắt tự động phát giọng nói nhắc uống thuốc qua loa Edge Hub AI */}
         <View style={styles.switchRow}>
           <View style={{ flex: 1, marginRight: 8 }}>
             <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>Nhắc nhở qua Loa Hub AI</Text>

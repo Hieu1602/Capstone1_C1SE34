@@ -1,23 +1,24 @@
 """
-patient.py – Pydantic Schemas cho Hồ sơ Bệnh án Người cao tuổi.
-Đồng bộ hoàn toàn với PatientMedicalRecordScreen và useVitalStore trên Mobile App.
-Vị trí: backend/app/schemas/patient.py
+TỔNG QUAN FILE: patient.py (schemas)
+- Vai trò: Định nghĩa Pydantic DTO cho Hồ sơ Bệnh án Người cao tuổi (`MedicalCondition`, `PatientMedicalRecordOut/Update`, `ElderlyProfileCreate`, `FaceEnrollResponse`).
+- Ai gọi / Nơi sử dụng: Các endpoint `/patients/*`, `/elderly/*` đồng bộ với Mobile App (`PatientMedicalRecordScreen`) và `doctor-web`.
+- Luồng dữ liệu: Validate bệnh lý nền, chỉ số cơ thể (chiều cao, cân nặng, BMI, nhóm máu), dị ứng và kết quả đăng ký khuôn mặt AI.
 """
 
 from typing import List, Optional
 from pydantic import BaseModel, Field
 
 
-# Schema Pydantic mô tả một bệnh lý nền với mức độ nghiêm trọng.
 class MedicalCondition(BaseModel):
+    """Schema mô tả một bệnh lý nền kèm mức độ cảnh báo và ghi chú lâm sàng."""
     id: str
     name: str
     severity: str = "warning"  # warning | danger | info
     note: str = ""
 
 
-# Schema Pydantic trả về hồ sơ y tế cơ bản và chỉ số BMI bệnh nhân.
 class PatientMedicalRecordOut(BaseModel):
+    """Schema trả về toàn bộ hồ sơ bệnh án người cao tuổi gồm BMI, bệnh lý nền, dị ứng và bác sĩ phụ trách."""
     id: str
     name: str = ""
     birth_year: str = ""
@@ -41,8 +42,8 @@ class PatientMedicalRecordOut(BaseModel):
     has_face_enrolled: bool = False
 
 
-# Schema Pydantic tạo mới hồ sơ người cao tuổi và tiền sử bệnh.
 class ElderlyProfileCreate(BaseModel):
+    """Schema tạo mới hồ sơ người cao tuổi kèm năm sinh, thể trạng và liên hệ khẩn cấp."""
     full_name: str
     birth_year: Optional[int] = None
     gender: Optional[str] = "Nam"
@@ -54,8 +55,8 @@ class ElderlyProfileCreate(BaseModel):
     avatar_url: Optional[str] = None
 
 
-# Schema Pydantic trả về kết quả đăng ký khuôn mặt cho người cao tuổi.
 class FaceEnrollResponse(BaseModel):
+    """Schema phản hồi kết quả đăng ký vector khuôn mặt AI cho người cao tuổi."""
     success: bool
     message: str
     elderly_id: str
@@ -64,8 +65,8 @@ class FaceEnrollResponse(BaseModel):
     has_face_enrolled: bool = True
 
 
-# Schema Pydantic cập nhật thông tin thể chất và bệnh lý hồ sơ bệnh nhân.
 class PatientMedicalRecordUpdate(BaseModel):
+    """Schema cập nhật từng phần thông tin thể chất, bệnh lý nền, dị ứng và bác sĩ phụ trách."""
     name: Optional[str] = None
     birth_year: Optional[str] = None
     age: Optional[int] = None

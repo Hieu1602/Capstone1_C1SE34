@@ -1,4 +1,11 @@
-"""Proxy camera cố định; không nhận URL upstream/credential từ điện thoại."""
+"""
+TỔNG QUAN FILE: camera.py (backend/app/api/rest/endpoints/camera/camera.py)
+- Vai trò: Cổng Proxy bảo mật kết nối tới Camera IP / Edge Camera (luồng video trực tiếp, snapshot, điều khiển PTZ,
+  đàm thoại, cài đặt camera), hoàn toàn không nhận URL nguồn hoặc mật khẩu camera từ client điện thoại gửi lên.
+- Ai gọi: Ứng dụng di động (`apps/mobile`) và Web Admin (`apps/web`).
+- Luồng xử lý chính: Xác thực user thật (chặn token demo) -> kiểm tra quyền xem/quản lý camera trong căn nhà
+  (`access` / `viewer`) -> ánh xạ tới nguồn camera cấu hình sẵn trên backend -> chuyển tiếp yêu cầu an toàn.
+"""
 import asyncio
 import base64
 import logging
@@ -36,7 +43,11 @@ logger = logging.getLogger(__name__)
 
 
 def extra_sources():
-    """Đọc các nguồn do quản trị cấu hình; không nhận URL/credential từ app."""
+    """
+    Đọc danh sách nguồn camera bổ sung từ biến môi trường `CAMERA_EXTRA_SOURCES` (chỉ admin/server cấu hình).
+
+    Trả về: Dict ánh xạ `{camera_uuid: {url, username, password}}`; ném HTTP 503 nếu JSON cấu hình không hợp lệ.
+    """
     # Phân tích JSON biến môi trường nguồn camera bổ sung và báo HTTP 503 nếu sai cấu trúc hoặc thiếu thông tin
     try:
         sources = json.loads(os.getenv("CAMERA_EXTRA_SOURCES", "{}"))
@@ -54,15 +65,14 @@ def extra_sources():
 
 
 async def access(user: User, db: AsyncSession, manage: bool = False, camera_id: str | None = None):
-    """Kiểm tra quyền xem hoặc quản lý camera trong căn nhà.
+    """
+    Kiểm tra quyền xem hoặc điều khiển một camera thuộc hộ gia đình của người dùng.
 
-    Args:
-        user: Người dùng đã xác thực.
-        db: Phiên cơ sở dữ liệu của request.
-        manage: Có yêu cầu quyền quản lý thiết bị hay không.
-
-    Returns:
-        Cặp thiết bị và bảng quyền; ném HTTPException khi bị từ chối.
+    - user: Tài khoản đã xác thực.
+    - db: Phiên cơ sở dữ liệu hiện tại.
+    - manage: Đặt `True` nếu thao tác đòi hỏi quyền quản trị thiết bị (ví dụ cài đặt/khởi động lại).
+    - camera_id: ID camera mục tiêu (nếu `None` sẽ dùng `CAMERA_DEVICE_ID` mặc định hoặc camera của chủ sở hữu).
+    Trả về: Bộ `(device, permissions)`; ném HTTPException 403/404/503 nếu không có quyền hoặc chưa gắn nhà.
     """
     device = None
     default_cam_id = os.environ.get("CAMERA_DEVICE_ID", "")
@@ -122,16 +132,14 @@ async def access(user: User, db: AsyncSession, manage: bool = False, camera_id: 
 
 
 async def authenticated(token: str = Depends(oauth2_scheme), user: User = Depends(get_current_user)):
-    # Camera thật không chấp nhận token demo được hỗ trợ ở API cũ.
-    """Loại token demo khỏi các API camera thật.
-
-    Args:
-        token: JWT đăng nhập.
-        user: Người dùng đã xác thực.
-
-    Returns:
-        Người dùng đã đăng nhập hợp lệ.
     """
+    Dependency bắt buộc đăng nhập tài khoản thật cho API camera (chặn `fake-jwt-token-demo` cũ).
+
+    - token: JWT Bearer token từ header.
+    - user: Người dùng đã xác thực qua `get_current_user`.
+    Trả về: Đối tượng `User` hợp lệ.
+    """
+    # Camera thật không chấp nhận token demo được hỗ trợ ở API cũ.
     # Chặn token demo cũ bằng HTTP 401 để ép người dùng đăng nhập thật khi truy cập API camera
     if token == "fake-jwt-token-demo":
         raise HTTPException(401, "Hãy đăng nhập để xem camera thật")
@@ -139,21 +147,26 @@ async def authenticated(token: str = Depends(oauth2_scheme), user: User = Depend
 
 
 async def viewer(user: User = Depends(authenticated), db: AsyncSession = Depends(get_db), camera_id: str | None = Query(default=None)):
-    """Gom người dùng và quyền xem cho dependency của endpoint.
+    """
+    Dependency tổng hợp cho phép kiểm tra nhanh quyền xem camera theo tham số truy vấn `camera_id`.
 
-    Args:
-        user: Người dùng đã xác thực.
-        db: Phiên cơ sở dữ liệu của request.
-
-    Returns:
-        Người dùng cùng thiết bị và quyền.
+    - user: Người dùng đã xác thực qua `authenticated`.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    - camera_id: Mã camera cần truy cập (tùy chọn).
+    Trả về: Bộ `(user, (device, permissions))`.
     """
     return user, await access(user, db, camera_id=camera_id)
 
 
 @router.get("/sources")
 async def sources(user: User = Depends(authenticated), db: AsyncSession = Depends(get_db)):
-    """Chỉ liệt kê camera đã cấu hình nguồn và người dùng có quyền xem."""
+    """
+    Liệt kê các camera đã cấu hình nguồn mà người dùng hiện tại có quyền xem (từ DB và biến môi trường).
+
+    - user: Người dùng đã đăng nhập hợp lệ.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Danh sách các dict `{"id": ..., "name": ...}` không trùng lặp.
+    """
     from sqlalchemy import select
     available = []
     seen_ids = set()
@@ -189,10 +202,10 @@ async def sources(user: User = Depends(authenticated), db: AsyncSession = Depend
 
 
 def configured_id():
-    """Đọc và kiểm tra UUID camera cấu hình trên backend.
+    """
+    Đọc và chuyển đổi biến môi trường `CAMERA_DEVICE_ID` mặc định của backend thành `UUID`.
 
-    Returns:
-        UUID camera; báo 503 nếu cấu hình sai.
+    Trả về: Đối tượng `UUID`; ném HTTP 503 nếu biến môi trường chưa cấu hình hoặc sai định dạng UUID.
     """
     # Chuyển đổi mã camera mặc định sang UUID và báo HTTP 503 nếu cấu hình sai định dạng
     try:

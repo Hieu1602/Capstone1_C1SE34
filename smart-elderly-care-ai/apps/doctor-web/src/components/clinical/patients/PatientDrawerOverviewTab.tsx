@@ -1,4 +1,9 @@
-// Tab tổng quan hồ sơ bệnh nhân hiển thị nhóm máu, BMI, dị ứng thuốc thực phẩm, dinh dưỡng và ghi chú.
+/**
+ * TỔNG QUAN FILE: PatientDrawerOverviewTab.tsx (doctor-web/components/clinical/patients)
+ * - Vai trò: Hiển thị nội dung tab Hồ sơ tổng quan bên trong ngăn kéo bệnh nhân (nhóm máu, BMI, huyết áp nền, dị ứng thuốc/thực phẩm, dinh dưỡng và ghi chú bác sĩ).
+ * - Nơi sử dụng: Render bởi `PatientDetailDrawer.tsx` khi tab đang chọn là `'RECORD'`.
+ * - Luồng dữ liệu: Nhận `patientDetail`, `activeBloodType`, `activeBmi` -> tách chuỗi thành các tag bằng `splitTags` -> render thẻ chỉ số + nút mở `MedicalRecordModal` qua `onOpenRecordModal`.
+ */
 import React from 'react';
 import {
   Droplet,
@@ -15,10 +20,15 @@ import {
 } from 'lucide-react';
 import { DoctorPatientDetail } from '../../../types';
 
+/** Props đầu vào cho tab Tổng quan bệnh án bên trong ngăn kéo bệnh nhân. */
 interface PatientDrawerOverviewTabProps {
+  /** Hồ sơ chi tiết bệnh nhân chứa dị ứng, dinh dưỡng, bệnh nền và ghi chú bác sĩ. */
   patientDetail: DoctorPatientDetail;
+  /** Nhóm máu hiện tại (đã hợp nhất fallback từ card). */
   activeBloodType: string;
+  /** Chỉ số BMI đã định dạng chuỗi. */
   activeBmi: string;
+  /** Callback mở modal chỉnh sửa hồ sơ bệnh án (`MedicalRecordModal`). */
   onOpenRecordModal: () => void;
 }
 
@@ -43,7 +53,9 @@ interface TagCardProps {
   emptyText: string;
 }
 
-// Thẻ hiển thị nhóm thông tin dạng thẻ nhãn cùng biểu tượng và thông báo khi trống.
+/**
+ * Component thẻ hiển thị danh sách thông tin dạng chip/tag (bệnh nền, dị ứng, chế độ ăn) kèm tiêu đề và thông báo khi trống.
+ */
 const TagInfoCard: React.FC<TagCardProps> = ({
   icon: Icon,
   iconWrapClass,
@@ -81,7 +93,11 @@ const TagInfoCard: React.FC<TagCardProps> = ({
   </div>
 );
 
-// Hàm tách chuỗi đầu vào theo biểu thức chính quy thành mảng nhãn đã làm sạch.
+/**
+ * Tách chuỗi dữ liệu y khoa (dấu phẩy, chấm phẩy...) theo biểu thức chính quy thành mảng tag đã cắt khoảng trắng.
+ * @param raw Chuỗi văn bản thô từ hồ sơ bệnh án.
+ * @param pattern Biểu thức chính quy dùng làm dấu phân tách.
+ */
 function splitTags(raw: string | undefined, pattern: RegExp): string[] {
   if (!raw) return [];
   return raw
@@ -90,7 +106,9 @@ function splitTags(raw: string | undefined, pattern: RegExp): string[] {
     .filter(Boolean);
 }
 
-// Tab tổng quan bệnh án hiển thị các chỉ số sinh hiệu cơ bản và thẻ thông tin.
+/**
+ * Tab Tổng quan hồ sơ bệnh án trong ngăn kéo bệnh nhân, trình bày chỉ số nền tảng, thẻ dị ứng/dinh dưỡng và nút cập nhật bệnh án.
+ */
 export const PatientDrawerOverviewTab: React.FC<PatientDrawerOverviewTabProps> = ({
   patientDetail,
   activeBloodType,
