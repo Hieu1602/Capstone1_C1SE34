@@ -1,3 +1,27 @@
+/**
+ * TỔNG QUAN FILE:
+ * - Vai trò: Bộ kiểm thử tổng hợp E2E + Live API + Kiểm thử trắng (Python) của Ngô Lê Vĩnh (Phần 2), bao phủ 3 module:
+ *   + FC05 (TC-FC05-01 .. TC-FC05-16): Quản lý hộ gia đình (Household) và thành viên: tạo/sửa tên nhà, mời qua SĐT,
+ *     chặn SĐT sai định dạng/chưa đăng ký/tự mời bản thân/mời trùng, chống bấm đúp (double-tap), chấp nhận/từ chối
+ *     lời mời, phân quyền Chủ hộ vs Người chăm sóc (RBAC), xóa thành viên thu hồi quyền và cô lập chéo giữa 2 nhà.
+ *   + FC12 (TC-FC12-01 .. TC-FC12-12): Các phương thức mời thành viên (tài khoản SĐT, chia sẻ modal mã mời CARE-XXXX,
+ *     sao chép liên kết vào clipboard, tham gia nhà bằng mã /houses/join), chặn khi chưa đăng nhập, từ chối mã sai/đã
+ *     là thành viên, thành viên tự rời nhà và nghiệm thu toàn bộ vòng đời lời mời.
+ *   + NFC07 (TC-NFC07-01 .. TC-NFC07-07): Kiểm tra mã nguồn tính năng còi báo động khẩn cấp ghi đè chế độ Im lặng /
+ *     Không làm phiền (DND) / Âm lượng 0 trong ứng dụng Mobile (notificationService.ts) và đánh dấu Pending do cần kiểm
+ *     chứng trên điện thoại Android/iOS vật lý.
+ * - Ai gọi / Nơi sử dụng: Chạy qua Playwright Test Runner (npx playwright test vinh-fc05-fc12-nfc07.spec.ts).
+ *   Tương tác trên Expo Web (localhost:8081), gọi Live EC2 API, chạy Python (py -3.14) kết nối PostgreSQL RDS để
+ *   seed/dọn dữ liệu hộ gia đình thử nghiệm và đọc mã nguồn Mobile App; xuất kết quả ra screenshots/vinh/vinh-part2-results.json/.md.
+ * - Luồng kiểm thử / Kịch bản xác minh:
+ *   1. beforeAll / afterAll: Seed 5 tài khoản (Owner A, Invitee, Member B, Owner B, Joinee), 2 căn nhà và 2 hồ sơ
+ *      người cao tuổi trên PostgreSQL RDS, sau đó dọn dẹp sạch khi hoàn tất.
+ *   2. Test 1 (FC05 & FC12 UI): Đăng nhập Owner A, kiểm tra chi tiết nhà, sửa tên nhà rỗng, sao chép liên kết, mở modal
+ *      Chia sẻ mã CARE-XXXX, mời SĐT sai định dạng/chưa đăng ký/tự mời chính mình, và double-tap mời Invitee.
+ *   3. Test 2 (FC05 & FC12 API + RBAC): Lấy token 5 tài khoản, kiểm tra chấp nhận/từ chối lời mời, phân quyền Caregiver
+ *      bị HTTP 403 khi mời/sửa nhà nhưng xem được bệnh nhân, cô lập chéo giữa Nhà A và Nhà B, tham gia bằng mã mời, và xóa/rời nhà.
+ *   4. Test 3 (NFC07): Kiểm tra code báo động khẩn cấp trong notificationService.ts và ghi nhận 7 test case Pending cho thiết bị thật.
+ */
 // Bộ kiểm thử Playwright và API cho quản lý hộ gia đình, lời mời thành viên, phân quyền RBAC và cảnh báo còi NFC07.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,12 +36,18 @@ import { test, expect, Page, TestInfo } from '@playwright/test';
  * - NFC07: Audio Priority Siren Override (TC-NFC07-01 .. TC-NFC07-07)
  */
 
+// Thư mục chứa file test E2E hiện tại (apps/web/e2e)
 const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
+// Thư mục gốc của dự án smart-elderly-care-ai
 const REPO_ROOT = path.resolve(E2E_DIR, '..', '..', '..');
+// Thư mục mã nguồn FastAPI backend (dùng chạy Python seed DB và test logic RBAC/IDOR nội bộ)
 const BACKEND_DIR = path.join(REPO_ROOT, 'backend');
+// URL ứng dụng di động trên nền Web (Expo Web)
 const MOBILE_WEB_URL = process.env.SECA_MOBILE_WEB_URL || 'http://localhost:8081';
+// URL gốc của Live Backend API trên EC2
 const API_BASE = process.env.SECA_API_BASE || 'http://16.178.128.42:8000/api/v1';
 
+// Bộ 5 tài khoản thử nghiệm giả lập đầy đủ các vai trò trong kịch bản nhiều hộ gia đình (cả định dạng nội địa và E.164)
 const OWNER_A_LOCAL = '0999912011';
 const OWNER_A_E164 = '+84999912011';
 const INVITEE_LOCAL = '0999912012';
@@ -27,12 +57,15 @@ const MEMBER_B_E164 = '+84999912013';
 const OWNER_B_LOCAL = '0999912014';
 const OWNER_B_E164 = '+84999912014';
 const JOINEE_E164 = '+84999912015';
+// Mật khẩu dùng chung cho tất cả 5 tài khoản thử nghiệm trên
 const TEST_PASS = 'Seca@2026';
 
+// Thư mục lưu ảnh chụp và đường dẫn file JSON/Markdown tổng hợp kết quả Phần 2
 const SHOT_DIR = path.join(E2E_DIR, 'screenshots', 'vinh');
 const RESULTS_JSON = path.join(SHOT_DIR, 'vinh-part2-results.json');
 const RESULTS_MD = path.join(SHOT_DIR, 'vinh-part2-results.md');
 
+// Kiểu dữ liệu của một dòng kết quả trong báo cáo Phần 2 (hỗ trợ cả trạng thái Pending cho ca cần thiết bị thật)
 type Row = {
   module: string;
   tcId: string;
@@ -93,11 +126,13 @@ function runPy(script: string): string {
   }).trim();
 }
 
+// Biến lưu UUID của hai căn nhà mẫu (Nhà của Vĩnh A và Nhà của Vĩnh B) sau khi hàm seedHouseholdActors chạy xong
 let houseAId = '';
 let houseBId = '';
 
 // Khởi tạo dữ liệu người dùng, căn nhà và hồ sơ người cao tuổi mẫu.
 function seedHouseholdActors() {
+  // Xóa dữ liệu cũ của nhóm SĐT test rồi tạo mới đồng bộ 5 users, 2 houses và 2 elderly_profiles trên PostgreSQL RDS
   const out = runPy(`
 import asyncio, asyncpg, uuid, json
 from app.core.security import hash_password
@@ -204,10 +239,12 @@ async function loginUI(page: Page, localPhone: string, pwd: string) {
 
 // Khởi tạo các tài khoản chủ hộ, thành viên và hai căn nhà mẫu trước khi chạy bộ test FC05, FC12, NFC07.
 test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
+  // Trước khi chạy suite: seed dữ liệu mẫu vào RDS và lưu lại ID của 2 căn nhà
   test.beforeAll(() => {
     seedHouseholdActors();
   });
 
+  // Sau khi chạy xong suite: xóa sạch toàn bộ dữ liệu thử nghiệm trên RDS
   test.afterAll(() => {
     cleanupHouseholdActors();
   });
@@ -216,16 +253,20 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
   // FC05 & FC12: HOUSEHOLD MANAGEMENT & INVITATIONS (Playwright UI + Live API)
   // =========================================================================
 
+  // Kiểm thử giao diện quản lý hộ gia đình của Chủ hộ (TC-FC05-01..07, 14 & TC-FC12-01..03): xem chi tiết nhà, sửa tên, mời qua SĐT, chia sẻ & sao chép link
   test('TC-FC05-01..07, 14 & TC-FC12-01..03: Owner Household UI, Invite by Phone, Share & Copy Link', async ({ page, context }, testInfo) => {
+    // Cấp quyền đọc/ghi clipboard cho ngữ cảnh trình duyệt để kiểm chứng nút "Sao chép liên kết"
     await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
     await loginUI(page, OWNER_A_LOCAL, TEST_PASS);
 
     // Open HouseDetail screen
+    // Mở màn hình Chi tiết hộ gia đình (HouseDetail) từ thẻ nhà trên Dashboard
     await page.getByText(/Nhà của Vĩnh A|Nhà của tôi/i).first().click();
     await page.getByText('Thành viên gia đình & Bác sĩ').waitFor({ timeout: 15_000 });
     await saveShot(page, testInfo, 'tc-fc05-01-house-detail.png');
 
     // TC-FC05-01 & 02: Household creation / name update check
+    // Kiểm tra khả năng tạo nhà mới và thử xóa trống tên nhà trong modal chỉnh sửa để xem app có chặn tên rỗng không
     const hasCreateHouseBtn = await page.getByText(/Tạo nhà mới|Tạo hộ gia đình/i).isVisible().catch(() => false);
     // Check edit house name empty vs valid
     await page.getByText(/Chưa có địa chỉ|Nguyễn Văn Linh/i).first().click();
@@ -292,6 +333,7 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
     await saveShot(page, testInfo, 'tc-fc12-invite-methods.png');
 
     // TC-FC12-03: Copy Link action
+    // Bấm nút "Sao chép liên kết", kiểm tra huy hiệu xác nhận đã chép hiển thị và đọc lại nội dung clipboard của trình duyệt
     await page.getByText('Sao chép liên kết', { exact: true }).click();
     await page.waitForTimeout(300);
     const copiedBadge = await page.getByText(/Đã chép|Đã sao chép/i).first().isVisible().catch(() => false);
@@ -311,6 +353,7 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
     });
 
     // TC-FC12-02: Share modal / Share sheet
+    // Bấm "Chia sẻ" để mở hộp thoại HouseShareModal và xác minh mã mời tạm thời dạng CARE-XXXX xuất hiện
     await page.getByText('Chia sẻ', { exact: true }).click();
     await page.waitForTimeout(500);
     const shareModalShown = await page.getByText(/Mã mời|CARE-/i).first().isVisible().catch(() => false);
@@ -337,6 +380,7 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
     }
 
     // Re-ensure HouseInviteScreen is active, open "Tài khoản"
+    // Đảm bảo vẫn đang ở màn hình Mời thành viên (nếu bị thoát thì điều hướng lại), rồi mở tab/modal mời theo "Tài khoản"
     if (!(await page.getByText('Tài khoản', { exact: true }).isVisible().catch(() => false))) {
       await page.goto(MOBILE_WEB_URL, { waitUntil: 'domcontentloaded' });
       await page.getByText(/Nhà của Vĩnh A|Nhà của tôi/i).first().click();
@@ -430,6 +474,7 @@ test.describe('Ngô Lê Vĩnh — FC05, FC12, NFC07', () => {
     page.off('request', onReq6);
     await clearAlertIfVisible();
 
+    // Gọi trực tiếp crud_house.add_member trong Python bằng mock để xác minh tầng backend cũng chặn lỗi tự mời bản thân với HTTP 400
     const backendSelfOut = runPy(`
 import asyncio, uuid
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -467,6 +512,7 @@ asyncio.run(check())
     });
 
     // TC-FC05-03 & TC-FC12-01 & TC-FC05-14: Invite registered user by phone (+ double tap check)
+    // Nhập SĐT thành viên hợp lệ rồi bấm liên tiếp 2 lần nhanh vào nút "Thêm thành viên" để kiểm chứng chỉ gửi đúng 1 API POST (chống double-tap)
     await ensureInviteInput();
     await invitePhoneInput.fill(INVITEE_LOCAL);
     let inviteHits = 0;
@@ -517,6 +563,7 @@ asyncio.run(check())
   // Kiểm thử chấp nhận/từ chối lời mời, phân quyền chủ hộ với người chăm sóc, cô lập dữ liệu chéo nhà và mã mời.
   test('TC-FC05-07..13, 15..16 & TC-FC12-04..12: Accept, Decline, RBAC, Isolation, Invite Codes & Remove/Leave', async ({ request }) => {
     // Obtain live tokens for Owner A, Invitee, Member B, Owner B, Joinee
+    // Helper nội bộ gọi API đăng nhập lấy access_token thật trên EC2 cho cả 5 tài khoản thử nghiệm
     const tok = async (ph: string) => {
       const r = await request.post(`${API_BASE}/auth/login`, { form: { username: ph, password: TEST_PASS } });
       return (await r.json()).access_token as string;
@@ -528,6 +575,7 @@ asyncio.run(check())
     const tokJoinee = await tok(JOINEE_E164);
 
     // Invitee lists pending invitations and accepts (FC05-08 & FC12-04 & FC12-05 auth flow)
+    // Invitee kiểm tra danh sách lời mời đang chờ; nếu bước UI trước đó chưa tạo được lời mời thì API tự bổ sung để test tiếp việc chấp nhận (accept)
     const invListRes = await request.get(`${API_BASE}/houses/my-invitations`, { headers: { Authorization: `Bearer ${tokInvitee}` } });
     let invList = await invListRes.json();
     let pendingRow = Array.isArray(invList) ? invList.find((x: any) => x.house_id === houseAId) : null;
@@ -599,6 +647,8 @@ asyncio.run(check())
     });
 
     // TC-FC05-10, 11, 12, 15 & TC-FC12-08: Caregiver RBAC + viewing elderly data
+    // Thử dùng token của Caregiver (Invitee đã vào Nhà A) gọi các API đặc quyền Chủ hộ (mời người, sửa tên nhà),
+    // kiểm tra tự rời nhà và kiểm tra quyền xem dữ liệu người cao tuổi (/patients)
     const cgInviteAttempt = await request.post(`${API_BASE}/houses/${houseAId}/members`, {
       headers: { Authorization: `Bearer ${tokInvitee}` },
       data: { phone_number: MEMBER_B_E164, full_name: 'X', role_in_house: 'MEMBER' },
@@ -665,12 +715,14 @@ asyncio.run(check())
     });
 
     // TC-FC05-16 & TC-FC12-09: Cross-household isolation (Invitee A -> House B)
+    // Dùng token thành viên thuộc Nhà A thử truy cập danh sách thành viên của Nhà B trên cả Live EC2 và hàm list_house_members cục bộ
     const crossHouseB = await request.get(`${API_BASE}/houses/${houseBId}/members`, {
       headers: { Authorization: `Bearer ${tokInvitee}` },
     });
     const crossHouseMsg = await crossHouseB.text();
 
     // Verify patched local houses.py white-box path (without opening extra RDS pool)
+    // Kiểm thử hộp trắng hàm list_house_members bằng unittest.mock để xác minh logic kiểm tra quyền truy cập nhà trên bản local đã chặn HTTP 403/404
     const localIsoOut = runPy(`
 import asyncio, uuid
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -722,6 +774,7 @@ asyncio.run(run())
     });
 
     // FC12-04..07, 10..12: Invite code join, invalid/expired/used, already member, leave & remove
+    // Lấy mã mời hợp lệ của Nhà A, sau đó kiểm thử gia nhập bằng mã đúng (Joinee), mã sai (CARE-0000-INVALID) và dùng mã khi đã là thành viên (Owner A)
     const codeRes = await request.get(`${API_BASE}/houses/${houseAId}/invite-code`, {
       headers: { Authorization: `Bearer ${tokOwnerA}` },
     });
@@ -794,10 +847,12 @@ asyncio.run(run())
     });
 
     // TC-FC05-13 & TC-FC12-10: Owner removes Caregiver & access revoked immediately
+    // Chủ hộ xóa thành viên Invitee khỏi Nhà A rồi gọi ngay GET /patients bằng token của Invitee để xác minh quyền truy cập bị thu hồi tức thì
     const listBeforeRem = await (await request.get(`${API_BASE}/houses/${houseAId}/members`, { headers: { Authorization: `Bearer ${tokOwnerA}` } })).json();
     const targetInviteeMember = listBeforeRem.find((m: any) => m.phone_number === INVITEE_E164);
     let remStatus = 0;
     let revokedStatus = 0;
+    // Chờ phản hồi xóa thành viên khỏi nhà A, sau đó gọi ngay GET /patients bằng token của thành viên vừa bị xóa để kiểm tra thu hồi quyền
     if (targetInviteeMember) {
       const remRes = await request.delete(`${API_BASE}/houses/${houseAId}/members/${targetInviteeMember.id}`, {
         headers: { Authorization: `Bearer ${tokOwnerA}` },
@@ -844,12 +899,15 @@ asyncio.run(run())
   // =========================================================================
   // NFC07: AUDIO PRIORITY SIREN OVERRIDE (7 TCs — Physical Android/iOS required)
   // =========================================================================
+  // Kiểm thử TC-NFC07-01..07: Kiểm tra mã nguồn tính năng phát còi báo động khẩn cấp trên Mobile và ghi nhận trạng thái Pending do cần điện thoại vật lý để test phần cứng âm thanh
   test('TC-NFC07-01..07: Audio Priority Siren Override (Hardware Verification Status)', async () => {
+    // Đọc file dịch vụ thông báo của ứng dụng di động để xác minh hàm triggerEmergencyNotification và NativeNotificationModule đã được tích hợp
     const notifSrc = fs.readFileSync(
       path.join(REPO_ROOT, 'apps', 'mobile', 'src', 'services', 'notificationService.ts'),
       'utf8',
     );
     const hasAlarmCode = notifSrc.includes('triggerEmergencyNotification') && notifSrc.includes('NativeNotificationModule');
+    // Danh sách 7 kịch bản còi khẩn cấp trên thiết bị thật (Im lặng, Không làm phiền, Âm lượng 0, Màn hình khóa, Tai nghe/Bluetooth, Tắt còi khi xác nhận, Android/iOS thực tế)
     const items: Array<[string, string, string]> = [
       ['TC-NFC07-01', 'Verify the siren overrides the silent mode', 'Silent mode'],
       ['TC-NFC07-02', 'Verify the siren overrides Do Not Disturb', 'DND on'],
@@ -871,6 +929,7 @@ asyncio.run(run())
         comments: 'Requires physical Android 13/14 and iOS 17/18 APK/IPA builds.',
       });
     }
+    // Khẳng định mã nguồn xử lý còi báo động khẩn cấp đã có mặt sẵn sàng cho bước test trên thiết bị thật
     expect(hasAlarmCode).toBe(true);
   });
 });

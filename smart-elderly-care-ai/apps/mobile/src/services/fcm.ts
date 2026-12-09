@@ -1,3 +1,14 @@
+/**
+ * TỔNG QUAN FILE: Dịch vụ quản lý Firebase Cloud Messaging (FCM) cho thông báo đẩy trên thiết bị di động.
+ * - Vai trò: Xin quyền push notification, đăng ký & làm mới FCM token lên backend, đồng bộ token sau đăng nhập,
+ *   lắng nghe thông báo ở foreground/background/quit state và kích hoạt báo động khi có sự cố nghiêm trọng.
+ * - Ai gọi / Nơi sử dụng: `App.tsx` gọi `fcmService.initialize()` khi khởi động và `fcmService.syncTokenOnLogin()`
+ *   sau khi người dùng đăng nhập thành công.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. Tự nhận diện môi trường Expo Go / Web / thiếu native `RNFBAppModule` để bỏ qua an toàn thay vì crash.
+ *   2. Khi nhận tin nhắn ở foreground: cập nhật ngưỡng sinh hiệu nếu là `DEVICE_CONFIG_UPDATED`, bắn thông báo
+ *      ra drawer qua `notificationService`, và nếu là cảnh báo khẩn cấp thì rung + hiện hộp thoại tắt chuông.
+ */
 // fcm.ts
 // Firebase Cloud Messaging – xử lý push notification khẩn cấp
 // Hiển thị trực tiếp lên thanh thông báo hệ thống (Notification Drawer) và còi hú ghi đè chế độ im lặng trên Android / iOS
@@ -10,9 +21,10 @@ import { notificationService } from './notificationService';
 import { usersApi } from './api';
 import { useHealthStore } from '../store/useHealthStore';
 
+/** Phân cấp mức độ nghiêm trọng của thông báo đẩy nhận từ FCM. */
 type AlertLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
-// Kiểm tra môi trường Expo Go hoặc thiếu Native Module Firebase
+// Kiểm tra môi trường Expo Go hoặc thiếu Native Module Firebase để chỉ kích hoạt FCM trên bản build native thực
 const hasNativeFirebase = Boolean(NativeModules && NativeModules.RNFBAppModule);
 const isExpoGo =
   Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
@@ -31,12 +43,14 @@ if (Platform.OS !== 'web' && hasNativeFirebase && !isExpoGo) {
 
 // Lớp khởi tạo và xử lý thông báo đẩy Firebase Cloud Messaging trên thiết bị.
 class FCMService {
+  // Hàm hủy đăng ký listener `onMessage` khi dọn dẹp service
   private unsubscribeForeground: (() => void) | null = null;
 
   // ------------------------------------------------------------------
-  // Initialization
+  // Initialization - Khởi tạo toàn bộ luồng FCM khi mở ứng dụng
   // ------------------------------------------------------------------
 
+  /** Khởi tạo FCM: xin quyền, đăng ký token và gắn listener ở các trạng thái app. */
   async initialize(): Promise<void> {
     if (Platform.OS === 'web' || !messaging || isExpoGo || !hasNativeFirebase) {
       console.log('[FCM] Running in Expo Go, on web, or without native Firebase module. Skipping FCM initialization.');
@@ -55,9 +69,10 @@ class FCMService {
   }
 
   // ------------------------------------------------------------------
-  // Permission
+  // Permission - Xin quyền thông báo hệ thống (bao gồm criticalAlert trên iOS)
   // ------------------------------------------------------------------
 
+  /** Yêu cầu người dùng cấp quyền nhận thông báo đẩy và cảnh báo khẩn cấp vượt im lặng. */
   private async _requestPermission(): Promise<void> {
     if (!messaging) return;
     // Xin quyền thông báo đẩy FCM kèm criticalAlert trên iOS và ghi nhận nếu bị từ chối hoặc lỗi
@@ -85,9 +100,10 @@ class FCMService {
   }
 
   // ------------------------------------------------------------------
-  // Token Registration & Sync
+  // Token Registration & Sync - Lấy và lắng nghe làm mới FCM token
   // ------------------------------------------------------------------
 
+  /** Lấy token FCM hiện tại của thiết bị, lưu lên server và đăng ký callback `onTokenRefresh`. */
   private async _registerToken(): Promise<void> {
     if (!messaging) return;
     // Lấy FCM token thiết bị, đồng bộ lên backend và đăng ký lắng nghe khi token được làm mới
@@ -147,6 +163,7 @@ class FCMService {
   // Foreground Handler (App đang mở)
   // ------------------------------------------------------------------
 
+  /** Lắng nghe sự kiện FCM khi ứng dụng đang mở trên màn hình để cập nhật dữ liệu và phát báo động. */
   private _setupForegroundHandler(): void {
     if (!messaging) return;
     // Đăng ký lắng nghe thông báo FCM khi app đang mở để phân loại mức cảnh báo và xử lý ngoại lệ
@@ -203,6 +220,7 @@ class FCMService {
   // Kích hoạt kiểu rung thiết bị tương ứng theo mức độ nghiêm trọng của cảnh báo.
   private _triggerVibrationPattern(level: AlertLevel): void {
     if (Platform.OS === 'web') return;
+    // CRITICAL rung nhịp dài dồn dập lặp liên tục; mức HIGH dùng nhịp ngắn hơn cho đến khi tắt chuông
     if (level === 'CRITICAL') {
       Vibration.vibrate([0, 1000, 400, 1000, 400, 1000, 800], true);
     } else {
@@ -211,9 +229,10 @@ class FCMService {
   }
 
   // ------------------------------------------------------------------
-  // Background / Quit State Handler
+  // Background / Quit State Handler - Xử lý thông báo khi app chạy nền
   // ------------------------------------------------------------------
 
+  /** Đăng ký callback xử lý thông báo đẩy khi app đang ở chế độ nền hoặc đã bị tắt. */
   private _setupBackgroundHandler(): void {
     if (!messaging) return;
     // Đăng ký handler xử lý thông báo FCM khi ứng dụng chạy nền hoặc đã đóng, bắt lỗi khởi tạo nếu có
@@ -255,9 +274,10 @@ class FCMService {
   }
 
   // ------------------------------------------------------------------
-  // Cleanup
+  // Cleanup - Gỡ bỏ listener foreground
   // ------------------------------------------------------------------
 
+  /** Hủy đăng ký lắng nghe thông báo FCM ở foreground khi không còn sử dụng. */
   cleanup(): void {
     if (this.unsubscribeForeground) {
       this.unsubscribeForeground();
@@ -265,4 +285,5 @@ class FCMService {
   }
 }
 
+// Singleton service FCM dùng chung trong toàn ứng dụng
 export const fcmService = new FCMService();

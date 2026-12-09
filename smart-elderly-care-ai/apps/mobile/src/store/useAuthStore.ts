@@ -1,3 +1,35 @@
+/**
+ * ============================================================================
+ * TỆP: useAuthStore.ts
+ * TỔNG QUAN FILE:
+ * - Vai trò: Store Zustand lưu trữ bền vững (persisted qua AsyncStorage) quản lý
+ *   phiên đăng nhập JWT (`accessToken`, `refreshToken`), hồ sơ người dùng,
+ *   vai trò hiển thị (`CAREGIVER` / `DOCTOR`), thông tin ngôi nhà (`household_id`,
+ *   `has_house`, `assigned_house`) và phân quyền chi tiết (`HousePermissions`).
+ * - Ai gọi / Nơi sử dụng:
+ *   + `App.tsx` & `navigation/AppNavigator.tsx`: Theo dõi `accessToken`, `viewRole`,
+ *     `isHydrated` để chuyển luồng Auth / Người nhà / Bác sĩ.
+ *   + `services/api.ts`: Đọc `accessToken` gắn Authorization header, gọi `setTokens()`
+ *     khi làm mới token, gọi `logout()` khi refresh token hết hạn.
+ *   + `services/websocket.ts`, `services/notificationService.ts`, `services/emergency.ts`:
+ *     Kiểm tra `userId`, `viewRole`, `role`, `accessToken`, cập nhật `setProfile`/`setAvatar`.
+ *   + Các màn hình `features/auth/*`, `features/devices/*`, `features/health/*`,
+ *     `features/house/*`, `features/doctor/*`, `features/alerts/*`: Đọc quyền và thông tin user.
+ *   + `store/useVitalStore.ts` & `store/index.ts`: Re-export `useAuthStore` và `AuthStoreState`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. Lưu song song cả field camelCase và snake_case để tương thích mọi màn hình cũ/mới.
+ *   2. `login()`: Nếu đổi sang tài khoản khác (`userId` mới) -> xóa sạch cache các domain
+ *      store (`useDeviceStore`, `usePatientStore`, `useHealthStore`, `useAlertStore`),
+ *      tính quyền ban đầu, đồng bộ thông tin nhà vào `useDeviceStore` và bật Foreground Service.
+ *   3. `fetchMyPermissions()`: Gọi API lấy quyền trong nhà; chỉ xóa dữ liệu nhà khi server
+ *      trả HTTP 404 hoặc `NONE`/`NEW_USER` (lỗi mạng vẫn giữ nguyên cache để chống nhấp nháy).
+ *   4. `logout()`: Gọi API đăng xuất -> reset toàn bộ store -> dừng còi/service nền ->
+ *      xóa các khóa `AsyncStorage` -> đặt toàn bộ thông tin user về `null`.
+ *   5. `safeStorage` + `persistOptions`: Lưu JSON an toàn (lọc bỏ avatar base64 > 5000 ký tự
+ *      tránh tràn quota AsyncStorage) và migrate dọn bỏ token giả `'fake-*'`.
+ * ============================================================================
+ */
+
 // useAuthStore.ts
 // Zustand store cho Authentication & User Profile (persisted)
 
@@ -5,16 +37,29 @@ import { create, StateCreator } from 'zustand';
 import { persist, createJSONStorage, PersistOptions } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+/**
+ * Bộ quyền chi tiết của thành viên trong một căn nhà (Household Permissions).
+ */
 export interface HousePermissions {
+  /** Quyền xem chỉ số sinh hiệu và lịch sử sức khỏe người cao tuổi. */
   can_view_health: boolean;
+  /** Quyền xem luồng camera trực tiếp và video bằng chứng. */
   can_view_camera: boolean;
+  /** Quyền xác nhận xử lý sự cố khẩn cấp và gọi hỗ trợ. */
   can_handle_emergency: boolean;
+  /** Quyền thêm, sửa, xóa camera, vòng đeo tay và nhóm thiết bị IoT. */
   can_manage_devices: boolean;
+  /** Quyền chỉnh sửa hồ sơ bệnh án, đơn thuốc hoặc hồ sơ người cao tuổi. */
   can_manage_records: boolean;
+  /** Vai trò cụ thể trong nhà: `'OWNER'`, `'MEMBER'`, `'DOCTOR'`, hoặc `'NEW_USER'`. */
   role_in_house: string;
+  /** Cờ xác định người dùng hiện tại có phải chủ nhà (Owner) hay không. */
   is_owner: boolean;
 }
 
+/**
+ * Selector kiểm tra người dùng hiện tại có phải chủ nhà (`owner`) hoặc quản trị viên (`admin`) hay không.
+ */
 // Selector kiểm tra người dùng hiện tại có phải chủ nhà hoặc admin
 export const selectIsOwner = (state: { userRole?: string | null; role?: string | null; permissions?: HousePermissions | null }): boolean => {
   return Boolean(
@@ -27,36 +72,66 @@ export const selectIsOwner = (state: { userRole?: string | null; role?: string |
   );
 };
 
+/**
+ * Selector kiểm tra người dùng hiện tại có được phép xem Camera AI hay không.
+ * Chủ nhà/Admin luôn trả về `true`; thành viên khác kiểm tra `permissions.can_view_camera`.
+ */
 // Selector kiểm tra người dùng hiện tại có quyền xem camera không
 export const selectCanViewCamera = (state: { userRole?: string | null; role?: string | null; permissions?: HousePermissions | null }): boolean => {
   if (selectIsOwner(state)) return true;
   return Boolean(state.permissions?.can_view_camera);
 };
 
+/**
+ * Định nghĩa toàn bộ State và Actions lưu trong `useAuthStore`.
+ */
 export interface AuthStoreState {
+  /** JWT Access Token dùng cho header `Authorization: Bearer ...` của mọi API. */
   accessToken: string | null;
+  /** JWT Refresh Token dùng để xin cấp lại `accessToken` khi hết hạn. */
   refreshToken: string | null;
+  /** ID người dùng dạng chuỗi (camelCase, dùng rộng rãi ở UI và WebSocket). */
   userId: string | null;
+  /** ID người dùng dạng số hoặc chuỗi (snake_case tương thích phản hồi API backend). */
   user_id: number | string | null;
+  /** Số điện thoại đăng nhập (camelCase). */
   userPhone: string | null;
+  /** Số điện thoại đăng nhập (snake_case). */
   phone_number: string | null;
+  /** Họ tên đầy đủ của người dùng (camelCase). */
   userName: string | null;
+  /** Họ tên đầy đủ của người dùng (snake_case). */
   full_name: string | null;
+  /** Vai trò đã chuẩn hóa phía client (`'user' | 'doctor' | 'admin' | 'owner' | 'member'`). */
   userRole: 'user' | 'doctor' | 'admin' | string | null;
+  /** Vai trò gốc trả về từ backend. */
   role: string | null;
+  /** Đường dẫn hoặc URL ảnh đại diện (camelCase). */
   avatarUrl: string | null;
+  /** Đường dẫn hoặc URL ảnh đại diện (snake_case). */
   avatar_url: string | null;
+  /** ID hộ gia đình / căn nhà hiện tại mà tài khoản đang tham gia (null nếu chưa vào nhà). */
   household_id: number | string | null;
+  /** Cờ xác nhận tài khoản đã thuộc một căn nhà hay chưa. */
   has_house: boolean | null;
+  /** Tên căn nhà đang quản lý/tham gia (ví dụ `'Nhà của tôi'`). */
   assigned_house: string | null;
+  /** Cờ cho biết căn nhà đã có thiết bị IoT nào chưa. */
   has_devices: boolean | null;
+  /** Tổng số thiết bị IoT thuộc căn nhà. */
   device_count: number;
+  /** Chế độ giao diện điều hướng hiện tại: `'CAREGIVER'` (Người nhà) hoặc `'DOCTOR'` (Bác sĩ). */
   viewRole: 'CAREGIVER' | 'DOCTOR';
+  /** Cờ báo Zustand đã nạp xong dữ liệu từ AsyncStorage hay chưa (tránh nhấp nháy màn hình Login). */
   isHydrated: boolean;
+  /** Cờ khóa hiển thị trạng thái đang chuyển/tải vai trò (không persist xuống ổ đĩa). */
   isRoleLoading: boolean;
+  /** Bộ quyền chi tiết trong căn nhà hiện tại. */
   permissions: HousePermissions | null;
+  /** Trạng thái đã bật xác thực 2 lớp (2FA) của tài khoản hay chưa. */
   two_factor_enabled: boolean;
 
+  /** Lưu toàn bộ thông tin phiên đăng nhập mới, reset store cũ nếu đổi tài khoản và đồng bộ nhà/service nền. */
   login: (
     access: string,
     refresh: string,
@@ -68,8 +143,11 @@ export interface AuthStoreState {
     avatarUrl?: string | null,
     profileExtras?: any
   ) => void;
+  /** Cập nhật cặp JWT `accessToken` và `refreshToken` sau khi refresh token thành công. */
   setTokens: (access: string, refresh: string) => void;
+  /** Cập nhật nhanh thông tin định danh và vai trò người dùng. */
   setUser: (id: string | number, phone?: string, name?: string, role?: string, householdId?: number | string) => void;
+  /** Cập nhật một phần thông tin hồ sơ (họ tên, SĐT, avatar, vai trò, `household_id`). */
   setProfile: (profile: {
     user_id?: number | string;
     full_name?: string;
@@ -78,22 +156,33 @@ export interface AuthStoreState {
     household_id?: number | string;
     avatar_url?: string | null;
   }) => void;
+  /** Cập nhật nhanh ảnh đại diện cho cả `avatarUrl` và `avatar_url`. */
   setAvatar: (url: string | null) => void;
+  /** Cập nhật tên người dùng (hỗ trợ cả dạng 1 tham số `(name)` hoặc 2 tham số `(id, name)`). */
   updateUserName: (nameOrId: string, name?: string) => void;
+  /** Chuyển trực tiếp chế độ giao diện sang `'CAREGIVER'` hoặc `'DOCTOR'`. */
   setViewRole: (role: 'CAREGIVER' | 'DOCTOR') => void;
+  /** Bật/tắt cờ `isRoleLoading` khi đang chuyển đổi vai trò. */
   setIsRoleLoading: (loading: boolean) => void;
+  /** Đảo qua lại giữa giao diện `'DOCTOR'` và `'CAREGIVER'`. */
   toggleViewRole: () => void;
+  /** Gọi API backend lấy bộ quyền `HousePermissions` mới nhất của tài khoản trong nhà. */
   fetchMyPermissions: (householdId?: number | string) => Promise<HousePermissions>;
+  /** Ghi đè thông tin nhà và quyền vừa gia nhập (khi người dùng chấp nhận lời mời hoặc tạo nhà mới). */
   setJoinedHouseData: (
     houseId: string | number,
     houseName: string,
     permissions?: Partial<HousePermissions>
   ) => void;
+  /** Xóa dữ liệu nhà và đặt quyền về `'NEW_USER'` khi người dùng rời nhà hoặc bị gỡ khỏi nhà. */
   clearHouseData: () => void;
+  /** Cập nhật trạng thái bật/tắt bảo mật 2 lớp (`two_factor_enabled`). */
   setTwoFactorEnabled: (enabled: boolean) => void;
+  /** Đăng xuất tài khoản: gọi API, reset toàn bộ stores, tắt service nền và xóa AsyncStorage. */
   logout: () => void;
 }
 
+/** Kiểu hàm `set` chuẩn hóa cho `createAuthStore` tương thích Zustand `persist`. */
 type AuthSet = (
   partial:
     | AuthStoreState
@@ -102,6 +191,9 @@ type AuthSet = (
   replace?: boolean
 ) => void;
 
+/**
+ * Hàm khởi tạo state mặc định và toàn bộ actions nghiệp vụ xác thực cho `useAuthStore`.
+ */
 // Khởi tạo state và các action xác thực, quyền, hồ sơ cho store
 const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', AuthStoreState]]> = (
   set: AuthSet,
@@ -130,8 +222,15 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
   permissions: null,
   two_factor_enabled: false,
 
+  /** Bật/tắt cờ `isRoleLoading` khi giao diện đang chuyển chế độ tài khoản. */
   setIsRoleLoading: (loading: boolean) => set({ isRoleLoading: loading }),
 
+  /**
+   * Lưu toàn bộ thông tin phiên đăng nhập mới vào store:
+   * - Nếu chuyển sang `userId` khác phiên cũ -> xóa sạch dữ liệu các domain store khác.
+   * - Tính toán quyền `HousePermissions` mặc định theo vai trò & `profileExtras`.
+   * - Đồng bộ thông tin nhà/camera vào `useDeviceStore` và kích hoạt theo dõi nền qua `notificationService`.
+   */
   login: (
     access: string,
     refresh: string,
@@ -241,9 +340,11 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
     } catch {}
   },
 
+  /** Cập nhật cặp JWT access/refresh token mới vào store (thường gọi bởi Axios interceptor). */
   setTokens: (access: string, refresh: string) =>
     set({ accessToken: access, refreshToken: refresh }),
 
+  /** Cập nhật từng phần thông tin định danh, SĐT, tên, vai trò và `household_id` cho người dùng hiện tại. */
   setUser: (id: string | number, phone?: string, name?: string, role?: string, householdId?: number | string) =>
     set((state) => {
       const resolvedRole = role ?? state.role;
@@ -264,6 +365,7 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
       };
     }),
 
+  /** Đồng bộ các trường hồ sơ thay đổi (ví dụ sau khi sửa trang cá nhân hoặc nhận WS `USER_PROFILE_UPDATED`). */
   setProfile: (profile) =>
     set((state) => ({
       user_id: profile.user_id !== undefined ? profile.user_id : state.user_id,
@@ -294,9 +396,11 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
           : state.viewRole,
     })),
 
+  /** Cập nhật URL ảnh đại diện vào cả hai trường `avatarUrl` và `avatar_url`. */
   setAvatar: (url: string | null) =>
     set({ avatarUrl: url, avatar_url: url }),
 
+  /** Cập nhật tên hiển thị (hỗ trợ chữ ký 1 đối số `(name)` hoặc 2 đối số `(userId, name)`). */
   updateUserName: (nameOrId: string, name?: string) => {
     if (name !== undefined) {
       set({ userId: nameOrId, user_id: nameOrId, userName: name, full_name: name });
@@ -305,13 +409,21 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
     }
   },
 
+  /** Đặt trực tiếp chế độ hiển thị `'CAREGIVER'` hoặc `'DOCTOR'`. */
   setViewRole: (role: 'CAREGIVER' | 'DOCTOR') => set({ viewRole: role }),
 
+  /** Chuyển đổi qua lại giữa chế độ giao diện `'DOCTOR'` và `'CAREGIVER'`. */
   toggleViewRole: () =>
     set((state) => ({
       viewRole: state.viewRole === 'DOCTOR' ? 'CAREGIVER' : 'DOCTOR',
     })),
 
+  /**
+   * Truy vấn quyền thành viên căn nhà từ backend (`householdApi.getMyPermissions`):
+   * - Tài khoản `admin` luôn được cấp toàn quyền `OWNER`.
+   * - Nếu backend báo `NONE`/`NEW_USER` hoặc HTTP `404` -> hạ quyền về `NEW_USER` và xóa nhà khỏi state.
+   * - Nếu gặp lỗi mạng/timeout -> giữ nguyên quyền cache hiện có để tránh mất quyền oan.
+   */
   fetchMyPermissions: async (hId?: number | string) => {
     const s = get();
     const isAdmin = s.userRole === 'admin' || s.role === 'admin';
@@ -412,6 +524,9 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
     return def;
   },
 
+  /**
+   * Cập nhật nhanh thông tin nhà và bộ quyền ngay sau khi người dùng tạo nhà mới hoặc chấp nhận lời mời vào nhà.
+   */
   setJoinedHouseData: (houseId, houseName, permissions) => {
     const isOwner = permissions?.is_owner === true || permissions?.role_in_house === 'OWNER';
     const p: HousePermissions = {
@@ -433,6 +548,10 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
     });
   },
 
+  /**
+   * Xóa thông tin căn nhà hiện tại khỏi `useAuthStore` và reset `usePatientStore`
+   * khi tài khoản rời nhà hoặc bị chủ nhà gỡ quyền.
+   */
   clearHouseData: () => {
     // Reset dữ liệu bệnh nhân trong PatientStore khi rời hoặc mất quyền truy cập nhà, bỏ qua lỗi nếu store chưa khởi tạo
     try {
@@ -457,8 +576,16 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
     });
   },
 
+  /** Bật/tắt trạng thái bảo mật 2 lớp (`two_factor_enabled`) trong store. */
   setTwoFactorEnabled: (enabled: boolean) => set({ two_factor_enabled: enabled }),
 
+  /**
+   * Đăng xuất hoàn toàn phiên làm việc:
+   * 1. Gọi `authApi.logout` lên server (bỏ qua nếu lỗi mạng).
+   * 2. Reset toàn bộ các domain store liên quan (`Device`, `Patient`, `Health`, `Alert`).
+   * 3. Tắt còi báo động và dừng Android Foreground Service.
+   * 4. Xóa 5 khóa lưu trữ bền vững trong `AsyncStorage` và xóa sạch state xác thực trong RAM.
+   */
   logout: () => {
     // Gửi yêu cầu đăng xuất lên API kèm tên và vai trò hiện tại, bỏ qua lỗi mạng để không chặn thoát phiên
     try {
@@ -515,6 +642,10 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
   },
 });
 
+/**
+ * Lớp bọc AsyncStorage an toàn: mọi thao tác đọc/ghi/xóa đều bọc try/catch
+ * nhằm ngăn crash ứng dụng khi bộ nhớ cục bộ bị đầy (QuotaExceededError trên Web) hoặc lỗi I/O.
+ */
 const safeStorage = {
   getItem: async (name: string) => {
     // Đọc dữ liệu phiên đăng nhập từ AsyncStorage và trả về null nếu lỗi bộ nhớ để tránh sập lúc khởi động
@@ -540,6 +671,13 @@ const safeStorage = {
   },
 };
 
+/**
+ * Cấu hình middleware `persist` cho `useAuthStore`:
+ * - Lưu dưới key `'auth-storage'`.
+ * - `partialize`: Không lưu chuỗi ảnh đại diện base64 quá dài (> 5000 ký tự) để tránh vượt giới hạn localStorage/AsyncStorage.
+ * - `onRehydrateStorage`: Đánh dấu `isHydrated = true` ngay khi đọc xong dữ liệu từ ổ đĩa.
+ * - `migrate`: Vô hiệu hóa các token demo `'fake-*'` còn sót từ phiên bản cũ.
+ */
 const persistOptions: PersistOptions<AuthStoreState> = {
   name: 'auth-storage',
   storage: createJSONStorage(() => safeStorage),
@@ -587,10 +725,14 @@ const persistOptions: PersistOptions<AuthStoreState> = {
   },
 };
 
+/**
+ * Hook/Store Zustand toàn cục quản lý xác thực và hồ sơ người dùng (có lưu bền vững vào AsyncStorage).
+ */
 export const useAuthStore = create<AuthStoreState>()(
   persist(createAuthStore, persistOptions)
 );
 
+// Đảm bảo cờ `isHydrated` luôn bật `true` nếu middleware persist đã hoàn tất khôi phục đồng bộ trước đó
 if (useAuthStore.persist?.hasHydrated?.()) {
   useAuthStore.setState({ isHydrated: true });
 }

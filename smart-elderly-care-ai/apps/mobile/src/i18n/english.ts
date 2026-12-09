@@ -1,3 +1,11 @@
+/**
+ * TỔNG QUAN FILE: Từ điển dịch giao diện tiếng Việt sang tiếng Anh cho ứng dụng Mobile.
+ * - Vai trò: Cung cấp bản đồ `Record<string, string>` từ chuỗi gốc tiếng Việt sang chuỗi tiếng Anh tương ứng
+ *   (giữ chỗ placeholder `{{count}}`, `{{name}}`... để nội suy động lúc hiển thị).
+ * - Ai gọi / Nơi sử dụng: `i18nService`, `useTranslation`, `LocalizedText` và `LocalizedAlert`.
+ * - Luồng dữ liệu / Cách hoạt động: Khi ngôn ngữ người dùng là `'en'`, hàm dịch tra khóa tiếng Việt trong `english`;
+ *   nếu không tìm thấy khóa thì giữ nguyên chuỗi gốc để tránh vỡ giao diện.
+ */
 // src/i18n/english.ts
 // Từ điển ánh xạ chuỗi giao diện tiếng Việt sang tiếng Anh cho ứng dụng Mobile
 const english: Record<string, string> = {
@@ -1613,6 +1621,7 @@ const english: Record<string, string> = {
   'Mật khẩu camera': 'Camera password',
   'Tùy chỉnh nâng cao (IP & RTSP)': 'Advanced settings (IP & RTSP)',
   'TP-Link Tapo: Tạo "Tài khoản camera" trong app Tapo: Cài đặt nâng cao → Tài khoản camera. stream2 là luồng phụ (nhẹ hơn).': 'TP-Link Tapo: Create a "Camera Account" in the Tapo app: Advanced Settings → Camera Account. stream2 is the sub-stream (lighter).',
+  // Nhóm chuỗi chọn nguồn dữ liệu sức khỏe (Mi Fitness, vòng đeo tay BLE GATT, Health Connect)
   'Chọn Nguồn Dữ Liệu Sức Khỏe': 'Select Health Data Source',
   'Chọn phương thức kết nối thiết bị hoặc đồng bộ dữ liệu sức khỏe:': 'Choose a method to connect a device or sync health data:',
   'Phổ biến': 'Popular',
@@ -1628,6 +1637,7 @@ const english: Record<string, string> = {
   'Video sự cố': 'Incident videos',
   'Chưa có video sự cố nào từ camera này.': 'No incident videos from this camera yet.',
   'Xem tất cả': 'View all',
+  // Nhóm chuỗi đổi số điện thoại, xác thực OTP, ảnh đại diện và bảo mật hồ sơ y tế
   'Thay đổi số điện thoại': 'Change phone number',
   'Số điện thoại mới': 'New phone number',
   'Hệ thống sẽ gửi mã xác thực OTP 6 số đến số điện thoại mới này để xác minh chính chủ.': 'The system will send a 6-digit OTP to this new phone number to verify ownership.',
@@ -1652,6 +1662,7 @@ const english: Record<string, string> = {
   'Chưa có người cao tuổi trong nhà': 'No elderly profile in home',
   'Vui lòng tham gia căn nhà hoặc thêm hồ sơ người cao tuổi để quản lý lịch uống thuốc và dinh dưỡng.': 'Please join a home or add an elderly profile to manage medication and nutrition schedules.',
   'Quản lý hồ sơ người cao tuổi': 'Manage elderly profiles',
+  // Nhóm chuỗi điều khiển loa hub thông minh, nhắc uống thuốc/nước và phân nhóm phòng
   'Loa thông minh Hub': 'Smart Hub Speaker',
   'Thử giọng nói': 'Test voice',
   'Chưa có lịch uống thuốc': 'No medication schedule yet',
@@ -1670,6 +1681,7 @@ const english: Record<string, string> = {
   'Phòng tắm': 'Bathroom',
   'nhà bếp': 'Kitchen',
   'Nhà bếp': 'Kitchen',
+  // Nhóm chuỗi thông số cảm biến quang học PPG, pin và đồng bộ vòng đeo tay BLE
   'Vòng Đeo Tay BLE': 'BLE Smartband',
   'Đổi người': 'Switch person',
   'Đo ngay': 'Measure now',
@@ -1708,5 +1720,6 @@ const english: Record<string, string> = {
   'Đồng ý': 'OK',
 };
 
+// Xuất mặc định toàn bộ từ điển ánh xạ tiếng Việt -> tiếng Anh
 export default english;
 

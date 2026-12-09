@@ -1,3 +1,21 @@
+/**
+ * TỔNG QUAN FILE:
+ * - Vai trò: Bộ kiểm thử E2E đo độ trễ phản hồi (Latency SLA) của Chatbot AI tư vấn y tế cho module NFC16
+ *   (TC-NFC16-01 đến TC-NFC16-06). Mục tiêu là đảm bảo token đầu tiên hoặc câu trả lời hoàn chỉnh luôn về dưới
+ *   ngưỡng 3.000 ms (3.0 giây) trên các độ dài câu hỏi, ngữ cảnh sinh hiệu, mạng Wi-Fi/4G và tải đồng thời.
+ * - Ai gọi / Nơi sử dụng: Được chạy bằng Playwright Test Runner (npx playwright test nfc16-ai-latency.spec.ts).
+ *   Hỗ trợ chạy chế độ đầy đủ (mặc định 10-30 lượt mỗi ca) hoặc chế độ chạy nhanh (NFC16_SMOKE=1 chỉ lặp 2-5 lượt).
+ *   Kết quả đo lường (min, avg, p95, max) được lưu vào screenshots/nfc16/ dưới dạng JSON/Markdown và đính kèm vào
+ *   báo cáo Playwright.
+ * - Luồng kiểm thử / Kịch bản xác minh:
+ *   1. TC-NFC16-01: Gửi 30 câu hỏi ngắn y tế thường gặp tới POST /api/v1/chatbot/chat, đo độ trễ max < 3000 ms.
+ *   2. TC-NFC16-02: Gửi 20 câu hỏi cần truy vấn ngữ cảnh sinh hiệu (nhịp tim, SpO2, cảnh báo ngã), đo độ trễ < 3000 ms.
+ *   3. TC-NFC16-03: Gửi 10 câu hỏi có nội dung dài khoảng 1.000 ký tự, kiểm tra thời gian xử lý < 3000 ms.
+ *   4. TC-NFC16-04: Dùng Chrome DevTools Protocol (CDP) giả lập băng thông/độ trễ mạng Wi-Fi (30 Mbps, 5ms RTT) và
+ *      4G (4 Mbps, 80ms RTT) ngay trong trình duyệt, gửi 15 câu mỗi mạng và xác nhận mọi lần gọi đều < 3000 ms.
+ *   5. TC-NFC16-05: Kiểm thử giá trị biên (BVA) logic đánh giá ngưỡng nghiêm ngặt < 3000 ms với 2.9s (Pass), 3.0s & 3.1s (Fail).
+ *   6. TC-NFC16-06: Dùng Promise.all gửi đồng thời 20 request chatbot cùng lúc, kiểm tra 0 lỗi và maxMs < 3000 ms.
+ */
   // Bộ kiểm thử E2E đo độ trễ phản hồi chatbot AI y tế NFC16 qua các kịch bản tải, mạng và đồng thời
   import fs from 'node:fs';
 import path from 'node:path';
@@ -20,17 +38,23 @@ import { test, expect, APIRequestContext, TestInfo } from '@playwright/test';
  * - NFC16_SMOKE=1 (fast smoke mode: 2-3 iterations per case)
  */
 
+// URL gốc của API Backend (mặc định localhost:8000, có thể ghi đè bằng SECA_API_BASE)
 const API_BASE = process.env.SECA_API_BASE || 'http://127.0.0.1:8000';
+// Số điện thoại và mật khẩu tài khoản chủ hộ dùng để đăng nhập lấy JWT trước khi gọi chatbot
 const OWNER_PHONE = process.env.SECA_OWNER_PHONE || '+84905123456';
 const OWNER_PASS = process.env.SECA_OWNER_PASS || '12345678';
+// Cờ chạy nhanh (smoke test): khi NFC16_SMOKE=1 sẽ giảm số lần lặp xuống 2-5 lần để kiểm tra nhanh
 const IS_SMOKE = process.env.NFC16_SMOKE === '1';
+// Ngưỡng độ trễ cam kết (SLA) cho phép: phải nhỏ hơn nghiêm ngặt 3.000 ms (3.0 giây)
 const SLA_MS = 3000;
 
+// Đường dẫn thư mục lưu ảnh/báo cáo kết quả đo độ trễ NFC16
 const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SHOT_DIR = path.resolve(E2E_DIR, 'screenshots', 'nfc16');
 const RESULTS_JSON = path.join(SHOT_DIR, 'nfc16-results.json');
 const RESULTS_MD = path.join(SHOT_DIR, 'nfc16-results-table.md');
 
+// Kiểu dữ liệu thống kê tổng hợp độ trễ từ danh sách các lần đo (tính theo mili-giây)
 type LatencySummary = {
   count: number;
   minMs: number;
@@ -39,6 +63,7 @@ type LatencySummary = {
   maxMs: number;
 };
 
+// Kiểu dữ liệu đại diện cho 1 dòng kết quả trong file JSON và bảng Markdown NFC16
 type SummarySheetRow = {
   tcId: string;
   description: string;
@@ -58,8 +83,10 @@ function countFor(envName: string, fullDefault: number, smokeDefault: number): n
 
 // Tính toán thống kê độ trễ gồm số mẫu, giá trị nhỏ nhất, trung bình, phân vị p95 và lớn nhất
 function summarize(samples: number[]): LatencySummary {
+  // Sắp xếp tăng dần mảng thời gian đo được để lấy min, max và phân vị thứ 95 (p95)
   const sorted = [...samples].sort((a, b) => a - b);
   const sum = sorted.reduce((acc, v) => acc + v, 0);
+  // Chỉ số p95 là phần tử nằm ở vị trí 95% của dãy đã sắp xếp (95% request đều nhanh hơn hoặc bằng giá trị này)
   const p95Idx = Math.max(0, Math.ceil(sorted.length * 0.95) - 1);
   return {
     count: sorted.length,
@@ -121,6 +148,7 @@ async function loginApi(request: APIRequestContext): Promise<string> {
 
 // Gửi câu hỏi tới chatbot SSE, đo độ trễ phản hồi, tên engine và độ dài câu trả lời
 async function askChatbot(request: APIRequestContext, token: string, message: string) {
+  // Bấm đồng hồ đo thời gian chính xác bằng performance.now() ngay trước khi gửi HTTP POST
   const t0 = performance.now();
   const res = await request.post(`${API_BASE}/api/v1/chatbot/chat`, {
     headers: {
@@ -131,12 +159,14 @@ async function askChatbot(request: APIRequestContext, token: string, message: st
     timeout: 45_000,
   });
   const ms = performance.now() - t0;
+  // Phân biệt xem server trả về luồng Server-Sent Events (SSE) hay một gói JSON thông thường
   const contentType = res.headers()['content-type'] || '';
   const isStream = contentType.includes('text/event-stream') || contentType.includes('stream');
   const rawText = await res.text().catch(() => '');
   let answerLen = 0;
   let engine = '';
   if (isStream) {
+    // Duyệt từng dòng "data: {...}" của chuẩn SSE để cộng dồn độ dài từng token và lấy tên engine ở sự kiện done
     for (const line of rawText.split(/\r?\n/)) {
       if (!line.startsWith('data: ')) continue;
       // Bỏ qua các dòng sự kiện SSE không phải JSON hợp lệ để tránh gián đoạn vòng lặp tính độ dài phản hồi
@@ -177,6 +207,7 @@ function buildLongMessage(targetLen = 1000): string {
   return out.slice(0, targetLen);
 }
 
+// Bộ 10 câu hỏi y tế ngắn dùng lặp lại cho bài kiểm thử câu hỏi đơn giản và mạng Wi-Fi/4G/đồng thời
 const SHORT_QUESTIONS = [
   'Nên uống bao nhiêu nước mỗi ngày cho người cao tuổi?',
   'Nhịp tim bình thường của người lớn tuổi là bao nhiêu?',
@@ -190,6 +221,7 @@ const SHORT_QUESTIONS = [
   'Dấu hiệu nhận biết đột quỵ theo quy tắc FAST?',
 ];
 
+// Bộ 4 câu hỏi buộc chatbot phải tra cứu ngữ cảnh sinh hiệu và cảnh báo té ngã từ cơ sở dữ liệu người dùng
 const VITALS_QUESTIONS = [
   'Nhịp tim của bố hôm nay thế nào?',
   'Chỉ số SpO2 hiện tại của người thân có bình thường không?',
@@ -203,12 +235,14 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
 
   // Đo độ trễ câu hỏi ngắn tới chatbot đảm bảo không lỗi và tối đa dưới 3 giây
   test('TC-NFC16-01: First streamed token / response arrives within 3.0s for short questions', async ({ request }, testInfo) => {
+    // Mặc định chạy 30 lượt (hoặc 3 lượt nếu bật NFC16_SMOKE=1)
     const n = countFor('NFC16_01_COUNT', 30, 3);
     const token = await loginApi(request);
     const times: number[] = [];
     let errors = 0;
     let streamCount = 0;
 
+    // Gửi tuần tự từng câu hỏi ngắn, ghi nhận thời gian phản hồi và đếm số phản hồi dạng SSE
     for (let i = 0; i < n; i++) {
       const r = await askChatbot(request, token, SHORT_QUESTIONS[i % SHORT_QUESTIONS.length]);
       times.push(r.ms);
@@ -231,12 +265,14 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     });
     await testInfo.attach('tc-nfc16-01.json', { body: JSON.stringify(s, null, 2), contentType: 'application/json' });
 
+    // Khẳng định không có request lỗi và độ trễ chậm nhất (maxMs) vẫn < 3000 ms
     expect(errors).toBe(0);
     expect(s.maxMs).toBeLessThan(SLA_MS);
   });
 
   // Kiểm thử độ trễ truy vấn AI kèm ngữ cảnh sinh hiệu người cao tuổi đảm bảo phản hồi dưới 3 giây
   test('TC-NFC16-02: Latency with vitals context injected < 3.0s', async ({ request }, testInfo) => {
+    // Mặc định chạy 20 lượt (hoặc 2 lượt khi smoke) với các câu hỏi cần tra cứu dữ liệu sinh hiệu từ DB
     const n = countFor('NFC16_02_COUNT', 20, 2);
     const token = await loginApi(request);
     const times: number[] = [];
@@ -262,12 +298,14 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     });
     await testInfo.attach('tc-nfc16-02.json', { body: JSON.stringify(s, null, 2), contentType: 'application/json' });
 
+    // Khẳng định không có lỗi và ngay cả câu hỏi có truy vấn DB vẫn nhanh hơn 3.0 giây
     expect(errors).toBe(0);
     expect(s.maxMs).toBeLessThan(SLA_MS);
   });
 
   // Kiểm thử độ trễ chatbot khi xử lý thông điệp y tế dài khoảng 1000 ký tự vẫn đạt ngưỡng dưới 3 giây
   test('TC-NFC16-03: Latency with ~1,000-character long messages < 3.0s', async ({ request }, testInfo) => {
+    // Mặc định chạy 10 lượt với đoạn mô tả bệnh án ~1.000 ký tự
     const n = countFor('NFC16_03_COUNT', 10, 2);
     const token = await loginApi(request);
     const longMsg = buildLongMessage(1000);
@@ -294,6 +332,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     });
     await testInfo.attach('tc-nfc16-03.json', { body: JSON.stringify(s, null, 2), contentType: 'application/json' });
 
+    // Khẳng định thông điệp dài vẫn phản hồi thành công dưới ngưỡng SLA 3000 ms
     expect(errors).toBe(0);
     expect(s.maxMs).toBeLessThan(SLA_MS);
   });
@@ -303,18 +342,21 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     const n = countFor('NFC16_04_COUNT', 15, 2);
     const token = await loginApi(request);
 
+    // Mở trang /docs cùng origin với API để hàm fetch() trong trình duyệt không bị chặn bởi chính sách CORS khi bóp băng thông qua CDP
     await page.goto(`${API_BASE}/docs`, { waitUntil: 'domcontentloaded' });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Network.enable');
 
     // Áp dụng cấu hình băng thông và độ trễ CDP rồi gọi lặp chatbot trong trình duyệt để đo hiệu năng mạng
     const measureProfile = async (label: string, downloadBps: number, uploadBps: number, rttMs: number) => {
+      // Thiết lập tốc độ tải xuống/tải lên (bytes/giây) và độ trễ mạng RTT (ms) bằng lệnh CDP Network.emulateNetworkConditions
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false,
         latency: rttMs,
         downloadThroughput: downloadBps,
         uploadThroughput: uploadBps,
       });
+      // Chạy vòng lặp fetch() ngay trong ngữ cảnh trang trình duyệt để chịu đúng giới hạn tốc độ mạng vừa thiết lập
       const res = await page.evaluate(
         async ({ apiBase, jwt, questions, count }) => {
           const times: number[] = [];
@@ -347,6 +389,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     };
 
     // Wi-Fi (~30 Mbps, 5ms RTT) vs Regular 4G (~4 Mbps, 80ms RTT)
+    // Quy đổi Mbps sang bytes/giây (nhân 1024*1024 rồi chia 8) theo đúng đơn vị đầu vào của Chrome CDP
     const wifi = await measureProfile('Wi-Fi', (30 * 1024 * 1024) / 8, (15 * 1024 * 1024) / 8, 5);
     const lte4g = await measureProfile('4G', (4 * 1024 * 1024) / 8, (1.5 * 1024 * 1024) / 8, 80);
 
@@ -362,6 +405,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     });
     await testInfo.attach('tc-nfc16-04.json', { body: JSON.stringify({ wifi, lte4g }, null, 2), contentType: 'application/json' });
 
+    // Khẳng định cả điều kiện mạng Wi-Fi lẫn 4G đều đạt 0 lỗi và thời gian tối đa dưới 3.0 giây
     expect(wifi.errs + lte4g.errs).toBe(0);
     expect(wifi.summary.maxMs).toBeLessThan(SLA_MS);
     expect(lte4g.summary.maxMs).toBeLessThan(SLA_MS);
@@ -369,6 +413,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
 
   // Kiểm thử biên SLA dưới 3000ms xác nhận mốc 2.9 giây đạt còn 3.0 và 3.1 giây bị đánh trượt
   test('TC-NFC16-05: Boundary evaluation (2.9s passes; 3.0s and 3.1s fail)', async () => {
+    // Kiểm thử 3 giá trị xung quanh biên 3.0 giây: 2900ms (dưới ngưỡng), 3000ms (đúng ngưỡng), 3100ms (vượt ngưỡng)
     const r29 = isWithinLatencyLimit(2900);
     const r30 = isWithinLatencyLimit(3000);
     const r31 = isWithinLatencyLimit(3100);
@@ -384,6 +429,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
       comments: 'Strict inequality (< 3000 ms).',
     });
 
+    // Khẳng định bất đẳng thức nghiêm ngặt (< 3000): 2.9s đạt, đúng 3.0s và 3.1s đều trượt
     expect(r29).toBe(true);
     expect(r30).toBe(false);
     expect(r31).toBe(false);
@@ -391,9 +437,11 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
 
   // Gửi đồng thời nhiều yêu cầu chatbot bằng Promise.all để kiểm tra tất cả người dùng nhận phản hồi dưới 3 giây
   test('TC-NFC16-06: Latency with simultaneous users < 3.0s', async ({ request }, testInfo) => {
+    // Mặc định bắn đồng thời 20 request (hoặc 5 request nếu ở chế độ smoke)
     const users = countFor('NFC16_06_USERS', 20, 5);
     const token = await loginApi(request);
 
+    // Dùng Promise.all kích hoạt song song toàn bộ các request chatbot cùng một thời điểm để kiểm tra chịu tải đồng thời
     const results = await Promise.all(
       Array.from({ length: users }, (_, idx) =>
         askChatbot(request, token, SHORT_QUESTIONS[idx % SHORT_QUESTIONS.length])
@@ -415,6 +463,7 @@ test.describe('SECA NFC16 — AI Healthcare Query Latency', () => {
     });
     await testInfo.attach('tc-nfc16-06.json', { body: JSON.stringify(s, null, 2), contentType: 'application/json' });
 
+    // Khẳng định tất cả người dùng đồng thời đều nhận câu trả lời hợp lệ và nhanh hơn 3.0 giây
     expect(errors).toBe(0);
     expect(s.maxMs).toBeLessThan(SLA_MS);
   });
