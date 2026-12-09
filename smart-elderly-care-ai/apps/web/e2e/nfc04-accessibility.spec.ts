@@ -1,3 +1,23 @@
+/**
+ * TỔNG QUAN FILE:
+ * - Vai trò: Bộ kiểm thử E2E cho module NFC04 (TC-NFC04-01 đến TC-NFC04-09), chuyên đánh giá tính khả dụng (Usability),
+ *   độ tương phản màu theo chuẩn WCAG 2.1 AA, hiện tượng tràn bố cục (overflow), hành vi nhập OTP, khả năng hiển thị
+ *   khi mở bàn phím ảo, kích thước vùng chạm tối thiểu 48x48 px, nhãn cho trình đọc màn hình (Screen Reader / a11y)
+ *   và vị trí thông báo lỗi validation trên ứng dụng Mobile chạy ở chế độ Expo Web.
+ * - Ai gọi / Nơi sử dụng: Được thực thi bởi Playwright Test Runner trên trình duyệt Chromium hướng tới URL của Expo Web
+ *   (mặc định http://localhost:8081). Kết quả được ghi tự động vào screenshots/nfc04/ (JSON, bảng Markdown và ảnh PNG).
+ * - Luồng kiểm thử / Kịch bản xác minh:
+ *   1. TC-NFC04-01: Kiểm tra nhập 6 chữ số OTP, tự động chuyển ô hiển thị và lùi lại bằng phím Backspace.
+ *   2. TC-NFC04-02: Đo tỷ lệ tương phản chữ/nền chuẩn WCAG AA ở giao diện Sáng (Light theme) trên 5 màn hình chính.
+ *   3. TC-NFC04-03: Bật giao diện Tối (Dark theme) qua Storage và UI Cài đặt, sau đó đo tương phản WCAG AA trên 5 màn hình.
+ *   4. TC-NFC04-04: Phóng to toàn bộ chữ và chiều cao dòng lên 1.8x để phát hiện vỡ layout hoặc cắt chữ.
+ *   5. TC-NFC04-05: Kiểm tra tràn ngang/cắt nút trên màn hình nhỏ (360x640) và màn hình lớn (430x932).
+ *   6. TC-NFC04-06: Giả lập bàn phím ảo làm thu hẹp chiều cao ở màn hình dọc (390x480) và ngang (844x220) để test cuộn form.
+ *   7. TC-NFC04-07: Quét toàn bộ nút bấm, tab, ô nhập liệu để kiểm tra kích thước chạm có đạt tối thiểu 48x48 px không.
+ *   8. TC-NFC04-08: Kiểm tra nhãn trợ năng (aria-label, label) trên form Login/Register và vùng thông báo role="alert".
+ *   9. TC-NFC04-09: Đo khoảng cách tọa độ giữa ô nhập liệu bị lỗi và thông báo lỗi để đảm bảo thông báo nằm sát trường lỗi.
+ *   10. Test cuối: Tổng hợp toàn bộ kết quả JSON thành trang HTML và chụp ảnh bảng tổng kết tc-nfc04-summary-table.png.
+ */
 // Bộ kiểm thử E2E NFC04 đánh giá khả năng sử dụng, độ tương phản WCAG 2.1, tràn layout và trợ năng form
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,15 +33,23 @@ import { test, expect, Page, TestInfo } from '@playwright/test';
  * semantics, and inline validation message placement.
  */
 
+// Thư mục chứa file test E2E hiện tại, dùng làm gốc ghép đường dẫn lưu ảnh và báo cáo
 const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
+// URL của ứng dụng Mobile chạy dưới dạng Expo Web (ưu tiên lấy từ biến môi trường nếu chạy ở cổng khác)
 const MOBILE_WEB_URL = process.env.SECA_MOBILE_WEB_URL || 'http://localhost:8081';
+// Số điện thoại tài khoản Chủ hộ (Owner) dùng để đăng nhập vào màn hình chính Dashboard
 const OWNER_PHONE = process.env.SECA_OWNER_PHONE || '0905123456';
+// Mật khẩu tương ứng của tài khoản Chủ hộ dùng trong kiểm thử tự động
 const OWNER_PASS = process.env.SECA_OWNER_PASS || '12345678';
 
+// Thư mục lưu toàn bộ ảnh chụp màn hình và file báo cáo của module NFC04
 const SHOT_DIR = path.join(E2E_DIR, 'screenshots', 'nfc04');
+// Đường dẫn file JSON lưu dữ liệu thô từng dòng kết quả để tiện gộp hoặc dựng bảng HTML
 const RESULTS_JSON = path.join(SHOT_DIR, 'nfc04-results.json');
+// Đường dẫn file Markdown trình bày bảng kết quả kiểm thử NFC04 dễ đọc trên Git/Editor
 const RESULTS_MD = path.join(SHOT_DIR, 'nfc04-results-table.md');
 
+// Kiểu dữ liệu đại diện cho một dòng kết quả trong bảng tổng hợp kiểm thử NFC04
 type SummarySheetRow = {
   tcId: string;
   description: string;
@@ -32,6 +60,7 @@ type SummarySheetRow = {
   comments: string;
 };
 
+// Kiểu dữ liệu mô tả một điểm vi phạm độ tương phản màu (WCAG 2.1) đo được trên màn hình
 type ContrastViolation = {
   screen: string;
   text: string;
@@ -58,6 +87,7 @@ function badgeStyle(status: string): string {
 
 // Cập nhật hoặc thêm dòng kết quả kiểm thử trợ năng vào JSON và bảng Markdown.
 function upsertSheetRow(entry: SummarySheetRow) {
+  // Đảm bảo thư mục screenshots/nfc04 tồn tại trước khi đọc/ghi file
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   let list: SummarySheetRow[] = [];
   if (fs.existsSync(RESULTS_JSON)) {
@@ -68,12 +98,15 @@ function upsertSheetRow(entry: SummarySheetRow) {
       list = [];
     }
   }
+  // Tìm xem mã test case (tcId) đã có trong danh sách chưa; nếu có thì cập nhật, chưa thì thêm mới
   const idx = list.findIndex((r) => r.tcId === entry.tcId);
   if (idx >= 0) list[idx] = entry;
   else list.push(entry);
+  // Sắp xếp các dòng theo thứ tự mã TC-NFC04-01 .. TC-NFC04-09 trước khi ghi ra file
   list.sort((a, b) => a.tcId.localeCompare(b.tcId));
   fs.writeFileSync(RESULTS_JSON, JSON.stringify(list, null, 2), 'utf8');
 
+  // Tạo nội dung bảng Markdown để người kiểm thử có thể xem nhanh kết quả sau khi chạy suite
   const mdLines = [
     '# SECA NFC04 Test Results (Usability & Form Accessibility — Mobile Expo Web)',
     '',
@@ -98,19 +131,23 @@ async function saveShot(page: Page, testInfo: TestInfo, filename: string) {
 
 // Mở giao diện mobile web, xóa phiên cũ nếu đang đăng nhập để tới màn hình login.
 async function openLoginScreen(page: Page, viewport = { width: 390, height: 844 }) {
+  // Đặt kích thước khung nhìn giả lập điện thoại (mặc định iPhone 390x844)
   await page.setViewportSize(viewport);
   await page.goto(MOBILE_WEB_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
 
+  // Xác định 3 dấu hiệu màn hình có thể xuất hiện sau khi tải: ô nhập SĐT (Login), nút Đăng nhập (Welcome), hoặc Dashboard
   const phoneInput = page.getByPlaceholder('Nhập số điện thoại');
   const loginTrigger = page.getByText('Đăng nhập', { exact: true }).first();
   const homeMarker = page.getByText(/ONE-TOUCH SOS|Nhà của/i).first();
 
+  // Chờ phần tử đầu tiên trong 3 màn hình khả dĩ xuất hiện
   await Promise.race([
     phoneInput.waitFor({ timeout: 25_000 }),
     loginTrigger.waitFor({ timeout: 25_000 }),
     homeMarker.waitFor({ timeout: 25_000 }),
   ]);
 
+  // Nếu trình duyệt đang lưu phiên đăng nhập cũ (hiện Dashboard), xóa token trong localStorage và tải lại trang
   if (await homeMarker.isVisible().catch(() => false)) {
     // Log out to inspect unauthenticated screens cleanly when needed
     await page.evaluate(() => {
@@ -127,12 +164,14 @@ async function openLoginScreen(page: Page, viewport = { width: 390, height: 844 
     ]);
   }
 
+  // Nếu đang ở màn hình chào (Welcome) chứ chưa thấy form nhập SĐT, tích đồng ý điều khoản (nếu có) rồi bấm mở Login
   if (!(await phoneInput.isVisible().catch(() => false))) {
     const termsPrompt = page.getByText(/Bằng cách tiếp tục, bạn đồng ý với/i).first();
     if (await termsPrompt.isVisible().catch(() => false)) {
       await termsPrompt.click();
     }
     await loginTrigger.click();
+    // Nếu popup nhắc chưa đồng ý điều khoản bật lên thì bấm Đồng ý, tích lại checkbox và bấm Đăng nhập lần nữa
     const agreeModalBtn = page.getByText('Đồng ý', { exact: true });
     if (await agreeModalBtn.isVisible({ timeout: 800 }).catch(() => false)) {
       await agreeModalBtn.click();
@@ -156,6 +195,7 @@ async function loginAndOpenDashboard(page: Page, viewport = { width: 390, height
     homeMarker.waitFor({ timeout: 25_000 }),
   ]);
 
+  // Chỉ thực hiện quy trình đăng nhập nếu chưa thấy dấu hiệu của Dashboard
   if (!(await homeMarker.isVisible().catch(() => false))) {
     const termsPrompt = page.getByText(/Bằng cách tiếp tục, bạn đồng ý với/i).first();
     if (await termsPrompt.isVisible().catch(() => false)) {
@@ -168,6 +208,7 @@ async function loginAndOpenDashboard(page: Page, viewport = { width: 390, height
       await page.getByText(/Bằng cách tiếp tục, bạn đồng ý với/i).first().click();
       await loginTrigger.click();
     }
+    // Điền thông tin tài khoản chủ hộ và chờ vào tới Dashboard
     await page.getByPlaceholder('Nhập số điện thoại').waitFor({ timeout: 15_000 });
     await page.getByPlaceholder('Nhập số điện thoại').fill(OWNER_PHONE);
     await page.getByPlaceholder('Mật khẩu').fill(OWNER_PASS);
@@ -179,10 +220,12 @@ async function loginAndOpenDashboard(page: Page, viewport = { width: 390, height
 
 // Nhấn mở tab theo chỉ số trên thanh điều hướng dưới cùng của ứng dụng.
 async function openBottomTab(page: Page, index: number) {
+  // Ưu tiên tìm tab thông qua vai trò ARIA chuẩn của thanh điều hướng dưới
   const tabItem = page.locator('[role="tablist"] > *, [role="tab"]').nth(index);
   if (await tabItem.isVisible().catch(() => false)) {
     await tabItem.click();
   } else {
+    // Phương án dự phòng: tính tọa độ X giữa ô tab thứ index (trong 5 tab) ở mép dưới màn hình để click
     const vp = page.viewportSize() || { width: 390, height: 844 };
     await page.mouse.click(((index + 0.5) / 5) * vp.width, vp.height - 28);
   }
@@ -193,6 +236,7 @@ async function openBottomTab(page: Page, index: number) {
 async function openRegisterForm(page: Page, viewport = { width: 390, height: 844 }) {
   await openLoginScreen(page, viewport);
   await page.getByText('Đăng ký ngay', { exact: true }).click();
+  // Chờ màn hình chọn vai trò (Chủ hộ / Người chăm sóc) rồi bấm Tiếp tục để sang form nhập liệu
   await page.getByText('Bạn muốn đăng ký với vai trò nào?', { exact: false }).waitFor({ timeout: 10_000 });
   await page.getByText('Tiếp tục', { exact: true }).click();
   await page.getByPlaceholder('Số điện thoại nhận OTP').waitFor({ timeout: 10_000 });
@@ -201,6 +245,7 @@ async function openRegisterForm(page: Page, viewport = { width: 390, height: 844
 
 // Giả lập API gửi OTP quên mật khẩu rồi điều hướng tới màn hình nhập mã.
 async function openForgotOtpScreen(page: Page, viewport = { width: 390, height: 844 }) {
+  // Route mock: chặn request yêu cầu gửi OTP quên mật khẩu và trả về HTTP 200 giả lập để không tốn tin nhắn SMS thật
   await page.route('**/auth/password/request-otp**', async (route) => {
     await route.fulfill({
       status: 200,
@@ -214,6 +259,7 @@ async function openForgotOtpScreen(page: Page, viewport = { width: 390, height: 
   await page.getByPlaceholder('Nhập số điện thoại của bạn').waitFor({ timeout: 10_000 });
   await page.getByPlaceholder('Nhập số điện thoại của bạn').fill(OWNER_PHONE);
   await page.getByText('Gửi mã xác minh', { exact: true }).click();
+  // Đợi nút Xác minh tiếp tục xuất hiện để xác nhận đã mở tới màn hình nhập 6 số OTP
   await page.getByText('Xác minh tiếp tục', { exact: true }).waitFor({ timeout: 10_000 });
   await page.waitForTimeout(300);
 }
@@ -297,6 +343,7 @@ async function auditContrast(page: Page, screen: string): Promise<{
       return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
     }
 
+      // Duyệt toàn bộ node văn bản trên DOM bằng TreeWalker để đo độ tương phản từng đoạn chữ đang hiển thị
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const seen = new Set<Element>();
       const violations: ContrastViolation[] = [];
@@ -306,14 +353,17 @@ async function auditContrast(page: Page, screen: string): Promise<{
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const text = (node.nodeValue || '').trim();
+        // Bỏ qua chuỗi rỗng hoặc các ký tự biểu tượng thuộc vùng Private Use Area (icon font)
         if (!text || /^[\uE000-\uF8FF\s]+$/.test(text)) continue;
         const el = node.parentElement;
         if (!el || seen.has(el)) continue;
         seen.add(el);
 
         const cs = getComputedStyle(el);
+        // Bỏ qua phần tử dùng font icon Ionicons hoặc đang bị ẩn (display:none, visibility:hidden, opacity gần 0)
         if (cs.fontFamily.toLowerCase().includes('ionicons')) continue;
       if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.1) continue;
+      // Chỉ đo những đoạn chữ thực sự nằm trong khung nhìn hiện tại (viewport)
       const rect = el.getBoundingClientRect();
       if (
         rect.width < 2 ||
@@ -326,17 +376,20 @@ async function auditContrast(page: Page, screen: string): Promise<{
         continue;
       }
 
+      // Tính màu nền thực tế và pha màu chữ lên nền đó trước khi áp dụng công thức độ sáng WCAG
       const bg = effectiveBg(el);
       const fgRaw = parseRgba(cs.color);
       const fg = composite(fgRaw, bg);
       const fontSize = parseFloat(cs.fontSize) || 14;
       const fontWeight = parseInt(cs.fontWeight, 10) || 400;
+      // Theo WCAG 2.1 AA: chữ lớn (>=24px hoặc >=18.67px in đậm) chỉ cần >= 3.0:1, chữ thường cần >= 4.5:1
       const isLarge = fontSize >= 24 || (fontSize >= 18.67 && fontWeight >= 700);
       const required = isLarge ? 3.0 : 4.5;
       const ratio = Number(contrast(fg, bg).toFixed(2));
       totalChecked++;
       if (ratio < worstRatio) worstRatio = ratio;
 
+      // Nếu độ tương phản nhỏ hơn ngưỡng quy định thì lưu vào danh sách vi phạm để đưa ra báo cáo
       if (ratio < required) {
         violations.push({
           screen: scr,
@@ -363,10 +416,12 @@ async function auditLayoutOverflow(page: Page, screen: string): Promise<{
   clippedTextNodes: string[];
 }> {
   return page.evaluate((scr) => {
+    // So sánh tổng chiều rộng nội dung trang (scrollWidth) với chiều rộng cửa sổ (innerWidth) để phát hiện thanh cuộn ngang
     const winW = window.innerWidth;
     const docScrollW = Math.round(document.documentElement.scrollWidth);
     const horizontalOverflow = docScrollW > winW + 2;
 
+    // Kiểm tra các nút tương tác xem có nút nào bị tràn ra ngoài mép trái hoặc mép phải màn hình không
     const clippedButtons: string[] = [];
     for (const btn of Array.from(document.querySelectorAll('button, [role="button"], [role="tab"]'))) {
       const cs = getComputedStyle(btn);
@@ -378,6 +433,7 @@ async function auditLayoutOverflow(page: Page, screen: string): Promise<{
       }
     }
 
+    // Kiểm tra các đoạn văn bản bị cắt chữ do overflow:hidden hoặc tràn quá mép phải khung nhìn
     const clippedTextNodes: string[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const seen = new Set<Element>();
@@ -410,6 +466,7 @@ async function auditLayoutOverflow(page: Page, screen: string): Promise<{
   }, screen);
 }
 
+// Thiết lập ngôn ngữ trình duyệt tiếng Việt để khớp nội dung hiển thị trên ứng dụng
 test.use({ locale: 'vi-VN' });
 
 // Nhóm test NFC04 gom các kịch bản kiểm tra nhập OTP, tương phản màu, kích thước nút và trình đọc màn hình
@@ -418,6 +475,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
   test('TC-NFC04-01: OTP input focus progression & Backspace behavior', async ({ page }, testInfo) => {
     await openForgotOtpScreen(page);
 
+    // Đếm số lượng thẻ <input> thực tế tồn tại trong DOM trên màn hình OTP (để biết dùng 6 ô thật hay 1 ô ẩn phủ lên)
     const otpMetaBefore = await page.evaluate(() => {
       const inputs = Array.from(document.querySelectorAll('input')).filter((i) => {
         const r = i.getBoundingClientRect();
@@ -433,6 +491,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     const inputEl = page.locator('input[maxlength="6"]').first();
     await inputEl.click();
 
+    // Lần lượt gõ từng số 1..6 và chụp ảnh trạng thái các ô viền hiển thị OTP sau mỗi lần gõ
     const stepSnapshots: Array<{ typed: string; value: string; focusedBoxes: number; activeHighlightIndex: number }> = [];
     for (const digit of ['1', '2', '3', '4', '5', '6']) {
       await page.keyboard.type(digit);
@@ -460,6 +519,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
       stepSnapshots.push(snap);
     }
 
+    // Bấm phím Backspace và kiểm tra giá trị giảm từ '123456' xuống '12345' mà không mất focus
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(80);
     const afterBackspace = await page.evaluate(() => {
@@ -472,6 +532,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
 
     await saveShot(page, testInfo, 'tc-nfc04-01.png');
 
+    // Khẳng định Backspace xóa đúng ký tự cuối cùng của mã 6 số
     expect(afterBackspace.value).toBe('12345');
     const actual = `OTP UI uses ${otpMetaBefore.inputCount} hidden <input maxlength="6"> overlaid on 6 visual <View> cells instead of 6 separate focusable inputs. Typing "123456" renders digits sequentially across cells without tapping (final value="${stepSnapshots[5]?.value}"), Backspace deletes to "${afterBackspace.value}" with activeElement retained (no per-box focus nodes).`;
     upsertSheetRow({
@@ -489,6 +550,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
   test('TC-NFC04-02: WCAG AA text contrast in Light theme', async ({ page }, testInfo) => {
     const screens: Array<{ name: string; result: Awaited<ReturnType<typeof auditContrast>> }> = [];
 
+    // Ép về giao diện Sáng trong storage rồi lần lượt đo độ tương phản trên 5 màn hình: Login, Register, OTP, Dashboard, Profile
     await openLoginScreen(page);
     await setDarkModeInStorage(page, false);
     await openLoginScreen(page);
@@ -508,6 +570,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
 
     await saveShot(page, testInfo, 'tc-nfc04-02.png');
 
+    // Tổng hợp tổng số cặp màu vi phạm và tỷ lệ tương phản thấp nhất để ghi vào báo cáo
     const totalViolations = screens.reduce((s, x) => s + x.result.violations.length, 0);
     const worst = Math.min(...screens.map((x) => x.result.worstRatio));
     const sampleFail = screens
@@ -539,6 +602,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
   test('TC-NFC04-03: WCAG AA text contrast in Dark theme', async ({ page }, testInfo) => {
     const screens: Array<{ name: string; result: Awaited<ReturnType<typeof auditContrast>> }> = [];
 
+    // Bật chế độ tối trong localStorage và kiểm tra các màn hình Auth (Login/Register/OTP)
     await openLoginScreen(page);
     await setDarkModeInStorage(page, true);
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -552,9 +616,11 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     await openForgotOtpScreen(page);
     screens.push({ name: 'OTP', result: await auditContrast(page, 'OTP') });
 
+    // Đăng nhập vào Dashboard, mở tab Hồ sơ (index 4) và bật Dark Mode trực tiếp trên giao diện Cài đặt
     await loginAndOpenDashboard(page);
     await openBottomTab(page, 4);
     // Toggle Dark Mode via Profile Settings Accordion UI
+    // Mở mục "Cài đặt và quyền riêng tư" trong tab Hồ sơ rồi chuyển lựa chọn sang giao diện "Tối"
     const accBtn = page.getByText('Cài đặt và quyền riêng tư', { exact: false }).first();
     if (await accBtn.isVisible().catch(() => false)) {
       await accBtn.click();
@@ -616,6 +682,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
           touched.add(el);
           const cs = getComputedStyle(el);
           const fsPx = parseFloat(cs.fontSize);
+          // Phóng đại cả fontSize lẫn lineHeight tương ứng 1.8 lần để mô phỏng cài đặt chữ tối đa của hệ điều hành
           if (fsPx > 0) {
             el.style.fontSize = `${(fsPx * s).toFixed(1)}px`;
             const lhPx = parseFloat(cs.lineHeight);
@@ -628,6 +695,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
       await page.waitForTimeout(250);
     };
 
+    // Đo tràn bố cục khi phóng to chữ 1.8x lần lượt qua Login, Register, OTP, Dashboard, Household và Profile
     const reports: Array<Awaited<ReturnType<typeof auditLayoutOverflow>>> = [];
 
     await openLoginScreen(page);
@@ -648,6 +716,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     await saveShot(page, testInfo, 'tc-nfc04-04.png');
 
     // Open Household screen if linked house card is visible
+    // Nếu thẻ nhà đang hiển thị trên Dashboard, bấm mở thêm màn hình Chi tiết hộ gia đình để kiểm tra tràn bố cục khi phóng to chữ 1.8x
     const houseBtn = page.getByText(/Nhà của/i).first();
     if (await houseBtn.isVisible().catch(() => false)) {
       await houseBtn.click();
@@ -668,6 +737,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     await injectMaxFontScale(1.8);
     reports.push(await auditLayoutOverflow(page, 'Profile@1.8x'));
 
+    // Lọc các màn hình có thanh cuộn ngang, nút bị cắt hoặc văn bản bị che khuất để kết luận Pass/Fail
     const overflowScreens = reports.filter(
       (r) => r.horizontalOverflow || r.clippedButtons.length > 0 || r.clippedTextNodes.length > 0
     );
@@ -691,6 +761,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
 
   // Kiểm thử TC-NFC04-05 xác minh giao diện không bị tràn ngang trên màn hình nhỏ 360x640 và lớn 430x932
   test('TC-NFC04-05: No layout overflows on small (360x640) and large (430x932) screens', async ({ page }, testInfo) => {
+    // Kiểm tra trên 2 kích thước đại diện cho điện thoại 5 inch nhỏ (360px) và 6.7 inch lớn (430px)
     const viewports = [
       { label: 'Small-360x640', width: 360, height: 640 },
       { label: 'Large-430x932', width: 430, height: 932 },
@@ -744,6 +815,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     const confirmInput = page.getByPlaceholder('Xác nhận lại mật khẩu');
 
     // Simulate portrait with virtual keyboard reducing visible height (390x480)
+    // Thu hẹp chiều cao cửa sổ còn 480px để giả lập bàn phím ảo chiếm phần nửa dưới màn hình dọc, sau đó cuộn tới ô thấp nhất
     await page.setViewportSize({ width: 390, height: 480 });
     await confirmInput.scrollIntoViewIfNeeded();
     await confirmInput.click();
@@ -751,6 +823,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     const portraitCheck = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       const r = el?.getBoundingClientRect();
+      // Tìm ít nhất một thẻ div có thanh cuộn dọc khả dụng để đảm bảo người dùng tự kéo lên/xuống được khi bật bàn phím
       const scrollables = Array.from(document.querySelectorAll('div')).filter(
         (d) => d.scrollHeight > d.clientHeight + 20 && getComputedStyle(d).overflowY !== 'visible'
       );
@@ -765,6 +838,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
 
     // Simulate landscape with virtual keyboard reducing visible height (844x220)
+    // Xoay ngang màn hình và giảm chiều cao còn 220px (khi bàn phím ảo che phần lớn màn hình ngang) rồi đo tương tự
     await page.setViewportSize({ width: 844, height: 220 });
     await confirmInput.scrollIntoViewIfNeeded();
     await confirmInput.click();
@@ -787,6 +861,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
 
     await saveShot(page, testInfo, 'tc-nfc04-06.png');
 
+    // Chỉ Pass khi cả chế độ dọc lẫn ngang đều giữ được focus vào ô input, nằm gọn trong khung nhìn thu hẹp và có thanh cuộn dọc
     const ok =
       portraitCheck.focused &&
       portraitCheck.visibleInReducedVp &&
@@ -814,6 +889,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     // Hàm thu thập các phần tử tương tác hiển thị có kích thước nhỏ hơn ngưỡng chuẩn 48x48 trên màn hình
     const collectSmallTargets = async (screen: string) =>
       page.evaluate((scr) => {
+        // Quét các phần tử người dùng có thể chạm/nhấn trên màn hình (button, tab, ô nhập, phần tử có tabindex=0)
         const els = Array.from(
           document.querySelectorAll('button, [role="button"], [role="tab"], input, [tabindex="0"]')
         );
@@ -826,6 +902,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
           if (r.width === 0 || r.height === 0) continue;
           if (r.top > window.innerHeight || r.bottom < 0) continue;
           checked++;
+          // Theo tiêu chuẩn trợ năng cho người cao tuổi (Material / WCAG), vùng chạm phải đạt ít nhất 48x48 px/dp
           if (r.width < 48 || r.height < 48) {
             const label =
               el.getAttribute('aria-label') ||
@@ -901,6 +978,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
       }, screen);
 
     // Trigger Login validation error
+    // Cố tình nhập SĐT sai để kích hoạt banner lỗi trên màn hình Login rồi kiểm tra thuộc tính a11y
     await openLoginScreen(page);
     await page.getByPlaceholder('Nhập số điện thoại').fill('123');
     await page.getByText('Đăng nhập', { exact: true }).last().click();
@@ -908,6 +986,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     const loginA11y = await inspectFormA11y('Login');
 
     // Trigger Register validation error (password mismatch + submit)
+    // Nhập dữ liệu lỗi trên màn hình Đăng ký để kiểm tra nhãn các ô nhập và thẻ role="alert"
     await openRegisterForm(page);
     await page.getByPlaceholder('Họ và tên', { exact: false }).fill('Nguyen Van A');
     await page.getByPlaceholder('Số điện thoại nhận OTP').fill('123');
@@ -919,6 +998,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
 
     await saveShot(page, testInfo, 'tc-nfc04-08.png');
 
+    // Đối chiếu số ô <input> có nhãn trợ năng đầy đủ (aria-label/label) và số phần tử thông báo lỗi role="alert"/aria-live
     const totalInputs = loginA11y.inputInfo.length + regA11y.inputInfo.length;
     const labeledInputs = [...loginA11y.inputInfo, ...regA11y.inputInfo].filter((i) => i.hasAccessibleLabel).length;
     const alertCount = loginA11y.alerts.length + regA11y.alerts.length;
@@ -939,6 +1019,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
   // Kiểm thử TC-NFC04-09 xác minh thông báo lỗi validation hiển thị rõ ràng và nằm sát ô nhập liệu tương ứng
   test('TC-NFC04-09: Validation messages are clear and shown next to the related field', async ({ page }, testInfo) => {
     // 1. Login invalid submit
+    // Kiểm tra vị trí thông báo lỗi trên form Đăng nhập (hiện ở banner trên đầu hay nằm cạnh ô bị lỗi)
     await openLoginScreen(page);
     await page.getByPlaceholder('Nhập số điện thoại').fill('123');
     await page.getByText('Đăng nhập', { exact: true }).last().click();
@@ -948,6 +1029,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
       const inp = document.querySelector('input[placeholder="Nhập số điện thoại"]')?.getBoundingClientRect();
       const alert = document.querySelector('[role="alert"]');
       const alRect = alert?.getBoundingClientRect();
+      // Kiểm tra đáy thông báo lỗi có nằm phía trên đỉnh ô nhập SĐT không và đo khoảng cách theo pixel
       return {
         text: (alert?.textContent || '').trim(),
         alertIsAboveInput: Boolean(inp && alRect && alRect.bottom <= inp.top),
@@ -956,6 +1038,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     });
 
     // 2. Register invalid submit + inline mismatch
+    // Kiểm tra vị trí thông báo lỗi inline ngay bên dưới từng ô mật khẩu trên form Đăng ký
     await openRegisterForm(page);
     await page.getByPlaceholder('Số điện thoại nhận OTP').fill('123');
     await page.getByPlaceholder('Mật khẩu (8-16 ký tự)').fill('abc');
@@ -988,6 +1071,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
 
     await saveShot(page, testInfo, 'tc-nfc04-09.png');
 
+    // Đạt yêu cầu khi thông báo lỗi không nằm tách biệt phía trên ô nhập liệu và cả lỗi mật khẩu lẫn xác nhận mật khẩu đều hiện ngay bên dưới ô tương ứng
     const ok = !loginProximity.alertIsAboveInput && regProximity.pwErrFound && regProximity.confirmErrFound;
     const actual = `Login shows "${loginProximity.text}" in top noticeBox (${loginProximity.gapPx ?? 'N/A'}px ABOVE phone field, not beside field). Register renders inline field errors directly below password (found=${regProximity.pwErrFound}) and confirmPassword (found=${regProximity.confirmErrFound}, gap=${regProximity.confirmGapPx}px).`;
 
@@ -1060,6 +1144,7 @@ test.describe('NFC04 - Usability & Form Accessibility', () => {
     await page.setViewportSize({ width: 1320, height: 820 });
     await page.setContent(html, { waitUntil: 'load' });
     await page.screenshot({ path: path.join(SHOT_DIR, 'tc-nfc04-summary-table.png'), fullPage: true });
+    // Đảm bảo cả 9 test case TC-NFC04-01..09 đều đã được ghi nhận vào bảng kết quả
     expect(list.length).toBeGreaterThanOrEqual(9);
   });
 });

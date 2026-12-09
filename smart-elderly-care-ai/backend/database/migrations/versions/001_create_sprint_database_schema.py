@@ -1,8 +1,15 @@
-"""Create the Sprint database schema.
+"""TỔNG QUAN FILE: Migration Alembic `001_create_sprint_schema` khởi tạo schema `sprint` ban đầu.
 
 Revision ID: 001_create_sprint_schema
 Revises:
 Create Date: 2026-09-23
+
+- Vai trò: Tạo schema PostgreSQL riêng `sprint` cùng 8 bảng cốt lõi (Users, ElderlyProfiles,
+  CaregiverElderly, VitalsData dưới dạng TimescaleDB hypertable, Incidents, IncidentMedia,
+  VoiceReminders, EmergencyContacts) và các chỉ mục truy vấn thời gian.
+- Ai gọi / Nơi sử dụng: Alembic CLI khi khởi tạo lược đồ `sprint` từ đầu (`alembic upgrade` / `downgrade`).
+- Luồng dữ liệu / Cách hoạt động: `upgrade()` tạo schema, bảng, constraint kiểm tra enum/phạm vi,
+  chuyển `VitalsData` thành hypertable và lập index; `downgrade()` gỡ index, drop bảng và xóa schema.
 """
 
 from alembic import op
@@ -10,6 +17,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
+# Định danh revision gốc và schema đích dùng xuyên suốt file
 revision = "001_create_sprint_schema"
 down_revision = None
 branch_labels = None
@@ -20,8 +28,11 @@ SCHEMA = "sprint"
 
 # Tạo schema và các bảng cơ sở dữ liệu ban đầu cho hệ thống.
 def upgrade() -> None:
+    """Khởi tạo schema `sprint`, 8 bảng dữ liệu chính, hypertable `VitalsData` và 7 chỉ mục."""
+    # Đảm bảo schema sprint tồn tại trước khi tạo các bảng con
     op.execute(sa.text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 
+    # 1. Bảng Users: lưu thông tin đăng nhập và vai trò Caregiver / Doctor / Admin
     op.create_table(
         "Users",
         sa.Column("UserID", sa.Integer(), sa.Identity(always=True), primary_key=True),
@@ -34,6 +45,7 @@ def upgrade() -> None:
         schema=SCHEMA,
     )
 
+    # 2. Bảng ElderlyProfiles: hồ sơ người cao tuổi và mã Edge Hub gắn kết
     op.create_table(
         "ElderlyProfiles",
         sa.Column("ElderlyID", sa.Integer(), sa.Identity(always=True), primary_key=True),
@@ -48,6 +60,7 @@ def upgrade() -> None:
         schema=SCHEMA,
     )
 
+    # 3. Bảng CaregiverElderly: liên kết nhiều-nhiều giữa người chăm sóc và người cao tuổi
     op.create_table(
         "CaregiverElderly",
         sa.Column("MappingID", sa.Integer(), sa.Identity(always=True), primary_key=True),
@@ -61,6 +74,7 @@ def upgrade() -> None:
         schema=SCHEMA,
     )
 
+    # 4. Bảng VitalsData: chuỗi thời gian sinh hiệu, chuyển đổi sang TimescaleDB hypertable theo RecordedAt
     op.create_table(
         "VitalsData",
         sa.Column("RecordedAt", sa.DateTime(timezone=True), nullable=False),
@@ -74,10 +88,12 @@ def upgrade() -> None:
         sa.CheckConstraint('"SpO2" IS NULL OR ("SpO2" >= 0 AND "SpO2" <= 100)', name="ck_vitals_data_spo2"),
         schema=SCHEMA,
     )
+    # Kích hoạt TimescaleDB hypertable cho bảng sinh hiệu để tối ưu truy vấn chuỗi thời gian
     op.execute(
         'SELECT create_hypertable(\'sprint."VitalsData"\', \'RecordedAt\', if_not_exists => TRUE)'
     )
 
+    # 5. Bảng Incidents: ghi nhận biến cố té ngã, bất động, sốt cao, suy hô hấp hoặc SOS
     op.create_table(
         "Incidents",
         sa.Column("IncidentID", sa.Integer(), sa.Identity(always=True), primary_key=True),
@@ -95,6 +111,7 @@ def upgrade() -> None:
         schema=SCHEMA,
     )
 
+    # 6. Bảng IncidentMedia: lưu URL ảnh snapshot hoặc clip video 5 giây gắn với mỗi sự cố
     op.create_table(
         "IncidentMedia",
         sa.Column("MediaID", sa.Integer(), sa.Identity(always=True), primary_key=True),
@@ -107,6 +124,7 @@ def upgrade() -> None:
         schema=SCHEMA,
     )
 
+    # 7. Bảng VoiceReminders: lịch sử phát câu nhắc giọng nói tới người cao tuổi
     op.create_table(
         "VoiceReminders",
         sa.Column("ReminderID", sa.Integer(), sa.Identity(always=True), primary_key=True),
@@ -118,6 +136,7 @@ def upgrade() -> None:
         schema=SCHEMA,
     )
 
+    # 8. Bảng EmergencyContacts: danh bạ liên hệ khẩn cấp theo thứ tự ưu tiên
     op.create_table(
         "EmergencyContacts",
         sa.Column("ContactID", sa.Integer(), sa.Identity(always=True), primary_key=True),
@@ -130,6 +149,7 @@ def upgrade() -> None:
         schema=SCHEMA,
     )
 
+    # Tạo các chỉ mục truy vấn nhanh theo khóa ngoại và mốc thời gian
     op.create_index("ix_caregiver_elderly_user", "CaregiverElderly", ["UserID"], schema=SCHEMA)
     op.create_index("ix_caregiver_elderly_elderly", "CaregiverElderly", ["ElderlyID"], schema=SCHEMA)
     op.create_index("ix_vitals_data_elderly_recorded", "VitalsData", ["ElderlyID", "RecordedAt"], schema=SCHEMA)
@@ -141,6 +161,7 @@ def upgrade() -> None:
 
 # Xóa các chỉ mục và bảng đã tạo trong migration khởi tạo schema.
 def downgrade() -> None:
+    """Hoàn tác migration khởi tạo: xóa toàn bộ chỉ mục, 8 bảng và schema `sprint`."""
     op.drop_index("ix_emergency_contacts_elderly_priority", table_name="EmergencyContacts", schema=SCHEMA)
     op.drop_index("ix_voice_reminders_elderly_time", table_name="VoiceReminders", schema=SCHEMA)
     op.drop_index("ix_incident_media_incident", table_name="IncidentMedia", schema=SCHEMA)

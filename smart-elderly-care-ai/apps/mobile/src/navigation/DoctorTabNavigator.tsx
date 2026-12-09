@@ -1,3 +1,13 @@
+/**
+ * TỔNG QUAN FILE: Thanh điều hướng 4 tab dành riêng cho tài khoản bác sĩ (Doctor Mode).
+ * - Vai trò: Render Bottom Tab Navigator dạng thanh nổi bo tròn mềm với 4 tab chính: Trang chủ bác sĩ,
+ *   Lịch khám, Danh sách bệnh nhân và Hồ sơ bác sĩ.
+ * - Ai gọi / Nơi sử dụng: AppNavigator.tsx gắn cho tài khoản có vai trò DOCTOR.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. Đọc isDarkMode từ ThemeContext và vùng an toàn bottom từ useSafeAreaInsets để căn vị trí thanh nổi.
+ *   2. Dùng từ điển tabLabels / tabIcons để render icon Ionicons tương ứng trạng thái active/inactive.
+ *   3. Tab đang chọn nổi bật dạng viên thuốc màu xanh dương (#2563EB) kèm nhãn tên tab.
+ */
 // DoctorTabNavigator.tsx
 // Thanh điều hướng đáy dạng nổi bo tròn mềm (Floating Bottom Tab Bar - Lấy cảm hứng Ảnh 2)
 // Tab đang chọn hiển thị dạng viên thuốc xanh dương (#2563EB) nổi bật kèm tên tab
@@ -15,13 +25,18 @@ import DoctorAppointmentsScreen from '../features/doctor/screens/DoctorAppointme
 import DoctorPatientsScreen from '../features/doctor/screens/DoctorPatientsScreen';
 import DoctorProfileScreen from '../features/doctor/screens/DoctorProfileScreen';
 
+// Tab Navigator cho 4 màn hình chính trong chế độ bác sĩ
 const Tab = createBottomTabNavigator();
 
-// Thanh điều hướng các màn hình chính dành cho tài khoản bác sĩ.
+/**
+ * Thanh điều hướng đáy dạng nổi cho tài khoản bác sĩ (DoctorHome, DoctorAppointments, DoctorPatients, DoctorProfile).
+ * Tự động đổi bảng màu theo chế độ Sáng/Tối và tôn trọng khoảng trống safe area dưới đáy màn hình.
+ */
 export default function DoctorTabNavigator() {
   const { isDarkMode } = useTheme();
   const insets = useSafeAreaInsets();
 
+  // Nhãn hiển thị trên viên thuốc active cho từng route tab của bác sĩ
   const tabLabels: Record<string, string> = {
     DoctorHome: 'Trang chủ',
     DoctorAppointments: 'Lịch khám',
@@ -29,6 +44,7 @@ export default function DoctorTabNavigator() {
     DoctorProfile: 'Cài đặt',
   };
 
+  // Cặp icon active/inactive của Ionicons tương ứng 4 tab chế độ bác sĩ
   const tabIcons: Record<string, { active: keyof typeof Ionicons.glyphMap; inactive: keyof typeof Ionicons.glyphMap }> = {
     DoctorHome: { active: 'home', inactive: 'home-outline' },
     DoctorAppointments: { active: 'calendar', inactive: 'calendar-outline' },

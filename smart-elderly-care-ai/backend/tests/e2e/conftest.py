@@ -1,7 +1,15 @@
 """
-Opaque-box E2E test harness for Doctor Appointment lifecycle across Backend, Doctor Web, and Mobile.
-Follows Explorer 1 (Backend ASGI + Live PostgreSQL + FakeRedis + RecorderWS) and
-Explorer 2 (Node v24 client_contracts runner with TZ=Asia/Ho_Chi_Minh).
+TỔNG QUAN FILE: Hạ tầng kiểm thử End-to-End (E2E Harness & Fixtures) cho hệ thống Smart Elderly Care AI.
+
+- Vai trò: Khởi tạo ứng dụng FastAPI E2E chạy qua ASGI (không cần bật server HTTP ngoài),
+  kết nối PostgreSQL thực kết hợp Redis giả lập trong bộ nhớ (FakeRedis) và WebSocket giả lập (RecorderWS),
+  đồng thời cung cấp hàm chạy contract test phía Frontend (Node.js & TypeScript compiler).
+- Đối tượng được kiểm thử / Fixture chính:
+  + FakeRedis & RecorderWS: Các lớp giả lập (test double) cho Redis cache và WebSocket broadcast.
+  + E2EEntities: Dataclass lưu ID, tên và JWT token cho 2 bác sĩ, 2 tài khoản gia đình, 2 ngôi nhà, 3 bệnh nhân và 2 thiết bị.
+  + Fixtures chính: `fake_redis`, `_reset_fake_redis_and_patch_service`, `e2e_app`, `e2e_entities`, `clean_schedule`, `client`, `ws_recorder`.
+  + Helper chạy kiểm thử Frontend: `run_node_test`, `run_tsc_check`.
+- Các nhóm test case: File cấu hình dùng chung (`conftest.py`) phục vụ toàn bộ 4 tầng kiểm thử E2E (`test_tier1_features.py` đến `test_tier4_scenarios.py`).
 """
 from __future__ import annotations
 
@@ -41,6 +49,7 @@ from app.models.incident import Incident
 from app.models.user import User
 from app.services.redis import redis_service
 
+# Định nghĩa đường dẫn thư mục E2E và các thư mục frontend dùng để chạy contract test / kiểm tra TypeScript.
 E2E_DIR = Path(__file__).resolve().parent
 CLIENT_CONTRACTS_DIR = E2E_DIR / "client_contracts"
 SMART_ELDERLY_ROOT = E2E_DIR.parents[2]  # d:\Capstone1_C1SE34\smart-elderly-care-ai
@@ -49,25 +58,30 @@ MOBILE_DIR = SMART_ELDERLY_ROOT / "apps" / "mobile"
 
 
 class FakeRedis:
-    """In-memory async Redis supporting scan/keys/delete/list/set/hash for redis_service."""
+    """
+    Lớp giả lập Redis bất đồng bộ (In-memory FakeRedis) phục vụ kiểm thử E2E.
 
-    # Khởi tạo bộ nhớ giả lập Redis gồm từ điển, danh sách và tập hợp.
+    Hỗ trợ các thao tác cơ bản của `redis_service` gồm chuỗi (get/set/delete/keys/scan),
+    danh sách (lpush/ltrim/lrange), tập hợp (sadd/srem/smembers) và hash (hset) hoàn toàn trong RAM.
+    """
+
     def __init__(self) -> None:
+        """Khởi tạo các kho lưu trữ giả lập trong bộ nhớ cho chuỗi, danh sách và tập hợp."""
         self._store: Dict[str, str] = {}
         self._lists: Dict[str, List[str]] = {}
         self._sets: Dict[str, set[str]] = {}
 
-    # Lấy giá trị chuỗi theo khóa từ kho lưu trữ giả lập Redis.
     async def get(self, key: str) -> Optional[str]:
+        """Lấy giá trị chuỗi theo `key` từ kho lưu trữ giả lập (trả về None nếu không tồn tại)."""
         return self._store.get(key)
 
-    # Lưu giá trị chuỗi theo khóa vào kho lưu trữ giả lập Redis.
     async def set(self, key: str, value: str, ex: Optional[int] = None) -> bool:
+        """Lưu giá trị chuỗi vào `key` (bỏ qua TTL `ex` trong bản giả lập tối giản) và trả về True."""
         self._store[key] = value
         return True
 
-    # Xóa một hoặc nhiều khóa khỏi kho chuỗi và danh sách giả lập.
     async def delete(self, *keys: str) -> int:
+        """Xóa một hoặc nhiều `keys` khỏi kho chuỗi/danh sách và trả về tổng số khóa đã xóa."""
         removed = 0
         for k in keys:
             if self._store.pop(k, None) is not None:
@@ -76,93 +90,105 @@ class FakeRedis:
                 removed += 1
         return removed
 
-    # Tìm và trả về danh sách các khóa khớp mẫu ký tự đại diện.
     async def keys(self, pattern: str = "*") -> List[str]:
+        """Tìm và trả về danh sách các khóa chuỗi khớp mẫu wildcard `pattern` (dùng `fnmatch`)."""
         return [k for k in self._store if fnmatch.fnmatch(k, pattern)]
 
-    # Quét và trả về con trỏ cùng danh sách khóa khớp mẫu tìm kiếm.
     async def scan(self, cursor: int = 0, match: str = "*", count: int = 100):
+        """Mô phỏng lệnh SCAN của Redis, trả về con trỏ 0 cùng toàn bộ khóa khớp mẫu `match`."""
         return 0, await self.keys(match)
 
-    # Chèn một hoặc nhiều phần tử vào đầu danh sách tại khóa chỉ định.
     async def lpush(self, key: str, *values: str) -> int:
+        """Chèn các phần tử `values` vào đầu danh sách tại `key` và trả về độ dài mới của danh sách."""
         lst = self._lists.setdefault(key, [])
         for v in values:
             lst.insert(0, v)
         return len(lst)
 
-    # Cắt gọn danh sách tại khóa giữ lại phần tử trong khoảng chỉ số.
     async def ltrim(self, key: str, start: int, stop: int) -> bool:
+        """Cắt gọn danh sách tại `key`, chỉ giữ lại các phần tử trong đoạn `[start, stop]`."""
         if key in self._lists:
             self._lists[key] = self._lists[key][start : stop + 1]
         return True
 
-    # Trả về đoạn phần tử của danh sách trong khoảng chỉ số chỉ định.
     async def lrange(self, key: str, start: int, stop: int) -> List[str]:
+        """Trả về danh sách con từ chỉ số `start` đến `stop` (hỗ trợ `stop = -1` để lấy tới cuối)."""
         lst = self._lists.get(key, [])
         return lst[start : (None if stop == -1 else stop + 1)]
 
-    # Thêm phần tử vào tập hợp và trả về số phần tử mới thêm.
     async def sadd(self, key: str, *values: str) -> int:
+        """Thêm các phần tử vào tập hợp tại `key` và trả về số lượng phần tử thực sự được thêm mới."""
         s = self._sets.setdefault(key, set())
         before = len(s)
         s.update(values)
         return len(s) - before
 
-    # Xóa các phần tử chỉ định khỏi tập hợp và trả về số lượng xóa.
     async def srem(self, key: str, *values: str) -> int:
+        """Xóa các phần tử `values` khỏi tập hợp tại `key` và trả về số lượng phần tử đã bị xóa."""
         s = self._sets.get(key, set())
         before = len(s)
         for v in values:
             s.discard(v)
         return before - len(s)
 
-    # Trả về tập hợp phần tử đang lưu theo khóa trong bộ nhớ giả lập.
     async def smembers(self, key: str) -> set[str]:
+        """Trả về bản sao của tập hợp phần tử đang lưu tại `key`."""
         return set(self._sets.get(key, set()))
 
-    # Mô phỏng lệnh ghi hash Redis và luôn trả về giá trị 1.
     async def hset(self, *args, **kwargs) -> int:
+        """Giả lập lệnh ghi hash `HSET` của Redis, luôn trả về 1 để không làm gián đoạn luồng chạy."""
         return 1
 
-    # Trả về thông tin giả lập về bộ nhớ, kết nối và phiên bản Redis.
     async def info(self) -> Dict[str, Any]:
+        """Trả về thông tin trạng thái Redis giả lập phục vụ các endpoint kiểm tra sức khỏe hệ thống."""
         return {"used_memory_human": "1M", "connected_clients": 1, "redis_version": "fake-7.2"}
 
-    # Trả về tổng số khóa hiện có trong kho lưu trữ FakeRedis.
     async def dbsize(self) -> int:
+        """Trả về tổng số khóa chuỗi hiện đang lưu trong FakeRedis."""
         return len(self._store)
 
-    # Mô phỏng lệnh kiểm tra kết nối Redis và luôn trả về True.
     async def ping(self) -> bool:
+        """Mô phỏng lệnh `PING` kiểm tra kết nối Redis, luôn trả về True."""
         return True
 
-    # Xóa sạch toàn bộ dữ liệu khóa, danh sách và tập hợp giả lập.
     def clear(self) -> None:
+        """Xóa sạch toàn bộ dữ liệu chuỗi, danh sách và tập hợp để cô lập giữa các test case."""
         self._store.clear()
         self._lists.clear()
         self._sets.clear()
 
 
 class RecorderWS:
-    """Async WebSocket double registered in vitals_ws.alert_clients."""
+    """
+    Lớp WebSocket giả lập (test double) được đăng ký vào `vitals_ws.alert_clients`.
 
-    # Khởi tạo danh sách tin nhắn đã ghi và cờ giả lập lỗi gửi.
+    Dùng để ghi lại toàn bộ sự kiện JSON mà backend broadcast ra WebSocket trong quá trình test,
+    hoặc giả lập kết nối WebSocket bị đứt (`fail_on_send=True`) nhằm kiểm tra cơ chế tự dọn dẹp client chết.
+    """
+
     def __init__(self, fail_on_send: bool = False) -> None:
+        """Khởi tạo bộ ghi tin nhắn WebSocket với danh sách rỗng và tùy chọn giả lập lỗi khi gửi."""
         self.messages: List[dict] = []
         self.fail_on_send = fail_on_send
 
-    # Phân tích chuỗi JSON nhận được vào danh sách hoặc ném lỗi giả lập.
     async def send_text(self, data: str) -> None:
+        """Nhận chuỗi JSON từ server broadcast, parse thành dict lưu vào `self.messages` hoặc ném lỗi nếu giả lập client chết."""
         # Kiểm tra cờ fail_on_send để giả lập lỗi RuntimeError của WebSocket chết khi kiểm thử cơ chế lọc client.
         if self.fail_on_send:
             raise RuntimeError("Simulated dead WS client")
         self.messages.append(json.loads(data))
 
 
-# Dataclass lưu trữ thông tin bác sĩ, gia đình, nhà, bệnh nhân và thiết bị E2E.
 @dataclass
 class E2EEntities:
+    """
+    Dataclass lưu trữ toàn bộ thực thể mẫu (seed data) dùng chung trong một phiên kiểm thử E2E.
+
+    Bao gồm thông tin và JWT token của 2 bác sĩ (`doctor`, `doctor2`), 2 người nhà (`family`, `family2`),
+    2 ngôi nhà (`house`, `house2`), 3 bệnh nhân (`patient`, `patient2`, `patient3`) và 2 thiết bị (`device`, `device2`)
+    để phục vụ kiểm thử đa tác nhân và cô lập dữ liệu giữa các hộ gia đình (multi-tenant).
+    """
+
     doctor_id: uuid.UUID
     doctor_name: str
     doctor_token: str
@@ -184,29 +210,34 @@ class E2EEntities:
     device_id: uuid.UUID
     device2_id: uuid.UUID
 
-    # Trả về header Authorization chứa Bearer token của bác sĩ thứ nhất.
     @property
     def doctor_headers(self) -> Dict[str, str]:
+        """Trả về HTTP header Authorization chứa Bearer token của bác sĩ thứ nhất (phụ trách Nhà 1)."""
         return {"Authorization": f"Bearer {self.doctor_token}"}
 
-    # Trả về header Authorization chứa Bearer token của bác sĩ thứ hai.
     @property
     def doctor2_headers(self) -> Dict[str, str]:
+        """Trả về HTTP header Authorization chứa Bearer token của bác sĩ thứ hai (phụ trách Nhà 2)."""
         return {"Authorization": f"Bearer {self.doctor2_token}"}
 
-    # Trả về header Authorization chứa Bearer token của người nhà thứ nhất.
     @property
     def family_headers(self) -> Dict[str, str]:
+        """Trả về HTTP header Authorization chứa Bearer token của người nhà thứ nhất (chủ Nhà 1)."""
         return {"Authorization": f"Bearer {self.family_token}"}
 
-    # Trả về header Authorization chứa Bearer token của người nhà thứ hai.
     @property
     def family2_headers(self) -> Dict[str, str]:
+        """Trả về HTTP header Authorization chứa Bearer token của người nhà thứ hai (chủ Nhà 2)."""
         return {"Authorization": f"Bearer {self.family2_token}"}
 
 
-# Khởi tạo ứng dụng FastAPI E2E cùng middleware, router, xử lý lỗi và FakeRedis.
 def _build_e2e_app(fake_redis: FakeRedis) -> FastAPI:
+    """
+    Khởi tạo ứng dụng FastAPI dùng riêng cho kiểm thử E2E.
+
+    Gắn đầy đủ middleware chuẩn hóa thông báo, exception handler, REST router `/api/v1`,
+    WebSocket router `/ws`, và ghi đè dependency `get_redis` bằng `fake_redis`.
+    """
     app = FastAPI(title="E2E SECA Backend")
     app.middleware("http")(localize_api_messages)
     app.add_exception_handler(HTTPException, http_exception_handler)
@@ -214,6 +245,7 @@ def _build_e2e_app(fake_redis: FakeRedis) -> FastAPI:
     app.add_exception_handler(Exception, unhandled_exception_handler)
     app.include_router(api_router, prefix="/api/v1")
     app.include_router(ws_router, prefix="/ws")
+    # Thay thế dependency get_redis thật bằng FakeRedis trong bộ nhớ.
     app.dependency_overrides[get_redis] = lambda: fake_redis
     return app
 
@@ -223,11 +255,18 @@ def run_node_test(
     filter_pattern: Optional[str] = None,
     tz: str = "Asia/Ho_Chi_Minh",
 ) -> None:
-    """Execute a Node --test contract file (optionally filtered) and fail with clean output."""
+    """
+    Chạy file kiểm thử hợp đồng Frontend bằng `node --test` dưới múi giờ chỉ định.
+
+    - `test_file`: Đường dẫn tới file `.test.cjs` cần chạy.
+    - `filter_pattern`: Biểu thức regex lọc theo tên test case (`--test-name-pattern`), nếu cần chạy từng test cụ thể.
+    - `tz`: Biến môi trường `TZ` (mặc định `Asia/Ho_Chi_Minh` tức UTC+7) để kiểm chứng logic ngày/giờ trên client.
+    """
     cmd = ["node", "--test"]
     if filter_pattern:
         cmd.append(f"--test-name-pattern={filter_pattern}")
     cmd.append(str(test_file))
+    # Chạy tiến trình con Node.js với giới hạn timeout 60 giây tại thư mục gốc smart-elderly-care-ai.
     proc = subprocess.run(
         cmd,
         cwd=str(SMART_ELDERLY_ROOT),
@@ -245,7 +284,11 @@ def run_node_test(
 
 
 def run_tsc_check(app_dir: Path) -> None:
-    """Run `tsc --noEmit` in target frontend app directory."""
+    """
+    Chạy lệnh kiểm tra kiểu TypeScript (`tsc --noEmit`) trong thư mục ứng dụng frontend (`doctor-web` hoặc `mobile`).
+
+    Dùng làm cổng kiểm tra tĩnh (typecheck gate) bảo đảm mã nguồn TS biên dịch sạch không lỗi kiểu.
+    """
     tsc_bin = app_dir / "node_modules" / ".bin" / ("tsc.cmd" if os.name == "nt" else "tsc")
     proc = subprocess.run(
         [str(tsc_bin), "--noEmit"],
@@ -262,36 +305,46 @@ def run_tsc_check(app_dir: Path) -> None:
         pytest.fail(f"TypeScript typecheck failed in {app_dir.name}:\n{details.strip()}")
 
 
-# Fixture phạm vi session cung cấp một thực thể FakeRedis dùng chung.
 @pytest.fixture(scope="session")
 def fake_redis() -> FakeRedis:
+    """Fixture phạm vi session cung cấp một thực thể `FakeRedis` dùng chung suốt đợt chạy test."""
     return FakeRedis()
 
 
-# Tự động xóa FakeRedis và ghi đè client Redis trước sau mỗi test.
 @pytest.fixture(autouse=True)
 def _reset_fake_redis_and_patch_service(fake_redis: FakeRedis, monkeypatch):
+    """
+    Fixture tự động chạy trước và sau mỗi test để xóa sạch `FakeRedis` và gắn mock client vào `redis_service`.
+
+    Bảo đảm cache giữa các test case hoàn toàn độc lập và mọi lời gọi Redis bên trong backend đều đi qua `FakeRedis`.
+    """
     fake_redis.clear()
 
-    # Hàm thay thế kết nối Redis thực bằng thể hiện FakeRedis dùng chung trong suốt mỗi bài kiểm thử E2E.
     async def _client_override():
+        """Hàm thay thế kết nối Redis thực bằng thể hiện FakeRedis dùng chung trong suốt mỗi bài kiểm thử E2E."""
         return fake_redis
 
+    # Monkeypatch cả hàm tạo client của redis_service lẫn biến global _redis_client trong module database.
     monkeypatch.setattr(redis_service, "_client", _client_override)
     monkeypatch.setattr(db_mod, "_redis_client", fake_redis)
     yield
     fake_redis.clear()
 
 
-# Fixture phạm vi session trả về ứng dụng FastAPI đã cấu hình cho E2E.
 @pytest.fixture(scope="session")
 def e2e_app(fake_redis: FakeRedis) -> FastAPI:
+    """Fixture phạm vi session khởi tạo đối tượng `FastAPI` đã cấu hình đầy đủ cho kiểm thử E2E."""
     return _build_e2e_app(fake_redis)
 
 
-# Fixture bất đồng bộ tạo dữ liệu mẫu trong CSDL và dọn dẹp sau session.
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def e2e_entities() -> AsyncGenerator[E2EEntities, None]:
+    """
+    Fixture bất đồng bộ phạm vi session khởi tạo dữ liệu mẫu thực tế trong PostgreSQL và dọn dẹp khi kết thúc.
+
+    Tạo 2 bác sĩ, 2 người nhà, 2 hộ gia đình (`house1`, `house2`), 3 hồ sơ người cao tuổi và 2 thiết bị Edge Hub,
+    sinh JWT access token hợp lệ cho từng tài khoản, rồi tự động xóa sạch toàn bộ dữ liệu test ở khối `finally`.
+    """
     engine.echo = False
     tag = uuid.uuid4().hex[:8]
     doc1_id, doc2_id = uuid.uuid4(), uuid.uuid4()
@@ -306,6 +359,7 @@ async def e2e_entities() -> AsyncGenerator[E2EEntities, None]:
     pat2_name = f"Cụ E2E Trần Văn Bình {tag}"
     pat3_name = f"Cụ E2E Lê Minh Tâm {tag}"
 
+    # Chèn các bản ghi người dùng, ngôi nhà, thành viên, hồ sơ người cao tuổi và thiết bị vào DB theo đúng thứ tự khóa ngoại.
     async with AsyncSessionFactory() as db:
         db.add_all(
             [
@@ -338,6 +392,7 @@ async def e2e_entities() -> AsyncGenerator[E2EEntities, None]:
         )
         await db.commit()
 
+    # Đóng gói toàn bộ ID và JWT token vào đối tượng E2EEntities để truyền cho các test case.
     entities = E2EEntities(
         doctor_id=doc1_id,
         doctor_name=doc1_name,
@@ -368,6 +423,7 @@ async def e2e_entities() -> AsyncGenerator[E2EEntities, None]:
         pat_ids = [pat1_id, pat2_id, pat3_id]
         house_ids = [house1_id, house2_id]
         dev_ids = [dev1_id, dev2_id]
+        # Xóa theo thứ tự ngược lại của quan hệ khóa ngoại: Incident -> Reminder -> Appointment -> Device -> ElderlyProfile -> HouseMember -> House -> User.
         async with AsyncSessionFactory() as db:
             apt_subq = select(Appointment.id).where(
                 or_(Appointment.patient_id.in_(pat_ids), Appointment.doctor_id.in_(user_ids), Appointment.house_id.in_(house_ids))
@@ -386,7 +442,11 @@ async def e2e_entities() -> AsyncGenerator[E2EEntities, None]:
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def clean_schedule(e2e_entities: E2EEntities) -> AsyncGenerator[None, None]:
-    """Per-test cleanup of appointments, reminders & incidents created for test entities."""
+    """
+    Fixture dọn dẹp sau mỗi test case: xóa toàn bộ lịch hẹn, lời nhắc và sự cố sinh ra cho các thực thể E2E.
+
+    Giúp mỗi bài kiểm thử bắt đầu với bảng lịch hẹn và sự cố sạch sẽ mà không phải tạo lại User/House/Patient.
+    """
     yield
     user_ids = [e2e_entities.doctor_id, e2e_entities.doctor2_id, e2e_entities.family_user_id, e2e_entities.family2_user_id]
     pat_ids = [e2e_entities.patient_id, e2e_entities.patient2_id, e2e_entities.patient3_id]
@@ -402,16 +462,19 @@ async def clean_schedule(e2e_entities: E2EEntities) -> AsyncGenerator[None, None
         await db.commit()
 
 
-# Fixture tạo httpx AsyncClient gắn với ứng dụng FastAPI để gọi API test.
 @pytest_asyncio.fixture(loop_scope="session")
 async def client(e2e_app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    """Fixture tạo `httpx.AsyncClient` gắn trực tiếp vào `e2e_app` qua ASGI transport để gọi HTTP API trong bộ nhớ."""
     async with httpx.AsyncClient(transport=ASGITransport(app=e2e_app), base_url="http://test") as ac:
         yield ac
 
 
-# Fixture đăng ký RecorderWS vào danh sách client cảnh báo và gỡ khi xong.
 @pytest.fixture
 def ws_recorder():
+    """
+    Fixture đăng ký một `RecorderWS` vào `vitals_ws.alert_clients` để bắt mọi thông điệp WebSocket broadcast,
+    và tự động gỡ ra trong khối `finally` sau khi test kết thúc nhằm tránh rò rỉ client giả lập.
+    """
     rec = RecorderWS()
     alert_clients.append(rec)
     # Bảo đảm gỡ bỏ RecorderWS khỏi danh sách alert_clients ở khối finally sau khi test kết thúc tránh rò rỉ client giả lập.

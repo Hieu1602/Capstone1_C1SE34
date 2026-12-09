@@ -1,4 +1,30 @@
 # tests/test_admin_user_management.py
+"""
+================================================================================
+TỔNG QUAN FILE: test_admin_user_management.py (backend/tests/)
+================================================================================
+- Vai trò: Bộ kiểm thử (unit test + integration test kết nối DB thật) xác minh các
+  quy tắc nghiệp vụ quản trị tài khoản người dùng của phân hệ Admin (`admin/users`).
+- Ai gọi / Nơi sử dụng:
+    - Chạy qua `pytest tests/test_admin_user_management.py` hoặc chạy trực tiếp bằng
+      `python tests/test_admin_user_management.py` trong thư mục `backend/`.
+    - Kiểm thử trực tiếp các hàm từ `app.api.rest.endpoints.admin.users` (`helpers.py`
+      và `dormant.py`) cùng cơ chế `token_version` trong `app.core.security`.
+- Kịch bản kiểm thử & Luồng dữ liệu:
+    1. `test_dormancy_calculation`: Unit test thuần kiểm tra phân loại ngủ đông theo số ngày
+       không đăng nhập (`active`, `remind_3m`, `lock_6m`, `eligible_delete_1y`, và fallback
+       theo `created_at` khi tài khoản chưa từng đăng nhập `last_login_at=None`).
+    2. `test_token_version_invalidation`: Unit test kiểm tra cơ chế tăng `token_version`
+       trên model `User` làm JWT cũ bị mất hiệu lực ngay khi Admin khóa hoặc đăng xuất tất cả.
+    3. `test_guard_rules_and_db_flow`: Integration test bất đồng bộ (`@pytest.mark.anyio`) mở
+       session `AsyncSessionFactory` thao tác trên PostgreSQL thật để kiểm tra:
+         - Admin không thể tự khóa hoặc tự xóa chính mình.
+         - Không cho phép xóa Chủ hộ (Owner) khi căn nhà vẫn còn thành viên hoạt động (`HouseMember`).
+         - Hàm `dissolve_or_transfer_house()` ưu tiên chuyển quyền Chủ hộ sang thành viên đang
+           hoạt động thay vì giải tán nhà; sau khi chuyển quyền xong, cựu Chủ hộ mới được phép xóa.
+         - Cuối bài test tự động dọn sạch dữ liệu test (`SystemNotification`, `HouseMember`, `House`, `User`).
+================================================================================
+"""
 import pytest
 import asyncio
 from datetime import datetime, timezone, timedelta
@@ -19,9 +45,14 @@ from sqlalchemy import select, delete
 
 
 def test_dormancy_calculation():
-    """1. Nghiệp vụ 3: Kiểm tra phân loại mức độ ngủ đông"""
+    """
+    Nghiệp vụ 3 (Unit Test): Kiểm tra hàm `get_user_dormancy_level()` phân loại chính xác
+    4 ngưỡng không hoạt động: `active` (<3 tháng), `remind_3m` (>90 ngày),
+    `lock_6m` (>180 ngày), `eligible_delete_1y` (>365 ngày), và nhánh fallback `last_login_at=None`.
+    """
     now = datetime.now(timezone.utc)
 
+    # Trường hợp 1: Đăng nhập cách đây 10 ngày -> vẫn hoạt động bình thường (`active`).
     u_active = User(
         phone="0900000001",
         full_name="Active User",
@@ -29,6 +60,7 @@ def test_dormancy_calculation():
     )
     assert get_user_dormancy_level(u_active, now) == "active"
 
+    # Trường hợp 2: Quá 90 ngày (95 ngày) không đăng nhập -> mức nhắc nhở 3 tháng (`remind_3m`).
     u_remind = User(
         phone="0900000002",
         full_name="Remind User",
@@ -36,6 +68,7 @@ def test_dormancy_calculation():
     )
     assert get_user_dormancy_level(u_remind, now) == "remind_3m"
 
+    # Trường hợp 3: Quá 180 ngày (185 ngày) -> mức đủ điều kiện khóa 6 tháng (`lock_6m`).
     u_lock = User(
         phone="0900000003",
         full_name="Lock User",
@@ -43,6 +76,7 @@ def test_dormancy_calculation():
     )
     assert get_user_dormancy_level(u_lock, now) == "lock_6m"
 
+    # Trường hợp 4: Quá 365 ngày (400 ngày) -> đủ điều kiện xóa tài khoản ngủ đông 1 năm (`eligible_delete_1y`).
     u_del = User(
         phone="0900000004",
         full_name="Delete User",
@@ -50,6 +84,7 @@ def test_dormancy_calculation():
     )
     assert get_user_dormancy_level(u_del, now) == "eligible_delete_1y"
 
+    # Trường hợp 5: Tài khoản tạo đã 200 ngày nhưng chưa từng đăng nhập (`last_login_at=None`) -> lấy `created_at` để tính (`lock_6m`).
     u_nologin = User(
         phone="0900000005",
         full_name="No Login",
@@ -61,9 +96,14 @@ def test_dormancy_calculation():
 
 
 def test_token_version_invalidation():
-    """2. Nghiệp vụ 5: Kiểm tra cơ chế token_version khi đăng xuất tất cả / khóa"""
+    """
+    Nghiệp vụ 5 (Unit Test): Kiểm tra cơ chế `token_version` trong JWT.
+    Khi Admin khóa tài khoản hoặc thu hồi tất cả phiên đăng nhập, `user.token_version`
+    tăng lên 1 khiến payload của các JWT phát hành trước đó lập tức không còn khớp.
+    """
     u = User(id="user-123", phone="0900000001", role="user", token_version=1)
 
+    # Phát hành access token gắn `token_version=1` và giải mã kiểm tra claim bên trong JWT.
     token_v1 = create_access_token(
         subject=u.id,
         token_version=u.token_version,
@@ -72,6 +112,7 @@ def test_token_version_invalidation():
     assert payload_v1["token_version"] == 1
     assert payload_v1["token_version"] == u.token_version, "Token version phải trùng khớp"
 
+    # Giả lập thao tác vô hiệu hóa phiên: tăng `token_version` trong CSDL lên 2 -> token cũ mất hiệu lực.
     u.token_version += 1
     assert u.token_version == 2
     assert payload_v1["token_version"] != u.token_version
@@ -80,9 +121,13 @@ def test_token_version_invalidation():
 
 @pytest.mark.anyio
 async def test_guard_rules_and_db_flow():
-    """3. Nghiệp vụ 4 & 7: Kiểm tra Guard Rules & Xử lý Nhà hoang trên DB thực tế"""
+    """
+    Nghiệp vụ 4 & 7 (Integration Test với DB thật): Kiểm tra các rào chắn an toàn
+    (`check_user_locking_guards`, `check_user_deletion_guards`) và quy trình xử lý
+    nhà không hoạt động (`dissolve_or_transfer_house`) trên PostgreSQL thực tế.
+    """
     async with AsyncSessionFactory() as db:
-        # Tìm một admin có sẵn trong DB để làm context
+        # Tìm một admin có sẵn trong DB để làm ngữ cảnh thực hiện thao tác; nếu chưa có thì tạo mới tạm.
         res_admin = await db.execute(select(User).where(User.role == "admin").limit(1))
         admin = res_admin.scalar_one_or_none()
         if not admin:
@@ -96,19 +141,19 @@ async def test_guard_rules_and_db_flow():
             await db.commit()
             await db.refresh(admin)
 
-        # 3.1. Admin không tự khóa mình
+        # 3.1. Kiểm tra rào chắn: Admin không thể tự khóa tài khoản của chính mình.
         can_lock, lock_reason = await check_user_locking_guards(db, admin, admin)
         assert can_lock is False
         assert lock_reason is not None and "chính mình" in lock_reason
 
-        # 3.2. Admin không tự xóa mình
+        # 3.2. Kiểm tra rào chắn: Admin không thể tự xóa tài khoản của chính mình.
         can_del, del_reason = await check_user_deletion_guards(db, admin, admin)
         assert can_del is False
         assert del_reason is not None and "chính mình" in del_reason
 
         print("✅ TEST 3 PASSED: Ràng buộc an toàn ngăn tự khóa/tự xóa Admin 100%.")
 
-        # 3.3. Test tạo một cặp Owner + Member trong một Nhà
+        # 3.3. Tạo dữ liệu giả lập gồm 1 Chủ hộ (Owner) + 1 Thành viên đang hoạt động (Member) trong cùng 1 Nhà.
         import uuid
         phone_suffix = uuid.uuid4().hex[:6]
         test_owner = User(
@@ -171,13 +216,14 @@ async def test_guard_rules_and_db_flow():
         assert can_del_owner_after is True
         print("✅ TEST 6 PASSED: Cựu Owner đủ điều kiện xóa an toàn sau khi chuyển giao nhà.")
 
-        # Cleanup test data để DB luôn sạch
+        # Dọn dẹp toàn bộ bản ghi tạo ra trong test (kể cả thông báo chỉ định chủ hộ mới) để DB luôn sạch.
         await db.execute(delete(SystemNotification).where(SystemNotification.title == "Chỉ định Chủ hộ mới: Test Abandoned House"))
         await db.execute(delete(HouseMember).where(HouseMember.house_id == test_house.id))
         await db.execute(delete(House).where(House.id == test_house.id))
         await db.execute(delete(User).where(User.id.in_([test_owner.id, test_member.id])))
         await db.commit()
         print("🧹 Cleaned up test entities successfully.")
+
 
 # Chạy trực tiếp các ca kiểm thử tính toán trạng thái ngủ đông, vô hiệu hóa token và luồng khóa tài khoản admin.
 if __name__ == "__main__":

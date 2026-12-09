@@ -1,8 +1,27 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HealthDetailScreen.styles.ts (apps/mobile/src/features/health/screens)
+ * ============================================================================
+ * - Vai trò: Định nghĩa bộ `StyleSheet` giao diện cho khung màn hình Chi tiết
+ *   Sức khỏe (`HealthDetailScreen`) cùng thanh tiêu đề, dải chọn người cao tuổi,
+ *   thanh chuyển đổi khoảng thời gian và banner trạng thái vòng đeo tay.
+ * - Ai gọi / Nơi sử dụng:
+ *   + `HealthDetailScreen.tsx`: dùng `styles.safeArea` và `styles.scrollContent`.
+ *   + `HealthDetailBanners.tsx`: dùng cho 4 subcomponent (`HealthDetailHeaderBar`,
+ *     `HealthPatientChips`, `HealthBandStatusBanner`, `HealthRangeSelector`).
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Khai báo style mặc định theo Light Theme cùng màu thương hiệu `Colors`
+ *     từ `../../../theme/colors`.
+ *   + Khi `isDarkMode = true`, các component trong `HealthDetailBanners.tsx` và
+ *     `HealthDetailScreen.tsx` ghi đè nền/viền/chữ theo `colors` từ `useTheme()`.
+ * ============================================================================
+ */
 // Bảng style cho màn hình Chi tiết sức khỏe (header, chip chọn bệnh nhân, bộ lọc thời gian và banner vòng tay)
 import { StyleSheet } from 'react-native';
 import { Colors } from '../../../theme/colors';
 
 export const styles = StyleSheet.create({
+  // ---- 1. Khung vùng an toàn & thanh tiêu đề điều hướng trên cùng ----
   // Khung màn hình và thanh tiêu đề phía trên
   safeArea: {
     flex: 1,
@@ -46,6 +65,8 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 1,
   },
+
+  // ---- 2. Hàng chip chọn nhanh từng người cao tuổi & nút làm mới dữ liệu ----
   // Hàng chip chọn người cao tuổi trong nhà
   patientChipsRow: {
     flexDirection: 'row',
@@ -78,6 +99,7 @@ export const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
   },
+  // Nút tròn làm mới (refresh) dữ liệu sinh hiệu trên thanh header
   refreshBtn: {
     width: 38,
     height: 38,
@@ -88,10 +110,14 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+
+  // ---- 3. Vùng cuộn nội dung chính của màn hình ----
   scrollContent: {
     padding: 16,
     paddingBottom: 36,
   },
+
+  // ---- 4. Thanh chọn khung thời gian dạng Segmented Control (Hôm nay / 7 ngày / 30 ngày) ----
   // Thanh chọn khung thời gian (ngày / tuần / tháng)
   rangeSelector: {
     flexDirection: 'row',
@@ -118,6 +144,8 @@ export const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
   },
+
+  // ---- 5. Banner cảnh báo chưa gán vòng tay & banner trạng thái kết nối BLE/Server ----
   // Banner cảnh báo chưa gán vòng tay và trạng thái kết nối BLE/di động
   unassignedBandBanner: {
     flexDirection: 'row',

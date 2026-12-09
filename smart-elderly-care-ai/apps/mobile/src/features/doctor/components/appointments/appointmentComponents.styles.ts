@@ -1,7 +1,28 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: appointmentComponents.styles.ts (apps/mobile/src/features/doctor/components/appointments)
+ * ============================================================================
+ * - Vai trò: Định nghĩa `appointmentComponentStyles` cho giao diện quản lý lịch hẹn
+ *   của Bác sĩ: 4 thẻ thống kê trạng thái, dải bộ lọc chip, thanh chọn ngày
+ *   theo tuần (`WeekCalendarStrip`), trục dòng thời gian (`Timeline`) và thẻ lịch hẹn (`AppointmentCard`).
+ * - Ai gọi / Nơi sử dụng:
+ *   + `AppointmentComponents.tsx`: dùng cho `AppointmentStatsSummary` (thẻ đếm + chip lọc).
+ *   + `WeekCalendarStrip.tsx`: dùng cho thanh chọn 7 ngày trong tuần có chấm trạng thái.
+ *   + `AppointmentCard.tsx`: dùng cho bố cục dòng thời gian và thẻ thông tin từng ca khám.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Khai báo helper nội bộ `actionButtonBase` chứa thuộc tính chung cho các nút
+ *     cuối thẻ, rồi spread (`...actionButtonBase`) vào từng nút để tránh lặp code.
+ *   + Các màu nền/viền/chữ phụ thuộc Light/Dark Theme được component gọi ghép động qua `colors`.
+ * ============================================================================
+ */
 // src/features/doctor/components/appointments/appointmentComponents.styles.ts
 // Định nghĩa style dùng chung cho thẻ lịch hẹn và bộ chọn ngày khám của Bác sĩ
 import { StyleSheet } from 'react-native';
 
+/**
+ * Helper cấu hình style nền tảng dùng chung cho hàng nút hành động ở chân thẻ lịch hẹn
+ * (giúp các nút chia đều chiều ngang `flex: 1, flexBasis: 0` và đạt chuẩn vùng chạm tối thiểu `minHeight: 44`).
+ */
 const actionButtonBase = {
   flex: 1,
   flexBasis: 0,
@@ -16,6 +37,7 @@ const actionButtonBase = {
 };
 
 export const appointmentComponentStyles = StyleSheet.create({
+  // ---- 1. Cụm 4 thẻ thống kê tổng quan & dải chip lọc nhanh theo trạng thái ----
   statsSummaryWrap: {
     width: '100%',
     minWidth: 0,
@@ -66,6 +88,7 @@ export const appointmentComponentStyles = StyleSheet.create({
   },
   filterChipText: { fontSize: 12 },
 
+  // ---- 2. Thanh lịch tuần 7 ngày chọn nhanh ngày khám (WeekCalendarStrip) ----
   // Week Calendar Strip Styles
   weekStripWrapper: {
     width: '100%',
@@ -103,6 +126,7 @@ export const appointmentComponentStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Ô ngày đang được bác sĩ chọn xem lịch (nền xanh dương chủ đạo)
   dayCardSelected: {
     backgroundColor: '#2563EB',
     borderColor: '#2563EB',
@@ -115,6 +139,7 @@ export const appointmentComponentStyles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 20,
   },
+  // Hàng chấm màu nhỏ bên dưới số ngày biểu thị trạng thái các lịch hẹn trong ngày đó
   dotsRow: {
     flexDirection: 'row',
     gap: 3,
@@ -128,12 +153,14 @@ export const appointmentComponentStyles = StyleSheet.create({
     borderRadius: 2,
   },
 
+  // ---- 3. Bố cục trục dòng thời gian (Timeline) & vạch chỉ mốc "Hiện tại" ----
   // Timeline Layout Styles
   timelineRow: {
     flexDirection: 'row',
     width: '100%',
     minWidth: 0,
   },
+  // Cột bên trái rộng cố định 54px hiển thị giờ khám, ngày và đường nối dọc
   timelineAxisCol: {
     width: 54,
     flexShrink: 0,
@@ -159,6 +186,7 @@ export const appointmentComponentStyles = StyleSheet.create({
     width: 2,
     flex: 1,
   },
+  // Nút tròn đánh dấu từng mốc lịch hẹn trên trục thời gian
   timelineNode: {
     width: 14,
     height: 14,
@@ -173,6 +201,7 @@ export const appointmentComponentStyles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
   },
+  // Thanh kẻ nét đứt kèm badge xanh lá báo mốc thời gian thực tại trong ngày
   nowIndicatorRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -206,6 +235,7 @@ export const appointmentComponentStyles = StyleSheet.create({
     borderStyle: 'dashed',
   },
 
+  // ---- 4. Thẻ thông tin chi tiết lịch hẹn khám (Appointment Card) ----
   // Appointment Card
   aptCard: {
     borderRadius: 20,
@@ -236,6 +266,8 @@ export const appointmentComponentStyles = StyleSheet.create({
   },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 6 },
   statusPillText: { fontSize: 10, fontWeight: '800' },
+
+  // Hàng thông tin bệnh nhân (avatar tròn, tên, thông tin phụ)
   patientRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   patientAvatar: {
     width: 40,
@@ -254,6 +286,8 @@ export const appointmentComponentStyles = StyleSheet.create({
   patientAvatarText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   patientName: { fontSize: 15, fontWeight: '800' },
   aptMetaText: { fontSize: 11.5, marginTop: 2 },
+
+  // Hộp ghi chú dặn dò & các badge ngữ cảnh (gia đình, lịch lặp lại định kỳ)
   instructionsBox: { borderRadius: 10, padding: 9, marginBottom: 8 },
   instructionsText: { fontSize: 12, lineHeight: 17 },
   metaBadgesRow: {
@@ -273,6 +307,8 @@ export const appointmentComponentStyles = StyleSheet.create({
     borderWidth: 1,
   },
   familyBadgeText: { fontSize: 11, fontWeight: '700' },
+
+  // ---- 5. Cụm nút thao tác cuối thẻ (Xem hồ sơ, Hoàn thành, Sửa/Hủy, Xóa) & lý do hủy ----
   actionGroup: {
     paddingTop: 10,
     marginTop: 2,
@@ -307,6 +343,7 @@ export const appointmentComponentStyles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  // Nhãn tím hiển thị lịch khám có chu kỳ lặp lại (hàng tuần / hàng tháng)
   recurrencePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -320,6 +357,7 @@ export const appointmentComponentStyles = StyleSheet.create({
     fontWeight: '700',
     color: '#7C3AED',
   },
+  // Hộp hiển thị lý do khi lịch hẹn đã bị hủy
   cancelReasonBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',

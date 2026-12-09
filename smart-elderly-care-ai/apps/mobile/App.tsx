@@ -1,3 +1,16 @@
+/**
+ * TỔNG QUAN FILE: Entry point chính của ứng dụng di động Smart Elderly Care AI (React Native / Expo).
+ * - Vai trò: Điểm khởi chạy gốc được đăng ký qua registerRootComponent(App), chịu trách nhiệm thiết lập
+ *   môi trường runtime (Web/Native), bảo vệ DOM cho React 19 trên Web, đồng bộ phiên/ngôn ngữ và render cây điều hướng.
+ * - Ai gọi / Nơi sử dụng: Expo runtime / Metro bundler tại gốc apps/mobile.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. Trên Web: chuyển hướng NativeAlert.alert & window.alert sang LocalizedAlert, lọc log không nghiêm trọng
+ *      và vá Node.prototype.removeChild để tránh crash khi unmount Portal/Modal.
+ *   2. Trong <App />: khóa hướng màn hình dọc trên thiết bị di động, khởi tạo FCM/thông báo cục bộ,
+ *      chạy background monitor với URL server hiện tại, nạp Google Fonts/CSS trên Web, và đồng bộ
+ *      preferred_language + EscalationStore khi accessToken thay đổi.
+ *   3. Render AppNavigator cùng hai modal toàn cục InAppAlertModal và CriticalEscalationModal.
+ */
 // App.tsx
 // Entry point React Native – Smart Elderly Care AI Mobile App
 
@@ -22,6 +35,7 @@ import { useAuthStore } from "./src/store/useAuthStore";
 import i18n from "./src/i18n/config";
 
 // Chuyển hướng toàn bộ Alert.alert và window.alert sang In-App Mobile Modal (không hiện pop-up trình duyệt "localhost says")
+// Chỉ kích hoạt trên Web nhằm giữ giao diện thông báo thống nhất như app native
 if (Platform.OS === "web") {
     NativeAlert.alert = (...args: any[]) => {
         (LocalizedAlert.alert as any)(...args);
@@ -34,7 +48,7 @@ if (Platform.OS === "web") {
     }
 }
 
-// Bỏ qua các cảnh báo tương thích style không nghiêm trọng trên nền tảng Web
+// Bỏ qua các cảnh báo tương thích style không nghiêm trọng trên nền tảng Web để console sạch sẽ khi phát triển
 LogBox.ignoreLogs([
     '"shadow*" style props are deprecated',
     '"textShadow*" style props are deprecated',
@@ -43,6 +57,7 @@ LogBox.ignoreLogs([
 
 if (Platform.OS === "web") {
     // Ngăn chặn lỗi không đồng bộ DOM giữa React 19 và react-native-web khi unmount Portal / Modal / Style tag
+    // Nếu child đã bị gỡ khỏi parent trước đó, trả về child thay vì để trình duyệt ném NotFoundError
     if (typeof Node !== "undefined" && Node.prototype) {
         const originalRemoveChild = Node.prototype.removeChild;
         Node.prototype.removeChild = function <T extends Node>(child: T): T {
@@ -88,6 +103,7 @@ if (Platform.OS === "web") {
         );
     };
 
+    // Lưu hàm console.warn gốc trước khi bọc bộ lọc isIgnoredWebLog cho môi trường Web
     const originalWarn = console.warn;
     console.warn = (...args: any[]) => {
         if (isIgnoredWebLog(...args)) {
@@ -96,6 +112,7 @@ if (Platform.OS === "web") {
         originalWarn(...args);
     };
 
+    // Lưu hàm console.error gốc để lọc bớt các cảnh báo giả/không gây lỗi thật trên Web
     const originalError = console.error;
     console.error = (...args: any[]) => {
         if (isIgnoredWebLog(...args)) {
@@ -105,7 +122,11 @@ if (Platform.OS === "web") {
     };
 }
 
-// Component gốc ứng dụng di động khởi tạo thông báo, ngôn ngữ, hướng màn hình và điều hướng.
+/**
+ * Component gốc của ứng dụng di động Smart Elderly Care AI.
+ * Khởi tạo hướng màn hình, dịch vụ push/thông báo cục bộ, kiểu chữ Web, đồng bộ ngôn ngữ người dùng
+ * theo accessToken và gắn cây điều hướng cùng các modal cảnh báo toàn cục.
+ */
 export default function App() {
     const accessToken = useAuthStore((state: any) => state.accessToken);
 
@@ -152,6 +173,7 @@ export default function App() {
             document.head.appendChild(link);
         }
 
+        // ID thẻ <style> dùng để chèn Google Fonts và quy tắc typography tiếng Việt trên bản Web
         const styleId = "smartcare-web-typography-fix";
         if (document.getElementById(styleId)) return undefined;
 
@@ -213,6 +235,7 @@ export default function App() {
         };
     }, [accessToken]);
 
+    // Bọc toàn ứng dụng trong GestureHandlerRootView để hỗ trợ thao tác vuốt/kéo của React Navigation và bottom sheet
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
             <SafeAreaProvider>

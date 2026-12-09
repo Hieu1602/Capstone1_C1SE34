@@ -1,4 +1,19 @@
-# Kiểm thử đơn vị XiaomiSession cho việc sinh mã thiết bị, phân tích JSON tiền tố và xác thực.
+"""TỔNG QUAN FILE: Bộ kiểm thử đơn vị cho mô-đun xác thực Xiaomi (`huami_token/xiaomi.py`).
+
+Vai trò:
+    Kiểm chứng hai hàm nội bộ `_parse_xiaomi_json` và `_generate_device_id`, toàn bộ luồng
+    đăng nhập 3 bước của `XiaomiSession` cùng các tình huống lỗi và bảo vệ thuộc tính.
+
+Ai gọi / Nơi sử dụng:
+    - Chạy qua `pytest` trong kiểm thử đơn vị ngoại tuyến.
+    - Kiểm thử trực tiếp `XiaomiSession`, `_parse_xiaomi_json` và `_generate_device_id` trong `huami_token/xiaomi.py`.
+
+Luồng dữ liệu / Cách hoạt động:
+    Sử dụng `@patch("huami_token.xiaomi.requests.get")` và `@patch("huami_token.xiaomi.requests.post")`
+    để giả lập 3 bước giao tiếp với Xiaomi Account (`serviceLogin` -> `serviceLoginAuth2` ->
+    `location` trả cookie `serviceToken`), qua đó kiểm tra cả ca thành công lẫn các lỗi HTTP,
+    thiếu tham số, sai mật khẩu (mã `70016`) hoặc thiếu cookie `serviceToken`.
+"""
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -7,47 +22,49 @@ from huami_token.errors import AuthenticationError
 from huami_token.xiaomi import XiaomiSession, _generate_device_id, _parse_xiaomi_json
 
 
-# Nhóm test kiểm tra hàm _parse_xiaomi_json xử lý tiền tố và JSON không hợp lệ.
 class TestParseXiaomiJson:
-    # Kiểm tra _parse_xiaomi_json loại bỏ tiền tố &&&START&&& và phân tích đúng chuỗi JSON.
+    """Nhóm kiểm thử hàm `_parse_xiaomi_json` bóc tiền tố chống XSSI `&&&START&&&` và phân tích JSON."""
+
     def test_strips_prefix(self) -> None:
+        """Kiểm thử loại bỏ chính xác tiền tố `&&&START&&&` trước khi `json.loads`."""
         text = '&&&START&&&{"code":0,"ssecurity":"abc"}'
         result = _parse_xiaomi_json(text)
         assert result == {"code": 0, "ssecurity": "abc"}
 
-    # Kiểm tra _parse_xiaomi_json phân tích chính xác chuỗi JSON khi không có tiền tố.
     def test_no_prefix(self) -> None:
+        """Kiểm thử chuỗi JSON chuẩn không có tiền tố vẫn được phân tích bình thường."""
         text = '{"code":0,"result":"ok"}'
         result = _parse_xiaomi_json(text)
         assert result == {"code": 0, "result": "ok"}
 
-    # Kiểm tra _parse_xiaomi_json ném ngoại lệ khi chuỗi đầu vào không phải JSON hợp lệ.
     def test_invalid_json(self) -> None:
+        """Kiểm thử ném ngoại lệ khi phần nội dung sau tiền tố không phải JSON hợp lệ."""
         with pytest.raises(Exception):
             _parse_xiaomi_json("&&&START&&&not json")
 
 
-# Nhóm test kiểm tra hàm _generate_device_id về định dạng và tính nhất quán.
 class TestGenerateDeviceId:
-    # Kiểm tra ID thiết bị sinh ra bắt đầu bằng an_ và có 32 ký tự hex.
+    """Nhóm kiểm thử hàm `_generate_device_id` sinh mã thiết bị định dạng `an_<md5_hex>`."""
+
     def test_format(self) -> None:
+        """Kiểm thử `device_id` luôn bắt đầu bằng `'an_'` theo sau là đúng 32 ký tự hex MD5."""
         device_id = _generate_device_id("test@example.com")
         assert device_id.startswith("an_")
         assert len(device_id) == 3 + 32  # "an_" + 32 hex chars
 
-    # Kiểm tra _generate_device_id trả về kết quả giống nhau khi dùng cùng một seed.
     def test_deterministic(self) -> None:
+        """Kiểm thử cùng một chuỗi `seed` luôn sinh ra đúng một `device_id` giống nhau."""
         assert _generate_device_id("user@x.com") == _generate_device_id("user@x.com")
 
-    # Kiểm tra _generate_device_id tạo ra hai ID khác nhau với hai seed khác nhau.
     def test_different_seeds(self) -> None:
+        """Kiểm thử hai chuỗi `seed` khác nhau tạo ra hai `device_id` khác nhau."""
         assert _generate_device_id("a@b.com") != _generate_device_id("c@d.com")
 
 
-# Tạo mock response 200 cho bước serviceLogin chứa _sign, qs và callback.
 def _make_service_login_response(
     sign: str = "test_sign", qs: str = "test_qs", callback: str = "https://cb.example.com"
 ) -> MagicMock:
+    """Tạo mock response `200` cho bước 1 (`serviceLogin`) chứa `_sign`, `qs` và `callback`."""
     resp = MagicMock()
     resp.status_code = 200
     resp.text = (
@@ -56,15 +73,14 @@ def _make_service_login_response(
     return resp
 
 
-# Tạo mock response cho serviceLogin có kèm tiền tố &&&START&&& trước chuỗi JSON.
 def _make_service_login_response_with_prefix() -> MagicMock:
+    """Tạo mock response cho bước `serviceLogin` có gắn tiền tố `&&&START&&&` của Xiaomi."""
     resp = MagicMock()
     resp.status_code = 200
     resp.text = '&&&START&&&{"_sign":"s","qs":"q","callback":"https://cb.example.com"}'
     return resp
 
 
-# Tạo mock response xác thực Xiaomi chứa ssecurity, nonce, location, user_id và c_user_id.
 def _make_auth_response(
     ssecurity: str = "YrTdzxpoL2f5MVGlER9E8w==",
     nonce: int = 123456,
@@ -72,6 +88,7 @@ def _make_auth_response(
     user_id: int = 9876543,
     c_user_id: str = "encryptedUserId",
 ) -> MagicMock:
+    """Tạo mock response `200` cho bước 2 (`serviceLoginAuth2`) khi xác thực thành công."""
     resp = MagicMock()
     resp.status_code = 200
     resp.text = (
@@ -82,34 +99,35 @@ def _make_auth_response(
     return resp
 
 
-# Tạo mock response xác thực thất bại với mã lỗi 70016 từ máy chủ Xiaomi.
 def _make_auth_failure_response() -> MagicMock:
+    """Tạo mock response xác thực thất bại với mã lỗi `70016` (sai tài khoản/mật khẩu) từ Xiaomi."""
     resp = MagicMock()
     resp.status_code = 200
     resp.text = '&&&START&&&{"code":70016,"description":"Invalid credentials"}'
     return resp
 
 
-# Tạo mock response HTTP 200 chứa cookie serviceToken sau bước xác thực.
 def _make_service_token_response(service_token: str = "svc_token_xyz") -> MagicMock:
+    """Tạo mock response `200` cho bước 3 (`location`) chứa cookie `serviceToken`."""
     resp = MagicMock()
     resp.status_code = 200
     resp.cookies = {"serviceToken": service_token}
     return resp
 
 
-# Nhóm test kiểm tra toàn bộ quy trình đăng nhập của XiaomiSession và các lỗi.
 class TestXiaomiSessionLogin:
-    # Kiểm tra luồng đăng nhập XiaomiSession thành công qua các bước gọi HTTP mock.
+    """Nhóm kiểm thử quy trình đăng nhập 3 bước của `XiaomiSession` và các trường hợp ngoại lệ."""
+
     @patch("huami_token.xiaomi.requests.get")
     @patch("huami_token.xiaomi.requests.post")
     def test_login_success(self, mock_post: MagicMock, mock_get: MagicMock) -> None:
-        # Step 1: GET serviceLogin, Step 3: GET location
+        """Kiểm thử đăng nhập 3 bước thành công lưu đủ `ssecurity`, `service_token`, `user_id` và `c_user_id`."""
+        # Bước 1: GET serviceLogin, Bước 3: GET location để lấy cookie serviceToken
         mock_get.side_effect = [
             _make_service_login_response(),
             _make_service_token_response(),
         ]
-        # Step 2: POST serviceLoginAuth2
+        # Bước 2: POST serviceLoginAuth2 gửi hash mật khẩu
         mock_post.return_value = _make_auth_response()
 
         session = XiaomiSession(username="test@test.com", password="pass123")
@@ -120,12 +138,12 @@ class TestXiaomiSessionLogin:
         assert session.user_id == "9876543"
         assert session.c_user_id == "encryptedUserId"
 
-    # Kiểm tra đăng nhập XiaomiSession thành công khi response serviceLogin có tiền tố &&&START&&&.
     @patch("huami_token.xiaomi.requests.get")
     @patch("huami_token.xiaomi.requests.post")
     def test_login_with_prefix_response(
         self, mock_post: MagicMock, mock_get: MagicMock
     ) -> None:
+        """Kiểm thử `login()` xử lý bình thường khi phản hồi `serviceLogin` có tiền tố `&&&START&&&`."""
         mock_get.side_effect = [
             _make_service_login_response_with_prefix(),
             _make_service_token_response(),
@@ -137,9 +155,9 @@ class TestXiaomiSessionLogin:
 
         assert session.ssecurity == "YrTdzxpoL2f5MVGlER9E8w=="
 
-    # Kiểm tra XiaomiSession.login ném AuthenticationError khi bước serviceLogin trả về mã lỗi 500.
     @patch("huami_token.xiaomi.requests.get")
     def test_login_page_http_error(self, mock_get: MagicMock) -> None:
+        """Kiểm thử `login()` ném `AuthenticationError` khi bước 1 `serviceLogin` trả HTTP `500`."""
         resp = MagicMock()
         resp.status_code = 500
         mock_get.return_value = resp
@@ -148,9 +166,9 @@ class TestXiaomiSessionLogin:
         with pytest.raises(AuthenticationError, match="serviceLogin request failed"):
             session.login()
 
-    # Kiểm tra XiaomiSession.login ném AuthenticationError khi response thiếu _sign, qs hoặc callback.
     @patch("huami_token.xiaomi.requests.get")
     def test_login_page_missing_params(self, mock_get: MagicMock) -> None:
+        """Kiểm thử `login()` ném `AuthenticationError` khi `serviceLogin` thiếu `_sign`, `qs` hoặc `callback`."""
         resp = MagicMock()
         resp.status_code = 200
         resp.text = '{"sid":"miothealth"}'
@@ -160,12 +178,12 @@ class TestXiaomiSessionLogin:
         with pytest.raises(AuthenticationError, match="Missing _sign/qs/callback"):
             session.login()
 
-    # Kiểm tra XiaomiSession.login ném AuthenticationError khi thông tin đăng nhập không hợp lệ.
     @patch("huami_token.xiaomi.requests.get")
     @patch("huami_token.xiaomi.requests.post")
     def test_auth_invalid_credentials(
         self, mock_post: MagicMock, mock_get: MagicMock
     ) -> None:
+        """Kiểm thử `login()` ném `AuthenticationError` khi API trả về mã lỗi xác thực `code != 0`."""
         mock_get.return_value = _make_service_login_response()
         mock_post.return_value = _make_auth_failure_response()
 
@@ -173,17 +191,17 @@ class TestXiaomiSessionLogin:
         with pytest.raises(AuthenticationError, match="Authentication failed"):
             session.login()
 
-    # Kiểm tra đăng nhập XiaomiSession khi các phản hồi chuyển hướng thiếu cookie serviceToken.
     @patch("huami_token.xiaomi.requests.get")
     @patch("huami_token.xiaomi.requests.post")
     def test_no_service_token_in_cookies(
         self, mock_post: MagicMock, mock_get: MagicMock
     ) -> None:
+        """Kiểm thử `login()` ném `AuthenticationError` khi cả 2 lần gọi bước 3 đều thiếu cookie `serviceToken`."""
         mock_get.side_effect = [
             _make_service_login_response(),
-            # Step 3 redirect response without serviceToken (allow_redirects=False)
+            # Bước 3 lần gọi đầu (allow_redirects=False) chưa có cookie serviceToken
             MagicMock(status_code=302, cookies={}),
-            # Step 3 follow-up response also without serviceToken
+            # Bước 3 lần gọi tiếp theo (cho phép redirect) vẫn không có cookie serviceToken
             MagicMock(status_code=200, cookies={}),
         ]
         mock_post.return_value = _make_auth_response()
@@ -193,28 +211,29 @@ class TestXiaomiSessionLogin:
             session.login()
 
 
-# Nhóm test kiểm tra truy cập thuộc tính của XiaomiSession trước khi đăng nhập.
 class TestXiaomiSessionProperties:
-    # Kiểm tra truy cập thuộc tính ssecurity trước khi đăng nhập sẽ ném lỗi AuthenticationError.
+    """Nhóm kiểm thử cơ chế bảo vệ các thuộc tính token của `XiaomiSession` trước khi đăng nhập."""
+
     def test_ssecurity_before_login(self) -> None:
+        """Kiểm thử truy cập `session.ssecurity` trước khi đăng nhập ném `AuthenticationError`."""
         session = XiaomiSession(username="test@test.com", password="pass")
         with pytest.raises(AuthenticationError, match="ssecurity"):
             _ = session.ssecurity
 
-    # Kiểm tra truy cập thuộc tính service_token trước khi đăng nhập sẽ ném lỗi AuthenticationError.
     def test_service_token_before_login(self) -> None:
+        """Kiểm thử truy cập `session.service_token` trước khi đăng nhập ném `AuthenticationError`."""
         session = XiaomiSession(username="test@test.com", password="pass")
         with pytest.raises(AuthenticationError, match="service_token"):
             _ = session.service_token
 
-    # Kiểm tra truy cập thuộc tính user_id trước khi đăng nhập sẽ ném lỗi AuthenticationError.
     def test_user_id_before_login(self) -> None:
+        """Kiểm thử truy cập `session.user_id` trước khi đăng nhập ném `AuthenticationError`."""
         session = XiaomiSession(username="test@test.com", password="pass")
         with pytest.raises(AuthenticationError, match="user_id"):
             _ = session.user_id
 
-    # Kiểm tra truy cập thuộc tính c_user_id trước khi đăng nhập sẽ ném lỗi AuthenticationError.
     def test_c_user_id_before_login(self) -> None:
+        """Kiểm thử truy cập `session.c_user_id` trước khi đăng nhập ném `AuthenticationError`."""
         session = XiaomiSession(username="test@test.com", password="pass")
         with pytest.raises(AuthenticationError, match="c_user_id"):
             _ = session.c_user_id
