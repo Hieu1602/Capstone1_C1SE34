@@ -1,0 +1,91 @@
+# THỰC PHẨM, ĐỒ UỐNG AN TOÀN, NÊN DÙNG VÀ CẦN TRÁNH CHO NGƯỜI CAO TUỔI
+(Tài liệu Dinh dưỡng Lâm sàng, Tương tác Thực phẩm & Vệ sinh An toàn Thực phẩm phục vụ Trợ lý AI SmartCare)
+
+**Nguồn tham khảo chính thống:**
+- Tổ chức Y tế Thế giới (WHO – *Healthy Diet*) & Viện Dinh dưỡng Quốc gia Việt Nam
+- Cơ quan Quản lý Thực phẩm và Dược phẩm Hoa Kỳ (US FDA – *Food-Drug Interactions*, *Black Licorice Warning*)
+- Trung tâm Kiểm soát và Phòng ngừa Dịch bệnh Hoa Kỳ (US CDC – *Food Safety for Adults Aged 65 and Older*)
+- Hiệp hội Tim mạch Hoa Kỳ (AHA/ACC – *DASH Eating Plan*), Hiệp hội Đái tháo đường Hoa Kỳ (ADA – *Standards of Care in Nutrition Therapy*)
+- Hội Thận học Toàn cầu (KDIGO – *CKD Nutrition Guidelines*), Quỹ Thận Quốc gia Hoa Kỳ (NKF – *Star Fruit Toxicity*), Hội Thấp khớp học Hoa Kỳ (ACR – *Gout Management*)
+
+> **Lưu ý an toàn:** Không có loại thực phẩm nào an toàn tuyệt đối cho mọi bệnh cảnh cùng lúc (ví dụ nước dừa, chuối tốt cho người bình thường nhưng lại nguy hiểm nếu bệnh thận mạn đang tăng kali máu). Khi người cao tuổi mắc nhiều bệnh nền chồng chéo (như vừa đái tháo đường vừa suy thận hoặc suy tim), thực đơn cần được **bác sĩ điều trị hoặc chuyên gia dinh dưỡng tiết chế** cá nhân hóa theo kết quả xét nghiệm máu (eGFR, Kali, Phốt-pho, HbA1c, Acid uric).
+
+---
+
+## 1. NHÓM THỰC PHẨM & ĐỒ UỐNG NỀN TẢNG "LUÔN AN TOÀN" (KHI BÌNH THƯỜNG VÀ KHI ỐM NHẸ)
+
+- **Từ khóa & cách gọi phổ biến:** thực phẩm luôn an toàn cho người cao tuổi, đồ ăn uống lúc ốm sốt tiêu chảy hay bình thường, thực đơn dễ tiêu chống suy dinh dưỡng teo cơ người già.
+- **Khi cơ thể khỏe mạnh / ăn uống hằng ngày:**
+  • **Nước lọc sạch đun sôi để nguội hoặc nước ấm:** Thức uống nền tảng an toàn nhất; uống rải đều trong ngày, không đợi khát mới uống. (*Ngoại lệ:* Người suy tim nặng hoặc suy thận mạn giai đoạn cuối có chỉ định hạn chế lượng dịch phải tuân theo định mức ml/ngày của bác sĩ).
+  • **Tinh bột nguyên hạt và dễ tiêu hóa:** Gạo tẻ mềm, gạo lứt nấu nhừ, yến mạch, khoai lang, khoai tây nấu chín kỹ (những người tăng kali/thận nặng cần tiết chế khoai).
+  • **Đạm nạc chất lượng cao chống teo cơ (sarcopenia):** Cá béo giàu Omega-3 (cá hồi, cá thu nhỏ, cá basa bỏ mỡ), ức gà/thịt nạc bỏ da, đậu phụ (đậu hũ), sữa chua không đường ít béo, trứng nấu chín hoàn toàn (tránh lòng đào/trứng sống).
+  • **Rau xanh, củ quả nấu chín mềm và dầu thực vật không bão hòa:** Rau cải, bí đao, bí đỏ, cà rốt, mướp, trái cây ít đường; chế biến bằng cách hấp, luộc, hầm mềm, dùng lượng nhỏ dầu ô-liu, dầu đậu nành hoặc dầu mè.
+- **Khi đang ốm cấp tính (sốt, cảm cúm, mệt lả, tiêu chảy nhẹ, chán ăn):**
+  • **Cháo trắng nấu loãng với thịt nạc băm nhuyễn hoặc trứng chín**, **súp rau củ ninh nhừ**, nước cơm ấm, **dung dịch Oresol (ORS)** pha đúng tỷ lệ hướng dẫn trên gói để bù nước và điện giải, nước gừng ấm loãng (nếu không loét dạ dày nặng), táo hấp, bánh mì nướng nhạt, chuối chín (*ngoại lệ:* người suy thận tăng kali không tự ăn nhiều chuối hay uống nước dừa).
+  • **Cảnh báo chống suy kiệt:** Người cao tuổi rất dễ sụt cân và mất khối cơ khi ốm; không nên kiêng khem quá cực đoan kéo dài nhiều tuần bằng "cháo trắng muối vừng" khiến suy dinh dưỡng và suy giảm miễn dịch.
+
+---
+
+## 2. THỰC PHẨM & ĐỒ UỐNG NÊN DÙNG VS. KHÔNG NÊN DÙNG THEO TỪNG BỆNH NỀN
+
+### 2.1. Tăng huyết áp và Suy tim (AHA/ACC DASH & WHO)
+- **Từ khóa & cách gọi phổ biến:** tăng huyết áp suy tim nên ăn gì kiêng gì, chế độ ăn DASH, giảm muối dưới 5g, muối thay thế chứa kali KCl.
+- **Nên dùng:** Rau củ tươi, ngũ cốc nguyên hạt, cá hấp/luộc, đậu hạt không ướp muối, gia vị tự nhiên tạo hương vị thay muối như hành, tỏi, gừng, chanh, rau thơm, tiêu nhẹ.
+- **Không nên dùng / Cần hạn chế tối đa:** Muối ăn quá **5g/ngày** (tương đương `< 2g` natri/ngày, tức không quá 1 thìa cà phê gạt tính cả nước mắm/bột canh/hạt nêm); dưa muối, cà muối, kim chi, mắm tôm, mắm ruốc, cá khô/mắm cáy; thịt chế biến sẵn (xúc xích, giò chả mặn, lạp xưởng, thịt nguội, đồ hộp); mì ăn liền; nước tăng lực; rượu bia.
+- **Cảnh báo muối ăn kiêng:** Không tự ý dùng "muối ăn kiêng ít natri" (thường chứa Kali Clorid – KCl) nếu đang uống thuốc huyết áp nhóm ức chế men chuyển (ACEi), chẹn thụ thể (ARB), Spironolactone hoặc có suy thận vì dễ gây tăng kali máu nguy hiểm.
+
+### 2.2. Đái tháo đường / Tiểu đường (ADA)
+- **Từ khóa & cách gọi phổ biến:** tiểu đường đái tháo đường ăn gì uống gì, chỉ số đường huyết GI, ăn rau trước ăn cơm sau, trái cây cho người tiểu đường.
+- **Nên dùng:** Thực hiện thứ tự bữa ăn **"ăn rau xanh trước → đến đạm/cá/thịt nạc → cuối cùng mới ăn tinh bột"** để làm chậm hấp thu đường sau ăn; chọn gạo lứt, yến mạch cán dẹt, các loại đậu, rau không tinh bột, trái cây có chỉ số đường huyết thấp **ăn nguyên múi nguyên miếng** (ổi, táo, thanh long, dâu tây, bơ; lưu ý với bưởi chùm nếu đang uống thuốc statin/huyết áp).
+- **Không nên dùng:** Nước ngọt có đường, trà sữa, nước trái cây đóng hộp hoặc nước ép lọc bỏ hết chất xơ (làm tăng vọt đường huyết rất nhanh), bánh kẹo, chè ngọt, trái cây sấy tẩm đường, đồ nếp/cơm trắng ăn quá nhiều một lúc; tránh dùng thức ăn nhiều chất béo (sô-cô-la, kem) để cấp cứu hạ đường huyết.
+
+### 2.3. Bệnh thận mạn tính – CKD (Theo KDIGO & Quỹ Thận Quốc gia NKF)
+- **Từ khóa & cách gọi phổ biến:** suy thận mạn bệnh thận CKD kiêng gì, quả khế độc tố caramboxin, phốt pho vô cơ nước ngọt cola PHOS, kiểm soát kali chuối nước dừa.
+- **TUYỆT ĐỐI CẤM – QUẢ KHẾ (*Star fruit / Averrhoa carambola*):** Quả khế (cả khế chua lẫn khế ngọt và nước ép khế) chứa độc tố thần kinh **caramboxin** và acid oxalic. Người bình thường thải được qua thận, nhưng người **bệnh thận mạn hoặc suy thận cấp** không lọc được độc tố này, khiến caramboxin thấm qua hàng rào máu não gây **nấc cụt kéo dài không dứt, nôn ói, lú lẫn, giật cơ, co giật, hôn mê và tử vong**.
+- **Hạn chế Phốt-pho vô cơ (dạng phụ gia hấp thu tới 90–100%):** Tránh nước ngọt có gas màu sẫm (cola), thịt nguội, xúc xích, phô mai chế biến, đồ nướng đóng gói và thực phẩm chế biến sẵn có ghi thành phần chứa gốc **`PHOS`** (như phosphoric acid, sodium polyphosphate); hạn chế nội tạng động vật.
+- **Kiểm soát Kali (khi xét nghiệm kali máu cao hoặc CKD giai đoạn 3–5 theo chỉ định bác sĩ):** Tránh nạp nhiều chuối, cam, nước dừa, khoai tây, khoai lang, cà chua đậm đặc, rau cải bó xôi, nho khô/trái cây sấy và muối KCl. Khi nấu rau củ cho người suy thận cần gọt vỏ, cắt nhỏ, luộc nhiều nước và chắt bỏ nước luộc đầu để giảm kali (theo tư vấn dinh dưỡng thận).
+- **Cân bằng Đạm:** Với bệnh nhân CKD giai đoạn 3–5 chưa lọc máu, khuyến nghị tham khảo thường khoảng `0,8 g đạm/kg cân nặng/ngày`, ưu tiên phối hợp đạm chất lượng và theo dõi sát để tránh cả tăng urê máu lẫn suy dinh dưỡng người già.
+
+### 2.4. Bệnh Gout (Gút) và Tăng Acid Uric (ACR)
+- **Từ khóa & cách gọi phổ biến:** bệnh gút gout kiêng ăn gì, nhân purin, nội tạng hải sản bia rượu, si-rô đường fructose HFCS.
+- **Nên dùng:** Uống đủ nước lọc hằng ngày (nếu tim thận bình thường), sữa tách béo và sữa chua ít béo giúp tăng thải acid uric, rau xanh đa dạng (các loại rau giàu purin thực vật vừa phải không làm tăng nguy cơ cơn gút như đạm động vật), trái cây giàu vitamin C vừa phải (cherry, ổi).
+- **Không nên dùng:** Nội tạng động vật (gan, thận/cật, tim, lòng), hải sản hàm lượng purin rất cao (cá trích, cá mòi, cá cơm, tôm cua nhiều gạch, sò, nghêu), nước hầm xương/nước dùng thịt ninh đặc quá lâu, ăn nhiều thịt đỏ; **tránh tuyệt đối bia và rượu mạnh**; tránh nước ngọt đóng chai chứa si-rô bắp giàu đường fructose (HFCS) vì fructose kích thích sinh acid uric mạnh.
+
+### 2.5. Trào ngược dạ dày (GERD), Viêm loét dạ dày & Loãng xương
+- **Trào ngược / Viêm dạ dày:** Nên dùng thức ăn mềm ấm, cháo yến mạch, chuối chín, chia nhỏ bữa, không nằm ngay trong vòng 2–3 giờ sau ăn. Tránh đồ quá chua/cay nóng, cà phê đặc uống lúc bụng đói, nước có gas, sô-cô-la, bạc hà, thức ăn chiên rán nhiều mỡ, rượu bia.
+- **Loãng xương:** Nên dùng sữa ít béo/sữa chua giàu canxi, cá nhỏ kho nhừ ăn cả xương, đậu phụ, mè, rau cải xanh, phơi nắng nhẹ hợp lý bổ sung vitamin D. Tránh ăn quá mặn (natri kéo theo mất canxi qua nước tiểu), lạm dụng nước ngọt có gas chứa axit photphoric, rượu bia và quá nhiều cà phê.
+
+---
+
+## 3. CÁC CẶP THỰC PHẨM – ĐỒ UỐNG – THUỐC "KHÔNG NÊN KẾT HỢP" (CÓ BẰNG CHỨNG KHOA HỌC)
+
+- **Từ khóa & cách gọi phổ biến:** không nên kết hợp thực phẩm đồ uống, trà đặc uống chung viên sắt, rượu bia nước tăng lực, cam thảo đen glycyrrhizin, thực phẩm giàu tyramine MAOI, quả hồng chát lúc đói bã thức ăn.
+1. **Trà đặc / Cà phê + Bữa ăn giàu Sắt hoặc Viên uống bổ sung Sắt:** Tanin và polyphenol trong trà, cà phê kết tủa sắt trong ruột làm giảm mạnh hấp thu sắt. Nên uống trà/cà phê **cách bữa ăn chính hoặc viên sắt ít nhất 1–2 giờ**.
+2. **Rượu bia + Đồ uống tăng lực chứa Caffeine cao (*Energy drinks*):** Caffeine tạo cảm giác tỉnh táo giả che lấp trạng thái say, làm người uống dễ nạp thêm cồn, đồng thời gây cộng hưởng tăng nhịp tim, loạn nhịp tim, tăng huyết áp kịch phát và mất nước ở người lớn tuổi.
+3. **Cam thảo đen thật (*Black licorice* chứa glycyrrhizin – cảnh báo US FDA cho người ≥ 40 tuổi) + Thuốc hạ áp / Lợi tiểu / Digoxin:** Ăn lượng lớn cam thảo đen chứa *glycyrrhizin* gây giữ muối nước và làm **tụt kali máu nghiêm trọng**, dẫn đến tăng huyết áp, phù, yếu cơ và loạn nhịp tim nguy hiểm tính mạng.
+4. **Thực phẩm lên men/ủ lâu giàu Tyramine + Thuốc ức chế MAO (MAOI dùng trong một số bệnh Parkinson/trầm cảm):** Phô mai ủ lâu năm, thịt nguội/xúc xích lên men, cá muối, nước tương/mắm ủ lâu, dưa cải chua, rượu vang đỏ chứa nhiều tyramine; khi uống cùng thuốc MAOI dễ kích hoạt **cơn tăng huyết áp cấp cứu**.
+5. **Sữa / Chế phẩm giàu Canxi + Kháng sinh Tetracyclin, Fluoroquinolon hoặc thuốc tuyến giáp Levothyroxine:** Canxi bám dính làm thuốc không hấp thu vào máu → luôn uống cách nhau **2–4 giờ**.
+6. **Quả hồng chát / hồng giòn chưa chín kỹ + Bụng đói hoặc ăn lượng lớn cùng đạm khó tiêu:** Người cao tuổi giảm nhu động dạ dày dễ bị tanin trong vỏ/nhựa hồng kết tụ tạo **khối bã thức ăn (phytobezoar)** gây đau bụng, tắc ruột → chỉ ăn lượng nhỏ hồng chín ngọt sau bữa ăn.
+7. **Các tương tác kinh điển đã cảnh báo trong kho tri thức thuốc:** Tránh nước ép **bưởi chùm (*grapefruit*)** khi dùng Statin (Simvastatin, Atorvastatin) hoặc chẹn kênh canxi (Amlodipine, Felodipine); người dùng **Warfarin** cần ăn rau xanh giàu Vitamin K với **lượng ổn định đều đặn mỗi ngày** chứ không tăng giảm đột ngột; người dùng **ACEi/ARB/Spironolactone** tránh ăn dồn nhiều thực phẩm giàu kali hoặc dùng muối KCl.
+
+---
+
+## 4. AN TOÀN VỆ SINH THỰC PHẨM ĐẶC BIỆT CHO NGƯỜI ≥ 65 TUỔI (US CDC & FDA)
+
+- **Từ khóa & cách gọi phổ biến:** an toàn thực phẩm người trên 65 tuổi, vi khuẩn Listeria tủ lạnh, không ăn đồ sống tái gỏi cá tiết canh trứng lòng đào.
+- **Tại sao người ≥ 65 tuổi nhạy cảm hơn (CDC):** Sức đề kháng đường ruột giảm, axit dạ dày ít hơn khiến vi khuẩn dễ vượt qua hàng rào tiêu hóa gây nhiễm trùng huyết nặng hoặc viêm màng não. Đặc biệt vi khuẩn ***Listeria monocytogenes*** có khả năng **sống và sinh sôi ngay ở nhiệt độ 4°C trong ngăn mát tủ lạnh**.
+- **Nhóm thực phẩm người cao tuổi KHÔNG NÊN ĂN:**
+  • Thịt, cá, hải sản sống hoặc tái (gỏi cá sống, hàu sống, sushi sống, tiết canh, nem chua sống, bò tái).
+  • Trứng sống hoặc trứng lòng đào chảy lỏng, sốt mayonnaise tự làm từ trứng sống.
+  • Sữa tươi nguyên liệu và phô mai mềm chưa qua tiệt trùng (unpasteurized).
+  • Thịt nguội, giò chả, xúc xích, pate để lạnh lấy ăn trực tiếp mà chưa hâm nóng bốc hơi (≥ 74°C); rau mầm/giá đỗ sống.
+- **Nguyên tắc bếp an toàn:** Thức ăn nấu chín để thừa cần cất ngăn mát tủ lạnh trong vòng **2 giờ**, dùng trong 1–2 ngày và bắt buộc **đun sôi kỹ lại trước khi ăn**.
+
+---
+
+## 5. ĐÍNH CHÍNH KHOA HỌC MỘT SỐ "KIÊNG KỴ DÂN GIAN" PHỔ BIẾN
+
+- **Từ khóa & cách gọi phổ biến:** hải sản với cam chanh vitamin C tạo thạch tín có đúng không, trứng gà với sữa đậu nành, củ cải trắng với cà rốt, thịt bò với hải sản.
+- **1. Hải sản + Cam/Chanh (Vitamin C) tạo thạch tín (Asen) gây chết người?** → **KHÔNG ĐÚNG ở bữa ăn thông thường.** Asen tự nhiên trong hải sản phần lớn ở dạng hữu cơ ít độc; hàm lượng này cộng với vitamin C tự nhiên trong cam, chanh không thể tạo phản ứng hóa học sinh đủ asen vô cơ gây ngộ độc ở bữa ăn gia đình. Nguyên nhân ngộ độc thực tế sau ăn hải sản thường là do hải sản ôi thiu nhiễm khuẩn, ký sinh trùng hoặc dị ứng đạm hải sản.
+- **2. Trứng gà + Sữa đậu nành kỵ nhau gây độc?** → **KHÔNG ĐỘC khi cả hai đều nấu chín kỹ.** Sữa đậu nành sống có chất ức chế enzym trypsin làm khó tiêu đạm, nhưng khi đun sôi kỹ chất này đã bị phân hủy; ăn trứng chín cùng sữa đậu nành đun sôi bình thường hoàn toàn an toàn.
+- **3. Củ cải trắng + Cà rốt, hoặc Thịt bò + Hải sản gây ngộ độc?** → **KHÔNG CÓ BẰNG CHỨNG GÂY ĐỘC.** Enzyme phân hủy vitamin C trong một số loại rau sống bị bất hoạt khi nấu chín, và các nhóm đạm này không phản ứng sinh độc tố; người không bị dị ứng và không bị gút nặng có thể dùng cân đối theo nhu cầu dinh dưỡng.

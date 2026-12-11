@@ -508,22 +508,27 @@ export const LocalizedAlert = {
    * @param args - Tham số chuẩn của `Alert.alert(title, message?, buttons?)`.
    */
   alert: (...args: Parameters<typeof NativeAlert.alert>) => {
-    const [title, message, buttons] = args;
+    const [title, message, buttons, options] = args;
     // Dùng i18n.t trực tiếp vì LocalizedAlert có thể được gọi ngoài vòng đời React component (trong callback/service)
-    const localizedTitle = typeof title === 'string' ? localizeString(title, i18n.t.bind(i18n)) : (title || '');
-    const localizedMessage = typeof message === 'string' ? localizeString(message, i18n.t.bind(i18n)) : (message || '');
-    // Nếu không truyền mảng nút thì mặc định tạo 1 nút "Đồng ý" đã được dịch
-    const localizedButtons: AlertButton[] = (buttons || [{ text: 'Đồng ý' }]).map((button) => ({
-      text: typeof button.text === 'string' ? localizeString(button.text, i18n.t.bind(i18n)) : button.text,
-      onPress: button.onPress,
-      style: (button.style as any) || 'default',
-    }));
+    const translate = i18n.t.bind(i18n);
+    const localizedTitle = typeof title === 'string' ? localizeString(title, translate) : (title || '');
+    const localizedMessage = typeof message === 'string' ? localizeString(message, translate) : (message || '');
+    const defaultBtnText = localizeString('Đồng ý', translate);
+    const localizedButtons: AlertButton[] = (buttons && buttons.length > 0 ? buttons : [{ text: defaultBtnText }]).map(
+      (button) => ({
+        text: typeof button.text === 'string' ? localizeString(button.text, translate) : (button.text ?? defaultBtnText),
+        onPress: button.onPress,
+        style: (button.style as any) || 'default',
+      }),
+    );
 
     // Luôn ưu tiên hiển thị Modal trong App chuẩn Mobile (kể cả trên Web và Mobile)
     useInAppAlertStore.getState().showAlert(
       String(localizedTitle),
       String(localizedMessage),
       localizedButtons,
+      undefined,
+      { cancelable: options?.cancelable },
     );
   },
 };
