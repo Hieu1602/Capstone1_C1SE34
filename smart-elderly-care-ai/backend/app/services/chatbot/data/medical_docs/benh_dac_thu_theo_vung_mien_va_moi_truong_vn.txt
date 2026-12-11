@@ -1,0 +1,85 @@
+# BỆNH ĐẶC THÙ THEO VÙNG MIỀN VÀ YẾU TỐ MÔI TRƯỜNG TẠI VIỆT NAM
+(Tài liệu tham khảo Y tế Công cộng & Lão khoa phục vụ Trợ lý AI SmartCare)
+
+**Nguồn tham khảo chính thống:**
+- Bộ Y tế Việt Nam – Cục Y tế Dự phòng (`vncdc.gov.vn`) & Cục Quản lý Khám, chữa bệnh (`kcb.vn`)
+- Viện Vệ sinh Dịch tễ Trung ương (NIHE), Viện Pasteur TP. Hồ Chí Minh, Viện Sốt rét – Ký sinh trùng – Côn trùng Trung ương (NIMPE)
+- Hướng dẫn giám sát, chẩn đoán và điều trị bệnh Whitmore, Sốt mò, Sốt rét, Leptospirosis của Bộ Y tế; Tổ chức Y tế Thế giới (WHO)
+
+> **Lưu ý an toàn:** Nội dung dưới đây chỉ nhằm giáo dục sức khỏe và nhận diện sớm yếu tố nguy cơ theo vùng miền, không thay thế chẩn đoán hay đơn thuốc của bác sĩ. Khi có dấu hiệu cấp cứu, hãy gọi ngay **115** hoặc đến cơ sở y tế gần nhất.
+
+---
+
+## 1. MIỀN TRUNG VÀ TÂY NGUYÊN MÙA MƯA BÃO, NGẬP LỤT
+
+### 1.1. Bệnh Whitmore (Melioidosis – dân gian hay gọi "vi khuẩn ăn thịt người")
+- **Từ khóa & cách gọi phổ biến:** bệnh Whitmore, uýt-mo, nhiễm khuẩn Burkholderia pseudomallei, vi khuẩn ăn thịt người, sốt sau lội bùn nước lũ miền Trung.
+- **Tác nhân & đường lây (theo Cục Y tế Dự phòng – Bộ Y tế):** Do trực khuẩn Gram âm *Burkholderia pseudomallei* sống tự nhiên trong đất ẩm và nước bùn lầy (thường gặp nhiều tại các tỉnh Bắc Trung Bộ, Duyên hải Nam Trung Bộ và một số vùng ngập lụt sau bão). Vi khuẩn xâm nhập vào cơ thể qua **vết trầy xước, vết thương hở trên da** khi lội bùn/nước lũ, hoặc qua đường hô hấp khi hít phải bụi/giọt nước bẩn có chứa vi khuẩn, hiếm gặp hơn qua đường ăn uống thực phẩm nhiễm bẩn. Bệnh không lây lan thành dịch dễ dàng từ người sang người qua tiếp xúc thông thường.
+- **Nhóm người cao tuổi có nguy cơ diễn tiến rất nặng:** Người mắc **đái tháo đường (tiểu đường)**, bệnh thận mạn tính, bệnh phổi mạn tính (COPD), bệnh gan mạn, suy giảm miễn dịch hoặc lạm dụng rượu bia.
+- **Biểu hiện lâm sàng:** Rất đa dạng nên dễ chẩn đoán nhầm: sốt kéo dài không rõ nguyên nhân, sưng nóng đỏ đau hoặc ổ áp xe dưới da/áp xe cơ không lành, viêm phổi nặng (ho, sốt, khó thở, đau ngực), áp xe gan/lách hoặc nhiễm khuẩn huyết dẫn tới sốc nhiễm khuẩn.
+- **Phòng ngừa & xử trí:**
+  • Người cao tuổi và người có bệnh nền (đặc biệt tiểu đường) hạn chế tối đa việc lội nước lũ, dọn bùn đất sau bão; nếu buộc phải tiếp xúc, cần mang ủng cao su và găng tay bảo hộ, che kín mọi vết trầy xước.
+  • Sau khi tiếp xúc bùn nước bẩn, rửa sạch ngay bằng xà phòng và nước sạch, lau khô, sát khuẩn vết xước. Thực hiện ăn chín, uống sôi.
+  • Nếu bị sốt hoặc xuất hiện ổ mủ/áp xe chậm lành trong vòng vài tuần sau khi tiếp xúc bùn đất mùa mưa lũ, cần đi khám ngay tại cơ sở y tế và báo rõ cho bác sĩ tiền sử tiếp xúc bùn nước lũ để được xét nghiệm vi sinh kịp thời; **tuyệt đối không tự mua kháng sinh uống dở dang** (vì Whitmore đòi hỏi phác đồ kháng sinh đặc hiệu kéo dài theo chỉ định bệnh viện).
+
+### 1.2. Các bệnh thường gặp khác sau mưa bão và ngập lụt (Leptospira, tiêu chảy, đau mắt đỏ, nấm da)
+- **Từ khóa & cách gọi phổ biến:** bệnh sau lũ lụt, xoắn khuẩn Leptospira, nước tiểu chuột, đau mắt đỏ, nước ăn chân, nấm kẽ chân, tiêu chảy mùa lũ, bệnh đường ruột sau bão.
+- **Nhiễm xoắn khuẩn Leptospira (Leptospirosis):** Lây khi da trầy xước hoặc niêm mạc tiếp xúc với nước lũ, bùn lầy bị ô nhiễm nước tiểu động vật (đặc biệt là chuột). Triệu chứng gồm sốt đột ngột, ớn lạnh, **đau nhức cơ bắp dữ dội (nhất là vùng bắp chân và thắt lưng)**, mắt đỏ (sung huyết kết mạc), trường hợp nặng có thể vàng da, suy thận cấp, xuất huyết.
+- **Tiêu chảy cấp, ngộ độc thức ăn, tả, lỵ, thương hàn:** Do nguồn nước sinh hoạt nhiễm bẩn hoặc thực phẩm hỏng vì mất điện kéo dài. Cần sử dụng nước đã đun sôi hoặc khử khuẩn theo hướng dẫn của y tế địa phương (như Cloramin B đúng liều), thau rửa bể chứa nước sau ngập.
+- **Đau mắt đỏ (viêm kết mạc) và bệnh ngoài da (nước ăn chân, ghẻ, viêm da mủ):** Không dùng chung khăn mặt, chậu rửa; nhỏ rửa mắt bằng nước muối sinh lý 0,9% vô khuẩn; giữ khô kẽ ngón chân, không tự bôi thuốc chứa corticoid lên vùng da nghi nhiễm nấm.
+
+---
+
+## 2. TÂY NGUYÊN, MIỀN NÚI PHÍA BẮC VÀ VÙNG VEN RỪNG
+
+### 2.1. Bệnh Sốt rét (Malaria) vùng rừng núi, nương rẫy
+- **Từ khóa & cách gọi phổ biến:** sốt rét, sốt rét rừng, sốt rét Tây Nguyên, sốt rét miền núi, muỗi Anopheles, sốt rét ác tính, sốt thành cơn rét run.
+- **Tác nhân & đường lây (theo Viện Sốt rét – Ký sinh trùng – Côn trùng TW):** Do ký sinh trùng *Plasmodium* (phổ biến là *P. falciparum* và *P. vivax*) truyền qua vết đốt của muỗi *Anopheles* cái hoạt động nhiều từ chập tối đến sáng sớm tại vùng rừng núi, ven rừng, nương rẫy (Tây Nguyên, miền núi phía Bắc, khu vực giáp biên giới).
+- **Biểu hiện điển hình:** Cơn sốt có chu kỳ qua 3 giai đoạn: **rét run toàn thân → sốt cao nóng bừng → vã mồ hôi rồi hạ sốt**, kèm đau đầu, mệt mỏi, thiếu máu, gan lách to. Ở người cao tuổi sức đề kháng yếu, nhiễm *P. falciparum* có thể nhanh chóng chuyển sang **sốt rét ác tính** (rối loạn ý thức, co giật, vàng da, suy thận, thiếu máu nặng) nếu chậm điều trị.
+- **Phòng ngừa & hướng dẫn:** Ngủ màn (mùng) kể cả ban ngày lẫn ban đêm, ưu tiên màn tẩm hóa chất tồn lưu lâu; mặc quần áo dài tay, dùng kem/bình xua muỗi khi đi rẫy; phát quang bụi rậm quanh nhà. Khi bị sốt trong vòng 1–4 tuần sau khi đi rừng hoặc ngủ rẫy, cần đến trạm y tế/bệnh viện làm xét nghiệm máu tìm ký sinh trùng sốt rét ngay.
+
+### 2.2. Bệnh Sốt mò (Scrub Typhus – Sốt phát ban bụi rậm)
+- **Từ khóa & cách gọi phổ biến:** sốt mò, ấu trùng mò đốt, vết loét đóng vảy đen, eschar, sốt phát ban bụi rậm, sốt kéo dài vùng núi.
+- **Đặc điểm nhận biết (theo hướng dẫn Bộ Y tế):** Gây ra bởi vi khuẩn *Orientia tsutsugamushi* truyền qua vết đốt của ấu trùng mò sống ở bụi rậm, cỏ ẩm vùng nông thôn, đồi núi, ven suối.
+- **Dấu hiệu chìa khóa dễ bỏ sót:** Ban đầu chỉ là nốt phỏng nhỏ không đau nên người bệnh không hay biết, sau đó vỡ ra tạo thành **vết loét đặc trưng hình bầu dục có vảy đen khô cứng (eschar)** thường ẩn ở vùng da kín, ẩm như nách, bẹn, cổ, ngực, thắt lưng hoặc dưới vú. Kèm theo sốt cao liên tục 1–2 tuần, đau đầu dữ dội, sưng hạch vùng gần vết đốt và phát ban.
+- **Cảnh báo:** Bệnh sốt mò rất dễ bị chẩn đoán nhầm với sốt xuất huyết, thương hàn hay nhiễm siêu vi nếu không kiểm tra kỹ toàn thân tìm vết vảy đen. Nếu để muộn ở người cao tuổi có thể biến chứng viêm phổi, viêm cơ tim, suy đa tạng. Cần đi khám sớm và thông báo tiền sử làm vườn, cắt cỏ, đi rừng để bác sĩ chỉ định kháng sinh phù hợp.
+
+### 2.3. Rét đậm rét hại vùng núi cao và ngộ độc khí Carbon Monoxide (CO)
+- **Từ khóa & cách gọi phổ biến:** ngộ độc khí than, sưởi than tổ ong trong phòng kín, đốt củi sưởi ấm, ngạt khí CO, hạ thân nhiệt vùng cao.
+- **Cảnh báo tử vong mùa rét:** Tuyệt đối **không đốt than củi, than tổ ong, củi khô hoặc chạy máy phát điện trong phòng kín** để sưởi ấm qua đêm. Khí CO không màu, không mùi khiến người cao tuổi đau đầu, chóng mặt, buồn nôn, lẫn lộn rồi hôn mê và tử vong ngay trong giấc ngủ.
+- **Xử trí khẩn cấp khi nghi ngạt khí CO:** Mở toang tất cả cửa sổ và cửa ra vào, nhanh chóng đưa người bệnh ra nơi thoáng khí, giữ ấm thân thể và gọi ngay **115**. Đồng thời chú ý phòng co mạch tăng huyết áp sáng sớm ở người già vùng núi cao bằng cách mặc ấm nhiều lớp, đội mũ giữ nhiệt, uống nước ấm.
+
+---
+
+## 3. MIỀN BẮC VÀ CÁC ĐÔ THỊ LỚN MÙA ĐÔNG – XUÂN (BỤI MỊN PM2.5 & TRỜI NỒM ẨM)
+
+### 3.1. Ô nhiễm bụi mịn PM2.5 và hiện tượng nghịch nhiệt
+- **Từ khóa & cách gọi phổ biến:** bụi mịn PM2.5, chỉ số AQI xấu, không khí ô nhiễm Hà Nội, nghịch nhiệt mùa đông, sương mù ô nhiễm, khó thở khi ra đường sáng sớm.
+- **Cơ chế tác động (theo WHO & Hội Hô hấp):** Vào mùa thu – đông – xuân tại Hà Nội và đồng bằng Bắc Bộ, hiện tượng nghịch nhiệt vào sáng sớm và ban đêm khiến bụi mịn **PM2.5** tích tụ ở tầng không khí sát mặt đất. Hạt bụi siêu nhỏ đi sâu vào phế nang và tuần hoàn máu, kích hoạt phản ứng viêm, làm khởi phát **đợt cấp COPD, cơn hen phế quản, viêm phế quản, tăng huyết áp, nhồi máu cơ tim và đột quỵ** ở người cao tuổi.
+- **Biện pháp bảo vệ:**
+  • Theo dõi chỉ số chất lượng không khí (AQI) hàng ngày; khi **AQI > 150 (mức xấu/đỏ)** hoặc trời mù đặc sáng sớm, người cao tuổi nên tập thể dục nhẹ nhàng trong nhà, tránh ra ngoài chạy bộ/đi bộ lúc 4h–7h sáng.
+  • Đóng kín cửa hướng đường lớn vào giờ cao điểm, bật máy lọc không khí có màng **HEPA** trong phòng ngủ.
+  • Khi buộc phải ra ngoài trong ngày ô nhiễm nặng, đeo khẩu trang lọc bụi mịn đạt chuẩn (như KF94/N95 vừa khít sống mũi); lưu ý người mắc COPD hoặc suy hô hấp mạn tính cần theo dõi nhịp thở vì khẩu trang lọc sâu làm tăng lực cản hít thở nếu đeo quá lâu khi đi bộ nhanh.
+  • Duy trì đều đặn thuốc xịt/hít dự phòng theo đơn bác sĩ và vệ sinh mũi họng bằng nước muối sinh lý 0,9% sau khi từ ngoài về.
+
+### 3.2. Thời tiết nồm ẩm miền Bắc (tháng 2 – tháng 4)
+- **Từ khóa & cách gọi phổ biến:** trời nồm, độ ẩm cao trên 85%, sàn nhà đổ mồ hôi, nấm mốc tường, trơn trượt té ngã, viêm mũi dị ứng mùa nồm.
+- **Nguy cơ chính:** Độ ẩm > 85% thúc đẩy nấm mốc, mạt bụi nhà sinh sôi gây dị ứng, ho khò khè, khởi phát hen/COPD và nhiễm nấm da/hăm kẽ. Nền gạch đọng nước cực kỳ trơn trượt, là nguyên nhân hàng đầu gây **té ngã gãy cổ xương đùi hoặc chấn thương sọ não** ở người cao tuổi.
+- **Khuyến nghị:** Đóng kín cửa khi độ ẩm ngoài trời cao hơn trong nhà (tránh mở cửa đón gió nồm ẩm), bật điều hòa chế độ **Dry** hoặc dùng máy hút ẩm giữ độ ẩm phòng **50–60%**; sấy khô quần áo/chăn ga định kỳ; trải thảm chống trượt ở cửa nhà tắm và đi dép đế cao su có rãnh ma sát tốt.
+
+---
+
+## 4. ĐỒNG BẰNG SÔNG CỬU LONG (ĐBSCL) VÀ NAM BỘ
+
+### 4.1. Xâm nhập mặn mùa khô và nguy cơ "nạp thừa muối âm thầm"
+- **Từ khóa & cách gọi phổ biến:** xâm nhập mặn, nước nhiễm mặn miền Tây, nước lợ ĐBSCL, tăng huyết áp mùa hạn mặn, suy tim ăn mặn, bệnh thận mạn uống nước nhiễm mặn.
+- **Tác động tới người cao tuổi bệnh nền:** Vào cao điểm mùa khô tại ĐBSCL, nước sinh hoạt tại một số địa bàn ven biển/ven sông có thể nhiễm lợ hoặc tăng độ mặn. Ở người cao tuổi mắc **tăng huyết áp, suy tim hoặc bệnh thận mạn**, việc dùng nước có nồng độ natri cao để uống, nấu cháo/canh có thể làm cơ thể giữ nước âm thầm, khiến **huyết áp tăng vọt khó kiểm soát, phù hai chân, khó thở khi nằm hoặc phù phổi cấp**. Ngoài ra, tắm giặt bằng nước nhiễm mặn hoặc nguồn nước kém vệ sinh dễ gây khô ngứa, kích ứng da, chàm và rối loạn tiêu hóa.
+- **Hướng dẫn thực hành:**
+  • Người mắc bệnh tim mạch, tăng huyết áp, suy thận mạn **bắt buộc dùng nước ngọt sạch** (nước đóng bình đảm bảo chất lượng, nước mưa được xử lý an toàn hoặc qua hệ thống lọc RO khử muối đạt chuẩn) cho ăn uống và nấu nướng.
+  • Không tự ý nêm thêm muối, nước mắm vào thức ăn nếu chưa kiểm tra nguồn nước nấu; theo dõi huyết áp sáng–tối và cân nặng mỗi ngày (nếu tăng > 1–2 kg trong vài ngày kèm phù chân hoặc khó thở tăng lên, cần báo bác sĩ ngay).
+  • Sau khi tắm rửa bằng nước lợ (nếu thiếu nước ngọt), có thể tráng lại bằng một lượng nhỏ nước ngọt sạch và bôi kem dưỡng ẩm dịu nhẹ tránh nứt nẻ, bội nhiễm da.
+
+### 4.2. Sốt xuất huyết Dengue, triều cường ngập úng và nắng nóng Nam Bộ
+- **Từ khóa & cách gọi phổ biến:** sốt xuất huyết miền Nam, triều cường ngập nước, nắng nóng gay gắt Nam Bộ, sốc nhiệt mùa khô.
+- **Đặc điểm dịch tễ:** Khác với miền Bắc, bệnh **Sốt xuất huyết Dengue** tại Nam Bộ và ĐBSCL lưu hành quanh năm và bùng phát mạnh từ tháng 5 đến tháng 11. Gia đình có người cao tuổi cần loại bỏ lăng quăng/bọ gậy ở lu khạp, chậu cây, bình hoa, ngủ màn kể cả ban ngày (muỗi vằn đốt ban ngày) và tuân thủ nghiêm cảnh báo trong tài liệu sốt xuất huyết theo mùa (QĐ `2767/QĐ-BYT`).
+- **Triều cường & nắng nóng:** Trong đợt triều cường ngập đường hẻm, tránh để người cao tuổi lội nước cống rãnh gây nhiễm trùng bàn chân (đặc biệt bàn chân đái tháo đường). Mùa khô nắng nóng tháng 3–5, chú ý uống nước đều đặn từng ngụm nhỏ tránh đợi khát mới uống để phòng say nắng, sốc nhiệt và tụt huyết áp tư thế.

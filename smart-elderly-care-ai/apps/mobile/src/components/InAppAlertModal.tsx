@@ -1,8 +1,8 @@
 // ==============================================================================
 // InAppAlertModal.tsx – Hộp thoại thông báo chuẩn Mobile App (In-App Modal)
 // ------------------------------------------------------------------------------
-// Hiển thị trực tiếp bên trong màn hình ứng dụng Mobile (cả trên Expo Web & App).
-// Tuyệt đối không bật pop-up trình duyệt ("localhost:8081 says").
+// Hiển thị trực tiếp bên trong màn hình ứng dụng Mobile (Android, iOS & Expo Web),
+// hỗ trợ đầy đủ Dark/Light Theme và co giãn cỡ chữ theo useThemeStore.
 // ==============================================================================
 
 import React from 'react';
@@ -16,52 +16,84 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useInAppAlertStore, AlertButton, AlertType } from '../store/useInAppAlertStore';
+import { useThemeStore } from '../store/useThemeStore';
 
 interface TypeConfig {
   icon: keyof typeof Ionicons.glyphMap;
   iconColor: string;
-  badgeBg: string;
+  badgeBgLight: string;
+  badgeBgDark: string;
   defaultBtnBg: string;
 }
 
 const TYPE_CONFIGS: Record<AlertType, TypeConfig> = {
   error: {
     icon: 'alert-circle',
-    iconColor: '#D92D20',
-    badgeBg: '#FEF3F2',
-    defaultBtnBg: '#D92D20',
+    iconColor: '#EF4444',
+    badgeBgLight: '#FEF2F2',
+    badgeBgDark: 'rgba(239, 68, 68, 0.16)',
+    defaultBtnBg: '#EF4444',
   },
   success: {
     icon: 'checkmark-circle',
-    iconColor: '#039855',
-    badgeBg: '#ECFDF3',
-    defaultBtnBg: '#0284C7',
+    iconColor: '#10B981',
+    badgeBgLight: '#ECFDF5',
+    badgeBgDark: 'rgba(16, 185, 129, 0.16)',
+    defaultBtnBg: '#10B981',
   },
   warning: {
     icon: 'warning',
-    iconColor: '#DC6803',
-    badgeBg: '#FFFAEB',
+    iconColor: '#F59E0B',
+    badgeBgLight: '#FFFBEB',
+    badgeBgDark: 'rgba(245, 158, 11, 0.16)',
     defaultBtnBg: '#EA580C',
   },
   info: {
     icon: 'information-circle',
-    iconColor: '#1570EF',
-    badgeBg: '#EFF8FF',
-    defaultBtnBg: '#0284C7',
+    iconColor: '#0284C7',
+    badgeBgLight: '#EFF6FF',
+    badgeBgDark: 'rgba(56, 189, 248, 0.16)',
+    defaultBtnBg: '#FF7A00',
   },
 };
 
-// Modal hiển thị hộp thoại thông báo tùy chỉnh bên trong ứng dụng
+// Modal hiển thị hộp thoại thông báo tùy chỉnh đồng bộ giao diện Sáng / Tối bên trong ứng dụng
 export const InAppAlertModal: React.FC = () => {
   const { visible, alertData, hideAlert } = useInAppAlertStore();
+  const isDarkMode = useThemeStore((s) => s.isDarkMode);
+  const fontScale = useThemeStore((s) => s.fontScale);
 
   // Không render modal thông báo nội bộ khi trạng thái ẩn hoặc thiếu dữ liệu nội dung cảnh báo.
   if (!visible || !alertData) {
     return null;
   }
 
-  const { title, message, buttons = [], type = 'info' } = alertData;
+  const { title, message, buttons = [], type = 'info', cancelable = true } = alertData;
   const config = TYPE_CONFIGS[type] || TYPE_CONFIGS.info;
+  const infoIconColor = type === 'info' && isDarkMode ? '#38BDF8' : config.iconColor;
+  const badgeBg = isDarkMode ? config.badgeBgDark : config.badgeBgLight;
+
+  const palette = isDarkMode
+    ? {
+        backdrop: 'rgba(2, 6, 23, 0.76)',
+        cardBg: '#1E293B',
+        cardBorder: '#334155',
+        title: '#F8FAFC',
+        message: '#CBD5E1',
+        cancelBg: '#0F172A',
+        cancelBorder: '#334155',
+        cancelText: '#CBD5E1',
+      }
+    : {
+        backdrop: 'rgba(15, 23, 42, 0.60)',
+        cardBg: '#FFFFFF',
+        cardBorder: '#E2E8F0',
+        title: '#0F172A',
+        message: '#475569',
+        cancelBg: '#F1F5F9',
+        cancelBorder: '#E2E8F0',
+        cancelText: '#475569',
+      };
 
   // Đóng modal thông báo trước rồi mới chạy callback của nút sau 50ms để tránh xung đột đóng mở.
   const handleButtonPress = (btn: AlertButton) => {
@@ -73,34 +105,81 @@ export const InAppAlertModal: React.FC = () => {
     }
   };
 
-  const isMultiButton = buttons.length > 1;
+  const handleDismiss = () => {
+    if (cancelable !== false) {
+      hideAlert();
+    }
+  };
+
+  // Chỉ xếp ngang khi có đúng 2 nút ngắn; 3+ nút hoặc nhãn dài tự xếp dọc để tránh bóp chữ
+  const useRowLayout =
+    buttons.length === 2 && buttons.every((b) => (b.text || '').trim().length <= 16);
+
+  const scaledTitleSize = Math.round(18 * fontScale);
+  const scaledMessageSize = Math.round(14 * fontScale);
 
   return (
     <Modal
       transparent
       visible={visible}
       animationType="fade"
-      onRequestClose={hideAlert}
+      onRequestClose={handleDismiss}
       statusBarTranslucent
     >
-      <Pressable style={styles.backdrop} onPress={hideAlert}>
-        <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
+      <Pressable
+        style={[styles.backdrop, { backgroundColor: palette.backdrop }]}
+        onPress={handleDismiss}
+      >
+        <Pressable
+          style={[
+            styles.card,
+            {
+              backgroundColor: palette.cardBg,
+              borderColor: palette.cardBorder,
+            },
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
           {/* Icon Badge */}
-          <View style={[styles.iconBadge, { backgroundColor: config.badgeBg }]}>
-            <Ionicons name={config.icon} size={28} color={config.iconColor} />
+          <View style={[styles.iconBadge, { backgroundColor: badgeBg }]}>
+            <Ionicons name={config.icon} size={28} color={infoIconColor} />
           </View>
 
           {/* Tiêu đề */}
-          <Text style={styles.title}>{title}</Text>
+          <Text
+            style={[
+              styles.title,
+              {
+                color: palette.title,
+                fontSize: scaledTitleSize,
+                lineHeight: Math.round(scaledTitleSize * 1.35),
+              },
+            ]}
+          >
+            {title}
+          </Text>
 
           {/* Nội dung thông báo */}
-          {message ? <Text style={styles.message}>{message}</Text> : null}
+          {message ? (
+            <Text
+              style={[
+                styles.message,
+                {
+                  color: palette.message,
+                  fontSize: scaledMessageSize,
+                  lineHeight: Math.round(scaledMessageSize * 1.43),
+                },
+              ]}
+            >
+              {message}
+            </Text>
+          ) : null}
 
           {/* Cụm nút hành động */}
           <View
             style={[
-              styles.buttonRow,
-              isMultiButton ? styles.buttonRowMulti : styles.buttonRowSingle,
+              styles.buttonGroup,
+              useRowLayout ? styles.buttonGroupRow : styles.buttonGroupCol,
             ]}
           >
             {buttons.map((btn, index) => {
@@ -108,13 +187,15 @@ export const InAppAlertModal: React.FC = () => {
               const isDestructive = btn.style === 'destructive';
 
               let btnBg = config.defaultBtnBg;
+              let btnBorderColor = 'transparent';
               let textColor = '#FFFFFF';
 
               if (isCancel) {
-                btnBg = '#F1F5F9';
-                textColor = '#475467';
+                btnBg = palette.cancelBg;
+                btnBorderColor = palette.cancelBorder;
+                textColor = palette.cancelText;
               } else if (isDestructive) {
-                btnBg = '#D92D20';
+                btnBg = '#EF4444';
                 textColor = '#FFFFFF';
               }
 
@@ -123,8 +204,12 @@ export const InAppAlertModal: React.FC = () => {
                   key={index}
                   style={[
                     styles.button,
-                    isMultiButton && styles.buttonFlex,
-                    { backgroundColor: btnBg },
+                    useRowLayout && styles.buttonFlex,
+                    {
+                      backgroundColor: btnBg,
+                      borderColor: btnBorderColor,
+                      borderWidth: isCancel ? 1 : 0,
+                    },
                   ]}
                   activeOpacity={0.82}
                   onPress={() => handleButtonPress(btn)}
@@ -145,7 +230,6 @@ export const InAppAlertModal: React.FC = () => {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -154,7 +238,6 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#FFFFFF',
     borderRadius: 24,
     paddingTop: 24,
     paddingBottom: 20,
@@ -162,11 +245,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.24,
     shadowRadius: 24,
-    elevation: 12,
+    elevation: 14,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
   },
   iconBadge: {
     width: 56,
@@ -177,38 +259,34 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   title: {
-    fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
     textAlign: 'center',
-    lineHeight: 24,
     marginBottom: 6,
   },
   message: {
-    fontSize: 14,
     fontWeight: '400',
-    color: '#475467',
     textAlign: 'center',
-    lineHeight: 20,
     marginBottom: 20,
     paddingHorizontal: 4,
   },
-  buttonRow: {
+  buttonGroup: {
     width: '100%',
   },
-  buttonRowSingle: {
+  buttonGroupCol: {
     flexDirection: 'column',
+    gap: 10,
   },
-  buttonRowMulti: {
+  buttonGroupRow: {
     flexDirection: 'row',
     gap: 10,
   },
   button: {
-    height: 44,
+    minHeight: 46,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 16,
+    paddingVertical: 11,
   },
   buttonFlex: {
     flex: 1,
@@ -216,6 +294,8 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: 15,
     fontWeight: '600',
+    textAlign: 'center',
   },
 });
+
 export default InAppAlertModal;

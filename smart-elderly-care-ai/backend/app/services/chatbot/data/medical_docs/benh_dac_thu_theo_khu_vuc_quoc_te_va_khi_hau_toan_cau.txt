@@ -1,0 +1,83 @@
+# BỆNH ĐẶC THÙ THEO KHU VỰC QUỐC TẾ VÀ RỦI RO KHÍ HẬU TOÀN CẦU
+(Tài liệu tham khảo Y tế Du lịch & Lão khoa Quốc tế phục vụ Trợ lý AI SmartCare)
+
+**Nguồn tham khảo chính thống:**
+- Tổ chức Y tế Thế giới (WHO – International Travel and Health, European Heat-Health Action Plans)
+- Trung tâm Kiểm soát và Phòng ngừa Dịch bệnh Hoa Kỳ (US CDC – Yellow Book, Lyme, West Nile Virus, High-Altitude Travel)
+- Trung tâm Phòng ngừa và Kiểm soát Dịch bệnh Châu Âu (ECDC – Tick-borne Encephalitis & West Nile surveillance)
+- Bộ Y tế, Lao động và Phúc lợi Nhật Bản (MHLW – Hướng dẫn phòng ngừa Heat Shock mùa đông)
+- Bộ Y tế Úc (Australian Department of Health / Healthdirect)
+
+> **Lưu ý an toàn:** Nội dung dưới đây phục vụ nhận diện nguy cơ sức khỏe theo vùng khí hậu và quốc gia cho người cao tuổi đi du lịch, thăm thân hoặc sinh sống ở nước ngoài; không thay thế khám bệnh trực tiếp hay đơn thuốc của bác sĩ. Khi gặp dấu hiệu cấp cứu ở nước sở tại, gọi ngay số khẩn cấp địa phương (Mỹ/Canada `911`, Châu Âu `112`, Nhật/Hàn `119`, Úc `000`, Anh/Singapore `999`).
+
+---
+
+## 1. BẮC MỸ (MỸ, CANADA) VÀ CHÂU ÂU (ANH, PHÁP, ĐỨC, BẮC/TRUNG/NAM ÂU)
+
+### 1.1. Bệnh Lyme và Viêm não do ve (TBE – Tick-borne Encephalitis)
+- **Từ khóa & cách gọi phổ biến:** bệnh Lyme ở Mỹ Châu Âu, ve đốt, ban đỏ hình bia bắn, erythema migrans, viêm não do ve TBE, đi công viên rừng mùa hè.
+- **Bệnh Lyme (*Borrelia burgdorferi* – CDC):** Lây qua vết đốt của ve *Ixodes* chân đen sống ở vùng cỏ cao, bìa rừng, công viên ngoại ô tại Đông Bắc/Trung Tây Hoa Kỳ, Canada và Châu Âu (từ mùa xuân đến đầu thu).
+- **Dấu hiệu nhận biết sớm:** Trong vòng 3–30 ngày sau khi bị ve đốt có thể xuất hiện **ban đỏ lan rộng hình bia bắn (erythema migrans)** – vòng tròn đỏ có tâm sáng hơn hoặc sẫm lại, đường kính mở rộng dần, kèm sốt nhẹ, ớn lạnh, đau đầu, đau cơ khớp. Nếu bỏ sót điều trị kháng sinh sớm, bệnh có thể gây viêm khớp mạn tính, liệt mặt, rối loạn nhịp tim hoặc tổn thương thần kinh ở người lớn tuổi.
+- **Viêm não do ve (TBE – ECDC):** Lưu hành tại Trung Âu, Đông Âu, Baltic và Bắc Âu (Đức, Áo, Thụy Sĩ, Séc, Ba Lan, Thụy Điển…). Khởi phát 2 pha (sốt giống cúm rồi viêm não/viêm màng não); đã có vắc-xin phòng TBE cho người sống hoặc đi dã ngoại dài ngày tại vùng lưu hành.
+- **Phòng ngừa:** Mặc quần dài, áo sáng màu (dễ phát hiện ve), xịt chống côn trùng chứa DEET/Picaridin, đi giữa lối mòn, tắm rửa và kiểm tra kỹ nách, bẹn, chân tóc sau khi đi công viên hoặc làm vườn; nếu phát hiện ve bám trên da, dùng nhíp đầu mảnh gắp thẳng nhẹ nhàng sát bề mặt da (không bóp nát bụng ve hay bôi dầu hỏa) và theo dõi sức khỏe 30 ngày.
+
+### 1.2. Virus West Nile (Tây sông Nile)
+- **Từ khóa & cách gọi phổ biến:** virus West Nile, Tây sông Nile, muỗi Culex Mỹ Châu Âu, viêm não người cao tuổi mùa hè thu.
+- **Đặc điểm dịch tễ (CDC & ECDC):** Lây truyền qua vết đốt của muỗi *Culex* hoạt động mạnh từ cuối mùa hè đến đầu thu tại Bắc Mỹ (Mỹ, Canada) và Nam/Đông/Trung Âu. Khoảng 80% người nhiễm không có triệu chứng, nhưng **người từ 60 tuổi trở lên và người suy giảm miễn dịch có nguy cơ cao nhất tiến triển thành bệnh xâm lấn thần kinh** (viêm não, viêm màng não, liệt mềm cấp) với biểu hiện sốt cao, đau đầu dữ dội, cứng gáy, lú lẫn, run giật hoặc yếu liệt chi.
+- **Phòng ngừa:** Tránh hoạt động ngoài trời gần hồ nước/bụi rậm lúc chạng vạng và bình minh, đảm bảo cửa lưới chống muỗi còn nguyên vẹn, mặc áo dài tay và dùng chất xua muỗi được cấp phép.
+
+### 1.3. Mùa đông băng tuyết (băng đen, hạ thân nhiệt) & Sóng nhiệt / Khói cháy rừng
+- **Từ khóa & cách gọi phổ biến:** trượt ngã băng đen black ice, tê cóng frostbite, trầm cảm theo mùa SAD, sóng nhiệt châu Âu heatwave, khói cháy rừng PM2.5 Mỹ Canada.
+- **Nguy cơ mùa đông khắc nghiệt ở Bắc Mỹ & Châu Âu:**
+  • **Băng đen (*Black ice*):** Lớp băng mỏng trong suốt trên vỉa hè/bậc thềm rất khó nhìn thấy, là thủ phạm hàng đầu gây **té ngã gãy cổ xương đùi và chấn thương đầu** ở người cao tuổi → mang giày đế rãnh chống trượt mùa đông hoặc gậy có đầu chống trượt, tránh ra đường khi có cảnh báo đóng băng.
+  • **Hạ thân nhiệt (`< 35°C`), tê cóng (*frostbite*) và ngộ độc khí CO:** Khi bão tuyết gây mất điện sưởi, tuyệt đối không chạy máy phát điện hoặc đốt bếp gas/than trong nhà hay gara kín; bảo vệ đầu ngón tay, mũi, tai tránh tê cóng khi ra ngoài trời âm độ.
+  • **Rối loạn cảm xúc theo mùa (SAD – Seasonal Affective Disorder):** Mùa đông ngày rất ngắn, thiếu ánh nắng khiến người cao tuổi dễ buồn bã, ngủ nhiều, chán ăn → duy trì vận động nhẹ trong nhà, mở rèm đón sáng ban ngày, kết nối gia đình và trao đổi bác sĩ nếu buồn chán kéo dài.
+- **Sóng nhiệt Châu Âu (*Heatwaves*) & Khói cháy rừng (*Wildfire smoke*):** Nhiều nhà ở Châu Âu (Anh, Pháp, Đức) không lắp máy điều hòa trung tâm; trong các đợt nắng nóng > 35–40°C, người ≥ 65 tuổi cần uống nước đều, làm mát bằng khăn ẩm/quạt hoặc đến trung tâm có điều hòa công cộng (*cooling center*). Vào mùa hè–thu tại bờ Tây Mỹ/Canada, khói cháy rừng đẩy **bụi mịn PM2.5** lên rất cao gây đợt cấp COPD/hen/đột quỵ → đóng kín cửa, bật máy lọc HEPA, đeo khẩu trang N95/KF94 khi ra ngoài.
+
+---
+
+## 2. ĐÔNG Á (NHẬT BẢN, HÀN QUỐC, ĐÀI LOAN)
+
+### 2.1. Hội chứng "Heat Shock" – Sốc nhiệt phòng tắm mùa đông tại Nhật Bản (Theo MHLW)
+- **Từ khóa & cách gọi phổ biến:** Heat Shock Nhật Bản, sốc nhiệt phòng tắm mùa đông, tắm bồn nước nóng người già, ngất trong nhà tắm mùa lạnh, tụt huyết áp khi tắm onsen.
+- **Cơ chế gây đột tử phổ biến hàng đầu mùa đông tại Nhật (MHLW):** Người cao tuổi bước từ phòng ngủ/phòng khách ấm vào phòng thay đồ và phòng tắm lạnh buốt khiến mạch máu co đột ngột làm **huyết áp tăng vọt**; ngay sau đó ngâm mình vào bồn nước rất nóng (> 42°C) làm mạch máu giãn mạnh khiến **huyết áp tụt sâu đột ngột**. Sự dao động huyết áp dữ dội này gây chóng mặt, ngất xỉu, đột quỵ, nhồi máu cơ tim và nguy cơ đuối nước ngay trong bồn tắm (tại Nhật Bản, tử vong mùa đông liên quan bồn tắm ở người cao tuổi cao vượt tai nạn giao thông).
+- **Quy tắc tắm an toàn mùa lạnh (khuyến nghị của MHLW Nhật Bản):**
+  • **Làm ấm phòng thay đồ và phòng tắm trước khi cởi quần áo** (dùng máy sưởi phòng tắm, xả vòi sen nước ấm tạo hơi ấm hoặc trải thảm sàn ấm).
+  • Giữ nhiệt độ nước bồn tắm ở mức **≤ 41°C** (khuyến khích 38–40°C); không ngâm quá **10 phút** và chỉ ngâm ngang ngực/vai ở người có bệnh tim mạch.
+  • Không tắm ngay sau bữa ăn no, không tắm khi đang đói, mệt, uống rượu bia hoặc vừa uống thuốc hạ áp/thuốc ngủ.
+  • Đứng dậy thật **từ từ** khỏi bồn tắm (ngồi nghỉ ở thành bồn 15–30 giây trước khi đứng hẳn); dặn người thân ở nhà biết trước khi vào tắm và tránh khóa chốt cửa trong quá chặt khi sống cùng người nhà.
+
+### 2.2. Bụi vàng mùa xuân (Yellow Dust / Hwangsa / Kosa), Phấn hoa (Kafunsho) & Bệnh do ve/muỗi Đông Á
+- **Từ khóa & cách gọi phổ biến:** bụi vàng Hàn Quốc Nhật Bản, Yellow Dust Hwangsa Kosa, dị ứng phấn hoa Kafunsho, viêm não Nhật Bản, hội chứng sốt giảm tiểu cầu SFTS.
+- **Bụi vàng (tháng 3–5) và Phấn hoa mùa xuân (*Kafunsho*):** Gió mùa thổi bụi khoáng mịn PM10/PM2.5 từ sa mạc Nội Mông/Gobi qua Hàn Quốc, Nhật Bản kết hợp phấn hoa tuyết tùng gây kích ứng mắt mũi, viêm xoang, khởi phát cơn hen và COPD → theo dõi cảnh báo chất lượng không khí địa phương, đóng cửa sổ, đeo khẩu trang lọc bụi và kính bảo vệ mắt khi ra đường.
+- **Viêm não Nhật Bản (JE) & Hội chứng sốt giảm tiểu cầu nặng do ve (SFTS):** Viêm não Nhật Bản lưu hành vào mùa hè–thu tại vùng nông thôn Đông Á và Đông Nam Á (có thể tiêm vắc-xin phòng nếu ở lâu tại vùng nông thôn nguy cơ cao). **SFTS** là bệnh virus truyền qua ve đốt gặp tại vùng nông thôn/đồi cỏ Nhật Bản, Hàn Quốc, Trung Quốc; người cao tuổi là nhóm dễ diễn tiến nặng nhất với sốt cao, rối loạn tiêu hóa, giảm tiểu cầu nặng → tránh ngồi trực tiếp lên bãi cỏ rậm và luôn mặc kín, kiểm tra ve sau khi đi vùng nông thôn.
+
+---
+
+## 3. ÚC VÀ NEW ZEALAND (NAM BÁN CẦU – KHÍ HẬU MÙA NGƯỢC)
+
+### 3.1. Lưu ý "mùa ngược" & Mùa cúm Nam bán cầu
+- **Từ khóa & cách gọi phổ biến:** mùa ngược Úc New Zealand, đi Úc tháng 6 tháng 7 mùa đông, vắc-xin cúm Nam bán cầu, tia UV cực cao Úc, virus Ross River.
+- **Khác biệt mùa:** Tại Úc và New Zealand, **mùa đông rơi vào tháng 6 – tháng 8**, còn **mùa hè nóng nhất là tháng 12 – tháng 2**. Gia đình từ Việt Nam đưa ông bà sang Úc/New Zealand thăm con cháu vào tháng 5–9 cần chuẩn bị quần áo giữ ấm đầy đủ vì người Việt thường bất ngờ với cái lạnh ẩm của mùa đông Nam bán cầu.
+- **Mùa cúm Nam bán cầu:** Đỉnh dịch cúm và RSV tại Úc/NZ rơi vào tháng 6–9 (chủng virus lưu hành theo khuyến nghị Nam bán cầu). Nên hỏi bác sĩ về tiêm phòng cúm phù hợp trước chuyến đi ít nhất 2–4 tuần.
+
+### 3.2. Tia cực tím (UV) cực cao, Khói cháy rừng & Bệnh muỗi truyền tại Úc
+- **Tia UV rất cao ngay cả ngày trời mát:** Do tầng khí quyển Nam bán cầu trong và góc chiếu nắng cao, chỉ số UV tại Úc/New Zealand thường ở mức rất cao – cực đoan. Người cao tuổi dễ bị cháy nắng, tổn thương da và tăng nguy cơ đục thủy tinh thể → đội mũ rộng vành, đeo kính râm chống UV đạt chuẩn, bôi kem chống nắng SPF 30–50+ và hạn chế phơi nắng trực tiếp khung 10h–15h (*Slip, Slop, Slap, Seek, Slide*).
+- **Sóng nhiệt & Khói cháy rừng (*Bushfire smoke*):** Mùa hè Úc (tháng 12–2) dễ có sóng nhiệt trên 40°C và khói cháy rừng PM2.5 dày đặc → người mắc COPD, hen, suy tim phải giữ thuốc xịt cắt cơn bên mình, ở trong phòng đóng kín cửa có điều hòa/máy lọc HEPA.
+- **Virus Ross River & Viêm não Murray Valley:** Lây qua muỗi tại các vùng ven sông, đầm lầy hoặc sau mưa lũ ở Úc. Virus Ross River gây sốt, phát ban và **đau sưng đa khớp kéo dài nhiều tuần đến nhiều tháng** ở người lớn tuổi → sử dụng thuốc xua muỗi hiệu quả khi đi công viên hoặc vùng ngoại ô lúc chạng vạng.
+
+---
+
+## 4. KHU VỰC NHIỆT ĐỚI QUỐC TẾ VÀ VÙNG NÚI ĐỘ CAO LỚN (> 2.500m)
+
+### 4.1. Châu Phi, Nam Mỹ, Nam Á và Trung Đông
+- **Từ khóa & cách gọi phổ biến:** sốt vàng da Châu Phi Nam Mỹ, sốt rét P. falciparum dự phòng, tiêu chảy du lịch Travelers Diarrhea, MERS-CoV Trung Đông lạc đà.
+- **Châu Phi cận Sahara & Nam Mỹ:** Nguy cơ cao **Sốt vàng da (*Yellow Fever*)**, **Sốt rét *P. falciparum* nặng kháng thuốc**, Chikungunya và Zika. Nếu đi vào vùng sốt rét lưu hành, người cao tuổi bắt buộc khám bác sĩ Y học Du lịch để được kê **thuốc uống dự phòng sốt rét phù hợp với chức năng gan/thận và tránh tương tác thuốc tim mạch** (không tự mua).
+- **Nam Á & Mỹ Latin:** Nguy cơ cao **Thương hàn (*Typhoid*), Viêm gan A, Tiêu chảy du lịch (*Travelers' Diarrhea*)** → tuân thủ nghiêm "nấu chín, bóc vỏ, đun sôi"; chỉ uống nước đóng chai còn nguyên nắp niêm phong, tránh dùng đá viên làm từ nước máy và tránh ăn rau sống/hải sản sống ở hàng quán đường phố; mang sẵn gói Oresol bên người.
+- **Trung Đông (Ả Rập Xê Út, UAE, các nước vùng Vịnh):** Nắng nóng sa mạc khắc nghiệt (> 45°C) dễ sốc nhiệt; ngoài ra lưu ý **hội chứng hô hấp Trung Đông MERS-CoV** — tránh tiếp xúc gần với lạc đà, không uống sữa lạc đà tươi chưa tiệt trùng và không ăn thịt lạc đà chưa nấu chín kỹ.
+
+### 4.2. Bệnh độ cao (Altitude Sickness) khi đi vùng núi cao > 2.500m
+- **Từ khóa & cách gọi phổ biến:** say độ cao, bệnh độ cao trên 2500m, Tây Tạng Lhasa, Peru Cusco Machu Picchu, Nepal, phù phổi độ cao HAPE, phù não độ cao HACE.
+- **Nguy cơ với người cao tuổi (CDC Yellow Book):** Khi lên nhanh tới độ cao **> 2.500m** so với mực nước biển (như Tây Tạng, Cusco/Peru, Ladakh/Ấn Độ, Nepal, một số đỉnh núi Châu Âu/Bắc Mỹ), áp suất oxy giảm mạnh gây say độ cao cấp tính (đau đầu, chóng mặt, buồn nôn, mất ngủ, hụt hơi), nặng hơn có thể dẫn tới **phù phổi độ cao (HAPE)** hoặc **phù não độ cao (HACE)** đe dọa tính mạng.
+- **Chống chỉ định tương đối & bắt buộc khám trước khi đi:** Người cao tuổi mắc **COPD nặng, suy tim, đau thắt ngực không ổn định, tăng áp động mạch phổi, hoặc thiếu máu nặng** có nguy cơ biến chứng rất cao ở độ cao lớn — bắt buộc khám bác sĩ chuyên khoa Tim mạch/Hô hấp trước khi quyết định đi.
+- **Nguyên tắc an toàn nếu đủ điều kiện đi:** Lên độ cao từ từ (tránh bay thẳng từ mực nước biển lên > 3.000m rồi vận động gắng sức ngay ngày đầu), uống đủ nước, kiêng rượu bia và thuốc ngủ 48 giờ đầu; nếu xuất hiện **khó thở cả lúc nghỉ, ho khạc bọt hồng, môi tím tái, mất thăng bằng hoặc lú lẫn**, phải **xuống độ cao thấp hơn ngay lập tức** và gọi hỗ trợ y tế.

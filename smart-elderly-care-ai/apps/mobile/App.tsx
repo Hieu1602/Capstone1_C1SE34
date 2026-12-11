@@ -21,11 +21,12 @@ import { notificationService } from "./src/services/notificationService";
 import { useAuthStore } from "./src/store/useAuthStore";
 import i18n from "./src/i18n/config";
 
-// Chuyển hướng toàn bộ Alert.alert và window.alert sang In-App Mobile Modal (không hiện pop-up trình duyệt "localhost says")
+// Chuyển hướng toàn bộ Alert.alert (Android/iOS/Web) sang In-App Mobile Modal thay cho pop-up hệ thống/trình duyệt
+NativeAlert.alert = (...args: any[]) => {
+    (LocalizedAlert.alert as any)(...args);
+};
+
 if (Platform.OS === "web") {
-    NativeAlert.alert = (...args: any[]) => {
-        (LocalizedAlert.alert as any)(...args);
-    };
     // Kiểm tra tồn tại đối tượng window trước khi ghi đè window.alert sang modal thông báo trong ứng dụng.
     if (typeof window !== "undefined") {
         window.alert = (msg?: any) => {

@@ -1,0 +1,94 @@
+# PHÂN BIỆT CÁC BỆNH KHÁC NHAU NHƯNG TRÙNG TRIỆU CHỨNG Ở NGƯỜI CAO TUỔI
+(Tài liệu Tổng hợp Chẩn đoán Phân biệt dựa trên Bằng chứng Y khoa phục vụ Trợ lý AI SmartCare)
+
+**Nguồn nghiên cứu khoa học đã qua bình duyệt (Peer-Reviewed):**
+- *The Lancet* & *The Lancet Neurology* (Inouye SK et al., 2014; Fong TG et al., 2015)
+- *New England Journal of Medicine (NEJM)* (Marcantonio ER, 2017)
+- *JAMA – The Rational Clinical Examination* (Wang CS et al., 2005; Fanaroff AC et al., 2015; Oh ES et al., 2017)
+- *PLOS Neglected Tropical Diseases* (Nghiên cứu phân biệt Sốt mò và Sốt xuất huyết tại miền Trung Việt Nam, 2022)
+- *Annals of Medicine* (Buck BH et al., 2021), *J Stroke Cerebrovasc Dis* (Merino JG et al., 2013), *Movement Disorders* (Bhatia KP et al., 2018; Espay AJ et al., 2017)
+
+> **CẢNH BÁO AN TOÀN LÂM SÀNG:** Thông tin phân biệt dưới đây chỉ hỗ trợ nhận diện sớm và định hướng đi khám đúng chuyên khoa, **tuyệt đối không thay thế chẩn đoán của bác sĩ hay xét nghiệm cận lâm sàng**. Với các tình huống cấp tính nghi ngờ **đột quỵ (BE-FAST), nhồi máu cơ tim / đau ngực – đau thượng vị không rõ nguyên nhân, hoặc suy hô hấp**, người nhà phải **gọi ngay 115 / đi cấp cứu**, không tự ý trì hoãn để phân biệt tại nhà.
+
+---
+
+## 1. SẢNG CẤP (DELIRIUM) VS. SA SÚT TRÍ TUỆ (DEMENTIA) VS. TRẦM CẢM GIẢ SA SÚT TRÍ TUỆ (DEPRESSION – "3Ds")
+
+- **Từ khóa & cách gọi phổ biến:** phân biệt sảng cấp delirium, sa sút trí tuệ dementia Alzheimer, trầm cảm giả sa sút trí tuệ, người già đột nhiên lú lẫn hay quên nói nhảm, 3Ds lão khoa.
+- **Tài liệu khoa học kiểm chứng:**
+  • Inouye SK et al., *"Delirium in elderly people"*, *Lancet* (2014) — PMID: `23992774` | DOI: `10.1016/S0140-6736(13)60688-1`
+  • Fong TG et al., *"The interface between delirium and dementia in elderly adults"*, *Lancet Neurol* (2015) — PMID: `26139023` | DOI: `10.1016/S1474-4422(15)00101-5`
+  • Oh ES et al., *"Delirium in older persons"*, *JAMA* (2017) — PMID: `28973626` & Marcantonio ER, *NEJM* (2017) — PMID: `29020630`
+- **Triệu chứng dễ nhầm:** Cả 3 bệnh đều có thể khiến người cao tuổi lú lẫn, giảm trí nhớ, chậm chạp, rối loạn giấc ngủ hoặc thay đổi tính tình.
+- **Cách phân biệt cốt lõi theo bằng chứng:**
+  • **Sảng cấp (Delirium):** Khởi phát **đột ngột** (trong vài giờ đến vài ngày), diễn tiến **dao động mạnh trong ngày** (sáng tỉnh hơn, chiều tối vật vã/lú nhiều – *sundowning*), **suy giảm chú ý và thay đổi mức độ ý thức rất rõ** (từ kích động đến lờ đờ giảm hoạt động). Sảng cấp thường **có thể hồi phục** nếu tìm và điều trị sớm nguyên nhân thực thể (nhiễm trùng đường tiểu, viêm phổi, mất nước, hạ natri, tác dụng phụ thuốc kháng cholinergic/an thần).
+  • **Sa sút trí tuệ (Dementia):** Tiến triển **âm thầm, từ từ** qua nhiều tháng đến nhiều năm; ý thức tỉnh táo ở giai đoạn đầu–trung bình; rối loạn trí nhớ gần trước rồi mới đến ngôn ngữ và định hướng; diễn tiến mạn tính.
+  • **Trầm cảm giả sa sút trí tuệ (*Pseudodementia*):** Khởi phát bán cấp vài tuần–tháng; người bệnh thường **tự than phiền nhiều về việc hay quên** và hay trả lời *"tôi không biết"* thay vì bịa chuyện che lấp; khả năng chú ý thường vẫn bảo tồn; hồi phục rõ khi điều trị trầm cảm.
+- **Bẫy lâm sàng quan trọng (*Lancet Neurology*, 2015):** Người đang bị sa sút trí tuệ sẵn có nguy cơ rất cao bị **sảng cấp chồng lên sa sút trí tuệ** (*delirium superimposed on dementia*). Do đó, nếu ông bà vốn đã lẫn nay bỗng **tệ đi đột ngột trong 1–2 ngày**, phải nghĩ ngay tới sảng cấp do nhiễm trùng hoặc rối loạn chuyển hóa để đi khám gấp.
+
+---
+
+## 2. SỐT XUẤT HUYẾT DENGUE VS. SỐT MÒ (SCRUB TYPHUS) VS. LEPTOSPIROSIS
+
+- **Từ khóa & cách gọi phổ biến:** phân biệt sốt xuất huyết Dengue, sốt mò Scrub Typhus, xoắn khuẩn Leptospirosis, sốt cao đau mỏi người sau mưa lũ miền Trung, vết loét vảy đen eschar.
+- **Tài liệu khoa học kiểm chứng:**
+  • *"Simple clinical and laboratory predictors to improve empirical treatment strategies in areas of high scrub typhus and dengue endemicity, central Vietnam"*, *PLOS Neglected Tropical Diseases* (2022) — PMID: `35507541` | PMCID: `PMC9067661` | DOI: `10.1371/journal.pntd.0010281`
+  • Bộ Y tế Việt Nam – Hướng dẫn chẩn đoán, điều trị Sốt xuất huyết Dengue (QĐ `2767/QĐ-BYT`).
+- **Triệu chứng dễ nhầm:** Cả 3 đều bùng phát mạnh mùa mưa/sau lũ tại Việt Nam với sốt cao đột ngột, đau đầu, đau mỏi cơ dữ dội, buồn nôn và có thể đều có giảm tiểu cầu trên xét nghiệm.
+- **Cách phân biệt cốt lõi (từ nghiên cứu thực địa tại miền Trung Việt Nam & y văn nhiệt đới):**
+  • **Sốt mò (*Orientia tsutsugamushi*):** Dấu hiệu đặc hiệu nhất (gặp ở 40–80% ca) là **vết loét hình bầu dục đóng vảy đen không đau (eschar)** thường ẩn ở vùng da kín (nách, bẹn, thắt lưng, dưới vú, cổ); kèm nổi hạch vùng, tiền sử đi vườn/rừng/bụi rậm, sốt kéo dài hơn, ho/ran phổi gặp nhiều hơn; công thức máu thường có bạch cầu trung tính bình thường hoặc tăng. Cần kháng sinh đặc hiệu (như Doxycycline/Azithromycin theo đơn bác sĩ).
+  • **Sốt xuất huyết Dengue:** Đau nhức hốc mắt, sung huyết da, nghiệm pháp dây thắt dương tính; xét nghiệm sớm nổi bật là **giảm bạch cầu (`< 5.000/µL`) kèm giảm tiểu cầu và cô đặc máu (hematocrit tăng)**, dương tính kháng nguyên NS1; không dùng kháng sinh, đặc biệt cấm NSAID/Aspirin và cấm tự truyền dịch.
+  • **Nhiễm xoắn khuẩn *Leptospira* (Leptospirosis):** Tiền sử lội nước lũ, bùn ruộng hoặc tiếp xúc nước tiểu chuột/gia súc; dấu hiệu gợi ý là **đỏ mắt không có ghèn mủ (*conjunctival suffusion*)** và **đau nhức bắp chân dữ dội**; công thức máu nghiêng về tăng bạch cầu đa nhân trung tính, dễ xuất hiện vàng da sớm kèm tăng creatinin **tổn thương thận cấp** (bệnh Weil).
+
+---
+
+## 3. ĐỘT QUỴ NÃO CẤP (STROKE) VS. CÁC BỆNH "GIẢ ĐỘT QUỴ" (STROKE MIMICS)
+
+- **Từ khóa & cách gọi phổ biến:** phân biệt đột quỵ thật và giả đột quỵ, stroke mimics, hạ đường huyết liệt nửa người, động kinh liệt Todd, đau nửa đầu migraine aura, BE-FAST.
+- **Tài liệu khoa học kiểm chứng:**
+  • Buck BH et al., *"Stroke mimics: incidence, aetiology, clinical features and treatment"*, *Annals of Medicine* (2021) — PMID: `33678099` | DOI: `10.1080/07853890.2021.1890205`
+  • Merino JG et al., *"Predictors of acute stroke mimics in 8187 patients"*, *J Stroke Cerebrovasc Dis* (2013) — PMID: `23680681` | DOI: `10.1016/j.jstrokecerebrovasdis.2013.04.018`
+  • Gibson LM & Whiteley W, *J R Coll Physicians Edinb* (2013) — PMID: `23805445` | DOI: `10.4997/JRCPE.2013.205`
+- **Triệu chứng dễ nhầm:** Khoảng 20–30% ca nghi đột quỵ vào cấp cứu hóa ra là *stroke mimics*, biểu hiện cũng đột ngột yếu liệt nửa người, méo miệng, nói khó hoặc mờ mắt.
+- **Cách phân biệt tại bệnh viện / cấp cứu:**
+  • **Hạ đường huyết nặng giả đột quỵ (*Hypoglycemic hemiplegia*):** Có thể gây yếu liệt nửa người hoặc nói ngọng giống hệt nhồi máu não; kèm vã mồ hôi lạnh, run tay, lơ mơ. **Bắt buộc đo đường huyết mao mạch ngay lập tức** trong mọi quy trình nghi đột quỵ; triệu chứng thường phục hồi nhanh sau khi bù glucose.
+  • **Động kinh & liệt Todd sau cơn:** Thường có triệu chứng "dương tính" (giật tay chân khu trú, cắn lưỡi, cơn co giật được chứng kiến, tiền sử động kinh), sau đó liệt thoáng qua từ vài phút đến vài giờ; MRI-DWI không theo vùng cấp máu mạch não.
+  • **Đau nửa đầu có tiền triệu (Migraine aura):** Triệu chứng thị giác (vệt sáng zíc-zắc) hoặc tê bì thường **lan dần trong 5–20 phút**, thay vì đạt mức nặng tối đa ngay lập tức như đột quỵ; MRI-DWI âm tính nhồi máu.
+- **Nguyên tắc an toàn sống còn:** Gia đình **tuyệt đối không tự loại trừ đột quỵ tại nhà**. Bất kỳ dấu hiệu **BE-FAST** nào xuất hiện vẫn phải **gọi ngay 115** để kiểm tra đường huyết và chụp CT/MRI loại trừ kịp giờ vàng 3–4,5 giờ.
+
+---
+
+## 4. SUY TIM MẤT BÙ CẤP (HEART FAILURE) VS. ĐỢT CẤP COPD / HEN PHẾ QUẢN
+
+- **Từ khóa & cách gọi phổ biến:** phân biệt suy tim và COPD, khó thở khò khè người già, hen tim, chỉ số BNP NT-proBNP, khó thở kịch phát về đêm.
+- **Tài liệu khoa học kiểm chứng:**
+  • Wang CS et al., *"Does this dyspneic patient in the emergency department have congestive heart failure?"* (*The Rational Clinical Examination*), *JAMA* (2005) — PMID: `16234501` | DOI: `10.1001/jama.294.15.1944`
+- **Triệu chứng dễ nhầm:** Người cao tuổi vào viện vì khó thở cấp, tụt SpO2, nghe phổi có tiếng ran rít/khò khè (hiện tượng *"hen tim"* do ứ dịch phổi rất dễ nhầm với co thắt phế quản do COPD). Ngoài ra, COPD và suy tim thường **cùng mắc đồng thời** ở người lớn tuổi.
+- **Cách phân biệt dựa trên bằng chứng *JAMA*:**
+  • **Nghiêng về Suy tim mất bù:** Tiền sử suy tim trước đó (tỷ số khả dĩ dương LR+ = `5,8`), **khó thở kịch phát về đêm PND** phải bật dậy ngồi thở (LR+ = `2,6`), khó thở khi nằm đầu thấp phải kê nhiều gối, phù hai chân tăng cân nhanh, tĩnh mạch cổ nổi (JVD), nghe tim có **tiếng ngựa phi $S_3$** (LR+ = `11`), X-quang có sung huyết tĩnh mạch phổi (LR+ = `12`), và xét nghiệm máu **BNP hoặc NT-proBNP tăng cao**.
+  • **Nghiêng về Đợt cấp COPD:** Tiền sử hút thuốc lá lâu năm/COPD, đợt khó thở lần này thường đi kèm **tăng ho, tăng lượng đờm và đờm đổi màu vàng/xanh** sau nhiễm lạnh hoặc nhiễm trùng hô hấp; chỉ số BNP thường bình thường hoặc tăng nhẹ.
+
+---
+
+## 5. NHỒI MÁU CƠ TIM / HỘI CHỨNG VÀNH CẤP (ACS) VS. TRÀO NGƯỢC DẠ DÀY – THỰC QUẢN (GERD)
+
+- **Từ khóa & cách gọi phổ biến:** phân biệt nhồi máu cơ tim và đau dạ dày trào ngược GERD, đau thượng vị ở người cao tuổi tiểu đường, hội chứng mạch vành cấp ACS, test thuốc dạ dày.
+- **Tài liệu khoa học kiểm chứng:**
+  • Fanaroff AC et al., *"Does This Patient With Chest Pain Have Acute Coronary Syndrome? The Rational Clinical Examination Systematic Review"*, *JAMA* (2015) — PMID: `26547467` | DOI: `10.1001/jama.2015.12735`
+- **Triệu chứng dễ nhầm:** Cơn đau nóng rát sau xương ức, tức nghẹn thượng vị, buồn nôn, ợ hơi ở người cao tuổi và người mắc đái tháo đường rất hay bị nhầm là đau dạ dày hoặc trào ngược thực quản.
+- **Cách phân biệt dựa trên bằng chứng *JAMA*:**
+  • **Đặc điểm gợi ý Hội chứng mạch vành cấp (ACS):** Đau kiểu đè nặng, bóp nghẹt, **lan ra cả hai cánh tay (LR+ = 2,6)**, vai, cổ, hàm dưới hoặc sau lưng; tăng lên khi gắng sức, kèm vã mồ hôi lạnh, khó thở đột ngột, tiền sử bệnh mạch vành (LR+ = `3,1`) hoặc bệnh động mạch ngoại biên (LR+ = `2,7`). Trên bệnh viện cần làm **Điện tâm đồ (ECG)** (ST chênh xuống có LR+ = `5,3`), **Troponin siêu nhạy lặp lại** và tính điểm **HEART** (HEART 0–3 điểm giúp giảm xác suất ACS, LR- = `0,20`).
+  • **CẢNH BÁO QUAN TRỌNG TỪ NGHIÊN CỨU *JAMA*:** **Không bao giờ dùng việc "uống thuốc dạ dày/thuốc trung hòa acid thấy đỡ đau" để loại trừ nhồi máu cơ tim**, vì thuốc kháng acid hoặc giảm co thắt đôi khi cũng làm dịu tạm thời cơn đau do co thắt thực quản đi kèm hoặc cảm giác khó chịu của thiếu máu cơ tim không điển hình. Đau vùng thượng vị/ngực mới xuất hiện ở người cao tuổi phải được đo ECG kiểm tra tại cơ sở y tế.
+
+---
+
+## 6. BỆNH PARKINSON VS. RUN VÔ CĂN (ESSENTIAL TREMOR)
+
+- **Từ khóa & cách gọi phổ biến:** phân biệt bệnh Parkinson và run vô căn, run tay khi nghỉ, run khi cầm ly uống nước viết chữ, chậm vận động, DaT-SPECT.
+- **Tài liệu khoa học kiểm chứng:**
+  • Bhatia KP et al., *"Consensus Statement on the classification of tremors"*, *Movement Disorders* (2018)
+  • Espay AJ et al., *"Essential pitfalls in 'essential' tremor"*, *Movement Disorders* (2017) & hướng dẫn hình ảnh học DaT-SPECT phân biệt hội chứng Parkinson.
+- **Triệu chứng dễ nhầm:** Đều gây run tay kéo dài nhiều năm ở người cao tuổi, làm khó khăn khi cầm thìa đũa, rót nước hoặc viết chữ.
+- **Cách phân biệt cốt lõi:**
+  • **Bệnh Parkinson (thể run nổi trội):** Đặc trưng bởi **run khi nghỉ** (khi đặt tay thả lỏng trên đùi thì run kiểu "vê thuốc" 4–6 Hz, nhưng khi đưa tay ra với đồ vật thì run giảm đi tạm thời); khởi phát thường **một bên (không đối xứng)**; luôn đi kèm **chậm vận động (bradykinesia)**, cứng đơ khớp kiểu bánh xe răng cưa, nét mặt ít biểu cảm, dáng đi bước nhỏ lê chân và giảm vung tay một bên; chụp **DaT-SPECT** cho thấy giảm bắt chất đánh dấu vùng thể vân.
+  • **Run vô căn (Essential Tremor – ET):** Đặc trưng bởi **run khi hành động hoặc giữ tư thế** (tay để yên hoàn toàn trên đùi không run, nhưng khi giơ thẳng tay, cầm ly nước đưa lên miệng, múc canh hoặc viết chữ thì run mạnh); thường **đối xứng hai bên**, hay kèm **run đầu (gật/lắc)** hoặc **run giọng nói**, có thể đỡ run thoáng qua với lượng nhỏ cồn (không dùng làm biện pháp điều trị); **không có** chậm vận động hay cứng đơ thật sự kiểu Parkinson; chụp **DaT-SPECT bình thường**.
