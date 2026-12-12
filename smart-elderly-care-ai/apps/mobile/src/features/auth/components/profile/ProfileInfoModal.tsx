@@ -5,7 +5,10 @@
  * - Luồng dữ liệu: Điều phối các modal con (`ViewAvatarModal`, `ProfileEditNameModal`, `ProfileEditPhoneModal`, `LogoutConfirmModal`) và gọi callback cập nhật lên store/API.
  */
 
-import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
+import {
+    LocalizedAlert as Alert,
+    LocalizedText as Text,
+} from '../../../../i18n/LocalizedComponents';
 import React, { useState } from "react";
 import {
     View,
@@ -14,7 +17,6 @@ import {
     Modal,
     Pressable,
     Image,
-    Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";

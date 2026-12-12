@@ -1,0 +1,65 @@
+# HƯỚNG DẪN TIÊM CHỦNG PHÒNG BỆNH CHO NGƯỜI CAO TUỔI (≥ 50 VÀ ≥ 65 TUỔI)
+(Tài liệu tham khảo Y học Dự phòng phục vụ Trợ lý AI SmartCare)
+
+**Nguồn tham khảo chính thống:**
+- Bộ Y tế Việt Nam – Cục Y tế Dự phòng (`vncdc.gov.vn`), Hội Y học Dự phòng Việt Nam
+- Trung tâm Kiểm soát và Phòng ngừa Dịch bệnh Hoa Kỳ (US CDC – Adult Immunization Schedule for Adults Aged ≥50 and ≥65 Years)
+- Tổ chức Y tế Thế giới (WHO – Immunization for Older Adults)
+
+> **Lưu ý an toàn:** Lịch tiêm, loại vắc-xin phù hợp và khoảng cách mũi tiêm cụ thể phụ thuộc vào tuổi, tiền sử tiêm chủng trước đây, bệnh nền và danh mục vắc-xin hiện có tại Việt Nam. Người cao tuổi cần được **bác sĩ tại cơ sở tiêm chủng khám sàng lọc trực tiếp** trước mỗi lần tiêm.
+
+---
+
+## 1. TẠI SAO NGƯỜI CAO TUỔI CẦN TIÊM VẮC-XIN ĐỊNH KỲ?
+
+- **Từ khóa & cách gọi phổ biến:** tiêm chủng người cao tuổi, vắc-xin cho người già, lịch tiêm phòng cho ông bà trên 60 tuổi trên 65 tuổi, phòng bệnh cho người có bệnh nền.
+- **Lợi ích khoa học:** Từ tuổi 50 và rõ rệt sau 65 tuổi, hệ miễn dịch suy giảm dần (lão hóa miễn dịch) khiến kháng thể từ các mũi tiêm thời trẻ giảm hiệu lực, đồng thời người lớn tuổi dễ mắc bệnh nặng, nhập viện hồi sức và suy giảm chức năng vận động sau một đợt nhiễm trùng.
+- **Bảo vệ tim mạch và bệnh nền:** Nhiều nghiên cứu và khuyến nghị của CDC/WHO cho thấy tiêm vắc-xin phòng Cúm và Zona thần kinh không chỉ ngừa nhiễm trùng mà còn giúp giảm nguy cơ biến cố tim mạch (nhồi máu cơ tim, đột quỵ, suy tim mất bù) ở người cao tuổi mắc tăng huyết áp, đái tháo đường hoặc bệnh mạch vành.
+
+---
+
+## 2. DANH MỤC CÁC VẮC-XIN KHUYẾN NGHỊ CHÍNH CHO NGƯỜI CAO TUỔI
+
+### 2.1. Vắc-xin Cúm mùa (Influenza) – Nhắc lại HÀNG NĂM
+- **Từ khóa & cách gọi phổ biến:** tiêm vắc-xin cúm mùa, chích ngừa cúm cho người già, tiêm cúm hàng năm, high-dose flu vaccine.
+- **Đối tượng khuyến nghị:** Tất cả người trưởng thành, đặc biệt ưu tiên người **≥ 65 tuổi** và người có bệnh nền tim mạch, đái tháo đường, COPD, hen phế quản, bệnh thận mạn.
+- **Tần suất:** Tiêm **1 mũi mỗi năm** vì virus cúm biến đổi kháng nguyên liên tục và miễn dịch giảm dần sau 6–12 tháng. Thời điểm tối ưu thường trước mùa thu – đông (tháng 9–11) hoặc ngay khi có vắc-xin mùa mới tại cơ sở tiêm chủng. Theo hướng dẫn CDC, người ≥ 65 tuổi nếu có điều kiện nên ưu tiên nhóm vắc-xin cúm liều cao (high-dose), tái tổ hợp hoặc có tá chất tăng miễn dịch nếu sẵn có.
+
+### 2.2. Vắc-xin Phế cầu khuẩn (Pneumococcal: PCV13, PCV15, PCV20, PPSV23)
+- **Từ khóa & cách gọi phổ biến:** vắc-xin phế cầu, phòng viêm phổi do phế cầu, mũi tiêm phế cầu cho người cao tuổi, Prevenar, Pneumovax.
+- **Tác dụng:** Phòng ngừa **viêm phổi nặng, viêm màng não và nhiễm khuẩn huyết** do vi khuẩn phế cầu (*Streptococcus pneumoniae*) – nguyên nhân hàng đầu gây tử vong do viêm phổi ở người già.
+- **Đối tượng khuyến nghị:** Theo cập nhật mới nhất của CDC (2024–2025), khuyến nghị mở rộng tiêm vắc-xin phế cầu cộng hợp cho **tất cả người từ 50 tuổi trở lên** (trước đây là ≥ 65 tuổi), cũng như người trưởng thành có bệnh lý tim mạch, đái tháo đường, COPD, hen, bệnh gan/thận mạn hoặc suy giảm miễn dịch.
+- **Lưu ý phác đồ:** Tùy vào loại vắc-xin đang lưu hành tại Việt Nam (như PCV13, PCV15, PCV20 hoặc PPSV23) và các mũi đã tiêm trước đây, bác sĩ tiêm chủng sẽ chỉ định phác đồ 1 mũi hoặc tiêm nối tiếp phù hợp; không tự ý tiêm trùng lặp khi chưa tra cứu sổ tiêm.
+
+### 2.3. Vắc-xin Zona thần kinh (Herpes Zoster tái tổ hợp – Shingrix)
+- **Từ khóa & cách gọi phổ biến:** vắc-xin zona thần kinh, tiêm ngừa giời leo, Shingrix, phòng đau dây thần kinh sau zona.
+- **Tác dụng:** Phòng ngừa bệnh **Zona thần kinh (giời leo)** và biến chứng **đau dây thần kinh sau Zona (PHN)** gây đau buốt mãn tính kéo dài nhiều tháng đến nhiều năm ở người lớn tuổi.
+- **Đối tượng khuyến nghị:** Khuyến nghị cho người từ **50 tuổi trở lên** (và người từ 18 tuổi trở lên bị suy giảm miễn dịch), thường gồm **2 mũi cách nhau 2–6 tháng**. Lưu ý: **Kể cả người đã từng bị bệnh Zona trước đây vẫn nên tiêm** sau khi đợt bệnh cấp đã hồi phục hoàn toàn để phòng tái phát (trao đổi với bác sĩ về thời điểm tiêm tối ưu).
+
+### 2.4. Vắc-xin Virus hợp bào hô hấp (RSV)
+- **Từ khóa & cách gọi phổ biến:** vắc-xin RSV người cao tuổi, phòng virus hợp bào hô hấp cho người già 75 tuổi.
+- **Đối tượng khuyến nghị (theo US CDC):** Khuyến nghị tiêm **1 liều duy nhất** (tính đến hướng dẫn hiện hành của CDC) cho **tất cả người từ 75 tuổi trở lên**, và người từ **60–74 tuổi có nguy cơ cao** (mắc bệnh tim mạch mạn, bệnh phổi mạn như COPD/hen, đái tháo đường có biến chứng, bệnh thận/gan mạn, béo phì nặng hoặc sống tại cơ sở chăm sóc dài hạn). Gia đình nên hỏi bác sĩ tại trung tâm tiêm chủng về tình trạng cấp phép và sẵn có theo từng thời điểm tại Việt Nam.
+
+### 2.5. Vắc-xin Uốn ván – Bạch hầu – Ho gà (Td / Tdap)
+- **Từ khóa & cách gọi phổ biến:** tiêm nhắc uốn ván, Tdap, Td, người cao tuổi làm vườn giẫm đinh trầy xước.
+- **Tác dụng & lịch tham khảo:** Miễn dịch uốn ván giảm theo thời gian nên nhiều người cao tuổi không còn kháng thể bảo vệ khi làm vườn, cắt tỉa cây cối hoặc bị trầy xước tay chân dính đất cát. Khuyến nghị **tiêm nhắc mỗi 10 năm**, trong đó nên có ít nhất 1 mũi **Tdap** (để phòng thêm bệnh ho gà có thể lây cho cháu nhỏ trong nhà), sau đó nhắc bằng Td hoặc Tdap mỗi 10 năm. Nếu có vết thương sâu, dơ bẩn và đã quá 5 năm từ mũi gần nhất, cần đến cơ sở y tế xử trí dự phòng uốn ván sớm.
+
+### 2.6. Vắc-xin Viêm gan B, COVID-19 và Sốt xuất huyết (theo chỉ định)
+- **Viêm gan B (Hepatitis B):** Khuyến nghị cho người cao tuổi chưa có miễn dịch (cần xét nghiệm HBsAg và Anti-HBs trước tiêm), đặc biệt quan trọng với người mắc đái tháo đường, bệnh thận mạn/chạy thận nhân tạo hoặc bệnh gan mạn.
+- **COVID-19:** Tiêm nhắc theo khuyến cáo cập nhật từng giai đoạn của Bộ Y tế Việt Nam và WHO dành cho nhóm nguy cơ cao (người ≥ 60 tuổi, người nhiều bệnh nền).
+- **Sốt xuất huyết (Dengue):** Tại Việt Nam, Bộ Y tế đã cấp phép vắc-xin phòng Sốt xuất huyết (Qdenga) cho đối tượng từ 4 tuổi trở lên (không giới hạn trần tuổi trên trong tờ hướng dẫn Việt Nam, tuy nhiên dữ liệu thử nghiệm trên nhóm người rất cao tuổi còn hạn chế và đây là vắc-xin sống giảm độc lực). Người cao tuổi muốn tiêm phòng sốt xuất huyết **bắt buộc phải được bác sĩ khám sàng lọc đánh giá kỹ tình trạng miễn dịch và chống chỉ định** trước khi quyết định.
+
+---
+
+## 3. NGUYÊN TẮC AN TOÀN KHI ĐƯA NGƯỜI CAO TUỔI ĐI TIÊM CHỦNG
+
+- **Từ khóa & cách gọi phổ biến:** lưu ý trước khi tiêm vắc-xin người bệnh nền, uống thuốc huyết áp chống đông có tiêm được không, theo dõi phản vệ sau tiêm 30 phút.
+- **Chuẩn bị trước khi đi tiêm:**
+  • Mang theo **sổ khám bệnh, toa thuốc đang dùng hằng ngày** và sổ/lịch sử tiêm chủng cũ.
+  • Thông báo đầy đủ cho bác sĩ sàng lọc về tiền sử dị ứng (thuốc, thức ăn, dị ứng mũi tiêm trước), tình trạng đang dùng **thuốc chống đông máu** (Warfarin, Aspirin, Clopidogrel, Rivaroxaban…), corticoid liều cao hoặc thuốc ức chế miễn dịch.
+  • **Không tự ý ngưng thuốc huyết áp, thuốc tim mạch hay tiểu đường** vào buổi sáng đi tiêm; ăn nhẹ trước khi tiêm để tránh hạ đường huyết hoặc tụt huyết áp do lo lắng.
+- **Khi nào cần tạm hoãn tiêm:** Người cao tuổi đang sốt cao cấp tính (`≥ 38°C`), đang có nhiễm trùng cấp, hoặc bệnh nền đang trong đợt cấp mất bù (cơn tăng huyết áp kịch phát, suy tim mất bù, đợt cấp COPD).
+- **Theo dõi sau tiêm:**
+  • Ở lại điểm tiêm tối thiểu **30 phút** để nhân viên y tế theo dõi phản ứng tức thì, và tiếp tục theo dõi tại nhà ít nhất **24–48 giờ** sau tiêm.
+  • Phản ứng nhẹ thường gặp (đau nhức/sưng nhẹ chỗ tiêm, sốt nhẹ, mệt mỏi 1–2 ngày) có thể chườm mát sạch chỗ tiêm và uống nhiều nước; **không đắp chanh, khoai tây hay bôi dầu nóng lên vết tiêm**.
+  • **Dấu hiệu phản vệ cần cấp cứu 115 ngay lập tức:** Khó thở, thở rít, khàn tiếng, sưng phù môi/mí mắt/lưỡi, nổi mề đay ngứa toàn thân nhanh chóng, đau quặn bụng, chóng mặt, tụt huyết áp hoặc ngất xỉu.

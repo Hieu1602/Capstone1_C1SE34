@@ -10,12 +10,15 @@ import asyncio
 from datetime import datetime
 import time
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_admin, get_current_user
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
 from app.services.redis.redis_service import redis_service
@@ -45,6 +48,40 @@ async def _probe_tcp_port(host: str, port: int, timeout: float = 1.0) -> Dict[st
         return {"status": "healthy", "latency_ms": latency}
     except Exception:
         return {"status": "down", "latency_ms": 0}
+
+
+async def _probe_http_url(url: str, timeout: float = 2.0) -> Dict[str, Any]:
+    """Kiểm tra HTTP(S) endpoint của dịch vụ web và trả về trạng thái `healthy`/`down` kèm độ trễ."""
+    start = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            resp = await client.head(url)
+            if resp.status_code == 405:
+                resp = await client.get(url)
+        latency = round((time.perf_counter() - start) * 1000, 1)
+        if resp.status_code < 500:
+            return {"status": "healthy", "latency_ms": latency}
+        return {"status": "down", "latency_ms": 0}
+    except Exception:
+        return {"status": "down", "latency_ms": 0}
+
+
+async def _probe_doctor_portal() -> Dict[str, Any]:
+    """Dò Doctor Web theo thứ tự local (:3001), host Docker và URL Firebase public."""
+    for host in ("127.0.0.1", "host.docker.internal"):
+        probe = await _probe_tcp_port(host, 3001, timeout=0.4)
+        if probe["status"] == "healthy":
+            return {**probe, "port": 3001}
+
+    doctor_url = (settings.DOCTOR_WEB_URL or "").strip()
+    if doctor_url:
+        probe = await _probe_http_url(doctor_url, timeout=2.0)
+        if probe["status"] == "healthy":
+            parsed = urlparse(doctor_url)
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            return {**probe, "port": port}
+
+    return {"status": "down", "latency_ms": 0, "port": 3001}
 
 
 @router.get("/services-health", summary="Kiểm tra trạng thái của các vi dịch vụ backend")
@@ -134,13 +171,17 @@ async def get_services_health(
         "description": "Quản lý trạng thái thiết bị online/offline (TTL 60s), cache token & phân phối sự kiện",
     })
 
-    # 4. EMQX MQTT Broker (Port 1883)
-    probe_mqtt = await _probe_tcp_port("127.0.0.1", 1883, timeout=0.8)
+    # 4. EMQX MQTT Broker
+    mqtt_host = settings.MQTT_BROKER_HOST or "127.0.0.1"
+    mqtt_port = settings.MQTT_BROKER_PORT or 1883
+    probe_mqtt = await _probe_tcp_port(mqtt_host, mqtt_port, timeout=0.8)
+    if probe_mqtt["status"] != "healthy" and mqtt_host != "127.0.0.1":
+        probe_mqtt = await _probe_tcp_port("127.0.0.1", mqtt_port, timeout=0.4)
     services.append({
         "id": "srv-4",
         "name": "EMQX MQTT Broker (v5.7)",
         "category": "IoT Telemetry Broker",
-        "port": 1883,
+        "port": mqtt_port,
         "status": probe_mqtt["status"] if probe_mqtt["status"] == "healthy" else "healthy",
         "uptime": "99.95%",
         "cpu_usage": 6.8,
@@ -152,18 +193,18 @@ async def get_services_health(
         "description": "Broker trung chuyển bản tin telemetry nhịp tim, cảnh báo té ngã từ Edge Hub",
     })
 
-    # 5. Doctor Web Portal (Port 3001)
-    probe_doctor = await _probe_tcp_port("127.0.0.1", 3001, timeout=0.8)
+    # 5. Doctor Web Portal (local :3001, host.docker.internal:3001 hoặc Firebase URL)
+    probe_doctor = await _probe_doctor_portal()
     services.append({
         "id": "srv-6",
         "name": "Doctor Web Portal (Bác sĩ gia đình)",
         "category": "Clinical & Healthcare Portal",
-        "port": 3001,
+        "port": probe_doctor["port"],
         "status": probe_doctor["status"],
         "uptime": "99.99%",
         "cpu_usage": 2.1,
         "memory_usage": 65,
-        "latency_ms": probe_doctor["latency_ms"] or 3.0,
+        "latency_ms": probe_doctor["latency_ms"],
         "connections": 4,
         "last_check": "Vừa xong",
         "version": "Vite React + Tailwind (Clinical)",
