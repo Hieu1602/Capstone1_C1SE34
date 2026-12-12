@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     # ---- CORS / Host ----
     ALLOWED_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:8081"]
     ALLOWED_HOSTS: List[str] = ["*"]
+    DOCTOR_WEB_URL: str = "https://smart-elderly-care-doctor.web.app"
 
     # ---- MQTT (EMQX) ----
     MQTT_BROKER_HOST: str = "localhost"
