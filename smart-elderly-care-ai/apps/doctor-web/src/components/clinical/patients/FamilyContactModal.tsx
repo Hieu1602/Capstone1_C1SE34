@@ -1,20 +1,30 @@
-// Component modal hiển thị thông tin liên hệ khẩn cấp gia đình bệnh nhân và hỗ trợ sao chép nhanh số điện thoại.
+/**
+ * TỔNG QUAN FILE: FamilyContactModal.tsx (doctor-web/components/clinical/patients)
+ * - Vai trò: Modal hiển thị thông tin liên hệ khẩn cấp của gia đình bệnh nhân (số điện thoại người bảo hộ, địa chỉ nhà) và hỗ trợ sao chép nhanh SĐT.
+ * - Nơi sử dụng: Trang Danh sách bệnh nhân trên Web Bác sĩ khi bấm nút Liên hệ gia đình trên `PatientCard`.
+ * - Luồng dữ liệu: Nhận object `patient` -> hiển thị số điện thoại khẩn cấp + địa chỉ -> gọi `handleCopyPhone` để copy vào clipboard.
+ */
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PhoneCall, X, CheckCircle2, Copy, Check, Watch } from 'lucide-react';
 import { DoctorPatientCard } from '../../../types';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 
+/** Props đầu vào cho hộp thoại xem và sao chép thông tin liên hệ gia đình bệnh nhân. */
 export interface FamilyContactModalProps {
+  /** Dữ liệu thẻ bệnh nhân chứa `emergency_contact_phone`, tên nhà và địa chỉ. */
   patient: DoctorPatientCard;
+  /** Callback đóng modal. */
   onClose: () => void;
 }
 
-// Hộp thoại hiển thị thông tin liên hệ gia đình bệnh nhân và hỗ trợ sao chép số điện thoại.
+/**
+ * Hộp thoại portal hiển thị SĐT người bảo hộ, địa chỉ hộ gia đình và nút sao chép nhanh số điện thoại.
+ */
 export const FamilyContactModal: React.FC<FamilyContactModalProps> = ({ patient, onClose }) => {
   const [copiedPhone, setCopiedPhone] = useState(false);
 
-  // Sao chép số điện thoại vào clipboard và bật phản hồi đã sao chép trong hai giây rồi tự tắt.
+  /** Sao chép chuỗi số điện thoại `phone` vào clipboard và bật nhãn "Đã chép" trong 2 giây. */
   const handleCopyPhone = (phone: string) => {
     if (!phone) return;
     navigator.clipboard?.writeText(phone);

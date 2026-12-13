@@ -1,4 +1,8 @@
 """
+TỔNG QUAN FILE:
+Script trích xuất 8 đặc trưng động học từ 17 khớp YOLOv8-Pose trên tập video và huấn luyện bộ phân loại Ensemble (`VotingClassifier`: RandomForest + ExtraTrees + GradientBoosting).
+Chia train/test theo video bằng `StratifiedGroupKFold` và xuất model `fall_classifier.pkl` kèm báo cáo metrics JSON.
+
 train_fall_detector.py
 Huấn luyện mô hình phân loại Té ngã (Fall Classifier) từ GMDCSA-24 và video tự quay
 (kể cả hard negative: nằm ngủ, cúi nhặt đồ, ngồi xuống ghế - xem data/README.md).
@@ -18,12 +22,12 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, cast
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")
-if hasattr(sys.stderr, "reconfigure"):
-    sys.stderr.reconfigure(encoding="utf-8")
+for _stream in (sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if callable(_reconfigure):
+        _reconfigure(encoding="utf-8")
 
 import cv2
 import joblib
@@ -38,7 +42,10 @@ sys.path.insert(0, str(EDGE_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.ai.vision.pose_detector import PoseDetector
-from fall_dataset import list_videos
+try:
+    from edge.training.fall_dataset import list_videos
+except ImportError:
+    from fall_dataset import list_videos  # type: ignore[import-not-found]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("FallTrainer")
@@ -57,7 +64,7 @@ def compute_kinematic_features(
     """
     Trích xuất vector 8 đặc trưng động học từ 17 keypoints và bounding box.
     """
-    if len(keypoints) < 17 or bbox is None:
+    if len(keypoints) < 17 or not bbox:
         return None, 0.0
 
     x1, y1, x2, y2 = bbox
@@ -263,7 +270,7 @@ def train_and_evaluate(
     logger.info("Huấn luyện hoàn tất trong %.2f giây.", train_time)
 
     # 2. Đánh giá trên tập kiểm thử (Test Set)
-    y_pred = clf.predict(X_test)
+    y_pred = np.asarray(clf.predict(X_test))
     acc = accuracy_score(y_test, y_pred)
     prec = precision_score(y_test, y_pred)
     rec = recall_score(y_test, y_pred)
@@ -279,7 +286,7 @@ def train_and_evaluate(
         for cat in sorted(set(test_cats)) if cat != "fall"
     }
 
-    importances = np.mean([est.feature_importances_ for est in clf.estimators_], axis=0)
+    importances = np.mean([cast(Any, est).feature_importances_ for est in clf.estimators_], axis=0)
     metrics = {
         "accuracy": round(float(acc) * 100, 2),
         "precision": round(float(prec) * 100, 2),

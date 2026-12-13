@@ -1,9 +1,8 @@
 """
-base.py – Abstract Base Class cho tất cả Hardware Drivers.
-
-Áp dụng Port & Adapter pattern: mỗi driver là một Adapter
-implement Port (BaseDriver), giúp dễ dàng swap hoặc mock
-trong unit testing mà không thay đổi business logic.
+TỔNG QUAN FILE: base.py (edge/src/drivers)
+- Vai trò: Lớp cơ sở trừu tượng (`BaseDriver`) chuẩn hóa vòng đời (`initialize`, `start`, `stop`, `close`, `is_healthy`) cho mọi driver phần cứng Edge.
+- Ai gọi / Nơi sử dụng: Kế thừa bởi `CameraDriver`, `BLEBandDriver`, `ThermalAMG8833Driver`.
+- Luồng dữ liệu: Áp dụng Port & Adapter pattern để dễ thay thế phần cứng thật bằng mock trong kiểm thử.
 """
 
 import logging
@@ -27,8 +26,8 @@ class BaseDriver(ABC):
             def is_healthy(self) -> bool: ...
     """
 
-    # Khởi tạo cấu hình cơ bản, cờ trạng thái và logger cho lớp driver trừu tượng.
     def __init__(self, config: dict) -> None:
+        """Khởi tạo cấu hình cơ bản, cờ `_initialized` và logger riêng theo tên lớp driver."""
         self.config = config
         self._initialized: bool = False
         self.logger = logging.getLogger(self.__class__.__name__)

@@ -1,16 +1,28 @@
-// Bảng hiển thị trạng thái kết nối, mức pin và thời gian hoạt động của các thiết bị IoT
+/**
+ * TỔNG QUAN FILE: DeviceStatusPanel.tsx (apps/web/src/components/dashboard/DeviceStatusPanel.tsx)
+ * - Vai trò: Bảng tóm tắt trạng thái kết nối (Online/Offline), mức pin hoặc loại NPU và uptime của các thiết bị IoT trên Dashboard Admin.
+ * - Nơi sử dụng: Trang Tổng quan `DashboardPage.tsx` (`apps/web`).
+ * - Luồng dữ liệu: Nhận danh sách `devices` và thông số chẩn đoán `redis` -> hiển thị danh sách thiết bị kèm link tới `/monitoring`.
+ */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Cpu, ArrowUpRight } from 'lucide-react';
 import { Device, RedisDiagnostics } from '../../types';
 
-/** Props đầu vào cho panel trạng thái thiết bị */
+/** Props đầu vào cho panel trạng thái thiết bị DeviceStatusPanel. */
 interface DeviceStatusPanelProps {
+  /** Danh sách các thiết bị IoT (Camera, Smartband, Edge Hub, Sensor) cần hiển thị. */
   devices: Device[];
+  /** Thông tin chẩn đoán từ Redis dùng để đọc số ngày uptime của hệ thống. */
   redis: RedisDiagnostics | null;
 }
 
-/** Hiển thị danh sách thiết bị IoT kèm trạng thái trực tuyến, pin/NPU và uptime từ Redis */
+/**
+ * Hiển thị thẻ danh sách trạng thái kết nối trực tuyến, mức pin và thời gian hoạt động của các thiết bị IoT.
+ *
+ * @param props Danh sách thiết bị `devices` và thông số chẩn đoán `redis`.
+ * @returns Thẻ bảng trạng thái thiết bị IoT trên Dashboard Web Admin.
+ */
 export const DeviceStatusPanel: React.FC<DeviceStatusPanelProps> = ({ devices, redis }) => {
   return (
     <div className="glass-card p-5 flex flex-col justify-between">

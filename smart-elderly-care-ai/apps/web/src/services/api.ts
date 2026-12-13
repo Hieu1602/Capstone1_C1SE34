@@ -1,4 +1,9 @@
-// src/services/api.ts - Axios client & API Endpoints for Admin Web Portal
+/**
+ * TỔNG QUAN FILE: api.ts (apps/web/src/services)
+ * - Vai trò: Cấu hình Axios client dùng chung (`api`) kèm JWT interceptor và toàn bộ module gọi REST API cho cổng Web Admin.
+ * - Ai gọi / Nơi sử dụng: Toàn bộ pages, hooks (`useUserManagement`, ...) và `useAuthStore` trong `apps/web`.
+ * - Luồng dữ liệu: Tự động gắn Bearer token từ `localStorage` (`seca_admin_token`), tự chuyển về `/login` khi gặp HTTP 401 và gom các endpoint `authApi`, `usersApi`, thiết bị, hệ thống và thông báo.
+ */
 
 import axios from 'axios';
 import {

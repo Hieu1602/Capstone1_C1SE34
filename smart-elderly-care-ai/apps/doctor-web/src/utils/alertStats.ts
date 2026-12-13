@@ -1,8 +1,19 @@
-// Thống kê cảnh báo y tế theo ngày/tuần cho DoctorAlertsAreaChart (dùng chung Dashboard & hồ sơ bệnh nhân)
+/**
+ * TỔNG QUAN FILE: alertStats.ts (apps/doctor-web/src/utils/alertStats.ts)
+ * - Vai trò: Chứa các hàm xử lý/gom nhóm thống kê cảnh báo y tế (té ngã, nhịp tim, SpO2, SOS) theo 7 ngày trong tuần
+ *   hoặc 4 tuần trong tháng, cùng custom hook `useAlertChartPeriod` điều khiển bộ lọc thời gian biểu đồ.
+ * - Nơi sử dụng: Biểu đồ `DoctorAlertsAreaChart` trên Dashboard Bác sĩ và ngăn kéo hồ sơ bệnh nhân (`apps/doctor-web`).
+ * - Luồng dữ liệu: Nhận mảng `incidents` thô -> lọc bỏ sự kiện hệ thống/lịch hẹn -> đếm theo ngày hoặc tuần -> trả dữ liệu vẽ biểu đồ.
+ */
 import { useMemo, useState } from 'react';
 import type { AlertDayStat } from '../components/dashboard/DoctorAlertsAreaChart';
 
-// Tính ngày Thứ Hai đầu tuần với giờ 00:00 của ngày truyền vào.
+/**
+ * Tìm mốc thời gian `00:00:00` của ngày Thứ Hai đầu tuần chứa ngày truyền vào.
+ *
+ * @param d Ngày mốc bất kỳ cần tìm ngày Thứ Hai cùng tuần.
+ * @returns Đối tượng `Date` đại diện cho 00:00 sáng Thứ Hai của tuần đó.
+ */
 export function getMonday(d: Date): Date {
   const date = new Date(d);
   const day = date.getDay();
@@ -12,7 +23,12 @@ export function getMonday(d: Date): Date {
   return date;
 }
 
-// Phân loại mã cảnh báo thành nhóm té ngã, tim mạch, SpO2 hoặc SOS.
+/**
+ * Phân loại mã `alertType` từ backend thành 1 trong 4 nhóm cảnh báo y tế, hoặc bỏ qua nếu là thông báo hành chính/thiết bị.
+ *
+ * @param alertType Chuỗi mã loại sự cố/cảnh báo (ví dụ: `FALL_DETECTED`, `SPO2_LOW`, `APPOINTMENT_CREATED`).
+ * @returns `'fall' | 'heart_alert' | 'spo2_alert' | 'sos_alert'` hoặc `null` nếu không phải cảnh báo y tế.
+ */
 export function classifyAlertCategory(
   alertType?: string
 ): 'fall' | 'heart_alert' | 'spo2_alert' | 'sos_alert' | null {
@@ -52,7 +68,14 @@ export function classifyAlertCategory(
   return null;
 }
 
-// Tổng hợp số lượng cảnh báo y tế theo tuần hoặc theo ngày trong tuần.
+/**
+ * Tổng hợp số lượng từng nhóm cảnh báo y tế theo 7 ngày (T2..CN) hoặc 4 tuần trong tháng để vẽ biểu đồ vùng.
+ *
+ * @param incidents Danh sách sự cố/cảnh báo gốc từ API.
+ * @param range Chế độ thống kê: `'7D'` (theo tuần từ T2->CN) hoặc `'30D'` (gom 4 tuần trong tháng).
+ * @param anchorDate Ngày mốc xác định tuần hoặc tháng cần thống kê.
+ * @returns Mảng `AlertDayStat[]` đã đếm sẵn theo từng cột thời gian.
+ */
 export function computeAlertStats(incidents: any[], range: '7D' | '30D', anchorDate: Date): AlertDayStat[] {
   if (range === '30D') {
     const y = anchorDate.getFullYear();
@@ -121,7 +144,11 @@ export function computeAlertStats(incidents: any[], range: '7D' | '30D', anchorD
   return days;
 }
 
-/** State điều hướng Tuần/Tháng cho biểu đồ cảnh báo (dùng chung Dashboard & hồ sơ bệnh nhân). */
+/**
+ * Custom hook quản lý state chọn kỳ thống kê (`7D`/`30D`), ngày mốc và các hàm tiến/lùi tuần-tháng cho biểu đồ cảnh báo.
+ *
+ * @returns Bộ state, nhãn kỳ hiển thị (`periodLabel`) và các handler chuyển kỳ (`handlePrevChart`, `handleNextChart`,...).
+ */
 export function useAlertChartPeriod() {
   const [chartRange, setChartRange] = useState<'7D' | '30D'>('7D');
   const [chartAnchorDate, setChartAnchorDate] = useState<Date>(() => new Date());
@@ -137,6 +164,7 @@ export function useAlertChartPeriod() {
     chartAnchorDate.getFullYear() === now.getFullYear() &&
     chartAnchorDate.getMonth() >= now.getMonth();
 
+  // Tạo nhãn hiển thị khoảng ngày/tháng đang chọn trên tiêu đề điều hướng biểu đồ
   const periodLabel = useMemo(() => {
     if (chartRange === '7D') {
       const startStr = `${String(selectedMonday.getDate()).padStart(2, '0')}/${String(selectedMonday.getMonth() + 1).padStart(2, '0')}`;

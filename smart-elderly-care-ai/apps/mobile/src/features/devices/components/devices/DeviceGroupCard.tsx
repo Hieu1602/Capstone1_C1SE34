@@ -1,4 +1,10 @@
-// Component thẻ nhóm thiết bị hiển thị icon động, số thiết bị trực tuyến và danh sách thiết bị con.
+/**
+ * TỔNG QUAN FILE: DeviceGroupCard.tsx (apps/mobile/src/features/devices/components/devices/DeviceGroupCard.tsx)
+ * - Vai trò: Hiển thị một nhóm/khu vực thiết bị (ví dụ: Phòng khách, Phòng ngủ), kèm icon động theo thiết bị bên trong,
+ *   số lượng thiết bị trực tuyến, danh sách `DeviceCardItem` con và nút gán thêm thiết bị / menu quản lý nhóm.
+ * - Nơi sử dụng: Màn hình Quản lý Thiết bị (`DevicesScreen`) trên `apps/mobile`.
+ * - Luồng dữ liệu: Nhận `groupName` và `devicesInGroup` -> render tiêu đề nhóm + danh sách thiết bị con (hoặc empty state).
+ */
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,18 +13,32 @@ import { IoTDeviceItem } from '../../../../store/useVitalStore';
 import { LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { DeviceCardItem } from './DeviceCardItem';
 
+/** Props đầu vào cho thẻ nhóm thiết bị DeviceGroupCard. */
 interface DeviceGroupCardProps {
+  /** Tên nhóm hoặc tên phòng chứa các thiết bị. */
   groupName: string;
+  /** Danh sách các thiết bị IoT hiện đang thuộc nhóm này. */
   devicesInGroup: IoTDeviceItem[];
+  /** Callback khi bấm vào một thiết bị bất kỳ trong nhóm. */
   onDevicePress: (device: IoTDeviceItem) => void;
+  /** Callback tùy chọn khi xóa thiết bị (nếu có quyền). */
   onDeviceDelete?: (device: IoTDeviceItem) => void;
+  /** Callback mở menu tùy chọn nhóm (đổi tên hoặc xóa nhóm) khi bấm nút 3 chấm. */
   onOpenGroupActionMenu?: (groupName: string) => void;
+  /** Callback mở màn hình gán thêm thiết bị vào nhóm hiện tại. */
   onAddDeviceToGroup?: (groupName: string) => void;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode?: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors?: any;
 }
 
-// Thẻ hiển thị nhóm thiết bị cùng danh sách các thiết bị thuộc nhóm đó.
+/**
+ * Thẻ hiển thị một nhóm/phòng thiết bị IoT kèm icon động, bộ đếm thiết bị online và danh sách thiết bị con.
+ *
+ * @param props Tên nhóm, danh sách thiết bị trong nhóm và các callback thao tác.
+ * @returns Khối thẻ nhóm thiết bị hoàn chỉnh.
+ */
 export const DeviceGroupCard: React.FC<DeviceGroupCardProps> = ({
   groupName,
   devicesInGroup,
@@ -29,8 +49,10 @@ export const DeviceGroupCard: React.FC<DeviceGroupCardProps> = ({
   isDarkMode = false,
   colors = {},
 }) => {
+  // Đếm nhanh số thiết bị đang trực tuyến để hiển thị trên phần đầu thẻ nhóm
   const onlineCount = devicesInGroup.filter((d) => d.isOnline).length;
 
+  // Chọn biểu tượng đại diện cho nhóm: rỗng (thư mục), 1 thiết bị (icon riêng) hoặc cụm tối đa 3 icon xếp chồng
   // Icon động theo các thiết bị có trong nhóm
   const renderGroupIcon = () => {
     if (devicesInGroup.length === 0) {
@@ -117,6 +139,7 @@ export const DeviceGroupCard: React.FC<DeviceGroupCardProps> = ({
               {devicesInGroup.length} thiết bị
             </LocalizedText>
           </View>
+          {/* Nút menu 3 chấm mở tùy chọn sửa tên nhóm hoặc xóa nhóm */}
           {Boolean(onOpenGroupActionMenu) && (
             <TouchableOpacity
               style={styles.groupMoreBtn}
@@ -130,6 +153,7 @@ export const DeviceGroupCard: React.FC<DeviceGroupCardProps> = ({
         </View>
       </View>
 
+      {/* Thân thẻ: hiển thị danh sách thiết bị + nút gán thêm, hoặc trạng thái nhóm trống */}
       {/* Danh sách thiết bị trong nhóm */}
       {devicesInGroup.length > 0 ? (
         <>

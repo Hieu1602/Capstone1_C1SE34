@@ -1,5 +1,9 @@
-// src/pages/AppointmentsPage.tsx
-// Quản lý Lịch khám & Tái khám định kỳ dành cho Bác sĩ gia đình
+/**
+ * TỔNG QUAN FILE: AppointmentsPage.tsx (apps/doctor-web/src/pages)
+ * - Vai trò: Trang quản lý toàn bộ lịch hẹn khám & tái khám định kỳ cho Bác sĩ gia đình (lọc theo trạng thái/ngày/từ khóa, xác nhận, hoàn tất, dời lịch, hủy lịch).
+ * - Ai gọi / Nơi sử dụng: Route `/appointments` trong `apps/doctor-web/src/App.tsx`.
+ * - Luồng dữ liệu: Đọc `appointments`/`patients` từ `useDoctorDataStore` -> hỗ trợ deep-link `/appointments?apt=<id>`, đồng bộ cập nhật qua `doctorApi` và mở modal tạo/dời/hủy lịch.
+ */
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -26,7 +30,9 @@ import {
 } from 'lucide-react';
 import { toLocalYMD } from '../utils/dateFilter';
 
-// Trang quản lý lịch hẹn khám bệnh của bác sĩ với bộ lọc và tạo lịch.
+/**
+ * Trang quản lý lịch khám bệnh của bác sĩ với thanh tuần, bộ lọc trạng thái/từ khóa và các thao tác tạo/xác nhận/dời/hủy lịch.
+ */
 export const AppointmentsPage: React.FC = () => {
   const {
     appointments,

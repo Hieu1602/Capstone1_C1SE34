@@ -1,4 +1,16 @@
-// Component hiển thị một dòng thông tin thành viên trong nhà gồm avatar, vai trò, số điện thoại ẩn và nút xóa.
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HouseMemberRow.tsx (apps/mobile/src/features/house/components/house/)
+ * ============================================================================
+ * - Vai trò: Hiển thị 1 dòng thông tin thành viên trong danh sách "Thành viên gia đình".
+ * - Ai dùng: Màn hình Chi tiết căn nhà (HouseDetailScreen) lặp qua từng thành viên để vẽ thẻ này.
+ * - Nội dung hiển thị:
+ *   1) Ảnh đại diện (hoặc icon mặc định theo vai trò Chủ hộ / Bác sĩ / Thành viên).
+ *   2) Tên, nhãn vai trò, nhãn chờ xác nhận/chờ duyệt, SĐT đã che 3 số giữa.
+ *   3) 4 thẻ quyền nhỏ (Camera, Sức khỏe, SOS, Cấu hình thiết bị).
+ *   4) Huy hiệu "Chủ hộ" hoặc nút "Xóa" (chỉ hiện khi người xem là Chủ hộ).
+ * ============================================================================
+ */
 import { maskPhoneNumber } from '../../../auth/utils/phoneValidation';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
@@ -6,14 +18,23 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 import { BASE_URL } from '../../../../services/api';
 
+/** Đầu vào (Props) mà màn hình cha truyền cho mỗi dòng thành viên */
 interface HouseMemberRowProps {
+  /** Dữ liệu của 1 thành viên (tên, SĐT, vai trò, ảnh đại diện, các quyền can_view_*) */
   member: any;
+  /** Vị trí thứ tự của dòng trong danh sách (từ 0) */
   index: number;
+  /** True nếu đây là dòng cuối cùng -> không vẽ đường gạch ngăn cách bên dưới */
   isLast: boolean;
+  /** Hàm gọi lại khi người dùng bấm vào dòng thành viên */
   onPress: (member: any) => void;
+  /** Hàm gọi lại khi Chủ hộ bấm nút "Xóa" thành viên này */
   onDelete?: (member: any) => void;
+  /** True nếu người đang mở app là Chủ hộ -> mới được hiện nút "Xóa" */
   isCurrentUserOwner?: boolean;
+  /** Bật/tắt giao diện nền tối */
   isDarkMode: boolean;
+  /** Bộ màu chữ, viền, nền theo theme hiện tại */
   colors: {
     bgCard: string;
     borderCol: string;
@@ -22,7 +43,11 @@ interface HouseMemberRowProps {
   };
 }
 
-// Hiển thị một dòng thông tin thành viên nhà kèm vai trò và thao tác xóa.
+/**
+ * Component HouseMemberRow: Vẽ 1 dòng thành viên trong căn nhà.
+ * - Đầu vào: thông tin `member`, quyền chủ hộ `isCurrentUserOwner`, callback `onPress` / `onDelete`, theme `colors`.
+ * - Đầu ra: Khối JSX gồm ảnh đại diện, thông tin quyền hạn và nút thao tác.
+ */
 export const HouseMemberRow: React.FC<HouseMemberRowProps> = ({
   member,
   isLast,
@@ -32,6 +57,7 @@ export const HouseMemberRow: React.FC<HouseMemberRowProps> = ({
   isDarkMode,
   colors: { borderCol, textTitle, textSub },
 }) => {
+  // Bước 1: Xác định vai trò (Chủ hộ hay Bác sĩ hay Thành viên thường) để chọn nhãn và màu sắc
   const isOwner = Boolean(member.is_owner || member.role_in_house === 'OWNER');
   const isDoctor =
     member.role_in_house === 'DOCTOR' ||
@@ -45,10 +71,12 @@ export const HouseMemberRow: React.FC<HouseMemberRowProps> = ({
     ? 'Bác sĩ gia đình'
     : 'Thành viên';
 
+  // Bước 2: Làm sạch tên hiển thị (xóa chữ "(Chủ hộ)" nếu bị dính sẵn từ dữ liệu cũ)
   const displayName = (member.full_name || '')
     .replace(/\s*\(Chủ [hn][ộà]\)\s*/gi, '')
     .trim() || 'Thành viên';
 
+  // Bước 3: Ghép đường dẫn ảnh đại diện đầy đủ; nếu ảnh tải lỗi (imgError=true) sẽ chuyển sang hiện icon mặc định
   const [imgError, setImgError] = useState(false);
   const rawAvatar = member.avatar_url;
   const avatarUri =

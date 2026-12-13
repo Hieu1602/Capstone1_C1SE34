@@ -1,19 +1,35 @@
-// Tab hiển thị danh sách tài khoản theo vai trò đang chọn kèm lọc nhóm vai trò và tìm kiếm từ khóa.
+/**
+ * TỔNG QUAN FILE: RoleMembersTab.tsx (apps/web/src/components/role-manager)
+ * - Vai trò: Tab liệt kê các tài khoản người dùng gắn với vai trò đang chọn, hỗ trợ lọc theo nhóm vai trò và tìm kiếm theo tên/SĐT/nhà.
+ * - Ai gọi / Nơi sử dụng: Giao diện chi tiết vai trò (`RoleManager`) trong Web Admin.
+ * - Luồng dữ liệu: Nhận `currentRole`, `users` cùng state lọc/tìm kiếm -> tính `filteredMembers` -> render danh sách tài khoản.
+ */
 import React from 'react';
 import { Search } from 'lucide-react';
 import { SystemRole } from './types';
 import { User } from '../../types';
 
+/** Props đầu vào cho tab thành viên `RoleMembersTab`. */
 interface RoleMembersTabProps {
+  /** Vai trò hiện đang mở để làm mốc khi bộ lọc chọn `'current'`. */
   currentRole: SystemRole;
+  /** Toàn bộ danh sách tài khoản hệ thống. */
   users: User[];
+  /** Từ khóa tìm kiếm tên, SĐT hoặc tên hộ gia đình. */
   memberSearchQuery: string;
+  /** Callback cập nhật từ khóa tìm kiếm thành viên. */
   onSearchChange: (query: string) => void;
+  /** Giá trị bộ lọc nhóm vai trò (`'current'`, `'all'`, `'admin'`, `'doctor'`, `'owner'`, `'member'`, `'elderly'`). */
   memberRoleFilter: string;
+  /** Callback thay đổi bộ lọc nhóm vai trò. */
   onFilterChange: (filter: string) => void;
 }
 
-// Tab hiển thị, tìm kiếm và lọc thành viên thuộc vai trò đang chọn
+/**
+ * Tab hiển thị, tìm kiếm và lọc danh sách tài khoản thuộc vai trò đang chọn.
+ *
+ * @param props - Vai trò hiện tại, danh sách user và các state/handler lọc tìm kiếm.
+ */
 export const RoleMembersTab: React.FC<RoleMembersTabProps> = ({
   currentRole,
   users,

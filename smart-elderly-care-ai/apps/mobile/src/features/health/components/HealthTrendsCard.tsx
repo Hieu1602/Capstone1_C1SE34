@@ -1,3 +1,15 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HealthTrendsCard.tsx (apps/mobile/src/features/health/components)
+ * ============================================================================
+ * - Vai trò: Khối "Xu hướng sinh hiệu hôm nay" hiển thị trên Trang chủ (`HomeScreen`).
+ * - Ai gọi / Nơi sử dụng: `HomeScreen` truyền `currentVitals`, `patient` và `patientDevice` vào.
+ * - Luồng dữ liệu:
+ *   1. Kiểm tra dữ liệu còn mới (`checkIsLiveFresh`) và ràng buộc bệnh nhân đã gán đồng hồ BLE.
+ *   2. Gọi `fetchThresholds` theo `patientDevice` để lấy ngưỡng nhịp tim/SpO2 mới nhất từ `useHealthStore`.
+ *   3. Dùng custom hooks `useHeartRateTrendHistory` & `useTodayActivityStats`, tính hình học biểu đồ
+ *      và render 3 thẻ: `HeartRateMiniCard`, `ActivityMiniCard`, `Spo2RulerCard`.
+ */
 // ==============================================================================
 // TỆP: HealthTrendsCard.tsx
 // PHÂN HỆ: Thẻ "Xu hướng sức khỏe hôm nay" trên Trang chủ (HomeScreen)
@@ -27,6 +39,7 @@ import { HeartRateMiniCard } from './health/HeartRateMiniCard';
 import { ActivityMiniCard } from './health/ActivityMiniCard';
 import { Spo2RulerCard } from './health/Spo2RulerCard';
 
+/** Props truyền vào thẻ tổng hợp xu hướng sinh hiệu trên Trang chủ. */
 interface HealthTrendsCardProps {
   navigation: any;
   isDarkMode: boolean;
@@ -36,7 +49,10 @@ interface HealthTrendsCardProps {
   patientDevice?: any;
 }
 
-// Thẻ hiển thị xu hướng nhịp tim, hoạt động và SpO2 theo ngưỡng sức khỏe.
+/**
+ * Component tổng hợp xu hướng nhịp tim, mức độ vận động và thước đo SpO2 trong ngày,
+ * kèm huy hiệu đánh giá tổng trạng và điều hướng sang `HealthDetail` khi bấm từng thẻ.
+ */
 export function HealthTrendsCard({
   navigation,
   isDarkMode,
@@ -44,10 +60,12 @@ export function HealthTrendsCard({
   currentVitals,
   patientDevice,
 }: HealthTrendsCardProps) {
+  // Kiểm tra dữ liệu WebSocket/cache hiện tại còn trong ngưỡng tươi mới hay đã cũ
   const isLiveFresh = checkIsLiveFresh(currentVitals);
   const algoSettings = useHealthStore((s) => s.algoSettings);
   const fetchThresholds = useHealthStore((s) => s.fetchThresholds);
   const thresholdDevId = patientDevice ? patientDevice.id || patientDevice.deviceId : null;
+
   // Tự động tải ngưỡng cảnh báo sinh hiệu theo thiết bị mỗi khi mã thiết bị cần theo dõi thay đổi.
   useEffect(() => {
     if (thresholdDevId) fetchThresholds(thresholdDevId);
@@ -69,10 +87,12 @@ export function HealthTrendsCard({
   );
   const hasAnyData = hasHR || hasSpO2;
 
+  // Lấy lịch sử nhịp tim 12h và thống kê tỷ lệ vận động trong ngày từ hook helper
   const hrBars = useHeartRateTrendHistory(patientDevice, currentVitals, hasHR);
   const activityStats = useTodayActivityStats(patientDevice, currentVitals, hasAnyData);
   const [chartWidth, setChartWidth] = useState(140);
 
+  // Tính nhịp tim hiển thị & trung bình ngày; fallback sang điểm đo hiện tại nếu lịch sử chưa có bar nào
   const hrValue = hasHR ? currentVitals.heart_rate : null;
   const displayBars = hrBars.length > 0 ? hrBars : hasHR ? [{ time: 'Hiện tại', val: hrValue }] : [];
   const avgHR =
@@ -80,14 +100,17 @@ export function HealthTrendsCard({
       ? Math.round(displayBars.reduce((s, c) => s + c.val, 0) / displayBars.length)
       : hrValue;
 
+  // Quy đổi SpO2 (thang 90..100%) thành phần trăm vị trí kim trên thước đo (giới hạn 4%..96% để không chạm mép)
   const spo2Value = hasSpO2 ? currentVitals.spo2 : null;
   const spo2PinPercent = spo2Value !== null ? Math.min(96, Math.max(4, (spo2Value - 90) * 10)) : 0;
 
+  // Tính tọa độ SVG cho biểu đồ đường nhịp tim và badge trạng thái bình thường / cần chú ý
   const geometry = buildMiniLineChartGeometry(displayBars, chartWidth, avgHR, algoSettings);
   const statusBadge = getTrendStatusBadge(hasAnyData, geometry.lastPt.val, spo2Value, isDarkMode, algoSettings);
 
   return (
     <View style={styles.trendSectionContainer}>
+      {/* Tiêu đề mục + Huy hiệu đánh giá nhanh trạng thái sinh hiệu */}
       <View style={styles.trendSectionHeader}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Ionicons name="stats-chart" size={17} color={Colors.primary} />

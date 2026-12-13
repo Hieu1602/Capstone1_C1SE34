@@ -1,3 +1,14 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HealthDetailBanners.tsx (apps/mobile/src/features/health/screens)
+ * ============================================================================
+ * - Vai trò: Tập hợp 4 component đầu trang cho màn hình Chi tiết sức khỏe (`HealthDetailScreen`):
+ *   1. `HealthDetailHeaderBar`: Thanh tiêu đề gồm nút quay lại, tên/tuổi người cao tuổi và nút làm mới.
+ *   2. `HealthPatientChips`: Hàng chip cuộn ngang cho phép chuyển đổi nhanh khi nhà có nhiều cụ.
+ *   3. `HealthBandStatusBanner`: Cảnh báo chưa gán vòng tay BLE hoặc hiển thị trạng thái kết nối thực tế.
+ *   4. `HealthRangeSelector`: Thanh pill chọn khoảng thống kê (`DAY` / `WEEK` / `MONTH`).
+ * - Ai gọi / Nơi sử dụng: `HealthDetailScreen.tsx`.
+ */
 // Các banner và thanh điều hướng đầu màn hình Chi tiết sức khỏe
 import React from 'react';
 import { View, TouchableOpacity, ScrollView } from 'react-native';
@@ -7,6 +18,7 @@ import { Colors } from '../../../theme/colors';
 import { TimeRange } from '../components/health/useHealthTabConfig';
 import { styles } from './HealthDetailScreen.styles';
 
+/** Props đầu vào cho thanh tiêu đề trên màn hình Chi tiết sức khỏe. */
 interface HealthDetailHeaderBarProps {
   patientDisplayName: string;
   patientAge?: number | string;
@@ -56,6 +68,7 @@ export function HealthDetailHeaderBar({
   );
 }
 
+/** Props đầu vào cho dải chip chọn nhanh người cao tuổi khi gia đình quản lý nhiều cụ. */
 interface HealthPatientChipsProps {
   patientsList: any[];
   selectedPatientId: any;
@@ -107,6 +120,7 @@ export function HealthPatientChips({
   );
 }
 
+/** Props cho banner hiển thị trạng thái gán và kết nối của vòng đeo tay BLE. */
 interface HealthBandStatusBannerProps {
   assignedBand: any;
   patientDisplayName: string;
@@ -165,6 +179,7 @@ export function HealthBandStatusBanner({
   );
 }
 
+/** Props cho thanh chuyển chế độ xem Theo ngày / 7 ngày qua / 30 ngày. */
 interface HealthRangeSelectorProps {
   selectedRange: TimeRange;
   onSelectRange: (range: TimeRange) => void;

@@ -1,17 +1,29 @@
-// Modal xem chi tiết các rule phân quyền đang áp dụng cho một tài khoản người dùng.
+/**
+ * TỔNG QUAN FILE: UserPermissionModal.tsx (web/components/user-management)
+ * - Vai trò: Modal hiển thị chi tiết các quy tắc (rule) phân quyền đang áp dụng cho một tài khoản người dùng cụ thể.
+ * - Nơi sử dụng: Trang Quản lý người dùng (`UserManagementPage`) khi admin bấm xem quyền của một tài khoản trên `UserTable`.
+ * - Luồng dữ liệu: Nhận `user` và danh sách `rules` -> lọc các rule active khớp vai trò (gồm cả alias `owner`/`user`, `caregiver`/`member`) -> hiển thị nhãn quyền và nút chuyển nhanh sang tab Quy tắc.
+ */
 import React from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { User, PermissionRule } from '../../types';
 import { ROLE_CONFIG, PERMISSION_GROUPS } from './constants';
 
+/** Props đầu vào cho modal xem chi tiết quyền hạn của một tài khoản người dùng. */
 interface UserPermissionModalProps {
+  /** Tài khoản người dùng cần kiểm tra quyền (`null` khi đóng modal). */
   user: User | null;
+  /** Danh sách tất cả rule phân quyền hiện có trong hệ thống. */
   rules: PermissionRule[];
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback chuyển sang tab tùy biến Quy tắc phân quyền để sửa đổi chi tiết. */
   onNavigateToRulesTab: () => void;
 }
 
-// Lọc các rule đang kích hoạt khớp với vai trò của người dùng (bao gồm alias role) và hiển thị quyền tương ứng.
+/**
+ * Lọc và hiển thị toàn bộ rule phân quyền đang hiệu lực với vai trò của `user` (hỗ trợ các vai trò đồng nghĩa).
+ */
 export const UserPermissionModal: React.FC<UserPermissionModalProps> = ({
   user,
   rules,

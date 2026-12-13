@@ -1,16 +1,28 @@
 """
-test_appointments_audit.py – Isolated, zero-AWS-DB audit test suite for R3/R4 appointment fixes.
+TỔNG QUAN FILE: test_appointments_audit.py
 
-Covers:
-1. Past-date rejection (scheduled_at <= now) in create_appointment_series, update_appointment, and HTTP endpoints.
-2. Doctor notification message mapping using exam_type or Vietnamese visit_type (never raw HOME_VISIT/CLINIC).
-3. POST /doctor/appointments persisting/returning exam_type, instructions, created_by, and created_appointments
-   for recurring series while keeping top-level "id" backward-compatible.
-4. Doctor-household assignment enforcement (403 unassigned / 201 assigned) and admin doctor validation (400 vs 201).
-5. APPOINTMENT_RESCHEDULED incident acknowledgement & confirmation sync in appointment_notify.py and incidents.py.
-6. VoiceReminderSchedulerService._get_redis_safe() awaiting get_redis() cleanly with zero RuntimeWarning.
-7. Patients R3 endpoints: GET /patients/{id}/appointments/busy-slots (PII-free),
-   PUT /patients/{id}/appointments/{apt_id}, and POST /patients/{id}/appointments/{apt_id}/cancel.
+- Vai trò:
+  Bộ kiểm thử kiểm toán độc lập (isolated audit suite, không kết nối AWS DB thật) cho các bản vá
+  R3/R4 của luồng Lịch hẹn, Nhắc nhở giọng nói và Đồng bộ sự cố.
+
+- Đối tượng được kiểm thử / Mock sử dụng:
+  + Endpoints & Services: `/doctor/appointments`, `/patients/{id}/appointments*`, `/incidents/*`,
+    `crud_appointment`, `crud_incident`, `notify_doctor_appointment_confirmed`,
+    và `VoiceReminderSchedulerService._get_redis_safe`.
+  + Mock sử dụng: `_make_apt` tạo lịch hẹn `SimpleNamespace`, `_build_test_app` dựng FastAPI app cô lập
+    với `dependency_overrides` (`get_db`, `get_current_user`, `get_current_user_optional`),
+    `AsyncMock`/`MagicMock` giả lập SQLAlchemy `AsyncSession`, WebSocket, FCM, và `warnings.catch_warnings`
+    để bắt `RuntimeWarning` từ coroutine bị bỏ quên.
+
+- Các nhóm test case chính:
+  1. Chặn thời gian quá khứ (`scheduled_at <= now`) ở cả CRUD lẫn API bác sĩ/bệnh nhân (400).
+  2. Ánh xạ nhãn thông báo bác sĩ: ưu tiên `exam_type` hoặc tên tiếng Việt, không lộ mã enum thô `HOME_VISIT`/`CLINIC`.
+  3. Chuỗi lịch định kỳ (`created_appointments`): lưu `exam_type`, `instructions`, `created_by` và giữ tương thích trường `id`.
+  4. Kiểm soát phân công bác sĩ - hộ gia đình (403 nếu chưa phân công) và guard `doctor_id` cho Admin (400/201).
+  5. Đồng bộ sự cố `APPOINTMENT_RESCHEDULED` khi xác nhận lịch và bỏ qua `HOUSE_INVITE_PENDING` / `APPOINTMENT_REQUESTED`.
+  6. `VoiceReminderSchedulerService._get_redis_safe()` await sạch sẽ, không phát `RuntimeWarning`.
+  7. Endpoint phía bệnh nhân (`/busy-slots` ẩn PII, dời/hủy lịch theo quyền người tạo và RBAC thành viên gia đình),
+     cập nhật/hoàn tất lịch đã `CONFIRMED`, điền `elderly_id` khi liệt kê sự cố và lọc nhiễu ở analytics bác sĩ.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -26,7 +38,7 @@ import httpx
 import pytest
 
 from app.api.deps import get_current_user, get_current_user_optional
-from app.api.v1.api import api_router
+from app.api.rest.api import api_router
 from app.core.database import get_db
 from app.crud import crud_house
 from app.crud.crud_appointment import crud_appointment
@@ -59,6 +71,7 @@ def _make_apt(
     parent_recurring_id: Optional[uuid.UUID] = None,
     doctor_name: str = "BS. Trần Văn Minh",
 ):
+    """Helper dựng đối tượng lịch hẹn `SimpleNamespace` có đủ các trường mở rộng (`exam_type`, `instructions`, `created_by`)."""
     now = datetime.now(timezone.utc)
     return SimpleNamespace(
         id=apt_id or uuid.uuid4(),
@@ -87,6 +100,7 @@ def _make_apt(
 
 # Khởi tạo ứng dụng FastAPI kiểm thử với ghi đè DB và người dùng giả lập
 def _build_test_app(mock_db: AsyncMock, state: dict) -> FastAPI:
+    """Tạo FastAPI app gắn `api_router` và override `get_db`, `get_current_user`, `get_current_user_optional` theo `state["user"]`."""
     app = FastAPI()
     app.include_router(api_router, prefix="/api/v1")
     app.dependency_overrides[get_db] = lambda: mock_db
@@ -100,12 +114,20 @@ def _build_test_app(mock_db: AsyncMock, state: dict) -> FastAPI:
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử từ chối tạo mới và cập nhật lịch hẹn với mốc thời gian trong quá khứ.
 @pytest.mark.asyncio
 async def test_create_and_update_reject_past_scheduled_at():
+    """
+    Kiểm thử từ chối lịch hẹn có `scheduled_at` ở quá khứ hoặc đúng thời điểm hiện tại (`<= now`).
+
+    Kiểm tra ở cả tầng CRUD (`create_appointment_series`, `update_appointment`) lẫn 3 HTTP endpoint
+    `POST /doctor/appointments`, `PUT /doctor/appointments/{id}` và `POST /patients/{id}/appointments` (trả 400).
+    """
     db = AsyncMock()
     past = datetime.now(timezone.utc) - timedelta(minutes=10)
     now_eq = datetime.now(timezone.utc)
 
+    # Tầng CRUD: tạo mới ở quá khứ hoặc hiện tại đều phải ném ValueError yêu cầu mốc tương lai
     with pytest.raises(ValueError, match="tương lai"):
         await crud_appointment.create_appointment_series(
             db,
@@ -127,7 +149,7 @@ async def test_create_and_update_reject_past_scheduled_at():
                 db, upcoming.id, AppointmentUpdate(scheduled_at=past)
             )
 
-    # HTTP 400 checks on doctor & patient endpoints
+    # Tầng HTTP endpoint: bác sĩ và gia đình gửi thời gian quá khứ đều bị chặn HTTP 400
     doc_id = uuid.uuid4()
     pat_id = uuid.uuid4()
     house_id = uuid.uuid4()
@@ -175,8 +197,15 @@ async def test_create_and_update_reject_past_scheduled_at():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử thông báo tạo lịch dùng đúng tên loại khám hoặc nhãn tiếng Việt, không lộ mã enum.
 @pytest.mark.asyncio
 async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_type():
+    """
+    Kiểm thử nội dung thông báo tạo lịch (Incident DB, WebSocket và FCM) hiển thị nhãn tiếng Việt tự nhiên:
+    - Nếu có `exam_type`: ưu tiên hiển thị `exam_type`.
+    - Nếu thiếu `exam_type`: ánh xạ `HOME_VISIT` -> `"Khám bệnh tại nhà"`, `CLINIC` -> `"Khám tại phòng khám"`.
+    - Tuyệt đối không rò rỉ chuỗi enum thô `HOME_VISIT` hoặc `CLINIC` tới người dùng.
+    """
     doc_id = uuid.uuid4()
     pat_id = uuid.uuid4()
     house_id = uuid.uuid4()
@@ -195,7 +224,7 @@ async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_typ
         added_objs = []
         mock_db.add = MagicMock(side_effect=lambda obj: added_objs.append(obj))
         mock_db.get.return_value = eld
-        # execute #1: doctor-house assignment -> house_id; execute #2: _resolve_device_id -> dev_id
+        # execute #1: kiểm tra phân công bác sĩ-hộ gia đình -> house_id; execute #2: _resolve_device_id -> dev_id
         mock_db.execute.side_effect = [
             MagicMock(scalar_one_or_none=MagicMock(return_value=house_id)),
             MagicMock(scalar_one_or_none=MagicMock(return_value=dev_id)),
@@ -213,9 +242,9 @@ async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_typ
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             with (
                 patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_apt, 1, 2))),
-                patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
-                patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()) as m_fcm,
-                patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()),
+                patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
+                patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()) as m_fcm,
+                patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()),
             ):
                 payload = {
                     "patient_id": str(pat_id),
@@ -231,6 +260,7 @@ async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_typ
         inc_msg = next(o.message for o in added_objs if isinstance(o, Incident))
         ws_msg = m_ws.call_args[0][0]["data"]["message"]
         fcm_body = m_fcm.call_args.kwargs["body"]
+        # Cả 3 kênh Incident, WebSocket và FCM đều phải chứa nhãn dễ đọc và không lộ mã enum thô
         for text in (inc_msg, ws_msg, fcm_body):
             assert expected_label in text
             assert "HOME_VISIT" not in text
@@ -242,8 +272,15 @@ async def test_doctor_create_notification_uses_exam_type_or_vietnamese_visit_typ
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử chuỗi lịch định kỳ lưu đầy đủ thông tin buổi khám và trả danh sách created_appointments.
 @pytest.mark.asyncio
 async def test_recurring_series_persists_exam_fields_and_returns_created_appointments():
+    """
+    Kiểm thử tạo chuỗi lịch hẹn lặp (`WEEKLY`, `recurrence_occurrences=2`):
+    - Phần 3a (tầng CRUD): chuẩn hóa cắt khoảng trắng ở `exam_type`/`instructions` và lưu xuống cả lịch gốc lẫn lịch con.
+    - Phần 3b (tầng HTTP): `POST /doctor/appointments` trả về cả trường `id` gốc (tương thích ngược) lẫn danh sách
+      `created_appointments` chứa đầy đủ lịch gốc và các lịch con (và mỗi item con có `created_appointments=None`).
+    """
     doc_id = uuid.uuid4()
     pat_id = uuid.uuid4()
     house_id = uuid.uuid4()
@@ -254,6 +291,7 @@ async def test_recurring_series_persists_exam_fields_and_returns_created_appoint
 
     # Hàm giả lập db.add tự gán UUID và danh sách reminders rỗng cho Appointment mới nhằm theo dõi ORM được tạo.
     def _track_add(obj):
+        """Lưu các đối tượng ORM được gọi qua `db.add` và gán sẵn `id`/`reminders` giả cho `Appointment`."""
         if isinstance(obj, Appointment) and not getattr(obj, "id", None):
             obj.id = uuid.uuid4()
             obj.doctor = None
@@ -263,9 +301,9 @@ async def test_recurring_series_persists_exam_fields_and_returns_created_appoint
     crud_db = AsyncMock()
     crud_db.add = MagicMock(side_effect=_track_add)
     crud_db.execute.side_effect = [
-        MagicMock(scalar_one_or_none=MagicMock(return_value=eld)),  # ElderlyProfile lookup
-        MagicMock(all=MagicMock(return_value=[])),  # root check_conflict
-        MagicMock(all=MagicMock(return_value=[])),  # child check_conflict
+        MagicMock(scalar_one_or_none=MagicMock(return_value=eld)),  # Tra cứu ElderlyProfile
+        MagicMock(all=MagicMock(return_value=[])),  # Kiểm tra trùng giờ lịch gốc
+        MagicMock(all=MagicMock(return_value=[])),  # Kiểm tra trùng giờ lịch con
     ]
     with patch.object(crud_appointment, "get_by_id", AsyncMock(side_effect=lambda _db, aid: next(o for o in added_models if isinstance(o, Appointment) and o.id == aid))):
         root_orm, total_created, _ = await crud_appointment.create_appointment_series(
@@ -325,16 +363,16 @@ async def test_recurring_series_persists_exam_fields_and_returns_created_appoint
     mock_db.add = MagicMock()
     mock_db.get.return_value = eld
     mock_db.execute.side_effect = [
-        MagicMock(scalar_one_or_none=MagicMock(return_value=house_id)),  # doctor-house check
-        MagicMock(scalar_one_or_none=MagicMock(return_value=None)),      # _resolve_device_id (house)
-        MagicMock(scalar_one_or_none=MagicMock(return_value=None)),      # _resolve_device_id (fallback)
-        MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[child_ns])))),  # children query
+        MagicMock(scalar_one_or_none=MagicMock(return_value=house_id)),  # Kiểm tra bác sĩ được phân công vào nhà
+        MagicMock(scalar_one_or_none=MagicMock(return_value=None)),      # _resolve_device_id theo house
+        MagicMock(scalar_one_or_none=MagicMock(return_value=None)),      # _resolve_device_id fallback
+        MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[child_ns])))),  # Truy vấn lịch con
     ]
     app = _build_test_app(mock_db, {"user": doc_user})
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(root_ns, 2, 4))),
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             res = await client.post(
                 "/api/v1/doctor/appointments",
@@ -357,6 +395,7 @@ async def test_recurring_series_persists_exam_fields_and_returns_created_appoint
     assert body["created_by"] == str(doc_id)
     assert isinstance(body["created_appointments"], list)
     assert [item["id"] for item in body["created_appointments"]] == [str(root_id), str(child_id)]
+    # Tránh đệ quy lồng nhau: phần tử bên trong created_appointments không chứa created_appointments con
     assert all(item["created_appointments"] is None for item in body["created_appointments"])
     assert body["created_appointments"][1]["exam_type"] == "Khám tim mạch"
 
@@ -366,8 +405,16 @@ async def test_recurring_series_persists_exam_fields_and_returns_created_appoint
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử phân quyền bác sĩ phụ trách hộ gia đình và điều kiện doctor_id khi admin đặt lịch.
 @pytest.mark.asyncio
 async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_guard():
+    """
+    Kiểm thử quy tắc gán bác sĩ khi tạo lịch qua `POST /doctor/appointments`:
+    - Bác sĩ chưa được phân công vào nhà (hoặc người cao tuổi chưa thuộc nhà nào) -> chặn 403.
+    - Bác sĩ đã được phân công -> 201.
+    - Admin tạo lịch: thiếu cả `doctor_id` lẫn bác sĩ hộ gia đình -> 400; `doctor_id` không tồn tại -> 400;
+      chỉ định `doctor_id` hợp lệ hoặc nhà đã có bác sĩ -> 201 và lưu `created_by=admin_id`.
+    """
     doc_id = uuid.uuid4()
     admin_id = uuid.uuid4()
     target_doc_id = uuid.uuid4()
@@ -413,7 +460,7 @@ async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_gua
         created_doc = _make_apt(doctor_id=doc_id, patient_id=pat_id, house_id=house_id, created_by=doc_id)
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_doc, 1, 2))),
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             r_assigned = await client.post(
                 "/api/v1/doctor/appointments",
@@ -447,7 +494,7 @@ async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_gua
         created_admin = _make_apt(doctor_id=target_doc_id, patient_id=pat_id, house_id=house_id, created_by=admin_id)
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_admin, 1, 2))) as m_create,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             r_admin_ok = await client.post(
                 "/api/v1/doctor/appointments",
@@ -465,7 +512,7 @@ async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_gua
         ]
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_admin, 1, 2))) as m_create_hh,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             r_admin_hh = await client.post(
                 "/api/v1/doctor/appointments",
@@ -480,8 +527,16 @@ async def test_post_doctor_appointments_enforces_assignment_and_admin_doctor_gua
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử xác nhận lịch đã dời giờ đồng bộ xác nhận luôn sự cố APPOINTMENT_RESCHEDULED.
 @pytest.mark.asyncio
 async def test_rescheduled_appointment_confirm_and_incident_ack_sync():
+    """
+    Kiểm thử đồng bộ xác nhận cho sự cố loại `APPOINTMENT_RESCHEDULED`:
+    - `notify_doctor_appointment_confirmed` truy vấn cả `APPOINTMENT_SCHEDULED` lẫn `APPOINTMENT_RESCHEDULED`
+      để đánh dấu đã xác nhận và phát sự kiện WebSocket `INCIDENT_RESOLVED`.
+    - Các endpoint `/incidents/{id}/acknowledge` và `/incidents/acknowledge-all` phía gia đình tự kích hoạt
+      `notify_doctor_appointment_confirmed` cho `APPOINTMENT_RESCHEDULED` (nhưng bỏ qua `APPOINTMENT_REQUESTED`).
+    """
     apt_id = uuid.uuid4()
     doc_id = uuid.uuid4()
     pat_id = uuid.uuid4()
@@ -522,6 +577,7 @@ async def test_rescheduled_appointment_confirm_and_incident_ack_sync():
 
     assert resched_inc.is_acknowledged is True
     assert resched_inc.acknowledged_by == fam_user.id
+    # Kiểm tra câu SQL truy vấn sự cố liên quan phải dùng IN ('APPOINTMENT_SCHEDULED', 'APPOINTMENT_RESCHEDULED')
     inc_stmt = db.execute.call_args_list[1][0][0]
     inc_query_sql = str(inc_stmt.compile(compile_kwargs={"literal_binds": False}))
     inc_params = str(inc_stmt.compile().params)
@@ -594,8 +650,13 @@ async def test_rescheduled_appointment_confirm_and_incident_ack_sync():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử _get_redis_safe của VoiceReminderSchedulerService await sạch sẽ không phát RuntimeWarning.
 @pytest.mark.asyncio
 async def test_voice_reminder_get_redis_safe_awaits_cleanly_without_runtime_warning():
+    """
+    Kiểm thử `VoiceReminderSchedulerService._get_redis_safe()` await coroutine `get_redis()` đúng cách
+    cả khi thành công lẫn khi gặp lỗi ngoại lệ, và `gc.collect()` không ghi nhận bất kỳ `RuntimeWarning` nào.
+    """
     svc = VoiceReminderSchedulerService()
     fake_redis = object()
 
@@ -624,8 +685,17 @@ async def test_voice_reminder_get_redis_safe_awaits_cleanly_without_runtime_warn
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử endpoint /patients/*/busy-slots ẩn PII cùng quyền dời và hủy lịch từ phía gia đình.
 @pytest.mark.asyncio
 async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards():
+    """
+    Kiểm thử bộ API lịch hẹn phía người bệnh/gia đình:
+    - 7a: `/busy-slots` chỉ trả về các trường ẩn danh (`id`, `scheduled_at`, `duration_minutes`, `visit_type`, `kind`, `is_own`),
+          chặn người lạ không thuộc hộ gia đình (403).
+    - 7b: Chặn gia đình tự ý sửa/hủy lịch do bác sĩ tạo (403).
+    - 7c: Cho phép gia đình dời lịch tự tạo (200), báo 409 khi trùng giờ và 400 khi chọn quá khứ.
+    - 7d: Cho phép gia đình hủy lịch tự tạo (200), tự xác nhận sự cố liên quan và báo cho bác sĩ qua WS/FCM.
+    """
     fam_id = uuid.uuid4()
     other_fam_id = uuid.uuid4()
     doc_id = uuid.uuid4()
@@ -649,7 +719,7 @@ async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards(
     other_apt_id = uuid.uuid4()
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        # 7a. busy-slots returns minimal PII-free slot items for authorized family
+        # 7a. busy-slots trả về dữ liệu tối giản không chứa tên hay thông tin cá nhân bệnh nhân khác
         mock_db.execute.side_effect = [
             MagicMock(scalar_one_or_none=MagicMock(return_value=doc_user)),
             MagicMock(all=MagicMock(return_value=[(other_apt_id, slot_time, 45, "HOME_VISIT", "UPCOMING", doc_id, uuid.uuid4())])),
@@ -663,13 +733,13 @@ async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards(
         assert slots[0]["duration_minutes"] == 45
         assert slots[0]["visit_type"] == "HOME_VISIT"
 
-        # Stranger without house membership -> 403
+        # Người ngoài không thuộc thành viên hộ gia đình -> 403 Forbidden
         state["user"] = stranger_user
         with patch.object(crud_house.crud_house, "get_member_by_user", AsyncMock(return_value=None)):
             r_slots_403 = await client.get(f"/api/v1/patients/{pat_id}/appointments/busy-slots")
             assert r_slots_403.status_code == 403
 
-        # 7b. PUT reschedule & POST cancel block doctor-created appointments with 403
+        # 7b. PUT dời lịch & POST hủy lịch chặn các lịch hẹn do bác sĩ tạo với mã 403
         state["user"] = fam_user
         doctor_created_apt = _make_apt(
             apt_id=apt_id, doctor_id=doc_id, patient_id=pat_id, house_id=house_id, created_by=doc_id
@@ -689,7 +759,7 @@ async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards(
                 )
             ).status_code == 403
 
-        # 7c. PUT reschedule on family-created appointment -> 200, conflict -> 409, past -> 400
+        # 7c. PUT dời lịch trên lịch do gia đình tạo -> 200, trùng khung giờ -> 409, quá khứ -> 400
         family_created_apt = _make_apt(
             apt_id=apt_id, doctor_id=doc_id, patient_id=pat_id, house_id=house_id, created_by=fam_id
         )
@@ -747,7 +817,7 @@ async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards(
             )
             assert r_put_400.status_code == 400
 
-        # 7d. POST cancel on family-created appointment -> 200, acks incidents, notifies doctor
+        # 7d. POST hủy lịch do gia đình tạo -> 200, tự acknowledge sự cố và báo bác sĩ
         cancelled_apt = _make_apt(
             apt_id=apt_id,
             doctor_id=doc_id,
@@ -780,6 +850,7 @@ async def test_patients_busy_slots_pii_free_and_family_reschedule_cancel_guards(
 # Kiểm thử bác sĩ có thể cập nhật và hoàn tất lịch hẹn đã xác nhận
 @pytest.mark.asyncio
 async def test_doctor_can_update_and_complete_confirmed_appointment():
+    """Kiểm thử lịch ở trạng thái `CONFIRMED` vẫn cho phép bác sĩ cập nhật giờ (`PUT`) và đánh dấu `COMPLETED`."""
     doc_id = uuid.uuid4()
     pat_id = uuid.uuid4()
     house_id = uuid.uuid4()
@@ -806,10 +877,10 @@ async def test_doctor_can_update_and_complete_confirmed_appointment():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=confirmed_apt)),
             patch.object(crud_appointment, "update_appointment", AsyncMock(return_value=confirmed_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ An", house_id))),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_device_id", AsyncMock(return_value=None)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()),
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ An", house_id))),
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_device_id", AsyncMock(return_value=None)),
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
         ):
             r_put = await client.put(
                 f"/api/v1/doctor/appointments/{apt_id}",
@@ -820,8 +891,8 @@ async def test_doctor_can_update_and_complete_confirmed_appointment():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=confirmed_apt)),
             patch.object(crud_appointment, "mark_completed", AsyncMock(return_value=completed_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ An", house_id))),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ An", house_id))),
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()),
         ):
             r_comp = await client.post(
                 f"/api/v1/doctor/appointments/{apt_id}/complete",
@@ -834,8 +905,14 @@ async def test_doctor_can_update_and_complete_confirmed_appointment():
 # Kiểm thử xác nhận sự cố bỏ qua lời mời nhà và không kích hoạt xác nhận
 @pytest.mark.anyio
 async def test_acknowledge_all_skips_house_invite_and_doctor_ack_skips_family_confirm():
+    """
+    Kiểm thử hai quy tắc bảo vệ khi acknowledge sự cố:
+    1. `crud_incident.acknowledge_all` loại trừ sự cố `HOUSE_INVITE_PENDING` khỏi câu SQL cập nhật.
+    2. Khi chính bác sĩ gọi `acknowledge_incident` trên thông báo lịch hẹn, không được tự kích hoạt
+       `notify_doctor_appointment_confirmed` thay cho gia đình.
+    """
     import uuid
-    from app.api.v1.endpoints.mobile.incidents import acknowledge_incident
+    from app.api.rest.endpoints.care.incidents import acknowledge_incident
 
     doc_id = uuid.uuid4()
     db = AsyncMock()
@@ -886,6 +963,10 @@ async def test_acknowledge_all_skips_house_invite_and_doctor_ack_skips_family_co
 # Kiểm thử danh sách sự cố điền elderly_id và xác nhận giữ nguyên thẻ PATIENT
 @pytest.mark.asyncio
 async def test_incident_list_hydrates_elderly_id_and_ack_preserves_patient_tag():
+    """
+    Kiểm thử `crud_incident.list` tự điền `elderly_id` từ thiết bị của nhà, và `crud_incident.acknowledge`
+    giữ nguyên toàn bộ thẻ hệ thống (`USER:`, `PATIENT:`) khi nối thêm ghi chú mới.
+    """
     doc_id = uuid.uuid4()
     house_id = uuid.uuid4()
     dev_id = uuid.uuid4()
@@ -936,6 +1017,11 @@ async def test_incident_list_hydrates_elderly_id_and_ack_preserves_patient_tag()
 # Kiểm thử phân tích sự cố bác sĩ giữ cảnh báo cao và lọc nhiễu lịch hẹn
 @pytest.mark.asyncio
 async def test_incident_list_doctor_analytics_keeps_high_alerts_and_excludes_schedule_noise():
+    """
+    Kiểm thử chế độ `target_role="doctor_analytics"` trong `crud_incident.list` giữ lại các cảnh báo
+    sinh hiệu nguy hiểm (`HIGH_HEART_RATE`, `ARRHYTHMIA_SUSPECT`) và lọc bỏ nhiễu thông báo hành chính
+    (`APPOINTMENT_SCHEDULED`, `PRESCRIPTION_CREATED`) ngay trong câu SQL.
+    """
     doc_id = uuid.uuid4()
     house_id = uuid.uuid4()
     dev_id = uuid.uuid4()
@@ -986,6 +1072,12 @@ async def test_incident_list_doctor_analytics_keeps_high_alerts_and_excludes_sch
 # Kiểm thử bác sĩ xác nhận lịch và phân quyền thành viên gia đình theo vai trò
 @pytest.mark.asyncio
 async def test_doctor_confirm_and_family_member_rbac():
+    """
+    Kiểm thử luồng xác nhận hai chiều và phân quyền thành viên gia đình (`can_manage_records`):
+    1. Bác sĩ xác nhận lịch do gia đình đề nghị -> 200 `CONFIRMED`, phát WS `confirmed_by_role="doctor"` và gửi FCM về hộ gia đình.
+    2. Thành viên chỉ xem (`can_manage_records=False`) đọc được `/busy-slots` (200) nhưng bị chặn 403 khi đặt/hủy/xác nhận lịch.
+    3. Thành viên chăm sóc (`can_manage_records=True`) được phép đặt lịch (201).
+    """
     doc_id = uuid.uuid4()
     owner_id = uuid.uuid4()
     viewer_member_id = uuid.uuid4()
@@ -1028,15 +1120,15 @@ async def test_doctor_confirm_and_family_member_rbac():
     app.dependency_overrides[get_current_user_optional] = lambda: state["user"]
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        # 1. Doctor confirm family-requested appointment -> 200 & CONFIRMED
+        # 1. Bác sĩ xác nhận lịch hẹn gia đình tạo -> 200 & CONFIRMED
         mock_db.get.return_value = house
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=fam_apt)),
             patch.object(crud_appointment, "confirm_appointment", AsyncMock(return_value=confirmed_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ Thọ", house_id))),
-            patch("app.api.v1.endpoints.mobile.doctor._resolve_device_id", AsyncMock(return_value=None)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()) as m_fcm,
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_patient_info", AsyncMock(return_value=("Cụ Thọ", house_id))),
+            patch("app.api.rest.endpoints.doctor.doctor._resolve_device_id", AsyncMock(return_value=None)),
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()) as m_fcm,
         ):
             r_conf = await client.post(f"/api/v1/doctor/appointments/{apt_id}/confirm")
             assert r_conf.status_code == 200
@@ -1046,7 +1138,7 @@ async def test_doctor_confirm_and_family_member_rbac():
             assert m_fcm.await_args is not None
             assert m_fcm.await_args.kwargs["target_house_id"] == house_id
 
-        # 2. View-only member (can_manage_records=False) can read busy-slots (200), blocked on POST/PUT/cancel/confirm (403)
+        # 2. Thành viên chỉ xem (can_manage_records=False) đọc busy-slots (200), bị chặn POST/cancel/confirm (403)
         state["user"] = viewer_user
         viewer_membership = SimpleNamespace(
             status="ACTIVE", role_in_house="MEMBER", permissions="VIEW", can_view_health=True, can_manage_records=False
@@ -1056,15 +1148,15 @@ async def test_doctor_confirm_and_family_member_rbac():
             patch.object(crud_house.crud_house, "get_member_by_user", AsyncMock(return_value=viewer_membership)),
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=fam_apt)),
         ):
-            # Read busy slots -> 200 (after _resolve_assigned_doctor)
+            # Đọc busy-slots -> 200 (sau _resolve_assigned_doctor)
             with patch(
-                "app.api.v1.endpoints.mobile.patients._resolve_assigned_doctor",
+                "app.api.rest.endpoints.care.patients._resolve_assigned_doctor",
                 AsyncMock(return_value=(None, None)),
             ):
                 r_read = await client.get(f"/api/v1/patients/{pat_id}/appointments/busy-slots")
                 assert r_read.status_code == 200
 
-            # Book appointment -> 403
+            # Đặt lịch mới -> 403
             future_iso = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
             r_post = await client.post(
                 f"/api/v1/patients/{pat_id}/appointments",
@@ -1072,13 +1164,13 @@ async def test_doctor_confirm_and_family_member_rbac():
             )
             assert r_post.status_code == 403
 
-            # Cancel & confirm -> 403
+            # Hủy và xác nhận lịch -> 403
             r_cancel = await client.post(f"/api/v1/patients/{pat_id}/appointments/{apt_id}/cancel", json={"cancellation_reason": "Bận"})
             assert r_cancel.status_code == 403
             r_fam_conf = await client.post(f"/api/v1/patients/{pat_id}/appointments/{apt_id}/confirm")
             assert r_fam_conf.status_code == 403
 
-        # 3. Caregiver member (can_manage_records=True) is allowed to book (201)
+        # 3. Thành viên chăm sóc (can_manage_records=True) được phép đặt lịch (201)
         state["user"] = caregiver_user
         caregiver_membership = SimpleNamespace(
             status="ACTIVE", role_in_house="CAREGIVER", permissions="EDIT", can_view_health=True, can_manage_records=True
@@ -1086,7 +1178,7 @@ async def test_doctor_confirm_and_family_member_rbac():
         mock_db.get.side_effect = [eld, house]
         with (
             patch.object(crud_house.crud_house, "get_member_by_user", AsyncMock(return_value=caregiver_membership)),
-            patch("app.api.v1.endpoints.mobile.patients._resolve_assigned_doctor", AsyncMock(return_value=(doc_id, "BS. Nam"))),
+            patch("app.api.rest.endpoints.care.patients._resolve_assigned_doctor", AsyncMock(return_value=(doc_id, "BS. Nam"))),
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(fam_apt, 1, 2))),
             patch("app.services.notification.appointment_notify.broadcast_alert_ws", AsyncMock()),
             patch("app.services.notification.appointment_notify.send_appointment_fcm", AsyncMock()),
@@ -1101,6 +1193,10 @@ async def test_doctor_confirm_and_family_member_rbac():
 # Kiểm thử bác sĩ hoặc gia đình dời lịch đặt lại trạng thái chờ xác nhận
 @pytest.mark.asyncio
 async def test_doctor_reschedule_resets_confirmation_for_family_reconfirm():
+    """
+    Kiểm thử khi một bên dời lịch đã `CONFIRMED`, hệ thống tự đưa trạng thái về `UPCOMING`,
+    gỡ nhãn `[ĐÃ XÁC NHẬN ĐÓN TIẾP]` và chuyển quyền xác nhận (`created_by`) sang phía bên kia để xác nhận lại.
+    """
     doc_id = uuid.uuid4()
     fam_id = uuid.uuid4()
     pat_id = uuid.uuid4()
@@ -1142,7 +1238,7 @@ async def test_doctor_reschedule_resets_confirmation_for_family_reconfirm():
     assert updated.clinical_notes == "[BS dời lịch] Đau đầu"
     assert updated.instructions == "Chuẩn bị sổ khám"
 
-    # Both-confirmed (or doctor-rescheduled) appointment allows family PUT reschedule & flips ownership back to family for doctor re-confirm
+    # Lịch đã xác nhận cho phép gia đình gửi PUT dời giờ và đảo created_by về fam_id để bác sĩ xác nhận lại
     app = FastAPI()
     app.include_router(api_router, prefix="/api/v1")
     fam_user = SimpleNamespace(id=fam_id, role="owner", full_name="Con Cả", is_active=True)

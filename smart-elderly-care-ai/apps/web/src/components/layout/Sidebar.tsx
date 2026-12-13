@@ -1,5 +1,10 @@
-// src/components/layout/Sidebar.tsx
-// Dual Theme Support: Light Mode (Enterprise Source of Truth) · Dark Mode (Black Metallic + Orange)
+/**
+ * TỔNG QUAN FILE: Sidebar.tsx (apps/web/src/components/layout/Sidebar.tsx)
+ * - Vai trò: Thanh menu điều hướng bên trái của Cổng Quản trị (Web Admin), liệt kê 6 phân hệ chính,
+ *   đèn báo hạ tầng trực tuyến, nút đăng xuất và nút thu gọn/mở rộng có lưu trạng thái vào `localStorage`.
+ * - Nơi sử dụng: Bên trong `MainLayout.tsx` (`apps/web`).
+ * - Luồng dữ liệu: Đọc `user` và `logout` từ `useAuthStore` -> render danh sách `NavLink` theo `NAV_ITEMS`.
+ */
 
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
@@ -64,7 +69,11 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-// Thanh điều hướng bên trái hỗ trợ thu gọn và lưu trạng thái vào localStorage.
+/**
+ * Thanh điều hướng bên trái Web Admin hỗ trợ thu gọn/mở rộng (lưu vào `localStorage`) và chuyển trang phân hệ.
+ *
+ * @returns Thẻ `<aside>` chứa logo, danh sách route quản trị và nút đăng xuất.
+ */
 export const Sidebar: React.FC = () => {
   const { user, logout } = useAuthStore();
   const [collapsed, setCollapsed] = useState<boolean>(() => {
@@ -76,7 +85,9 @@ export const Sidebar: React.FC = () => {
     }
   });
 
-  // Đảo trạng thái thu gọn hoặc mở rộng của thanh điều hướng bên và lưu tùy chọn người dùng vào localStorage.
+  /**
+   * Đảo trạng thái thu gọn / mở rộng thanh điều hướng bên và lưu tùy chọn vào `localStorage`.
+   */
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
       const next = !prev;

@@ -1,16 +1,31 @@
-// Component popover chọn nhanh tháng, năm hoặc quay về tháng hiện tại cho bộ lọc thống kê
+/**
+ * TỔNG QUAN FILE: MonthYearPopover.tsx (apps/doctor-web/src/components/dashboard)
+ * - Vai trò: Popover chọn nhanh Tháng / Năm (theo lưới 12 tháng hoặc lưới 12 năm) và nút quay về tháng hiện tại.
+ * - Ai gọi / Nơi sử dụng: Các bộ lọc thời gian thống kê trên Dashboard / Lịch khám của `doctor-web`.
+ * - Luồng dữ liệu: Tự đóng khi click ra ngoài hoặc nhấn `Escape`; khi chọn tháng hoặc nhấn quay lại tháng hiện tại sẽ gọi `onSelectMonthYear` / `onSelectCurrent`.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 
+/** Props cấu hình cho popover chọn tháng/năm `MonthYearPopover`. */
 export interface MonthYearPopoverProps {
+  /** Trạng thái mở hoặc đóng popover. */
   isOpen: boolean;
+  /** Callback đóng popover. */
   onClose: () => void;
+  /** Năm đang được chọn. */
   selectedYear: number;
+  /** Tháng đang được chọn (giá trị 0–11 theo chuẩn JS `Date.getMonth()`). */
   selectedMonth: number; // 0-11
+  /** Callback khi người dùng chọn một cặp năm/tháng cụ thể. */
   onSelectMonthYear: (year: number, month: number) => void;
+  /** Callback đặt nhanh bộ lọc về tháng hiện tại. */
   onSelectCurrent: () => void;
+  /** Nhãn nút quay về mốc hiện tại (mặc định `'Tháng hiện tại'`). */
   currentLabel?: string;
+  /** Khóa không cho chọn các tháng/năm trong tương lai nếu bật. */
   disableFuture?: boolean;
+  /** Hướng căn lề popover so với nút kích hoạt. */
   align?: 'left' | 'right' | 'center';
 }
 
@@ -20,7 +35,11 @@ const MONTHS_SHORT = [
   'Th9', 'Th10', 'Th11', 'Th12',
 ];
 
-// Popover cho phép chọn nhanh tháng, năm hoặc quay về tháng hiện tại.
+/**
+ * Popover cho phép chọn nhanh tháng, chuyển lưới 12 năm hoặc quay về tháng hiện tại.
+ *
+ * @param props - Trạng thái mở, tháng/năm đang chọn, giới hạn tương lai và các callback tương tác.
+ */
 export const MonthYearPopover: React.FC<MonthYearPopoverProps> = ({
   isOpen,
   onClose,

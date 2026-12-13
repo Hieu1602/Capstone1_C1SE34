@@ -1,10 +1,9 @@
-// ==============================================================================
-// LegalTermsModal.tsx – Hộp thoại Điều khoản dịch vụ & Chính sách quyền riêng tư
-// ------------------------------------------------------------------------------
-// Hệ thống Smart Elderly Care AI (SECA - C1SE.34)
-// Cho phép người dùng xem chi tiết Điều khoản dịch vụ và Chính sách quyền riêng tư
-// theo chuẩn an toàn dữ liệu y tế Bộ Y Tế & HIPAA.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: LegalTermsModal.tsx (features/auth/components)
+ * - Vai trò: Hộp thoại hiển thị Điều khoản dịch vụ và Chính sách quyền riêng tư cho phép chuyển tab đọc nội dung và xác nhận đồng ý.
+ * - Nơi sử dụng: Màn hình Đăng nhập (`LoginScreen`) và Đăng ký (`RegisterScreen`).
+ * - Luồng dữ liệu: Nhận `visible` & `initialType` -> đồng bộ tab đang chọn mỗi lần mở -> kích hoạt `onAgree` và `onClose` khi người dùng xác nhận.
+ */
 
 import React, { useState, useEffect } from 'react';
 import {

@@ -1,4 +1,16 @@
-"""Endpoint đồng bộ khuôn mặt chỉ trả dữ liệu sinh trắc học cho camera có token hợp lệ, cùng nhà."""
+"""
+TỔNG QUAN FILE: Bộ kiểm thử xác thực và phân quyền API lấy danh sách khuôn mặt đã đăng ký (`/patients/enrolled-faces`).
+
+- Vai trò: Đảm bảo endpoint đồng bộ khuôn mặt cho camera AI (Edge AI) chỉ trả về vector đặc trưng sinh trắc học
+  (`face_embedding`) cho thiết bị camera sở hữu Bearer token hợp lệ và thuộc đúng hộ gia đình (`house_id`).
+- Đối tượng được kiểm thử / Fixture chính:
+  + Router `app.api.rest.endpoints.care.patients.router` (gắn vào FastAPI test app).
+  + Lớp test `EnrolledFacesAuthTests` kế thừa `unittest.IsolatedAsyncioTestCase`, sử dụng `asyncSetUp`/`asyncTearDown`
+    để mock DB session (`self.db`), biến môi trường `VIDEO_INGEST_TOKENS`, và `httpx.AsyncClient`.
+- Các nhóm test case:
+  1. `test_rejects_missing_or_wrong_token`: Từ chối HTTP 401 khi thiếu token, sai token hoặc `device_id` không khớp token.
+  2. `test_valid_camera_gets_only_its_house`: Camera hợp lệ nhận HTTP 200 với dữ liệu embedding và truy vấn DB lọc theo đúng `house_id`.
+"""
 import json
 import os
 import unittest
@@ -9,46 +21,55 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI
 
-from app.api.v1.endpoints.mobile import patients
+from app.api.rest.endpoints.care import patients
 
 
-# Lớp kiểm thử xác thực và phân quyền API lấy danh sách khuôn mặt đã đăng ký.
 class EnrolledFacesAuthTests(unittest.IsolatedAsyncioTestCase):
-    # Thiết lập camera giả, database mock và AsyncClient cho mỗi test xác thực khuôn mặt.
+    """Lớp kiểm thử bất đồng bộ cho cơ chế xác thực Bearer token và cô lập dữ liệu theo hộ gia đình của endpoint khuôn mặt."""
+
     async def asyncSetUp(self):
+        """Thiết lập camera giả, hồ sơ bệnh nhân mẫu, DB mock, FastAPI app và biến môi trường token trước mỗi test."""
+        # Tạo camera giả (thuộc 1 house_id riêng) và 1 hồ sơ người cao tuổi có vector face_embedding dạng JSON.
         self.camera = SimpleNamespace(id=uuid4(), device_type="CAMERA", house_id=uuid4())
         profile = SimpleNamespace(id=uuid4(), full_name="Cụ A", avatar_url=None, face_embedding="[0.1, 0.2]")
+        # Giả lập phiên DB: db.get trả về camera, db.execute trả về danh sách hồ sơ [profile].
         self.db = SimpleNamespace(get=AsyncMock(return_value=self.camera), execute=AsyncMock(
             return_value=SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [profile]))))
+        # Khởi tạo FastAPI tối giản chỉ gắn router patients và ghi đè dependency get_db.
         app = FastAPI()
         app.include_router(patients.router, prefix="/patients")
         app.dependency_overrides[patients.get_db] = lambda: self.db
         self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        # Cấu hình token hợp lệ cho camera thông qua biến môi trường VIDEO_INGEST_TOKENS.
         self.token = "t" * 32
         self.env = patch.dict(os.environ, {"VIDEO_INGEST_TOKENS": json.dumps({str(self.camera.id): self.token})})
         self.env.start()
 
-    # Dừng biến môi trường mock và đóng AsyncClient sau khi kết thúc mỗi test case.
     async def asyncTearDown(self):
+        """Khôi phục biến môi trường gốc và đóng kết nối `httpx.AsyncClient` sau khi hoàn tất mỗi test."""
         self.env.stop()
         await self.http.aclose()
 
-    # Gửi yêu cầu GET tới endpoint danh sách khuôn mặt kèm device_id và headers tùy chọn.
     async def get(self, headers=None, device_id=None):
+        """Hàm phụ trợ gửi GET tới `/patients/enrolled-faces` kèm tham số `device_id` và HTTP headers."""
         return await self.http.get("/patients/enrolled-faces", params={"device_id": str(device_id or self.camera.id)}, headers=headers or {})
 
-    # Kiểm tra API từ chối mã 401 khi thiếu token, sai token hoặc sai device_id.
     async def test_rejects_missing_or_wrong_token(self):
+        """Kiểm tra API trả về 401 khi thiếu header Authorization, sai token hoặc token không khớp `device_id`, đồng thời không truy vấn danh sách hồ sơ."""
+        # Lần lượt gọi API với 3 trường hợp lỗi xác thực: không header, sai token, và đúng token nhưng device_id khác.
         self.assertEqual((await self.get()).status_code, 401)
         self.assertEqual((await self.get({"Authorization": "Bearer " + "x" * 32})).status_code, 401)
         self.assertEqual((await self.get({"Authorization": f"Bearer {self.token}"}, uuid4())).status_code, 401)
+        # Bảo đảm từ chối sớm ở bước xác thực nên câu lệnh truy vấn danh sách bệnh nhân chưa bao giờ được chạy.
         self.db.execute.assert_not_called()
 
-    # Kiểm tra camera hợp lệ nhận đúng embedding và truy vấn lọc theo đúng house_id.
     async def test_valid_camera_gets_only_its_house(self):
+        """Kiểm tra camera có token hợp lệ nhận HTTP 200 kèm `face_embedding` đã giải mã và câu SQL lọc đúng `house_id` của camera."""
         response = await self.get({"Authorization": f"Bearer {self.token}"})
+        # Xác nhận trạng thái 200 và vector embedding trả về đã được parse thành mảng float.
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()[0]["face_embedding"], [0.1, 0.2])
+        # Biên dịch câu lệnh SQLAlchemy đã truyền vào db.execute để kiểm tra điều kiện lọc chứa đúng house_id của camera.
         query = str(self.db.execute.call_args.args[0].compile(compile_kwargs={"literal_binds": True}))
         self.assertIn(self.camera.house_id.hex, query.replace("-", ""))
 

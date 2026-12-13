@@ -1,0 +1,74 @@
+# CHĂM SÓC Y TẾ CHO NGƯỜI CAO TUỔI KHI ĐI NƯỚC NGOÀI VÀ BAY ĐƯỜNG DÀI
+(Tài liệu tham khảo Y học Du lịch & An toàn Bay Quốc tế phục vụ Trợ lý AI SmartCare)
+
+**Nguồn tham khảo chính thống:**
+- Trung tâm Kiểm soát và Phòng ngừa Dịch bệnh Hoa Kỳ (US CDC – *CDC Yellow Book*: Older Travelers, Travel by Air & Sea, Deep Vein Thrombosis, Yellow Fever Vaccine Precautions)
+- Tổ chức Y tế Thế giới (WHO – *International Travel and Health*)
+- Hiệp hội Y học Du lịch Quốc tế (ISTM)
+
+> **Lưu ý an toàn:** Người cao tuổi có bệnh mạn tính nên khám tư vấn bác sĩ hoặc phòng khám Y học Du lịch **ít nhất 4–6 tuần trước ngày khởi hành** để đánh giá sức khỏe bay, rà soát tương tác thuốc và chuẩn bị giấy tờ y tế song ngữ. Tài liệu này không thay thế chỉ định cá nhân hóa của bác sĩ.
+
+---
+
+## 1. CHUẨN BỊ Y TẾ VÀ BẢO HIỂM TRƯỚC KHI XUẤT NGOẠI (4–6 TUẦN)
+
+- **Từ khóa & cách gọi phổ biến:** người cao tuổi đi nước ngoài, chuẩn bị sức khỏe bay sang Mỹ Úc Châu Âu Nhật Bản, bảo hiểm y tế du lịch bệnh nền, giấy xác nhận y tế đi máy bay.
+- **Đánh giá sức khỏe trước chuyến bay:** Cần kiểm tra huyết áp, đường huyết, chức năng tim phổi ổn định trước khi bay; một số trường hợp vừa nhồi máu cơ tim, đột quỵ, tràn khí màng phổi hoặc mới phẫu thuật bụng/ngực/mắt gần đây cần thời gian chờ an toàn và giấy chứng nhận đủ điều kiện bay (*Fit-to-Fly / MEDIF*) theo quy định hãng hàng không.
+- **Bảo hiểm y tế du lịch quốc tế:** Chi phí cấp cứu và nằm viện tại Mỹ, Canada, Châu Âu, Nhật Bản, Úc rất đắt đỏ. Gia đình cần đọc kỹ hợp đồng bảo hiểm xem có bao gồm **điều trị đợt cấp bệnh nền có sẵn (pre-existing conditions)** và **vận chuyển/hồi hương y tế khẩn cấp (medical evacuation)** hay không.
+
+---
+
+## 2. AN TOÀN CHUYẾN BAY ĐƯỜNG DÀI – PHÒNG HUYẾT KHỐI TĨNH MẠCH SÂU (DVT) VÀ THUYÊN TẮC PHỔI (PE)
+
+- **Từ khóa & cách gọi phổ biến:** huyết khối tĩnh mạch sâu DVT, thuyên tắc phổi PE, cục máu đông khi đi máy bay, bay đường dài người già trên 60 tuổi, sưng đau một bên bắp chân sau chuyến bay.
+- **Tại sao người cao tuổi dễ bị cục máu đông khi bay > 4–8 giờ (CDC Yellow Book):** Ngồi bất động kéo dài trong không gian chật hẹp kết hợp không khí cabin khô gây máu ứ trệ ở tĩnh mạch sâu chân, có thể tạo cục máu đông (huyết khối tĩnh mạch sâu – **DVT**); nguy hiểm nhất là cục máu đông trôi lên phổi gây **thuyên tắc phổi (PE)** đe dọa tính mạng. Nguy cơ tăng cao ở người **≥ 60 tuổi**, tiền sử DVT/PE, mới phẫu thuật lớn trong 4–6 tuần, suy giãn tĩnh mạch, suy tim, ung thư hoặc béo phì.
+- **Biện pháp phòng ngừa khoa học trên máy bay:**
+  • Ưu tiên chọn **ghế gần lối đi** để tiện đứng dậy đi lại nhẹ nhàng dọc khoang mỗi **1–2 giờ** khi đèn báo thắt dây an toàn tắt.
+  • Khi ngồi tại chỗ, tập co duỗi cổ chân, xoay tròn bàn chân, nhón gót nâng mũi chân mỗi **30 phút** để kích hoạt cơ bắp chân bơm máu về tim; không ngồi bắt chéo chân lâu.
+  • Uống đủ nước lọc đều đặn suốt chuyến bay; **hạn chế tối đa rượu bia, cà phê quá nhiều và tránh tự ý uống thuốc ngủ an thần** khiến ngủ mê bất động nhiều giờ liền.
+  • Người có yếu tố nguy cơ cao nên hỏi bác sĩ trước chuyến bay về việc mang **vớ áp lực y khoa (compression stockings)** đúng kích cỡ/áp lực (thường 15–30 mmHg). **Tuyệt đối không tự ý uống Aspirin hoặc thuốc chống đông** để ngừa DVT khi chưa có chỉ định bác sĩ vì dễ gây xuất huyết tiêu hóa.
+- **Dấu hiệu CỜ ĐỎ DVT/PE cần cấp cứu NGAY (có thể xuất hiện trên máy bay hoặc trong vòng 2–4 tuần sau khi hạ cánh):**
+  • **Nghi DVT ở chân:** Sưng phù rõ, đau nhức căng tức, sờ nóng hoặc đỏ da **chỉ ở một bên bắp chân hoặc một bên đùi**.
+  • **Nghi Thuyên tắc phổi (PE):** **Khó thở đột ngột, đau ngực nhói tăng lên khi hít sâu hoặc ho, ho khạc ra máu, tim đập nhanh dồn dập, chóng mặt choáng ngất** → Báo tiếp viên hàng không hoặc gọi số cấp cứu địa phương ngay lập tức.
+
+---
+
+## 3. QUẢN LÝ THUỐC MẠN TÍNH, LỆCH MÚI GIỜ (JET LAG) VÀ HẢI QUAN QUỐC TẾ
+
+- **Từ khóa & cách gọi phổ biến:** mang thuốc đi nước ngoài, hành lý xách tay Insulin, đổi giờ uống thuốc lệch múi giờ jet lag, quy định hải quan thuốc Nhật Bản Úc Mỹ, đơn thuốc tiếng Anh.
+- **Nguyên tắc mang thuốc đi máy bay:**
+  • Để **100% thuốc điều trị hằng ngày trong hành lý xách tay**, không bỏ trong vali ký gửi (tránh thất lạc hành lý hoặc nhiệt độ lạnh âm ở khoang hàng làm đóng băng hỏng Insulin, thuốc sinh học).
+  • Chuẩn bị đủ số thuốc cho cả chuyến đi cộng **dư thêm tối thiểu 1–2 tuần** dự phòng hoãn/hủy chuyến. Giữ nguyên thuốc trong vỉ hoặc lọ gốc có nhãn tên thuốc.
+  • **Bảo quản Insulin:** Insulin chưa mở cần túi giữ lạnh chuyên dụng ở 2–8°C (không áp trực tiếp vào đá khô đóng băng); bút Insulin đang dùng có thể giữ ở nhiệt độ phòng mát dưới 25–30°C trong giới hạn ngày cho phép của nhà sản xuất.
+- **Hồ sơ y tế song ngữ & Quy định Hải quan nghiêm ngặt:**
+  • Mang theo **bản sao đơn thuốc và thư xác nhận của bác sĩ bằng tiếng Anh**, ghi rõ họ tên bệnh nhân khớp hộ chiếu, chẩn đoán bệnh, **tên hoạt chất quốc tế (generic name)**, liều dùng và lý do cần mang kim tiêm Insulin/máy đo đường huyết/máy tạo nhịp tim/máy thở CPAP qua cửa kiểm tra an ninh.
+  • **Cảnh báo hải quan quốc tế:** Nhiều nước như **Nhật Bản, Úc, Singapore, UAE (Dubai), Mỹ** kiểm soát cực kỳ nghiêm ngặt hoặc **cấm nhập cảnh** nếu không xin giấy phép trước đối với một số thuốc giảm đau gây nghiện (Codeine, Tramadol, Morphine), thuốc ngủ/an thần (nhóm Benzodiazepine, Zolpidem), hoặc thuốc cảm cúm chứa Pseudoephedrine. Gia đình cần kiểm tra danh mục cấm của cơ quan y tế/hải quan nước đến trước khi đóng gói.
+- **Điều chỉnh lịch uống thuốc khi lệch múi giờ (Jet Lag):**
+  • Khi bay xuyên qua từ 4–5 múi giờ trở lên (bay sang hướng Đông như đi Mỹ/Úc làm ngày ngắn lại; bay sang hướng Tây như đi Châu Âu làm ngày dài ra), lịch tiêm **Insulin**, uống thuốc hạ đường huyết, thuốc chống đông (Warfarin/DOAC) và thuốc huyết áp cần được **bác sĩ điều trị lập bảng điều chỉnh giờ uống từng ngày trước chuyến bay** để tránh uống hai liều quá gần nhau hoặc bị tụt đường huyết trên chuyến bay.
+  • Đồng thời mang thêm bánh quy nhạt/viên đường glucose trong túi xách tay phòng hạ đường huyết khi phục vụ bữa ăn trên máy bay bị chậm.
+
+---
+
+## 4. TIÊM CHỦNG XUẤT NGOẠI – CẢNH BÁO ĐẶC BIỆT VẮC-XIN SỐT VÀNG DA Ở NGƯỜI ≥ 60 TUỔI
+
+- **Từ khóa & cách gọi phổ biến:** tiêm vắc-xin đi nước ngoài, sốt vàng da Yellow Fever người trên 60 tuổi, giấy miễn trừ y khoa Yellow Fever, vắc-xin não mô cầu thương hàn viêm gan A.
+- **Cảnh báo quan trọng với Vắc-xin Sốt vàng da (Yellow Fever) ở người ≥ 60 tuổi (CDC Yellow Book & WHO):**
+  • Vắc-xin Sốt vàng da là **vắc-xin sống giảm độc lực**, thường được yêu cầu khi nhập cảnh một số nước Châu Phi và Nam Mỹ.
+  • Tuy nhiên, tuổi **≥ 60 là nhóm cần thận trọng đặc biệt (precaution)** vì nguy cơ xảy ra biến cố bất lợi nghiêm trọng hiếm gặp nhưng có khả năng tử vong cao hơn rõ rệt so với người trẻ, bao gồm **bệnh thần kinh liên quan vắc-xin (YEL-AND)** và **bệnh nội tạng đa cơ quan (YEL-AVD)** (dữ liệu giám sát CDC Yellow Book ghi nhận tổng tỷ lệ biến cố nặng khoảng ~4,4 ca/100.000 liều ở nhóm 60–69 tuổi và ~6,4 ca/100.000 liều ở nhóm ≥ 70 tuổi).
+  • Do đó, người ≥ 60 tuổi phải gặp bác sĩ Y học Du lịch để cân nhắc kỹ giữa nguy cơ phơi nhiễm thực tế theo lịch trình và rủi ro vắc-xin; nếu nguy cơ phản ứng vắc-xin cao hơn nguy cơ mắc bệnh hoặc người bệnh có chống chỉ định miễn dịch, bác sĩ có thể cấp **Giấy miễn trừ tiêm chủng vì lý do y khoa (Medical Waiver)** hợp lệ cho mục đích nhập cảnh.
+- **Các vắc-xin du lịch quốc tế thường cân nhắc theo điểm đến:** Viêm gan A và Thương hàn (đi Nam Á, Châu Phi, Mỹ Latin), Não mô cầu (*Meningococcal* – bắt buộc với người đi hành hương Hajj/Umrah tại Ả Rập Xê Út), Viêm não Nhật Bản (đi vùng nông thôn Châu Á mùa mưa), Viêm não do ve TBE (đi rừng/nông thôn Trung–Đông Âu), và Cúm mùa phù hợp bán cầu điểm đến.
+
+---
+
+## 5. DANH BẠ SỐ ĐIỆN THOẠI CẤP CỨU QUỐC TẾ CẦN LƯU KHI RA NƯỚC NGOÀI
+
+- **Từ khóa & cách gọi phổ biến:** số điện thoại cấp cứu nước ngoài, gọi cấp cứu ở Mỹ 911, Châu Âu 112, Nhật Hàn 119, Úc 000, Anh Singapore 999, thẻ Medical ID.
+- Gia đình nên lưu sẵn số cấp cứu của nước điểm đến vào điện thoại của người cao tuổi và cài đặt tính năng **Medical ID** (hoặc thẻ giấy song ngữ Việt – Anh đặt trong ví/túi áo ghi họ tên, nhóm máu, bệnh nền, thuốc đang dùng, tiền sử dị ứng và số điện thoại con cháu tại nước sở tại):
+  • **Hoa Kỳ & Canada:** `911`
+  • **Liên minh Châu Âu (EU – Pháp, Đức, Ý, Tây Ban Nha, Hà Lan…) & số khẩn cấp chuẩn di động toàn cầu:** `112`
+  • **Vương quốc Anh (UK), Singapore, Hồng Kông, Malaysia:** `999`
+  • **Nhật Bản, Hàn Quốc, Đài Loan:** `119` (Cấp cứu y tế & cứu hỏa)
+  • **Úc (Australia):** `000`
+  • **New Zealand:** `111`
+  • **Thái Lan:** `1669` (Cấp cứu y tế)
+  • **Việt Nam:** `115`

@@ -1,3 +1,12 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HouseEditAddressModal.tsx (apps/mobile/src/features/house/components/house)
+ * ============================================================================
+ * - Vai trò: Modal bottom-sheet cho phép Chủ hộ chỉnh sửa tên căn nhà và địa chỉ thực tế phục vụ cứu hộ khẩn cấp.
+ * - Ai gọi / Nơi sử dụng: `HouseDetailScreen`.
+ * - Cách hoạt động: Lắng nghe sự kiện `Keyboard` trên Android (`keyboardDidShow`/`keyboardDidHide`) để đẩy đáy modal
+ *   lên đúng bằng chiều cao bàn phím, kết hợp `KeyboardAvoidingView` cho iOS và nút Lưu có spinner tải.
+ */
 // Modal chỉnh sửa tên căn nhà và địa chỉ thực tế phục vụ cứu hộ khẩn cấp
 import React, { useEffect, useState } from 'react';
 import {
@@ -17,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 
+/** Props cấu hình hộp thoại sửa tên căn nhà, địa chỉ thực tế và trạng thái đang lưu. */
 interface HouseEditAddressModalProps {
   visible: boolean;
   houseName: string;
@@ -67,6 +77,7 @@ export const HouseEditAddressModal: React.FC<HouseEditAddressModalProps> = ({
     };
   }, []);
 
+  // Trên Android, đẩy đáy modal lên đúng bằng chiều cao bàn phím khi mở ô nhập địa chỉ
   return (
     <Modal
       visible={visible}
@@ -100,6 +111,7 @@ export const HouseEditAddressModal: React.FC<HouseEditAddressModalProps> = ({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.scrollContent}
           >
+            {/* Tiêu đề modal, mô tả mục đích cứu hộ và hai ô nhập Tên nhà / Địa chỉ */}
             <View style={styles.modalHeaderRow}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Ionicons name="home" size={20} color={Colors.primary} />
@@ -155,6 +167,7 @@ export const HouseEditAddressModal: React.FC<HouseEditAddressModalProps> = ({
               onSubmitEditing={onSave}
             />
 
+            {/* Cặp nút Hủy hoặc Lưu lại (hiển thị spinner và khóa bấm khi đang gửi API) */}
             <View style={styles.modalActionButtons}>
               <TouchableOpacity
                 style={[styles.cancelBtn, { borderColor: borderCol }]}

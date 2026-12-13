@@ -1,18 +1,32 @@
-// Tab hiển thị và quản lý các phiên đăng nhập đang hoạt động (hỗ trợ lọc cảnh báo và thu hồi phiên).
+/**
+ * TỔNG QUAN FILE: SessionsTab.tsx (web/components/security)
+ * - Vai trò: Hiển thị bảng danh sách các phiên đăng nhập JWT đang hoạt động kèm bộ lọc cảnh báo quá 10 giờ và nút thu hồi phiên.
+ * - Nơi sử dụng: Tab Phiên đăng nhập trong trang An ninh & Bảo mật Web Admin (`SecurityPage`).
+ * - Luồng dữ liệu: Nhận `sessions`, `displaySessions` và bộ đếm cảnh báo từ trang cha -> hiển thị quy trình rà soát IP lạ khi lọc cảnh báo -> gọi `onRevokeSession(id, userName)`.
+ */
 import React from 'react';
 import { AlertTriangle, Ban } from 'lucide-react';
 import { ActiveSession } from '../../types';
 
+/** Props đầu vào cho tab quản lý phiên đăng nhập đang hoạt động. */
 interface SessionsTabProps {
+  /** Toàn bộ danh sách phiên đăng nhập hiện tại. */
   sessions: ActiveSession[];
+  /** Danh sách phiên đã lọc theo tab (`ALL` hoặc `WARNING`). */
   displaySessions: ActiveSession[];
+  /** Bộ lọc hiện hành (`ALL`: tất cả, `WARNING`: phiên quá 10 giờ). */
   sessionFilter: 'ALL' | 'WARNING';
+  /** Số lượng phiên đang có cảnh báo kéo dài bất thường (>10h). */
   warningSessionsCount: number;
+  /** Callback đổi bộ lọc hiển thị phiên. */
   onFilterChange: (filter: 'ALL' | 'WARNING') => void;
+  /** Callback thu hồi (vô hiệu hóa) một phiên JWT theo `id`. */
   onRevokeSession: (id: string, userName: string) => void;
 }
 
-// Component bảng danh sách phiên đăng nhập hiện hành kèm bộ lọc cảnh báo quá 10 giờ.
+/**
+ * Component bảng danh sách phiên đăng nhập hiện hành kèm bộ lọc cảnh báo bất thường và thao tác thu hồi JWT.
+ */
 export const SessionsTab: React.FC<SessionsTabProps> = ({
   sessions,
   displaySessions,

@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Dịch vụ đồng bộ trạng thái "đã đọc" thông báo của Bác sĩ giữa `AsyncStorage` cục bộ và backend API,
+ * dùng chung mã định danh `inc_`/`apt_`/`pat_`/`sys_` với Doctor Web.
+ */
 // Đồng bộ trạng thái "đã đọc" thông báo của bác sĩ với server (kèm giờ đọc) – dùng chung với Doctor Web.
 // Mã chung: inc_<id>, apt_<id>, pat_<id>, sys_<id>. AsyncStorage vẫn giữ làm cache để mở app là có ngay.
 import AsyncStorage from '@react-native-async-storage/async-storage';

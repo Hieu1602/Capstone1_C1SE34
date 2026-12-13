@@ -1,10 +1,17 @@
-// Hook quản lý toàn bộ luồng tài khoản, quy tắc phân quyền, thiết bị đầu cuối và xử lý tài khoản ngủ đông.
+/**
+ * TỔNG QUAN FILE: useUserManagement.ts (apps/web/src/hooks)
+ * - Vai trò: Custom hook tổng hợp state và hành động quản lý tài khoản người dùng, quy tắc phân quyền RBAC, thiết bị đầu cuối, khóa/mở khóa và dọn tài khoản ngủ đông.
+ * - Ai gọi / Nơi sử dụng: Màn hình Quản lý người dùng (`UserManagement`) trong `apps/web`.
+ * - Luồng dữ liệu: Gọi `usersApi` lấy danh sách tài khoản, terminal và tài khoản ngủ đông; lưu trữ/đồng bộ rule phân quyền qua `localStorage` và trả về state + handler cho các modal/bảng UI.
+ */
 import React, { useState, useEffect, useMemo } from 'react';
 import { User, UserRole, PermissionRule } from '../types';
 import { usersApi } from '../services/api';
 import { INITIAL_PERMISSION_RULES } from '../components/user-management/constants';
 
-// Hook quản lý trạng thái, bộ lọc, tài khoản, quy tắc và ngủ đông
+/**
+ * Custom hook quản lý trọn bộ nghiệp vụ tài khoản, quy tắc phân quyền, thiết bị đăng nhập và tài khoản ngủ đông.
+ */
 export const useUserManagement = () => {
   const [activeMainTab, setActiveMainTab] = useState<'accounts' | 'rules' | 'dormant'>('accounts');
 

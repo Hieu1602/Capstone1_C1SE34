@@ -1,24 +1,47 @@
-// Tab hiển thị và lọc nhật ký kiểm tra bảo mật theo từ khóa, đối tượng, hành động và mức độ nghiêm trọng.
+/**
+ * TỔNG QUAN FILE: AuditLogsTab.tsx (apps/web/src/components/security/AuditLogsTab.tsx)
+ * - Vai trò: Hiển thị bảng nhật ký kiểm tra bảo mật (Audit Logs) và thanh công cụ lọc theo từ khóa,
+ *   vai trò tài khoản, loại hành động và mức độ nghiêm trọng.
+ * - Nơi sử dụng: Màn hình Quản trị Bảo mật của cổng Web Admin (apps/web).
+ * - Luồng dữ liệu: Nhận danh sách log đã lọc cùng bộ state/callback từ component cha -> render bộ lọc -> hiển thị bảng log.
+ */
 import React from 'react';
 import { Filter, Search } from 'lucide-react';
 import { SecurityAuditLog } from '../../types';
 import { isDoctorAuditLog, isFailedAuditLog, isRevokeAuditLog, SEVERITY_BADGE_STYLES } from '../../utils/securityConfig';
 
+/** Props đầu vào cho component AuditLogsTab. */
 interface AuditLogsTabProps {
+  /** Toàn bộ danh sách nhật ký bảo mật gốc (dùng để thống kê tổng quan). */
   auditLogs: SecurityAuditLog[];
+  /** Danh sách nhật ký đã được lọc theo các tiêu chí hiện tại để hiển thị lên bảng. */
   filteredLogs: SecurityAuditLog[];
+  /** Tổng số bản ghi nhật ký phát sinh từ nhóm tài khoản bác sĩ. */
   doctorLogsCount: number;
+  /** Chuỗi từ khóa tìm kiếm theo tên, email hoặc mô tả hành động. */
   searchAudit: string;
+  /** Hàm cập nhật từ khóa tìm kiếm khi người dùng nhập vào ô search. */
   onSearchAuditChange: (val: string) => void;
+  /** Bộ lọc vai trò tài khoản đang chọn (`ALL`, `doctor`, `admin`, `user`). */
   roleFilter: 'ALL' | 'doctor' | 'admin' | 'user';
+  /** Hàm thay đổi bộ lọc vai trò. */
   onRoleFilterChange: (val: 'ALL' | 'doctor' | 'admin' | 'user') => void;
+  /** Bộ lọc loại hành động đăng nhập/thu hồi phiên đang chọn. */
   actionFilter: 'ALL' | 'LOGIN' | 'LOGOUT' | 'FAILED' | 'REVOKE';
+  /** Hàm thay đổi bộ lọc loại hành động. */
   onActionFilterChange: (val: 'ALL' | 'LOGIN' | 'LOGOUT' | 'FAILED' | 'REVOKE') => void;
+  /** Bộ lọc mức độ nghiêm trọng của sự kiện bảo mật. */
   severityFilter: string;
+  /** Hàm thay đổi bộ lọc mức độ nghiêm trọng. */
   onSeverityFilterChange: (val: string) => void;
 }
 
-// Tab hiển thị và lọc nhật ký kiểm tra bảo mật theo nhiều tiêu chí
+/**
+ * Hiển thị tab nhật ký kiểm tra bảo mật kèm bộ lọc đa điều kiện.
+ *
+ * @param props Dữ liệu log bảo mật và các callback điều khiển bộ lọc.
+ * @returns Giao diện thanh lọc và bảng nhật ký kiểm tra bảo mật.
+ */
 export const AuditLogsTab: React.FC<AuditLogsTabProps> = ({
   auditLogs,
   filteredLogs,
@@ -34,6 +57,7 @@ export const AuditLogsTab: React.FC<AuditLogsTabProps> = ({
 }) => {
   return (
     <div className="space-y-4">
+      {/* Thanh tìm kiếm từ khóa và bộ chọn lọc theo vai trò, hành động, mức độ */}
       <div className="flex flex-col lg:flex-row gap-3 justify-between items-start lg:items-center">
         <div className="relative w-full lg:w-80">
           <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
@@ -85,6 +109,7 @@ export const AuditLogsTab: React.FC<AuditLogsTabProps> = ({
         </div>
       </div>
 
+      {/* Hàng nút lọc nhanh một chạm kèm bộ đếm từng loại nhật ký */}
       {/* Quick filter pills */}
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-[11px] font-semibold text-slate-400">Lọc nhanh:</span>
@@ -160,9 +185,11 @@ export const AuditLogsTab: React.FC<AuditLogsTabProps> = ({
         </button>
       </div>
 
+      {/* Danh sách chi tiết nhật ký kiểm toán bảo mật hoặc trạng thái rỗng */}
       <div className="glass-card divide-y divide-sky-100 dark:divide-[#454A53]">
         {filteredLogs.length > 0 ? (
           filteredLogs.map((log, idx) => {
+            // Phân loại nhanh sự kiện (bác sĩ, đăng xuất, thất bại, thu hồi, đăng nhập) để gắn huy hiệu màu
             const isDoctorLog = isDoctorAuditLog(log);
             const isLogout = log.event.toLowerCase().includes('đăng xuất');
             const isFailed = isFailedAuditLog(log);

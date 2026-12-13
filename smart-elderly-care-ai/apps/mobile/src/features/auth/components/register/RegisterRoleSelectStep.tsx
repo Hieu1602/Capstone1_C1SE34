@@ -1,6 +1,9 @@
-// ==============================================================================
-// RegisterRoleSelectStep – Bước 1 đăng ký: Chọn vai trò (Người thân / Bác sĩ gia đình)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: RegisterRoleSelectStep.tsx (apps/mobile/src/features/auth/components/register)
+ * - Vai trò: Bước 1 của luồng Đăng ký: cho phép người dùng chọn loại tài khoản (`user` Người thân / Gia đình hoặc `doctor` Bác sĩ gia đình).
+ * - Ai gọi / Nơi sử dụng: Màn hình Đăng ký (`RegisterScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Nhận `accountType` hiện tại -> người dùng chọn thẻ vai trò và bấm tiếp tục kích hoạt `onSelectRole` / `onContinue`.
+ */
 
 import React from "react";
 import {

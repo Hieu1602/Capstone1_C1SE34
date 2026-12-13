@@ -1,8 +1,14 @@
-// ==============================================================================
-// ProfileInfoModal – Modal thông tin tài khoản cá nhân (Ảnh đại diện, Tên, SĐT, Mật khẩu, Đăng xuất)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileInfoModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Modal thông tin tài khoản cá nhân (xem/chọn/chụp ảnh đại diện, đổi họ tên, đổi SĐT qua OTP, đổi mật khẩu và đăng xuất).
+ * - Ai gọi / Nơi sử dụng: Màn hình Hồ sơ / Menu (`ProfileScreen`) trong `mobile`.
+ * - Luồng dữ liệu: Điều phối các modal con (`ViewAvatarModal`, `ProfileEditNameModal`, `ProfileEditPhoneModal`, `LogoutConfirmModal`) và gọi callback cập nhật lên store/API.
+ */
 
-import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
+import {
+    LocalizedAlert as Alert,
+    LocalizedText as Text,
+} from '../../../../i18n/LocalizedComponents';
 import React, { useState } from "react";
 import {
     View,
@@ -11,7 +17,6 @@ import {
     Modal,
     Pressable,
     Image,
-    Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";

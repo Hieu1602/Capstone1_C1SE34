@@ -1,8 +1,8 @@
 """
-device.py – SQLAlchemy ORM Model Master cho Thiết bị IoT (Device).
-Người làm: DuongVanHieu
-Nghiệp vụ: Quản lý thực thể phần cứng (Camera AI, Vòng đeo tay BLE, Edge Hub RK3588),
-lưu vết trạng thái trực tuyến (heartbeat), phần trăm pin và liên kết căn nhà/nhóm khu vực.
+TỔNG QUAN FILE: device.py (models)
+- Vai trò: Định nghĩa SQLAlchemy ORM Model `Device` (bảng `devices`) và tập hằng số loại thiết bị `DeviceType` (`CAMERA`, `SMARTBAND`, `EDGE_HUB`).
+- Ai gọi / Nơi sử dụng: `crud_device.py`, `crud/vital/*`, `crud/doctor/*`, `crud_incident.py` và tất cả endpoint quản lý thiết bị.
+- Luồng dữ liệu: Ánh xạ cột phần cứng (MAC, IP, firmware, pin, `last_heartbeat`), khóa ngoại tới `User`, `House`, `DeviceGroup`, `ElderlyProfile` và quan hệ 1-1 tới `DeviceConfig`.
 """
 
 from __future__ import annotations
@@ -28,8 +28,8 @@ if TYPE_CHECKING:
     from app.models.incident import Incident
 
 
-# Lớp hằng số chuỗi định nghĩa các loại thiết bị phần cứng camera, vòng tay, hub
 class DeviceType(str):
+    """Tập hằng số chuỗi định nghĩa 3 loại thiết bị phần cứng trong hệ thống (`CAMERA`, `SMARTBAND`, `EDGE_HUB`)."""
     CAMERA = "CAMERA"
     SMARTBAND = "SMARTBAND"
     EDGE_HUB = "EDGE_HUB"
@@ -108,9 +108,9 @@ class Device(Base):
     group: Mapped["DeviceGroup | None"] = relationship("DeviceGroup", back_populates="devices")
     elderly: Mapped["ElderlyProfile | None"] = relationship("ElderlyProfile", back_populates="devices")
 
-    # Thuộc tính trả về tên người cao tuổi được gán với thiết bị nếu có
     @property
     def wearer_name(self) -> str | None:
+        """Trả về họ tên người cao tuổi đang đeo thiết bị nếu đã liên kết `elderly`, ngược lại `None`."""
         if self.elderly and self.elderly.full_name:
             return self.elderly.full_name
         return None

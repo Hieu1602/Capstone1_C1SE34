@@ -1,0 +1,75 @@
+# BỆNH TRUYỀN NHIỄM THEO MÙA VÀ ĐẶC THÙ NHIỄM TRÙNG Ở NGƯỜI CAO TUỔI
+(Tài liệu tham khảo Lão khoa & Phòng chống dịch bệnh phục vụ Trợ lý AI SmartCare)
+
+**Nguồn tham khảo chính thống:**
+- Bộ Y tế Việt Nam – Quyết định `2767/QĐ-BYT` (Hướng dẫn chẩn đoán, điều trị Sốt xuất huyết Dengue), Quyết định `5904/QĐ-BYT`, Cục Y tế Dự phòng (`vncdc.gov.vn`)
+- Bệnh viện Lão khoa Trung ương, Hội Truyền nhiễm Việt Nam
+- Tổ chức Y tế Thế giới (WHO – ICOPE & Dengue Guidelines) và Trung tâm Kiểm soát & Phòng ngừa Dịch bệnh Hoa Kỳ (CDC)
+
+> **Lưu ý an toàn:** Không tự ý mua kháng sinh, thuốc kháng viêm giảm đau (NSAID), corticoid hoặc thuê người truyền dịch tại nhà khi nghi ngờ bệnh truyền nhiễm. Khi người cao tuổi có dấu hiệu nặng, hãy gọi ngay **115** hoặc đưa đến bệnh viện.
+
+---
+
+## 1. ĐẶC THÙ TRIỆU CHỨNG KHÔNG ĐIỂN HÌNH KHI NHIỄM TRÙNG Ở NGƯỜI CAO TUỔI
+
+- **Từ khóa & cách gọi phổ biến:** triệu chứng không điển hình ở người già, nhiễm trùng không sốt, người cao tuổi lú lẫn bỏ ăn mệt lả, sảng cấp, delirium, hạ thân nhiệt khi nhiễm khuẩn.
+- **Tại sao dễ bỏ sót bệnh ở người cao tuổi:** Do hệ miễn dịch lão hóa (immunosenescence) và giảm đáp ứng điều nhiệt, người cao tuổi bị viêm phổi, nhiễm trùng tiết niệu hoặc nhiễm khuẩn huyết thường **không sốt cao rầm rộ**, thậm chí thân nhiệt bình thường hoặc hạ xuống `< 36°C`.
+- **Những dấu hiệu thay thế (tín hiệu cảnh báo sớm ở người lớn tuổi):**
+  • **Lú lẫn đột ngột (sảng/delirium):** đang tỉnh táo bỗng nói nhảm, quên giờ giấc, cáu gắt vô cớ hoặc ngủ gà khó đánh thức.
+  • **Bỏ ăn, chán uống nước, mệt lả đột ngột** không rõ lý do trong 24–48 giờ.
+  • **Té ngã mới xuất hiện**, loạng choạng yếu chân hoặc đột nhiên tiểu không tự chủ.
+  • **Thở nhanh nhẹ hoặc nhịp tim tăng** so với mức nền hằng ngày dù không sốt cao.
+- **Nguyên tắc hành động:** Gia đình tuyệt đối không chủ quan chờ "đến khi sốt cao mới đi khám". Khi người cao tuổi đột ngột thay đổi tri giác, ăn kém và mệt lả, cần đo thân nhiệt, huyết áp, **SpO2** (cảnh báo khi SpO2 `< 92%`), nhịp tim và đưa đi đánh giá y tế sớm.
+
+---
+
+## 2. BỆNH TRUYỀN NHIỄM MÙA ĐÔNG – XUÂN VÀ GIAO MÙA (HÔ HẤP)
+
+### 2.1. Cúm mùa (Influenza A/B) – Phân biệt với cảm lạnh thông thường
+- **Từ khóa & cách gọi phổ biến:** cúm mùa, cúm A, cúm B, cảm cúm người già, phân biệt cúm và cảm lạnh, biến chứng viêm phổi sau cúm.
+- **Cách phân biệt nhanh:**
+  • **Cảm lạnh thông thường:** Khởi phát từ từ, chủ yếu nghẹt mũi, chảy nước mũi, hắt hơi, rát họng nhẹ; ít khi sốt cao hay mệt lả toàn thân.
+  • **Cúm mùa (Influenza A/B):** Khởi phát **đột ngột** với sốt cao, ớn lạnh, đau nhức cơ khớp toàn thân, đau đầu, kiệt sức, ho khan nhiều.
+- **Nguy cơ đặc biệt ở người cao tuổi:** Cúm ở người ≥ 65 tuổi dễ gây bội nhiễm vi khuẩn dẫn đến **viêm phổi nặng**, khởi phát **đợt cấp COPD/hen phế quản**, làm **suy tim mất bù** và tăng nguy cơ nhồi máu cơ tim, đột quỵ trong vài tuần đầu sau mắc cúm.
+- **Hướng dẫn chăm sóc an toàn:** Cho người bệnh nghỉ ngơi, uống đủ nước ấm, hạ sốt bằng Paracetamol theo đúng hướng dẫn an toàn (tránh tự dùng Aspirin hoặc thuốc phối hợp chứa nhiều thành phần dễ quá liều), đeo khẩu trang khi tiếp xúc người khác và đi khám sớm trong 48 giờ đầu để bác sĩ đánh giá xem có cần thuốc kháng virus đặc hiệu hay không.
+
+### 2.2. Viêm phổi mắc phải cộng đồng (CAP), Phế cầu khuẩn, RSV và COVID-19
+- **Từ khóa & cách gọi phổ biến:** viêm phổi người già, vi khuẩn phế cầu, virus hợp bào hô hấp RSV, COVID-19 người cao tuổi, hụt hơi tụt SpO2.
+- **Viêm phổi cộng đồng (thường do phế cầu *Streptococcus pneumoniae* hoặc vi khuẩn không điển hình):** Biểu hiện gồm ho tăng, khạc đờm đặc màu vàng/xanh/rỉ sắt, sốt hoặc ớn lạnh, đau tức ngực khi hít sâu, thở nhanh (`> 22 lần/phút`), chỉ số **SpO2 tụt < 92%**. Riêng người cao tuổi suy yếu có thể không ho nhiều mà chỉ lơ mơ và nhịp thở nhanh.
+- **Virus hợp bào hô hấp (RSV) và COVID-19:** Không chỉ trẻ nhỏ mà người cao tuổi (đặc biệt ≥ 75 tuổi hoặc có bệnh tim phổi mạn, đái tháo đường) nhiễm RSV hoặc COVID-19 vẫn có thể tiến triển viêm tiểu phế quản, suy hô hấp nặng.
+- **Phòng ngừa lây nhiễm chéo trong gia đình:** Khi con cháu trong nhà có triệu chứng ho, sốt, sổ mũi cần đeo khẩu trang y tế, rửa tay bằng xà phòng thường xuyên, tránh ôm hôn hoặc ăn chung bát đũa với ông bà cao tuổi; giữ phòng thông thoáng vừa phải (tránh gió lùa trực tiếp).
+
+---
+
+## 3. BỆNH TRUYỀN NHIỄM MÙA MƯA VÀ CHUYỂN MÙA
+
+### 3.1. Sốt xuất huyết Dengue ở người cao tuổi (Theo QĐ 2767/QĐ-BYT của Bộ Y tế)
+- **Từ khóa & cách gọi phổ biến:** sốt xuất huyết Dengue, sốt xuất huyết người già, muỗi vằn, giai đoạn nguy hiểm ngày 3 đến ngày 7, không uống ibuprofen aspirin khi sốt xuất huyết, không tự truyền dịch.
+- **Đặc điểm 3 giai đoạn cần nắm vững:**
+  • **Giai đoạn sốt (ngày 1 – 3):** Sốt cao đột ngột liên tục 39–40°C, đau đầu, đau hốc mắt, đau mỏi cơ khớp, chán ăn, buồn nôn, có thể có chấm xuất huyết dưới da.
+  • **Giai đoạn nguy hiểm (thường từ ngày thứ 3 đến ngày thứ 7):** Đây là giai đoạn dễ chủ quan nhất vì **người bệnh thường bắt đầu giảm sốt hoặc hết sốt**, nhưng lại xảy ra tình trạng **thoát huyết tương** (cô đặc máu, tràn dịch màng phổi/ổ bụng, tụt huyết áp, sốc) và **giảm tiểu cầu** gây xuất huyết nặng.
+  • **Giai đoạn hồi phục (sau ngày 7):** Hết sốt, toàn trạng khá lên, thèm ăn, đi tiểu nhiều hơn.
+- **CẢNH BÁO AN TOÀN SỐNG CÒN Ở NGƯỜI CAO TUỔI (Theo QĐ 2767/QĐ-BYT):**
+  1. **Tuyệt đối KHÔNG tự ý dùng thuốc giảm đau kháng viêm NSAID** (như **Ibuprofen, Aspirin, Diclofenac, Meloxicam, Naproxen**) hoặc **Corticoid** để hạ sốt/giảm đau vì các thuốc này làm tăng nguy cơ xuất huyết tiêu hóa, xuất huyết nội tạng ồ ạt đe dọa tính mạng. Chỉ ưu tiên lau mát ấm và hạ sốt bằng đơn chất Paracetamol theo chỉ dẫn y tế (thận trọng ở người bệnh gan).
+  2. **Tuyệt đối KHÔNG tự ý gọi người về nhà truyền dịch (truyền nước biển, đạm, vitamin):** Ở người cao tuổi có bệnh tim mạch, tăng huyết áp hoặc bệnh thận, truyền dịch không kiểm soát gây **quá tải tuần hoàn, phù phổi cấp và suy tim cấp** rất nguy hiểm.
+  3. **Người đang dùng thuốc tim mạch/chống đông** (Aspirin liều thấp, Clopidogrel, Warfarin, Rivaroxaban, Dabigatran…): Khi nghi ngờ sốt xuất huyết phải đi khám và báo ngay bác sĩ điều trị để được xét nghiệm công thức máu, theo dõi tiểu cầu và chỉnh thuốc an toàn; không tự ý xử trí tại nhà.
+- **Dấu hiệu cảnh báo cần nhập viện cấp cứu NGAY:** Vật vã, bứt rứt hoặc li bì; đau bụng nhiều (đặc biệt vùng hạ sườn phải); nôn ói liên tục (≥ 3 lần/giờ); chảy máu chân răng, chảy máu cam khó cầm, nôn ra máu hoặc đi ngoài phân đen; tiểu ít đột ngột; tay chân lạnh ẩm, vã mồ hôi, tụt huyết áp `< 90/60 mmHg`.
+
+---
+
+## 4. BỆNH TRUYỀN NHIỄM MÙA NÓNG – HÈ VÀ GIAO MÙA
+
+### 4.1. Tiêu chảy cấp và ngộ độc thực phẩm mùa nắng nóng
+- **Từ khóa & cách gọi phổ biến:** tiêu chảy cấp mùa hè, ngộ độc thực phẩm, mất nước ở người già, pha Oresol đúng cách, đi ngoài phân lỏng.
+- **Nguy cơ ở người cao tuổi:** Mùa nóng thức ăn nhanh ôi thiu tạo điều kiện cho vi khuẩn (*Salmonella, E. coli, tụ cầu*) và virus phát triển. Người cao tuổi mất nước rất nhanh, dễ rơi vào tụt huyết áp, rối loạn điện giải (hạ kali/natri máu) và tổn thương thận cấp.
+- **Xử trí đúng:**
+  • Bù nước và điện giải sớm bằng dung dịch **Oresol (ORS)** pha đúng theo hướng dẫn in trên gói với nước đun sôi để nguội (không tự ý bẻ đôi gói pha ước lượng, không pha với sữa hay nước ngọt). Uống từng ngụm nhỏ liên tục, đặc biệt khi có nôn nhẹ.
+  • Ăn thức ăn mềm, dễ tiêu (cháo thịt nạc, súp), tránh đồ sống, gỏi, thức ăn để qua đêm không bảo quản lạnh dưới 5°C.
+  • **Không tự ý uống thuốc cầm tiêu chảy (như Loperamide)** nếu đang sốt cao, đau quặn bụng dữ dội hoặc đi ngoài phân nhầy máu, vì thuốc có thể giữ vi khuẩn/độc tố lại trong ruột làm nặng tình trạng nhiễm trùng.
+  • Lưu ý người bệnh mạn tính: Nếu nôn hoặc tiêu chảy nhiều không uống được nước, cần liên hệ bác sĩ ngay để cân nhắc tạm ngưng một số thuốc dễ gây tụt huyết áp hoặc hại thận khi mất nước (như thuốc lợi tiểu, SGLT2i, Metformin, ACEi/ARB).
+
+### 4.2. Bệnh Zona thần kinh (Giời leo) khi giao mùa / suy giảm miễn dịch
+- **Từ khóa & cách gọi phổ biến:** bệnh Zona thần kinh, giời leo, nổi mụn nước một bên người, đau dây thần kinh sau Zona, Zona vùng mắt.
+- **Nhận biết:** Do virus *Varicella-Zoster* (từng gây thủy đậu) tái hoạt động dọc theo dây thần kinh cảm giác khi sức đề kháng người cao tuổi suy giảm lúc chuyển mùa, mệt mỏi hoặc sau ốm. Giai đoạn đầu thường **đau rát, châm chích, tê buốt khu trú một bên thân mình, ngực, lưng hoặc vùng mặt/trán**; sau 1–3 ngày nổi dải mụn nước mọc thành chùm trên nền da đỏ và **không vượt qua đường giữa cơ thể**.
+- **Nguyên tắc điều trị sớm trong "72 giờ vàng":** Cần đi khám bác sĩ chuyên khoa sớm **trong vòng 72 giờ đầu** từ khi nổi mụn nước để được cân nhắc thuốc kháng virus đường uống, giúp rút ngắn bệnh và giảm rõ rệt nguy cơ **đau dây thần kinh sau Zona** kéo dài nhiều tháng.
+- **Cảnh báo khẩn cấp:** Nếu mụn nước hoặc sưng đỏ xuất hiện quanh **mắt, mí mắt, chóp mũi hoặc trán**, phải khám chuyên khoa Mắt/Da liễu ngay để tránh biến chứng loét giác mạc, giảm thị lực. Tuyệt đối **không tự ý đắp lá thuốc, đậu xanh giã nát hay gạo nếp** lên vết mụn nước vì dễ gây nhiễm trùng loét sâu, hoại tử da.

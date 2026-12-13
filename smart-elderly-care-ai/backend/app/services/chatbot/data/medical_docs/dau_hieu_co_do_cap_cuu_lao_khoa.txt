@@ -1,0 +1,79 @@
+# CẨM NANG NHẬN DIỆN DẤU HIỆU CỜ ĐỎ CẤP CỨU LÃO KHOA THEO HỆ CƠ QUAN
+(Tài liệu Hướng dẫn An toàn & Sơ cứu Khẩn cấp phục vụ Trợ lý AI SmartCare)
+
+**Nguồn tham khảo chính thống:**
+- Bộ Y tế Việt Nam – Cục Quản lý Khám, chữa bệnh (`kcb.vn`), Bệnh viện Lão khoa Trung ương
+- Hiệp hội Tim mạch Hoa Kỳ (AHA/ACC – Stroke, ACS & Hypertensive Crisis Guidelines)
+- Hiệp hội Đái tháo đường Hoa Kỳ (ADA – Standards of Care in Diabetes: Hypoglycemia & DKA/HHS)
+- Tổ chức Y tế Thế giới (WHO), GOLD (COPD)
+
+> **NGUYÊN TẮC VÀNG CẤP CỨU (115):** Khi người cao tuổi xuất hiện bất kỳ "dấu hiệu cờ đỏ" nào dưới đây, hãy **gọi ngay Cấp cứu 115** hoặc đưa tới khoa Cấp cứu gần nhất có khả năng tiếp nhận đột quỵ/tim mạch. **Tuyệt đối không trì hoãn, không tự áp dụng mẹo dân gian** (như chích máu 10 đầu ngón tay, cạo gió, tự ngậm thuốc hạ áp dưới lưỡi hay đổ nước chanh/thuốc vào miệng người đang lơ mơ).
+
+---
+
+## 1. HỆ THẦN KINH – ĐỘT QUỴ NÃO CẤP (QUY TẮC BE-FAST / FAST)
+
+- **Từ khóa & cách gọi phổ biến:** dấu hiệu cờ đỏ đột quỵ, quy tắc BE-FAST, quy tắc FAST, giờ vàng đột quỵ 3 đến 4.5 giờ, méo miệng yếu liệt nửa người nói ngọng, tai biến mạch máu não.
+- **Nhận diện nhanh theo BE-FAST:**
+  • **B (Balance – Thăng bằng):** Đột ngột mất thăng bằng, chóng mặt dữ dội, đi loạng choạng không rõ nguyên nhân.
+  • **E (Eyes – Thị lực):** Đột ngột mờ mắt, mất thị lực một bên hoặc nhìn đôi.
+  • **F (Face – Khuôn mặt):** Yêu cầu người bệnh cười hoặc nhe răng → thấy **một bên mặt xệ xuống, méo miệng, nhân trung lệch**.
+  • **A (Arms – Tay/Chân):** Yêu cầu giơ cả hai tay ngang vai → **một bên tay/chân tê bì, yếu liệt, rơi xuống trước**.
+  • **S (Speech – Ngôn ngữ):** Nói ngọng, dính chữ, nói khó hiểu hoặc không hiểu lời người thân hỏi.
+  • **T (Time – Thời gian vàng):** **GỌI NGAY 115!** Ghi nhớ chính xác thời điểm khởi phát triệu chứng đầu tiên để bệnh viện tận dụng **cửa sổ giờ vàng tiêu sợi huyết (3 – 4,5 giờ đầu)** hoặc can thiệp lấy huyết khối cơ học (6–24 giờ tùy chỉ định). Kể cả khi triệu chứng tự hết sau vài phút (cơn thiếu máu não thoáng qua – TIA), vẫn phải cấp cứu ngay vì nguy cơ đột quỵ thật rất cao.
+- **Những việc TUYỆT ĐỐI CẤM khi nghi đột quỵ:**
+  • Không cho uống nước, ăn uống hoặc uống bất kỳ viên thuốc nào khi đang lơ mơ/khó nuốt (gây sặc vào phổi).
+  • Không chích lể đầu ngón tay, dái tai hay cạo gió.
+  • Không tự ý nhỏ/ngậm thuốc hạ huyết áp tác dụng nhanh tại nhà (tụt huyết áp đột ngột làm vùng não thiếu máu nặng thêm).
+  • Đặt người bệnh nằm đầu hơi cao khoảng 30 độ, hoặc **nằm nghiêng an toàn** nếu có nôn ói/sùi bọt mép, nới lỏng cổ áo và theo dõi nhịp thở trong lúc chờ xe cấp cứu.
+
+---
+
+## 2. HỆ TIM MẠCH – NHỒI MÁU CƠ TIM CẤP VÀ CƠN TĂNG HUYẾT ÁP CẤP CỨU
+
+- **Từ khóa & cách gọi phổ biến:** đau thắt ngực, nhồi máu cơ tim, hội chứng mạch vành cấp, tăng huyết áp cấp cứu trên 180/120, nhịp tim dưới 50 trên 120, đau thượng vị nhầm đau dạ dày ở người già.
+- **Dấu hiệu cờ đỏ Hội chứng mạch vành cấp / Nhồi máu cơ tim (AHA/ACC):**
+  • **Đau tức ngực điển hình:** Cảm giác đè nặng, thắt nghẹt, bóp chặt hoặc bỏng rát sau xương ức kéo dài **trên 10–15 phút**, không giảm khi nghỉ ngơi; cơn đau có thể lan lên vai trái, mặt trong cánh tay, cổ, hàm dưới hoặc xuyên ra sau lưng.
+  • **Triệu chứng đi kèm:** Vã mồ hôi lạnh, khó thở, buồn nôn/nôn, choáng váng, cảm giác bồn chồn sắp ngất.
+  • **Biểu hiện KHÔNG ĐIỂN HÌNH ở người cao tuổi và người đái tháo đường:** Có thể **không đau ngực dữ dội**, mà chỉ biểu hiện bằng **khó thở đột ngột, đau tức vùng thượng vị (dễ nhầm tưởng đau dạ dày/đầy hơi), mệt lả kiệt sức hoặc lú lẫn đột ngột**.
+- **Cơn Tăng huyết áp cấp cứu & Rối loạn nhịp tim nặng:**
+  • Huyết áp tăng vọt **≥ 180/120 mmHg** kèm một trong các dấu hiệu tổn thương cơ quan đích: đau ngực, khó thở, đau đầu dữ dội, mờ mắt, yếu liệt, nói khó hoặc tiểu ít. (Lưu ý mức cảnh báo trên hệ thống theo dõi là `> 160/100 mmHg` hoặc tụt `< 90/60 mmHg`).
+  • Nhịp tim bất thường nghiêm trọng (`< 50 lần/phút` hoặc `> 120 lần/phút` lúc nghỉ) kèm hoa mắt, ngất xỉu, hồi hộp trống ngực hoặc đau ngực.
+- **Xử trí tức thì:** Ngưng mọi hoạt động, cho người bệnh ngồi tựa lưng hoặc nằm nghỉ yên tĩnh, nới rộng quần áo, gọi **115**. Nếu bệnh nhân có tiền sử bệnh mạch vành và được bác sĩ kê sẵn viên ngậm giãn mạch cấp cứu, chỉ sử dụng đúng theo chỉ định cá nhân hóa của bác sĩ khi huyết áp không bị tụt.
+
+---
+
+## 3. HỆ HÔ HẤP – SUY HÔ HẤP CẤP VÀ HÓC DỊ VẬT ĐƯỜNG THỞ
+
+- **Từ khóa & cách gọi phổ biến:** suy hô hấp cấp, tụt SpO2 dưới 92, khó thở tím tái, đợt cấp COPD nặng, hóc dị vật sặc thức ăn người già.
+- **Dấu hiệu cờ đỏ cần cấp cứu 115 ngay:**
+  • **SpO2 đo đầu ngón tay giảm dưới 92%** khi đang nghỉ ngơi (lưu ý: một số bệnh nhân COPD mạn tính có ngưỡng mục tiêu riêng do bác sĩ đặt thường ở mức 88–92%; nếu tụt thấp hơn ngưỡng mục tiêu riêng này hoặc khó thở tăng vọt vẫn phải cấp cứu ngay).
+  • Khó thở dữ dội, thở hổn hển (`> 25–30 lần/phút`), phải ngồi chồm người về phía trước để thở, co kéo hõm ức/cơ cổ, chỉ nói được từng từ ngắt quãng.
+  • **Tím tái** môi, đầu lưỡi, đầu ngón tay ngón chân; kèm lú lẫn hoặc ngủ gà (dấu hiệu thiếu oxy hoặc ứ CO2 não).
+- **Hóc dị vật đường thở (sặc thức ăn, thuốc viên ở người cao tuổi):** Người bệnh đột ngột ôm cổ, không nói được, không ho ra tiếng, mặt tím tái → Gọi 115 ngay đồng thời thực hiện ngay nghiệm pháp **Heimlich** (ép bụng đẩy cơ hoành từ phía sau) nếu còn tỉnh, hoặc ép tim thổi ngạt nếu bất tỉnh.
+
+---
+
+## 4. NỘI TIẾT – HẠ ĐƯỜNG HUYẾT NẶNG VÀ TĂNG ĐƯỜNG HUYẾT CẤP CỨU (THEO ADA)
+
+- **Từ khóa & cách gọi phổ biến:** hạ đường huyết nặng dưới 54, tụt đường huyết dưới 70, quy tắc 15-15, hôn mê hạ đường huyết, nhiễm toan ceton DKA, tăng áp lực thẩm thấu HHS.
+- **Hạ đường huyết (nguy hiểm tức thì hơn tăng đường huyết):**
+  • **Ngưỡng cảnh báo:** Đường huyết `< 70 mg/dL` (`< 3,9 mmol/L`); **hạ đường huyết nặng mức độ 2** khi `< 54 mg/dL` (`< 3,0 mmol/L`) hoặc người bệnh không tự xử trí được.
+  • **Dấu hiệu:** Run rẩy tay chân, vã mồ hôi lạnh, tim đập nhanh, đói cồn cào, hoa mắt; tiến triển nhanh sang nói nhảm, hành vi bất thường, co giật và hôn mê.
+  • **Xử trí đúng theo ADA:**
+    – **Nếu người bệnh còn TỈNH TÁO và nuốt an toàn:** Áp dụng **quy tắc 15–15** — cho uống/ăn ngay khoảng **15g đường hấp thu nhanh** (khoảng 1/2 ly nước ngọt có đường / nước hoa quả, hoặc 3–4 viên đường glucose, hoặc 1 thìa canh mật ong/đường pha nước ấm; **tránh** sô-cô-la hay sữa nhiều béo vì hấp thu chậm), sau **15 phút** đo lại đường huyết; nếu vẫn `< 70 mg/dL` lặp lại thêm 1 lần nữa rồi cho ăn nhẹ bữa tinh bột.
+    – **Nếu người bệnh LƠ MƠ, CO GIẬT hoặc HÔN MÊ:** **Tuyệt đối KHÔNG đổ nước đường, sữa hay thức ăn vào miệng** (nguy cơ ngạt thở do sặc phổi); đặt người bệnh nằm nghiêng an toàn và gọi ngay **115**.
+- **Tăng đường huyết cấp cứu (DKA / HHS):** Đường huyết tăng rất cao (`> 250–300 mg/dL`, thậm chí máy đo báo `HI`) kèm khát dữ dội, tiểu nhiều liên tục, da khô mất nước nặng, buồn nôn/nôn ói, đau bụng, thở nhanh sâu, hơi thở có mùi trái cây chín hoặc lơ mơ tri giác → Đưa đi cấp cứu ngay.
+
+---
+
+## 5. NHIỄM KHUẨN HUYẾT, XUẤT HUYẾT TIÊU HÓA, CHẤN THƯƠNG VÀ THỜI TIẾT KHẮC NGHIỆT
+
+- **Từ khóa & cách gọi phổ biến:** nhiễm khuẩn huyết sepsis, xuất huyết tiêu hóa phân đen nôn ra máu, té ngã đập đầu uống thuốc chống đông, gãy cổ xương đùi, sốc nhiệt say nắng, phản vệ.
+- **Nhiễm khuẩn huyết (Sepsis) & Sảng cấp:** Sốt cao `> 39°C` hoặc hạ thân nhiệt `< 36°C`, mạch nhanh `> 100–120 lần/phút`, thở nhanh, tụt huyết áp (`< 90/60 mmHg`), da nổi vân tím lạnh, tiểu rất ít hoặc đột ngột lú lẫn mê sảng → Gọi 115 ngay.
+- **Xuất huyết tiêu hóa cấp:** Nôn ra máu đỏ tươi hoặc dịch nâu đen giống bã cà phê; đi ngoài phân đen sệt như hắc ín có mùi khắm đặc trưng hoặc máu đỏ tươi; kèm hoa mắt chóng mặt khi ngồi dậy → Nhịn ăn uống hoàn toàn và cấp cứu ngay.
+- **Té ngã chấn thương nặng:** Té ngã có **va đập đầu** (đặc biệt nguy hiểm nếu đang dùng thuốc chống đông/Aspirin/Clopidogrel vì dễ chảy máu nội sọ muộn), mất ý thức thoáng qua, nôn ói sau ngã, hoặc đau chói vùng khớp háng không đứng lên được, bàn chân xoay ngoài (dấu hiệu nghi gãy cổ xương đùi). Không tự ý xốc nách bế thốc người bệnh khi nghi chấn thương cột sống/cổ.
+- **Sốc nhiệt (Say nắng) & Hạ thân nhiệt nặng:**
+  • **Sốc nhiệt:** Thân nhiệt `> 40°C`, da nóng đỏ, rối loạn ý thức/nói nhảm/ngất sau phơi nắng nóng → Gọi 115, đưa vào chỗ râm mát, cởi bớt áo ngoài, chườm mát tích cực vùng cổ–nách–bẹn và quạt mát (chỉ cho uống nước nếu còn hoàn toàn tỉnh táo).
+  • **Hạ thân nhiệt nặng (`< 35°C`):** Da lạnh tái, nói líu lưỡi, cứng cơ, ngừng run rẩy, ngủ gà → Đưa vào phòng ấm, bỏ quần áo ướt, ủ chăn khô ấm, gọi 115; không chà xát mạnh hay ngâm nước nóng đột ngột.
+- **Phản vệ nặng:** Khó thở, khò khè, sưng môi/mắt, nổi mề đay toàn thân, choáng váng tụt huyết áp sau dùng thuốc, tiêm vắc-xin, ăn thực phẩm lạ hoặc bị côn trùng đốt → Gọi 115 ngay lập tức.

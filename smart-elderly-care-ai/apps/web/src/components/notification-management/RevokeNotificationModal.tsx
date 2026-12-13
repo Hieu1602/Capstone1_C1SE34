@@ -1,19 +1,33 @@
-// Hộp thoại xác nhận thu hồi thông báo hệ thống kèm cảnh báo giới hạn push notification, nhập lý do audit và tạo đính chính.
+/**
+ * TỔNG QUAN FILE: RevokeNotificationModal.tsx (web/components/notification-management)
+ * - Vai trò: Hộp thoại xác nhận thu hồi một thông báo hệ thống đã gửi (nhập lý do Audit Log, lưu ý giới hạn push notification trên màn hình khóa và nút tạo thông báo đính chính).
+ * - Nơi sử dụng: Trang Quản lý thông báo Web Admin (`NotificationManagementPage.tsx`).
+ * - Luồng dữ liệu: Nhận `notification` và `revokeReason` từ trang cha -> render qua React Portal -> gọi `onConfirm` để thu hồi hoặc `onCreateCorrection` để tạo đính chính.
+ */
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { RotateCcw } from 'lucide-react';
 import { SystemNotification } from '../../types';
 
+/** Props đầu vào cho hộp thoại thu hồi thông báo hệ thống. */
 interface RevokeNotificationModalProps {
+  /** Thông báo mục tiêu cần thu hồi (`null` nếu modal đóng). */
   notification: SystemNotification | null;
+  /** Chuỗi lý do thu hồi bắt buộc để ghi Audit Log. */
   revokeReason: string;
+  /** Callback cập nhật lý do thu hồi khi admin nhập liệu. */
   onReasonChange: (reason: string) => void;
+  /** Callback đóng hộp thoại thu hồi. */
   onClose: () => void;
+  /** Callback xác nhận thực thi thu hồi thông báo. */
   onConfirm: () => void;
+  /** Callback tùy chọn mở nhanh form soạn thông báo đính chính thay thế. */
   onCreateCorrection?: () => void;
 }
 
-// Modal thu hồi thông báo đã gửi và tùy chọn tạo thông báo đính chính
+/**
+ * Modal portal xác nhận thu hồi thông báo hệ thống kèm lý do kiểm toán và lối tắt tạo đính chính.
+ */
 export const RevokeNotificationModal: React.FC<RevokeNotificationModalProps> = ({
   notification,
   revokeReason,

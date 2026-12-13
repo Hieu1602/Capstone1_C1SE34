@@ -1,5 +1,8 @@
 """
-user.py – Pydantic Schemas cho User endpoints.
+TỔNG QUAN FILE: user.py (schemas)
+- Vai trò: Định nghĩa Pydantic DTO cho tài khoản người dùng, phân trang, khóa/tài khoản ngủ đông, cài đặt thông báo/cỡ chữ, đổi mật khẩu, token JWT/2FA và nhật ký đầu cuối.
+- Ai gọi / Nơi sử dụng: Các endpoint `auth.py`, `users.py`, `crud_user.py`, `crud_security.py`.
+- Luồng dữ liệu: Chuẩn hóa SĐT/ngôn ngữ/họ tên tiếng Việt (`validate_vietnamese_full_name`), ép độ mạnh mật khẩu (`PasswordChange`) và ánh xạ sang `UserOut`.
 """
 
 import re
@@ -18,8 +21,8 @@ BANNED_WORDS = {
 }
 
 
-# Chuẩn hóa khoảng trắng và kiểm tra họ tên tiếng Việt không chứa số.
 def validate_vietnamese_full_name(name: str) -> str:
+    """Chuẩn hóa khoảng trắng và kiểm tra họ tên tiếng Việt hợp lệ (3–60 ký tự, ít nhất 2 từ, không số/từ cấm)."""
     cleaned = re.sub(r"\s+", " ", name.strip()) if name else ""
     # Từ chối họ tên rỗng hoặc toàn khoảng trắng ngay đầu hàm kiểm tra để tránh lưu tài khoản vô danh.
     if not cleaned:
@@ -59,8 +62,8 @@ def validate_vietnamese_full_name(name: str) -> str:
     return cleaned
 
 
-# Schema Pydantic cơ sở chứa thông tin cá nhân và nghề nghiệp người dùng.
 class UserBase(BaseModel):
+    """Schema cơ sở chứa thông tin định danh, vai trò và chuyên môn bác sĩ của người dùng."""
     full_name: str
     phone: str
     role: str = "member"
@@ -69,9 +72,9 @@ class UserBase(BaseModel):
     specialty: Optional[str] = None
     workplace: Optional[str] = None
 
-    # Kiểm tra số điện thoại không rỗng hoặc gán mặc định cho người cao tuổi.
     @model_validator(mode="after")
     def validate_identifier(self):
+        """Kiểm tra SĐT không được để trống (ngoại trừ hồ sơ `elderly` được tự điền `'Chưa có SĐT'`)."""
         normalized_phone = self.phone.strip() if self.phone else ""
         # Kiểm tra số điện thoại rỗng sau chuẩn hóa để ép nhập với tài khoản thường nhưng miễn cho elderly.
         if not normalized_phone:
@@ -84,25 +87,25 @@ class UserBase(BaseModel):
         return self
 
 
-# Schema Pydantic tạo tài khoản người dùng mới kèm mật khẩu và kiểm tra họ tên.
 class UserCreate(UserBase):
+    """Schema tạo mới tài khoản kèm mật khẩu và validator kiểm tra họ tên tiếng Việt."""
     password: str
 
-    # Validator kiểm tra tính hợp lệ của họ tên khi tạo tài khoản mới.
     @field_validator("full_name")
     @classmethod
     def check_full_name(cls, v: str) -> str:
+        """Kiểm tra họ tên tiếng Việt hợp lệ khi đăng ký hoặc tạo tài khoản."""
         return validate_vietnamese_full_name(v)
 
 
-# Schema Pydantic cập nhật thông tin hồ sơ, số điện thoại và quyền người dùng.
 class UserUpdate(BaseModel):
+    """Schema cập nhật thông tin hồ sơ, SĐT, FCM token, ngôn ngữ và tùy chọn thông báo/2FA."""
     full_name: Optional[str] = None
 
-    # Validator kiểm tra họ tên tiếng Việt khi cập nhật nếu trường không rỗng.
     @field_validator("full_name")
     @classmethod
     def check_update_full_name(cls, v: Optional[str]) -> Optional[str]:
+        """Kiểm tra họ tên tiếng Việt hợp lệ khi payload cập nhật có truyền `full_name`."""
         if v is None:
             return v
         return validate_vietnamese_full_name(v)
@@ -123,10 +126,10 @@ class UserUpdate(BaseModel):
     critical_alert_enabled: Optional[bool] = None
     two_factor_enabled: Optional[bool] = None
 
-    # Chuẩn hóa các trường ngôn ngữ, số điện thoại và họ tên trước khi validate.
     @model_validator(mode="before")
     @classmethod
     def normalize_language_fields(cls, data):
+        """Đồng bộ bí danh `language` -> `preferred_language`, `phone_number` -> `phone` và cắt khoảng trắng `full_name`."""
         if isinstance(data, dict):
             if "language" in data and "preferred_language" not in data:
                 data["preferred_language"] = data["language"]
@@ -142,8 +145,8 @@ class UserUpdate(BaseModel):
         return data
 
 
-# Schema Pydantic cập nhật tùy chọn ngôn ngữ giao diện tiếng Việt hoặc tiếng Anh.
 class LanguagePreferenceUpdate(BaseModel):
+    """Schema cập nhật ngôn ngữ giao diện ưu tiên (`vi` hoặc `en`)."""
     preferred_language: Literal["vi", "en"]
 
     # Chuẩn hóa chuỗi ngôn ngữ đầu vào về chữ thường và bỏ khoảng trắng.
@@ -171,8 +174,8 @@ class NotificationPreferenceUpdate(BaseModel):
     two_factor_enabled: Optional[bool] = None
 
 
-# Schema Pydantic đổi mật khẩu yêu cầu mật khẩu cũ, mới và xác nhận.
 class PasswordChange(BaseModel):
+    """Schema đổi mật khẩu yêu cầu mật khẩu hiện tại, mật khẩu mới đạt chuẩn và xác nhận trùng khớp."""
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(
         min_length=8,
@@ -180,10 +183,10 @@ class PasswordChange(BaseModel):
     )
     confirm_new_password: str = Field(min_length=8, max_length=16)
 
-    # Kiểm tra mật khẩu mới có đủ chữ hoa, chữ thường, số và ký tự đặc biệt.
     @field_validator("new_password")
     @classmethod
     def validate_new_password_strength(cls, value: str) -> str:
+        """Kiểm tra mật khẩu mới có đủ chữ hoa, chữ thường, chữ số và ký tự đặc biệt."""
         if not (
             any(character.islower() for character in value)
             and any(character.isupper() for character in value)
@@ -195,9 +198,9 @@ class PasswordChange(BaseModel):
             )
         return value
 
-    # Kiểm tra mật khẩu mới và trường xác nhận mật khẩu phải khớp nhau.
     @model_validator(mode="after")
     def check_passwords_match(self) -> "PasswordChange":
+        """Đảm bảo `new_password` và `confirm_new_password` trùng khớp trước khi đổi mật khẩu."""
         # Chặn yêu cầu đổi mật khẩu khi mật khẩu mới và trường xác nhận nhập lại không trùng khớp.
         if self.new_password != self.confirm_new_password:
             raise ValueError("Mật khẩu mới và xác nhận mật khẩu mới không khớp.")
@@ -211,8 +214,8 @@ class DeleteAccountRequest(BaseModel):
     confirmation: Optional[str] = None
 
 
-# Schema Pydantic trả về thông tin người dùng cùng trạng thái hoạt động và khóa.
 class UserOut(UserBase):
+    """Schema trả về đầy đủ hồ sơ người dùng, trạng thái khóa, ngủ đông, quyền trong nhà và thông số thiết bị mặc định."""
     id: uuid.UUID
     is_active: bool
     status: str = "active"
@@ -259,9 +262,9 @@ class UserOut(UserBase):
     default_camera_id: Optional[str] = None
     default_camera_name: Optional[str] = None
 
-    # Gán bí danh trường ngôn ngữ bằng giá trị ngôn ngữ ưu tiên sau khi validate.
     @model_validator(mode="after")
     def set_language_alias(self) -> "UserOut":
+        """Đồng bộ thuộc tính `language` bằng `preferred_language` sau khi serialize dữ liệu đầu ra."""
         self.language = self.preferred_language
         return self
 

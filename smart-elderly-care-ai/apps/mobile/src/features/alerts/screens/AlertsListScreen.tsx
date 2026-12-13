@@ -1,8 +1,10 @@
-// ==============================================================================
-// TỆP: AlertsListScreen.tsx
-// PHÂN HỆ: Màn hình Danh sách Cảnh báo & Thông báo Sự kiện Khẩn cấp
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: AlertsListScreen.tsx (apps/mobile/src/features/alerts/screens/AlertsListScreen.tsx)
+ * - Vai trò: Màn hình Danh sách Cảnh báo & Thông báo Sự kiện Khẩn cấp trên ứng dụng di động (Tác giả gốc: Phan Nguyễn Giáng My),
+ *   hiển thị danh sách gộp giữa cảnh báo sự cố (té ngã, SpO2, nhịp tim, lời mời nhà, lịch hẹn, cập nhật đơn thuốc) và nhắc uống thuốc.
+ * - Nơi sử dụng: Tab Cảnh báo trên thanh điều hướng chính của `apps/mobile`.
+ * - Luồng dữ liệu: Đọc từ `useAlertStore`, `usePatientStore`, `useDeviceStore` -> lọc theo `filterType` -> mở modal chi tiết sự cố, toa thuốc hoặc lời mời.
+ */
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { FlatList, RefreshControl, Platform } from 'react-native';
@@ -48,7 +50,12 @@ type ListItem =
   | { itemType: 'MEDICATION'; id: string; data: DoseSlotGroup<ReminderItem> }
   | { itemType: 'INCIDENT'; id: string; data: any };
 
-// Màn hình hiển thị danh sách cảnh báo sự cố và nhắc nhở uống thuốc
+/**
+ * Màn hình Danh sách Cảnh báo & Nhắc thuốc hiển thị sự cố khẩn cấp, thay đổi đơn thuốc và cữ uống thuốc trong ngày.
+ *
+ * @param props Props điều hướng `navigation` và `route` (hỗ trợ truyền sẵn `initialFilter` / `filter`).
+ * @returns Giao diện danh sách cảnh báo kèm bộ lọc và các modal chi tiết.
+ */
 export default function AlertsListScreen({ navigation, route }: any) {
   const { isDarkMode, colors } = useTheme();
 
@@ -110,6 +117,12 @@ export default function AlertsListScreen({ navigation, route }: any) {
 
   const isFetchingRef = useRef(false);
 
+  /**
+   * Tải danh sách thông báo sự cố và lịch uống thuốc; khi khởi tạo (`isInitial = true`) sẽ tải thêm bệnh nhân, quyền và thiết bị.
+   * Có ref khóa chống gọi trùng khi màn hình vừa mount vừa nhận sự kiện focus.
+   *
+   * @param isInitial Đặt `true` trong lần tải đầu để đồng bộ thêm thông tin hộ gia đình và thiết bị.
+   */
   const loadData = useCallback(
     async (isInitial = false) => {
       if (isFetchingRef.current) return;
@@ -150,7 +163,9 @@ export default function AlertsListScreen({ navigation, route }: any) {
     return unsub;
   }, [navigation, loadData]);
 
-  // Xử lý kéo để làm mới đồng thời toàn bộ cảnh báo, lịch thuốc, bệnh nhân và thiết bị rồi tắt trạng thái tải
+  /**
+   * Xử lý thao tác kéo xuống làm mới toàn bộ cảnh báo, lịch thuốc, bệnh nhân, quyền và thiết bị.
+   */
   const handleRefresh = async () => {
     setRefreshing(true);
     // Tải đồng thời thông báo, lịch nhắc, bệnh nhân, quyền và thiết bị bằng Promise.allSettled để tránh lỗi chéo khi làm mới.
@@ -170,16 +185,17 @@ export default function AlertsListScreen({ navigation, route }: any) {
   };
 
   const medications: ReminderItem[] = isUnassignedAccount ? [] : todayReminders?.medications || [];
-  const pendingMedCount = medications.filter((m) => !m.taken).length;
   const currentUid = (
     userId || (useAuthStore.getState().user_id ? String(useAuthStore.getState().user_id) : '')
   )?.toLowerCase();
 
+  // Gom danh sách mã thiết bị thuộc quyền quản lý của các hộ gia đình hiện tại
   const myDeviceIds = useMemo(
     () => collectDeviceIds(iotDevices, patientsList),
     [iotDevices, patientsList]
   );
 
+  // Lọc bỏ các sự cố không thuộc quyền xem hoặc không gắn thiết bị hợp lệ
   const validIncidents = useMemo(
     () =>
       filterValidIncidents(incidents, {
@@ -200,11 +216,13 @@ export default function AlertsListScreen({ navigation, route }: any) {
   const unreadIncidentsCount = validIncidents.filter((item) => !item.is_acknowledged).length;
   const unreadCount = unreadIncidentsCount;
 
+  // Lọc danh sách sự cố theo tab loại cảnh báo đang chọn
   const filteredIncidents = useMemo(
     () => filterIncidentsByType(validIncidents, filterType),
     [validIncidents, filterType]
   );
 
+  // Chuyển mảng sự cố đã lọc thành item có khóa định danh ổn định cho FlatList
   const listData: ListItem[] = useMemo(() => {
     return filteredIncidents.map((inc) => ({ itemType: 'INCIDENT', id: `inc-${inc.id}`, data: inc }));
   }, [filteredIncidents]);

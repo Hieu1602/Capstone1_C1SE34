@@ -1,6 +1,11 @@
-// AlgoConfigScreen.tsx
-// Màn hình Căn Chỉnh Tham Số Thuật Toán ("Chơi Algo" - Screenshot 2)
-// Cho phép thiết lập các ngưỡng kích hoạt cảnh báo theo yêu cầu Proposal
+/**
+ * TỔNG QUAN FILE: AlgoConfigScreen.tsx (apps/mobile/src/features/devices/screens/AlgoConfigScreen.tsx)
+ * - Vai trò: Màn hình Cài đặt Tham số Thuật toán & Ngưỡng Cảnh báo Y tế (Nhịp tim min/max, SpO2 min, Nhiệt độ,
+ *   Góc ngã và Thời gian bất động) đồng bộ trực tiếp với cấu hình của vòng đeo tay trên máy chủ.
+ * - Nơi sử dụng: Điều hướng từ Cài đặt hoặc Chi tiết Thiết bị trong `apps/mobile`.
+ * - Luồng dữ liệu: Lấy ngưỡng mới nhất từ `fetchThresholds(devId)` -> kiểm tra quyền & giới hạn an toàn lâm sàng
+ *   (HR thấp 40..80, HR cao 90..160, SpO2 85..98%) -> gửi API `devicesApi.updateDeviceConfig`.
+ */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -18,7 +23,12 @@ import { LocalizedAlert, LocalizedText, LocalizedTextInput } from '../../../i18n
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 
 
-// Màn hình cấu hình ngưỡng cảnh báo nhịp tim, SpO2 và tham số thuật toán.
+/**
+ * Màn hình cấu hình ngưỡng cảnh báo nhịp tim, SpO2, thời gian bất động và tham số phát hiện ngã cho từng vòng tay.
+ *
+ * @param props Props điều hướng `navigation` và `route` (có thể truyền `deviceId` mục tiêu).
+ * @returns Giao diện hiệu chuẩn tham số thuật toán và ngưỡng y tế.
+ */
 export default function AlgoConfigScreen({ navigation, route }: any) {
   const { isDarkMode } = useTheme();
   const { algoSettings, updateAlgoSettings, fetchThresholds, applyServerThresholds } = useVitalStore();
@@ -35,6 +45,7 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     fetchPatientsList();
   }, []);
 
+  // Lọc danh sách vòng đeo tay thông minh từ kho thiết bị IoT của hộ gia đình
   const watchDevices = useMemo(
     () => (iotDevices || []).filter((d) => d.type === 'watch' || d.device_type === 'SMARTBAND'),
     [iotDevices]
@@ -50,12 +61,18 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     }
   }, [watchDevices, selectedWatchId]);
 
+  // Xác định thiết bị vòng đeo tay đang được chọn để hiển thị và lưu ngưỡng AI
   const selectedWatch = useMemo(
     () => watchDevices.find((w) => String(w.id) === selectedWatchId) || watchDevices[0] || null,
     [watchDevices, selectedWatchId]
   );
 
-  // Lấy tên hiển thị của người đeo vòng tay từ wearer_name hoặc tra cứu theo elderly_id trong danh sách bệnh nhân.
+  /**
+   * Lấy tên hiển thị của người cao tuổi đang đeo vòng tay (ưu tiên `wearer_name`, sau đó tra theo `elderly_id`).
+   *
+   * @param w Object thiết bị vòng đeo tay.
+   * @returns Tên người đeo hoặc tên thiết bị mặc định.
+   */
   const getWearerLabel = (w: any) => {
     if (w?.wearer_name) return w.wearer_name;
     if (w?.elderly_id) {
@@ -101,7 +118,9 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     setImmobilitySec(algoSettings.immobilitySec.toString());
   }, [algoSettings, isEditing]);
 
-  // Kiểm tra quyền, validate các ngưỡng sinh hiệu an toàn, lưu vào store và đồng bộ cấu hình xuống server.
+  /**
+   * Kiểm tra quyền Chủ hộ/quản trị và giới hạn an toàn y tế rồi lưu cấu hình mới vào store và đồng bộ lên backend.
+   */
   const handleSave = async () => {
     // Chặn lưu thay đổi khi tài khoản thành viên chưa được chủ hộ cấp quyền cấu hình thiết bị và thuật toán AI.
     if (!canManageDevices) {

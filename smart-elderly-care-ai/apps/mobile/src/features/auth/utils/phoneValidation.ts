@@ -1,8 +1,11 @@
 /**
- * phoneValidation.ts
- * Tiện ích chuẩn hoá và kiểm tra tính hợp lệ của Số điện thoại (Việt Nam & Quốc tế)
+ * TỔNG QUAN FILE: phoneValidation.ts (apps/mobile/src/features/auth/utils)
+ * - Vai trò: Tiện ích chuẩn hóa số điện thoại về định dạng E.164 (`normalizePhone` -> `+84xxxxxxxxx`) và kiểm tra tính hợp lệ (`validatePhoneNumber`).
+ * - Ai gọi / Nơi sử dụng: `LoginScreen`, `RegisterScreen`, `ProfileEditPhoneModal`, `ProfileInfoModal` trên `apps/mobile`.
+ * - Luồng dữ liệu: Chuẩn hóa đầu số `0`/`84`/`0084`/`+84` -> trả về `PhoneValidationResult`.
  */
 
+/** Kết quả kiểm tra tính hợp lệ và số điện thoại đã chuẩn hóa E.164. */
 export interface PhoneValidationResult {
     isValid: boolean;
     formattedPhone?: string;
@@ -52,7 +55,7 @@ export function normalizePhone(rawPhone: string | null | undefined): string {
     return cleaned;
 }
 
-// Chuẩn hóa và kiểm tra tính hợp lệ của số điện thoại đầu vào
+/** Chuẩn hóa và kiểm tra tính hợp lệ của số điện thoại đầu vào theo định dạng E.164 Việt Nam/quốc tế. */
 export function validatePhoneNumber(rawPhone: string): PhoneValidationResult {
     const formatted = normalizePhone(rawPhone);
 

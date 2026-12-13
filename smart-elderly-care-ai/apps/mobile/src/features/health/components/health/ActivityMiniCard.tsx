@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: ActivityMiniCard.tsx (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Thẻ mini thứ hai trong lưới "Xu hướng sinh hiệu hôm nay", tóm tắt tỷ lệ thời gian
+ *   Đi lại / Ngồi / Nghỉ ngơi của người cao tuổi.
+ * - Ai gọi / Nơi sử dụng: `HealthTrendsCard` (`features/health/components/HealthTrendsCard.tsx`).
+ * - Cách hoạt động: Dựng thanh tiến trình xếp chồng 3 đoạn màu (xanh ngọc / xanh dương / tím),
+ *   kèm chú thích phần trăm và nhãn tóm tắt thời gian vận động; khi chưa có dữ liệu hiển thị thanh xám rỗng.
+ */
 // Thẻ tóm tắt tỷ lệ đi lại, ngồi và nghỉ ngơi bằng thanh tiến trình xếp chồng và chú thích.
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
@@ -6,6 +16,7 @@ import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import { healthTrendsStyles as styles } from './healthTrendsStyles';
 import type { TodayActivityStats } from './healthTrendsHelpers';
 
+/** Props đầu vào cho thẻ tóm tắt tỷ lệ hoạt động thể chất trong ngày. */
 interface ActivityMiniCardProps {
   isDarkMode: boolean;
   colors: any;
@@ -14,7 +25,9 @@ interface ActivityMiniCardProps {
   onPress: () => void;
 }
 
-// Thẻ nhỏ hiển thị tỷ lệ các mức độ hoạt động đi lại, ngồi, nghỉ ngơi.
+/**
+ * Thẻ nhỏ hiển thị thanh tiến trình tỷ lệ Đi lại / Ngồi / Nghỉ và điều hướng xem chi tiết vận động.
+ */
 export function ActivityMiniCard({
   isDarkMode,
   colors,
@@ -22,6 +35,7 @@ export function ActivityMiniCard({
   activityStats,
   onPress,
 }: ActivityMiniCardProps) {
+  // Chỉ render màu phần trăm thực tế khi thiết bị có dữ liệu sinh hiệu lẫn thống kê vận động hợp lệ
   const showData = Boolean(hasAnyData && activityStats?.hasData);
   const segments = [
     { key: 'walk', label: 'Đi lại', percent: activityStats?.walkPct ?? 0, color: '#10B981' },
@@ -35,6 +49,7 @@ export function ActivityMiniCard({
       activeOpacity={0.8}
       onPress={onPress}
     >
+      {/* Tiêu đề thẻ + icon vận động */}
       <View style={styles.miniCardTop}>
         <Text style={[styles.miniCardTitle, isDarkMode && { color: colors.textPrimary }]}>
           Vận động &amp; Sinh hoạt
@@ -80,6 +95,7 @@ export function ActivityMiniCard({
         ))}
       </View>
 
+      {/* Dòng tóm tắt tổng thời lượng Vận động vs Nghỉ ngơi ở đáy thẻ */}
       <View style={[styles.activitySummaryCard, isDarkMode && { backgroundColor: colors.surfaceSubtle }]}>
         <Text style={[styles.activitySummaryText, isDarkMode && { color: colors.textSecondary }]}>
           {showData ? (

@@ -1,4 +1,10 @@
-// Modal bản đồ tương tác hỗ trợ định vị GPS, tìm kiếm địa điểm và dịch ngược tọa độ để chọn vị trí chính xác
+/**
+ * TỔNG QUAN FILE: MapLocationPickerModal.tsx (apps/mobile/src/features/alerts/components/MapLocationPickerModal.tsx)
+ * - Vai trò: Modal bản đồ tương tác hỗ trợ lấy tọa độ GPS hiện tại, kéo ghim chọn vị trí, tìm kiếm địa điểm
+ *   và dịch ngược tọa độ sang địa chỉ chữ (Reverse Geocoding) trên cả iOS/Android (WebView) và Web (iframe).
+ * - Nơi sử dụng: Các màn hình cần chọn địa chỉ nhà hoặc vị trí sự cố trong `apps/mobile`.
+ * - Luồng dữ liệu: Mở modal -> xin quyền GPS -> định vị / kéo ghim -> `resolveAddressFromCoords` (debounce 350ms) -> trả về `onSelectLocation(address, coords)`.
+ */
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
     View,
@@ -19,27 +25,43 @@ import { WebView } from "react-native-webview";
 const NativeWebView = WebView as unknown as React.ComponentType<any>;
 import { resolveAddressFromCoords } from "../utils/geocode";
 
+/** Props đầu vào cho modal chọn vị trí trên bản đồ MapLocationPickerModal. */
 interface MapLocationPickerModalProps {
+    /** Bật/tắt hiển thị modal chọn vị trí. */
     visible: boolean;
+    /** Tọa độ ban đầu cần đặt ghim (tùy chọn; nếu thiếu sẽ tự định vị GPS hoặc mặc định Đà Nẵng). */
     initialCoordinates?: { latitude: number; longitude: number } | null;
+    /** Địa chỉ văn bản ban đầu truyền từ form cha. */
     initialAddress?: string;
+    /** Callback đóng modal khi người dùng hủy chọn. */
     onClose: () => void;
+    /** Callback trả về địa chỉ và cặp tọa độ `{ latitude, longitude }` sau khi xác nhận. */
     onSelectLocation: (
         address: string,
         coords: { latitude: number; longitude: number },
     ) => void;
 }
 
+/** Cấu trúc một gợi ý địa điểm tìm kiếm trên thanh search bản đồ. */
 interface SearchSuggestion {
+    /** Tên địa điểm ngắn gọn. */
     name: string;
+    /** Địa chỉ mô tả chi tiết hơn. */
     description: string;
+    /** Vĩ độ. */
     lat: number;
+    /** Kinh độ. */
     lng: number;
 }
 
 const DEFAULT_COORDS = { latitude: 16.0544, longitude: 108.2022 }; // Đà Nẵng trung tâm
 
-// Modal bản đồ cho phép chọn tọa độ và địa chỉ vị trí
+/**
+ * Modal bản đồ tương tác cho phép định vị GPS, tìm kiếm địa chỉ và kéo ghim chọn tọa độ chính xác.
+ *
+ * @param props Trạng thái hiển thị, tọa độ/địa chỉ khởi tạo và các callback đóng/chọn vị trí.
+ * @returns Giao diện Modal chọn vị trí bản đồ đa nền tảng.
+ */
 export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
     visible,
     initialCoordinates,
@@ -410,6 +432,7 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
 
     var marker = L.marker([currentLat, currentLng], { draggable: true, icon: redIcon }).addTo(map);
 
+    // Gửi tọa độ ghim mới từ Leaflet WebView về React Native/iframe cha qua postMessage
     function notifyParent(lat, lng) {
       var payload = JSON.stringify({ type: 'PIN_MOVED', lat: lat, lng: lng });
       if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {

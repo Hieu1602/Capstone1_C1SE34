@@ -1,12 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-context_builder.py – Xây dựng ngữ cảnh y tế thời gian thực (Real-time Clinical Context Builder).
-Vị trí: backend/app/services/chatbot/context_builder.py
-
-Nguyên tắc:
-- 100% dữ liệu thực tế từ TimescaleDB (chỉ số sinh hiệu, pin, kết nối) và PostgreSQL (hồ sơ bệnh án, cảnh báo, bác sĩ, lịch hẹn).
-- Zero Fake Data: Nếu thiết bị đo chưa kết nối hoặc chưa bật, thông báo rõ ràng "Chưa kết nối",
-  tuyệt đối không bịa đặt số liệu nhịp tim, SpO2, thân nhiệt.
+TỔNG QUAN FILE: context_builder.py (services/chatbot)
+- Vai trò: Thu thập ngữ cảnh y tế thời gian thực của người cao tuổi từ TimescaleDB/PostgreSQL và định dạng thành đoạn văn bản sạch cho chatbot/LLM.
+- Ai gọi / Nơi sử dụng: ChatbotRAGService (`rag_service.py`) gọi trước khi dựng prompt hoặc sinh câu trả lời Pure RAG.
+- Luồng dữ liệu: Nhận `db` & `user_id` -> truy vấn sinh hiệu mới nhất, 5 sự cố gần nhất, hồ sơ bệnh nhân, bác sĩ và lịch khám (có cache 60s) -> cung cấp các hàm format văn bản song ngữ Việt/Anh (`Zero Fake Data`).
 """
 from __future__ import annotations
 
@@ -34,14 +31,18 @@ _STATIC_CARE_CACHE: Dict[str, Dict[str, Any]] = {}
 
 
 class ChatbotContextBuilder:
-    """Truy vấn và đóng gói toàn bộ ngữ cảnh lâm sàng của người cao tuổi từ cơ sở dữ liệu."""
+    """Lớp truy vấn và đóng gói ngữ cảnh lâm sàng thực tế của người cao tuổi từ cơ sở dữ liệu."""
 
     async def get_realtime_context(
         self, db: Optional[AsyncSession] = None, user_id: Optional[UUID] = None
     ) -> Dict[str, Any]:
-        """
-        Truy vấn dữ liệu sinh hiệu thực tế, 5 cảnh báo gần nhất, hồ sơ bệnh nhân,
-        bác sĩ phụ trách và lịch khám bệnh sắp tới.
+        """Truy vấn sinh hiệu thực tế, 5 sự cố gần nhất, hồ sơ bệnh nhân, bác sĩ và lịch khám sắp tới.
+
+        Tham số:
+            db: Phiên kết nối AsyncSession tới PostgreSQL/TimescaleDB.
+            user_id: UUID người dùng đang hỏi chatbot (tùy chọn).
+        Trả về:
+            Dict chứa `vitals`, `incidents`, `patient`/`patients`, `doctor` và `appointment`.
         """
         context: Dict[str, Any] = {
             "vitals": None,
@@ -229,7 +230,14 @@ class ChatbotContextBuilder:
     def format_vitals_summary(
         self, vitals: Optional[Dict[str, Any]], language: str = "vi"
     ) -> str:
-        """Định dạng báo cáo sinh hiệu thực tế trung thực."""
+        """Định dạng các chỉ số sinh hiệu thực tế (hoặc trạng thái chưa kết nối) thành văn bản tóm tắt.
+
+        Tham số:
+            vitals: Dict sinh hiệu từ DB (hoặc `None` nếu chưa kết nối).
+            language: Ngôn ngữ hiển thị (`"vi"` hoặc `"en"`).
+        Trả về:
+            Chuỗi mô tả nhịp tim, SpO2, thân nhiệt, té ngã và pin vòng đeo tay.
+        """
         if not vitals or vitals.get("heart_rate") is None:
             if language == "en":
                 return (
@@ -285,7 +293,14 @@ class ChatbotContextBuilder:
     def format_patient_summary(
         self, patient: Dict[str, Any], language: str = "vi"
     ) -> str:
-        """Định dạng thông tin hồ sơ người cao tuổi."""
+        """Định dạng thông tin hồ sơ hành chính và bệnh sử nền của người cao tuổi.
+
+        Tham số:
+            patient: Dict thông tin bệnh nhân (`full_name`, `birth_year`, `gender`, `medical_history`...).
+            language: Ngôn ngữ hiển thị (`"vi"` hoặc `"en"`).
+        Trả về:
+            Chuỗi tóm tắt hồ sơ hoặc thông báo chưa có hồ sơ trong hệ thống.
+        """
         if not patient or not patient.get("full_name"):
             if language == "en":
                 return "No elderly profile registered in the system."
@@ -316,7 +331,14 @@ class ChatbotContextBuilder:
     def format_care_context_summary(
         self, context: Dict[str, Any], language: str = "vi"
     ) -> str:
-        """Định dạng thông tin bác sĩ phụ trách và lịch khám sắp tới (Healthcare Chatbot pattern)."""
+        """Định dạng thông tin bác sĩ phụ trách và lịch khám sắp tới (ẩn số điện thoại cá nhân).
+
+        Tham số:
+            context: Dict ngữ cảnh tổng hợp có khóa `doctor` và `appointment`.
+            language: Ngôn ngữ hiển thị (`"vi"` hoặc `"en"`).
+        Trả về:
+            Chuỗi mô tả bác sĩ phụ trách và lịch hẹn khám gần nhất.
+        """
         is_en = language == "en"
         doctor = context.get("doctor")
         appointment = context.get("appointment")

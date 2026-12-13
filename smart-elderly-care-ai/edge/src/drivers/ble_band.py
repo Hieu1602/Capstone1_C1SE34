@@ -1,9 +1,8 @@
 """
-ble_band.py
-Kết nối BLE Smart Band để đọc Heart Rate và SpO2.
-
-Sử dụng thư viện Bleak (Bluetooth Low Energy async client).
-Hỗ trợ GATT Heart Rate Service (UUID: 0x180D).
+TỔNG QUAN FILE: ble_band.py (edge/src/drivers)
+- Vai trò: Driver Bluetooth Low Energy bất đồng bộ (`BLEBandDriver`) kết nối vòng đeo tay thông minh (GATT Heart Rate Service `0x180D`) để đọc nhịp tim, SpO2 và mức pin.
+- Ai gọi / Nơi sử dụng: `EdgeApp` (`app.py`) trong vòng lặp `_ble_loop`.
+- Luồng dữ liệu: Quét/kết nối thiết bị BLE theo MAC hoặc tên qua `bleak` -> giải mã gói tin thông báo GATT và cập nhật `VitalReading`.
 """
 
 import asyncio
@@ -52,8 +51,8 @@ class BLEBandDriver:
     BATTERY_SERVICE_UUID    = "0000180f-0000-1000-8000-00805f9b34fb"
     BATTERY_LEVEL_UUID      = "00002a19-0000-1000-8000-00805f9b34fb"
 
-    # Khởi tạo driver vòng đeo BLE với MAC, UUID dịch vụ và chu kỳ kết nối lại.
     def __init__(self, config: dict):
+        """Khởi tạo cấu hình địa chỉ MAC, tên thiết bị BLE, mã xác thực Huami và chu kỳ kết nối lại."""
         self.device_mac: str = config.get("device_mac", "")
         self.device_name: str = config.get("device_name", "")
         self.auth_key: str = config.get("auth_key", "")

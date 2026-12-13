@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HouseInviteFlowModal.tsx (apps/mobile/src/features/house/components/house)
+ * ============================================================================
+ * - Vai trò: Modal toàn màn hình điều hướng 3 phương thức mời người thân vào căn nhà:
+ *   1. Qua tài khoản / SĐT (`onOpenAccountInvite`) -> mở `HouseAccountInviteModal`.
+ *   2. Qua menu chia sẻ hệ thống (`onShareInvite`).
+ *   3. Sao chép liên kết mời (`onCopyLink`) kèm huy hiệu "Đã chép" và toast nổi.
+ * - Ai gọi / Nơi sử dụng: `HouseDetailScreen`.
+ */
 // Modal toàn màn hình điều hướng người dùng chọn cách mời thành viên qua tài khoản, chia sẻ hoặc sao chép link.
 import React from 'react';
 import {
@@ -11,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+/** Props truyền tên nhà, 3 callback phương thức mời thành viên và thông báo khi sao chép xong link. */
 interface HouseInviteFlowModalProps {
   visible: boolean;
   step?: 1 | 2;
@@ -27,7 +38,9 @@ interface HouseInviteFlowModalProps {
   copySuccessToast?: string | null;
 }
 
-// Modal toàn màn hình điều hướng luồng mời thành viên qua tài khoản hoặc liên kết.
+/**
+ * Modal toàn màn hình cho phép chọn phương thức mời thành viên vào căn nhà đang chọn.
+ */
 export const HouseInviteFlowModal: React.FC<HouseInviteFlowModalProps> = ({
   visible,
   houseName,

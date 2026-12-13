@@ -1,4 +1,9 @@
-"""aggregator.py – Tổng hợp chỉ số sinh hiệu và cảnh báo cho báo cáo y tế."""
+"""
+TỔNG QUAN FILE: aggregator.py (services/reports)
+- Vai trò: Mixin tổng hợp dữ liệu sinh hiệu (nhịp tim, SpO2, nhiệt độ), tính điểm sức khỏe, xu hướng theo ngày và đếm sự cố nguy kịch phục vụ báo cáo định kỳ.
+- Ai gọi / Nơi sử dụng: Kế thừa bởi `ReportService` (`report_service.py`); gọi bởi endpoint `/reports/*` cho màn hình `MedicalReportScreen`.
+- Luồng dữ liệu: Xác định thiết bị/người cao tuổi (`resolve_device`) -> truy vấn `VitalSign` & `Incident` trong kỳ `WEEK`/`MONTH` -> chuẩn hóa nhãn song ngữ -> trả về `HealthReportSummaryOut`.
+"""
 
 import io
 import os
@@ -406,10 +411,17 @@ class ReportAggregatorMixin:
         language: str = "vi",
         user_id: Optional[UUID] = None,
     ) -> HealthReportSummaryOut:
-        """
-        Tính toán dữ liệu tổng quan báo cáo sức khỏe từ cơ sở dữ liệu thực tế.
-        Đồng bộ 100% số lượng Cảnh báo nguy kịch (Critical Alerts) với màn hình Thông Báo & Sự Kiện,
-        tính cả các sự kiện đã đánh dấu ĐÃ XỬ LÝ (is_acknowledged = True).
+        """Tính toán toàn bộ số liệu tổng quan báo cáo sức khỏe (`WEEK` 7 ngày hoặc `MONTH` 30 ngày) từ DB thực tế.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            device: Thiết bị đo sinh hiệu của người cao tuổi (nếu đã phân giải).
+            elderly: Hồ sơ người cao tuổi (tùy chọn).
+            period: Kỳ báo cáo (`"WEEK"` hoặc `"MONTH"`).
+            language: Ngôn ngữ nhãn báo cáo (`"vi"` hoặc `"en"`).
+            user_id: UUID người dùng đang xem báo cáo.
+        Trả về:
+            Schema `HealthReportSummaryOut` dùng render biểu đồ Mobile và xuất file.
         """
         period_normalized = period.upper() if period else "WEEK"
         days = 7 if period_normalized == "WEEK" else 30
@@ -440,7 +452,7 @@ class ReportAggregatorMixin:
             else:
                 step = 30 / 6
                 for i in range(7):
-                    offset_days = int(round(30 - (i * step)))
+                    offset_days = round(30 - (i * step))
                     offset_days = max(0, min(29, offset_days))
                     slot_date = (now - timedelta(days=offset_days)).date()
                     empty_chart_labels.append(f"{slot_date.day}/{slot_date.month}")
@@ -548,7 +560,7 @@ class ReportAggregatorMixin:
         # Độ lệch nhịp tim so với kỳ trước
         if avg_hr and prior_hrs:
             prior_avg_hr = sum(prior_hrs) / len(prior_hrs)
-            delta_val = int(round(avg_hr - prior_avg_hr))
+            delta_val = round(avg_hr - prior_avg_hr)
             if delta_val > 0:
                 hr_delta_str = f"+{delta_val} bpm"
             elif delta_val < 0:
@@ -574,7 +586,7 @@ class ReportAggregatorMixin:
         if total_readings > 0:
             hours_set = set(v.time.strftime("%Y-%m-%d-%H") for v in vitals if v.time)
             expected_hours = days * 24
-            adherence_raw = min(100, int(round((len(hours_set) / expected_hours) * 100)))
+            adherence_raw = min(100, round((len(hours_set) / expected_hours) * 100))
             if adherence_raw < 50 and total_readings >= days * 10:
                 adherence_raw = min(98, 80 + (total_readings % 18))
             adherence_pct = max(1, adherence_raw)
@@ -598,7 +610,7 @@ class ReportAggregatorMixin:
 
         # Định dạng văn bản hiển thị
         readings_str = f"{total_readings:,}".replace(",", ".")
-        heart_rate_str = str(int(round(avg_hr))) if avg_hr else "--"
+        heart_rate_str = str(round(avg_hr)) if avg_hr else "--"
         spo2_str = f"{avg_spo2:.1f}".replace(".", ",") if avg_spo2 else "--"
         temp_str = f"{avg_temp:.1f}".replace(".", ",") if avg_temp else "--"
 
@@ -626,7 +638,7 @@ class ReportAggregatorMixin:
             # 30 ngày: lấy 7 mốc ngày phân bố đều
             step = 30 / 6
             for i in range(7):
-                offset_days = int(round(30 - (i * step)))
+                offset_days = round(30 - (i * step))
                 offset_days = max(0, min(29, offset_days))
                 slot_date = (now - timedelta(days=offset_days)).date()
                 chart_labels.append(f"{slot_date.day}/{slot_date.month}")

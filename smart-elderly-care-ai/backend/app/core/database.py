@@ -1,7 +1,8 @@
 """
-database.py
-Kết nối PostgreSQL (async SQLAlchemy) và Redis.
-Hỗ trợ TimescaleDB hypertable cho vital_signs.
+TỔNG QUAN FILE: database.py (core)
+- Vai trò: Thiết lập kết nối bất đồng bộ tới PostgreSQL/TimescaleDB (SQLAlchemy AsyncEngine & `AsyncSessionFactory`) và Redis client.
+- Ai gọi / Nơi sử dụng: Các endpoint REST inject `db: AsyncSession = Depends(get_db)` hoặc `get_redis()`; `app/main.py` gọi `init_db()` / `close_db()` khi khởi động và tắt server.
+- Luồng dữ liệu: Chuẩn hóa `DATABASE_URL` sang `postgresql+asyncpg` (có SSL cho AWS RDS) -> tạo pool kết nối -> cung cấp session tự commit/rollback theo vòng đời request.
 """
 
 import os
@@ -22,6 +23,13 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 def _async_database_url(database_url: str):
+    """Chuẩn hóa URL PostgreSQL sang driver `postgresql+asyncpg` và tự bật SSL khi kết nối AWS RDS.
+
+    Tham số:
+        database_url: Chuỗi kết nối CSDL gốc từ biến môi trường.
+    Trả về:
+        Đối tượng SQLAlchemy URL đã cấu hình driver bất đồng bộ và tham số `ssl`.
+    """
     url = make_url(database_url)
     if url.drivername in {"postgres", "postgresql"}:
         url = url.set(drivername="postgresql+asyncpg")
@@ -80,12 +88,12 @@ AsyncSessionLocal = AsyncSessionFactory
 
 
 class Base(DeclarativeBase):
-    """Base class cho tất cả SQLAlchemy ORM models."""
+    """Lớp cơ sở (DeclarativeBase) để toàn bộ SQLAlchemy ORM models kế thừa."""
     pass
 
 
 async def init_db() -> None:
-    """Tạo tất cả tables nếu chưa tồn tại (dev only, prod dùng Alembic)."""
+    """Khởi tạo bảng CSDL, bổ sung cột schema mới an toàn (idempotent) và nạp dữ liệu mẫu ban đầu khi khởi động."""
     from sqlalchemy import text
     # Khởi tạo bảng cơ sở dữ liệu và nâng cấp schema lúc khởi động, bắt lỗi DB để ghi log cảnh báo
     try:
@@ -381,13 +389,13 @@ async def init_db() -> None:
 
 
 async def close_db() -> None:
-    """Đóng connection pool."""
+    """Giải phóng toàn bộ kết nối trong pool SQLAlchemy khi shutdown server."""
     await engine.dispose()
     logger.info("[DB] Database connections closed.")
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI dependency – yield AsyncSession."""
+    """FastAPI dependency cung cấp `AsyncSession` theo từng request: tự động commit nếu thành công hoặc rollback khi có lỗi."""
     async with AsyncSessionFactory() as session:
         # Quản lý vòng đời AsyncSession cho dependency get_db, tự động commit cuối request và rollback khi có lỗi
         try:
@@ -416,7 +424,7 @@ _redis_client: Redis | None = None
 
 
 async def get_redis() -> Redis:
-    """FastAPI dependency – trả về Redis client (singleton)."""
+    """FastAPI dependency trả về Redis async client dạng singleton dùng chung."""
     global _redis_client
     if _redis_client is None:
         _redis_client = await from_url(

@@ -1,10 +1,9 @@
-// ==============================================================================
-// WelcomeScreen.tsx – Màn hình Đầu tiên (Chào mừng / Landing Screen)
-// ------------------------------------------------------------------------------
-// Hệ thống Smart Elderly Care AI (C1SE.34)
-// - Phần trên: Photo collage phong cách Pinterest chất lượng cao
-// - Phần dưới: Logo thương hiệu, slogan, nút "Đăng ký" và "Đăng nhập"
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: WelcomeScreen.tsx (apps/mobile/src/features/auth/screens)
+ * - Vai trò: Màn hình Chào mừng đầu tiên hiển thị bộ ảnh ghép gia đình, logo thương hiệu, checkbox đồng ý Điều khoản/Chính sách và nút Đăng ký / Đăng nhập.
+ * - Ai gọi / Nơi sử dụng: Màn hình khởi đầu của luồng Auth trong `apps/mobile`.
+ * - Luồng dữ liệu: Kiểm tra `isAgreed` trước khi điều hướng tới `Register` hoặc `Login`; mở `LegalTermsModal` khi xem điều khoản chi tiết.
+ */
 
 import React, { useState } from 'react';
 import {

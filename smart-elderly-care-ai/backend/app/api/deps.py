@@ -1,5 +1,10 @@
 """
-deps.py – Shared FastAPI dependencies (authentication, authorization, db).
+TỔNG QUAN FILE: deps.py (backend/app/api/deps.py)
+- Vai trò: Chứa các FastAPI Dependency dùng chung để xác thực JWT Bearer token, kiểm tra trạng thái tài khoản
+  (đang khóa tự động, bị admin khóa, thu hồi phiên qua `token_version`) và kiểm tra quyền Quản trị viên.
+- Ai gọi: Hầu hết mọi endpoint cần bảo vệ trong `backend/app/api/rest/endpoints/` thông qua `Depends(...)`.
+- Luồng xử lý chính: Lấy Bearer token -> giải mã JWT -> tải `User` từ DB -> kiểm tra `token_version` & `status`
+  -> tự động mở khóa nếu hết hạn khóa tự động -> trả về đối tượng `User` hoặc ném HTTP 401/403.
 """
 
 from uuid import UUID
@@ -22,7 +27,14 @@ async def get_current_user(
     token: str = Depends(oauth2_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """Xác thực JWT bearer token và trả về User entity."""
+    """
+    Xác thực JWT Access Token bắt buộc và trả về entity `User` đang đăng nhập.
+
+    - request: FastAPI `Request` hiện tại (dùng để gắn ngôn ngữ ưa thích nếu thiếu header `Accept-Language`).
+    - token: Chuỗi JWT Bearer trích từ header `Authorization`.
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: Đối tượng `User` hợp lệ và đang hoạt động; ném HTTP 401 nếu token lỗi/thu hồi hoặc HTTP 403 nếu tài khoản bị khóa.
+    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Không thể xác thực thông tin đăng nhập.",
@@ -99,7 +111,14 @@ async def get_current_user_optional(
     token: str | None = Depends(oauth2_scheme_optional),
     db: AsyncSession = Depends(get_db),
 ) -> User | None:
-    """Trả về User nếu có Bearer token hợp lệ hoặc query param token, ngược lại trả về None (không chặn request)."""
+    """
+    Xác thực JWT tùy chọn (hỗ trợ đọc token từ header hoặc query param `token`) cho endpoint công khai/bán công khai.
+
+    - request: FastAPI `Request` hiện tại.
+    - token: Chuỗi JWT Bearer nếu có (hoặc `None`).
+    - db: Phiên làm việc cơ sở dữ liệu.
+    Trả về: `User` nếu token hợp lệ, hoặc `None` nếu không có token / token không hợp lệ (không chặn request).
+    """
     # Tìm bổ sung token trong query param khi header Authorization vắng mặt ở luồng xác thực tùy chọn.
     if not token:
         token = request.query_params.get("token")
@@ -116,7 +135,12 @@ async def get_current_user_optional(
 async def get_current_admin(
     current_user: User = Depends(get_current_user),
 ) -> User:
-    """Chỉ cho phép Quản trị viên (role == 'admin') truy cập."""
+    """
+    Ràng buộc phân quyền chỉ cho phép Quản trị viên (`role == 'admin'`) gọi endpoint.
+
+    - current_user: Người dùng đã được xác thực qua `get_current_user`.
+    Trả về: Chính `current_user` nếu là Admin; ném HTTP 403 nếu không đủ quyền.
+    """
     # Chặn bằng 403 Forbidden nếu tài khoản không mang vai trò admin để bảo vệ endpoint quản trị.
     if (getattr(current_user, "role", "") or "").lower() != "admin":
         raise HTTPException(

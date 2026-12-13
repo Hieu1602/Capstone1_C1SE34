@@ -1,9 +1,9 @@
-// ==============================================================================
-// useProfileManager.ts – Custom hook quản lý trạng thái & nghiệp vụ Hồ sơ cá nhân
-// ------------------------------------------------------------------------------
-// Tập trung toàn bộ state modal, đồng bộ hồ sơ từ API, cập nhật tên/SĐT/mật khẩu,
-// tải ảnh đại diện (Camera/Thư viện), cỡ chữ, tùy chọn thông báo và gọi khẩn cấp.
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: useProfileManager.ts (apps/mobile/src/features/auth/hooks)
+ * - Vai trò: Custom hook tổng hợp toàn bộ state & nghiệp vụ Hồ sơ cá nhân và Cài đặt (tải/lưu hồ sơ, ảnh đại diện, đổi mật khẩu, cỡ chữ, thông báo, đăng xuất, gọi 115/CSKH).
+ * - Ai gọi / Nơi sử dụng: `ProfileScreen.tsx` và `SettingsScreen.tsx` trong `apps/mobile`.
+ * - Luồng dữ liệu: Đồng bộ giữa `useAuthStore`, `useVitalStore`, `useTheme` và REST API `usersApi` / `emergency`.
+ */
 
 import { useState, useEffect, useCallback } from 'react';
 import { Platform } from 'react-native';

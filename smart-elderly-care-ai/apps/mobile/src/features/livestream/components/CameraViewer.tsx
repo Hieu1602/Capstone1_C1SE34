@@ -1,4 +1,25 @@
-/** Khung live có lưới tối đa bốn camera, thanh tùy chọn và chế độ xem ngang toàn màn hình. */
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: CameraViewer.tsx (apps/mobile/src/features/livestream/components/)
+ * ============================================================================
+ * - Vai trò: Khung phát video trực tiếp (Live View) của camera, hỗ trợ xem đơn 1 luồng
+ *   hoặc lưới 2x2 tối đa 4 camera, chọn chất lượng, đổi chế độ ngày/đêm, hiển thị FPS/REC,
+ *   điều chỉnh âm lượng loa, xoay PTZ và mở chế độ xem ngang toàn màn hình.
+ * - Ai gọi / Nơi sử dụng:
+ *   + Được `CameraDetailScreen.tsx` render ở nửa trên màn hình chi tiết camera.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Nhận `connection` (trạng thái/URL luồng chính), `intercom` (âm thanh/đàm thoại),
+ *     `quality`, `onQuality`, `onSelectCamera`, `selectedCameraId` và `showVolumeControl`.
+ *   + Kết nối thêm `useCameraFullscreen` (khóa xoay ngang/fullscreen) và `useCameraVideoMode`
+ *     (đồng bộ chế độ ngày/đêm của camera đang chọn).
+ *   + Ô camera đang chọn (`activeId`, viền cam khi bật lưới) dùng `connection` chính để gắn
+ *     audio/PTZ/ghi hình/chụp ảnh; tối đa 3 ô phụ dùng `AdditionalFeed` mở kết nối riêng chỉ
+ *     để phát video.
+ *   + Thanh công cụ trên khung xem trước tự mờ ẩn sau 4 giây không chạm và hiện lại khi chạm.
+ *   + Khi bật toàn màn hình, chuyển toàn bộ `feeds`, cụm nút hành động và bảng chọn vào `Modal`
+ *     chứa `CameraLandscapeView`.
+ * ============================================================================
+ */
 import React, { useEffect, useRef, useState } from "react";
 import {
     Animated,
@@ -29,18 +50,32 @@ import CameraLandscapeView from "./CameraLandscapeView";
 import CameraControlIcon from "./CameraControlIcon";
 import CameraVolumeSlider from "./CameraVolumeSlider";
 
+/** Kiểu dữ liệu trả về từ hook `useCameraConnection`. */
 type Connection = ReturnType<typeof useCameraConnection>;
+
+/** Props đầu vào cho khung xem video trực tiếp `CameraViewer`. */
 interface Props {
+    /** Phiên kết nối chính của camera đang được chọn điều khiển. */
     connection: Connection;
+    /** Phiên âm thanh & đàm thoại 2 chiều gắn với camera đang chọn. */
     intercom: ReturnType<typeof useCameraIntercom>;
+    /** Chất lượng luồng video hiện tại (`"1080p" | "720p" | "auto"`). */
     quality: VideoQuality;
+    /** Callback cập nhật khi người dùng đổi chất lượng video. */
     onQuality: (quality: VideoQuality) => void;
+    /** Callback thông báo lên màn hình cha khi người dùng chọn một ô camera khác trong lưới. */
     onSelectCamera: (id: string) => void;
+    /** ID camera hiện đang được chọn từ màn hình cha (tùy chọn). */
     selectedCameraId?: string;
+    /** Hiển thị thanh trượt âm lượng loa đè lên đáy khung video (thay cho toolbar mặc định). */
     showVolumeControl?: boolean;
 }
 
-/** @param props Nguồn phụ chưa được chọn. @returns Luồng riêng, tự dừng khi ô bị gỡ hoặc màn hình mất focus. */
+/**
+ * Luồng video độc lập cho một ô phụ trong lưới 2x2 (chỉ phát hình, không gán điều khiển chính).
+ * @param props - ID camera phụ và chất lượng luồng cần phát.
+ * @returns Component `CameraLiveView` gắn với một phiên `useCameraConnection` riêng, tự dừng khi bị gỡ hoặc mất focus.
+ */
 function AdditionalFeed({
     id,
     quality,
@@ -53,9 +88,10 @@ function AdditionalFeed({
 }
 
 /**
- * @param props Kết nối chính, intercom và lựa chọn chất lượng từ màn hình.
- * @returns Live view với bốn thao tác trên video và thanh công cụ khi xem ngang.
- * @remarks Các ô phụ chỉ phát video; audio/PTZ/ghi hình luôn trỏ tới ô viền cam đang chọn.
+ * Khung live view chính hỗ trợ lưới 2x2 tối đa bốn camera, bốn thao tác nhanh và thanh công cụ xem ngang.
+ * @param props - Kết nối chính, intercom, chất lượng video và các callback điều hướng/chọn camera.
+ * @returns Khung xem trước 16:9 ở chế độ dọc, Modal toàn màn hình ngang khi mở rộng, và các bảng tùy chọn.
+ * @remarks Các ô phụ chỉ phát video; audio/PTZ/ghi hình/chụp ảnh luôn trỏ tới ô viền cam đang chọn (`activeId`).
  */
 export default function CameraViewer({
     connection,
@@ -66,24 +102,35 @@ export default function CameraViewer({
     selectedCameraId,
     showVolumeControl = false,
 }: Props) {
+    // Hook quản lý trạng thái toàn màn hình và khóa xoay ngang của thiết bị.
     const fullscreen = useCameraFullscreen(connection.active);
+    // Hook đồng bộ và chuyển đổi chế độ hình ảnh ngày/đêm/tự động của camera hiện tại.
     const videoMode = useCameraVideoMode(connection);
-    // Danh sách ID độc lập với trạng thái bố cục; thu lưới chỉ tháo các luồng phụ.
+    // Danh sách ID các ô camera trong lưới (tối đa 4); giữ độc lập để thu gọn lưới vẫn nhớ bố cục.
     const [slots, setSlots] = useState<string[]>([]);
+    // Bật/tắt chế độ xem lưới 2x2 nhiều camera.
     const [grid, setGrid] = useState(false);
+    // Bảng tùy chọn đang mở: chọn nguồn camera, chọn chất lượng hay chế độ hình ảnh.
     const [sheet, setSheet] = useState<"sources" | "quality" | "mode" | null>(
         null,
     );
+    // Danh sách nguồn camera khả dụng để thêm vào các ô trống của lưới.
     const [sources, setSources] = useState<CameraSource[]>([]);
+    // Cờ đang tải danh sách nguồn camera và chuỗi lỗi (nếu có).
     const [loading, setLoading] = useState(false);
     const [sourceError, setSourceError] = useState("");
+    // Bật/tắt bảng xoay Pan/Tilt nổi khi đang ở chế độ toàn màn hình ngang.
     const [showPan, setShowPan] = useState(false);
+    // Hệ số phóng to số trong chế độ toàn màn hình (1x hoặc 2x).
     const [zoom, setZoom] = useState(1);
-    // Hủy kết quả tải danh sách sau khi đóng bảng hoặc mất focus.
+    // Bộ đếm request giúp hủy kết quả tải danh sách nguồn cũ khi có request mới hơn.
     const sourceRequest = useRef(0);
+    // ID camera đang được chọn làm luồng chính (ưu tiên prop từ cha, fallback về status của connection).
     const activeId = selectedCameraId || connection.status?.id || connection.status?.device_id;
+    // Giữ tham chiếu intercom mới nhất để cleanup khi đóng toàn màn hình không bị stale closure.
     const intercomRef = useRef(intercom);
     intercomRef.current = intercom;
+    // State, giá trị Animated và bộ đếm thời gian phục vụ tự ẩn thanh công cụ sau 4 giây.
     const [toolbarVisible, setToolbarVisible] = useState(true);
     const toolbarOpacity = useRef(new Animated.Value(1)).current;
     const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -162,12 +209,13 @@ export default function CameraViewer({
             setShowPan(false);
         }
     }, [connection.active]);
-    // Tải danh sách nguồn camera từ backend, fallback về store nội bộ và loại bỏ request cũ
+    // Tải danh sách nguồn camera từ backend, fallback về store nội bộ và loại bỏ kết quả của request cũ.
     const loadSources = () => {
         const request = ++sourceRequest.current;
         setLoading(true);
         setSourceError("");
 
+        // Chuẩn bị danh sách camera cục bộ từ Zustand store làm phương án dự phòng khi backend trả rỗng hoặc lỗi.
         const iotDevices = useDeviceStore.getState().iotDevices || [];
         const localCameras = iotDevices.filter(
             (d) => d.type.toLowerCase() === "camera",
@@ -176,7 +224,9 @@ export default function CameraViewer({
         void cameraApi
             .sources()
             .then(({ data }) => {
+                // Bỏ qua kết quả nếu đã có lần gọi loadSources mới hơn.
                 if (sourceRequest.current !== request) return;
+                // Nếu backend trả về danh sách nguồn hợp lệ thì chuẩn hóa tên; ngược lại dùng danh sách thiết bị cục bộ.
                 if (Array.isArray(data) && data.length > 0) {
                     setSources(data.map((s) => ({ ...s, name: s.name.replace(/^Camera\s+Camera\s+/i, "Camera ") })));
                 } else {
@@ -188,6 +238,7 @@ export default function CameraViewer({
             })
             .catch(() => {
                 if (sourceRequest.current !== request) return;
+                // Khi gọi API nguồn thất bại, vẫn hiển thị các camera đang lưu trong store để người dùng chọn.
                 const fallbackSources: CameraSource[] = localCameras.map((cam) => ({
                     id: cam.id,
                     name: cam.name.replace(/^Camera\s+Camera\s+/i, "Camera "),
@@ -211,10 +262,13 @@ export default function CameraViewer({
         }
     }, [sheet]);
 
-    /** @returns Chuyển đổi lưới 2x2 và tự động phân bổ các camera vào các ô */
+    /**
+     * Bật/tắt chế độ xem lưới 2x2 và tự động điền tối đa 4 camera hợp lệ vào các ô.
+     */
     const toggleGrid = () => {
         setGrid((value) => {
             const next = !value;
+            // Khi chuyển sang chế độ lưới, gom activeId lên đầu cùng danh sách sources hợp lệ (tối đa 4 ô).
             if (next) {
                 setSlots(() => {
                     const currentId = activeId;
@@ -230,7 +284,10 @@ export default function CameraViewer({
         });
         setZoom(1);
     };
-    /** @param id ID nguồn được backend cấp quyền. @returns Không có; gắn nguồn vào ô trống tiếp theo. */
+    /**
+     * Thêm một nguồn camera vào ô lưới tiếp theo rồi bật chế độ lưới và đóng sheet chọn nguồn.
+     * @param id - ID nguồn camera hợp lệ có trong danh sách `sources`.
+     */
     const addSource = (id: string) => {
         if (!sources.some((source) => source.id === id)) return;
         setSlots((current) =>
@@ -239,16 +296,26 @@ export default function CameraViewer({
         setGrid(true);
         setSheet(null);
     };
-    /** @param id Ô camera muốn điều khiển. @returns Không có; dừng audio cũ trước khi chuyển đích thao tác. */
+    /**
+     * Chuyển quyền điều khiển chính sang một ô camera khác trong lưới.
+     * @param id - ID ô camera muốn điều khiển.
+     * @remarks Dừng phiên âm thanh/đàm thoại cũ trước khi đổi camera và đặt lại mức zoom về 1.
+     */
     const select = (id: string) => {
         intercom.stop();
         onSelectCamera(id);
         setZoom(1);
     };
 
+    // Lưu thời điểm và ID lần chạm gần nhất để nhận diện cử chỉ nhấn đúp (< 350ms).
     const lastTapRef = useRef<{ id: string; time: number }>({ id: '', time: 0 });
 
-    /** Nhấn 1 lần để chọn camera; nhấn đúp (hoặc nhấn vào ô đang chọn) để focus phóng to camera đó */
+    /**
+     * Xử lý khi chạm vào một ô trong lưới:
+     * - Nhấn 1 lần vào ô khác: chọn ô đó làm camera điều khiển chính.
+     * - Nhấn đúp (hoặc nhấn vào ô đã đang chọn): chọn ô đó và thoát chế độ lưới để xem phóng to 1 camera.
+     * @param id - ID của ô camera vừa được chạm.
+     */
     const handleTilePress = (id: string) => {
         const now = Date.now();
         const isDoubleTap =
@@ -262,7 +329,14 @@ export default function CameraViewer({
             select(id);
         }
     };
-    /** @param icon Biểu tượng. @param label Nhãn trợ năng. @param onPress Thao tác. @returns Nút trên nền video. */
+    /**
+     * Helper tạo nhanh một nút biểu tượng trên thanh công cụ phủ trên video.
+     * @param icon - Tên icon Ionicons.
+     * @param label - Nhãn trợ năng cho nút.
+     * @param onPress - Hàm thực thi khi nhấn nút.
+     * @param selected - Đánh dấu nổi bật màu cam khi tính năng đang bật.
+     * @returns Phần tử `Pressable` chứa `CameraControlIcon`.
+     */
     const tool = (
         icon: React.ComponentProps<typeof Ionicons>["name"],
         label: string,
@@ -283,6 +357,7 @@ export default function CameraViewer({
             />
         </Pressable>
     );
+    // Chuẩn hóa danh sách 4 ô (chế độ lưới) hoặc mảng 1 phần tử (chế độ xem đơn).
     const displayedSlots: (string | null)[] = grid
         ? Array.from(
               { length: 4 },
@@ -290,12 +365,14 @@ export default function CameraViewer({
                   slots[index] || (index === 0 ? activeId || null : null),
           )
         : [activeId || null];
+    // Chọn biểu tượng đại diện cho chế độ hình ảnh hiện tại (đêm / tự động / ngày).
     const modeIcon =
         videoMode.mode === "night"
             ? "moon-outline"
             : videoMode.mode === "auto"
               ? "contrast-outline"
               : "sunny-outline";
+    // Khối dựng danh sách luồng video camera ở chế độ đơn hoặc lưới 2x2.
     const feeds = (
         <View style={styles.feeds}>
             {displayedSlots.map((id, index) => (
@@ -306,6 +383,7 @@ export default function CameraViewer({
                         grid && id === activeId && styles.activeTile,
                     ]}
                 >
+                    {/* Ô activeId dùng luồng chính; ô có id khác mở luồng phụ; ô trống hiện nút + thêm camera */}
                     {id === activeId || (!id && index === 0 && !activeId) ? (
                         <CameraLiveView connection={connection} />
                     ) : id ? (
@@ -324,6 +402,7 @@ export default function CameraViewer({
                             />
                         </Pressable>
                     )}
+                    {/* Khi đang ở chế độ lưới 2x2 và ô có camera: phủ lớp chọn ô, tên camera và nút gỡ ô phụ */}
                     {grid && id && (
                         <>
                             <Pressable
@@ -342,6 +421,7 @@ export default function CameraViewer({
                                         ? connection.status?.name
                                         : `Camera ${index + 1}`) || "Camera").replace(/^Camera\s+Camera\s+/i, "Camera ")}
                             </Text>
+                            {/* Chỉ cho phép gỡ các ô camera phụ, không gỡ ô đang được chọn làm luồng chính */}
                             {id !== activeId && (
                                 <Pressable
                                     accessibilityRole="button"
@@ -368,6 +448,7 @@ export default function CameraViewer({
             ))}
         </View>
     );
+    // Ba bảng tùy chọn dùng chung (chất lượng video, chế độ ngày/đêm, thêm luồng camera vào lưới).
     const options = (
         <>
             <CameraVideoOptions
@@ -452,6 +533,7 @@ export default function CameraViewer({
             />
         </>
     );
+    // Các nút công cụ dùng chung giữa thanh toolbar xem dọc và các góc thanh xem ngang toàn màn hình.
     const qualityButton = (
         <Pressable
             accessibilityRole="button"
@@ -477,6 +559,7 @@ export default function CameraViewer({
         intercom.toggleSpeaker,
         intercom.speakerEnabled,
     );
+    // Nhóm nút thao tác nhanh bên cạnh phải trong chế độ toàn màn hình: chụp ảnh, ghi hình, PTZ, nói và gọi thoại.
     const actions = (
         <>
             {tool("camera", "Chụp ảnh", () => {
@@ -496,6 +579,7 @@ export default function CameraViewer({
                 () => setShowPan((value) => !value),
                 showPan,
             )}
+            {/* Nút micro kép: ở chế độ gọi thoại thì bấm để bật/tắt mic; ở chế độ PTT thì nhấn giữ để nói */}
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
@@ -530,7 +614,7 @@ export default function CameraViewer({
             )}
         </>
     );
-    // Dừng giữ để nói, đóng các bảng phụ, đặt lại zoom và thoát chế độ toàn màn hình
+    // Dừng giữ để nói, đóng các bảng phụ, đặt lại zoom và thoát chế độ toàn màn hình.
     const closeFullscreen = () => {
         intercom.endTalk();
         setSheet(null);
@@ -538,12 +622,13 @@ export default function CameraViewer({
         setZoom(1);
         fullscreen.close();
     };
-    // Back đóng bảng đang mở trước, sau đó mới rời toàn màn hình.
+    // Nút Back ưu tiên đóng bảng tùy chọn hoặc bàn xoay PTZ đang mở trước khi thoát toàn màn hình.
     const handleBack = () => {
         if (sheet) setSheet(null);
         else if (showPan) setShowPan(false);
         else closeFullscreen();
     };
+    // Bảng điều khiển xoay Pan/Tilt thu nhỏ nổi ở góc phải khi xem toàn màn hình ngang.
     const panPanel = showPan ? (
         <View style={styles.pan}>
             <Pressable
@@ -567,6 +652,7 @@ export default function CameraViewer({
     ) : null;
     return (
         <>
+            {/* Khung xem trước tỷ lệ 16:9 khi ở màn hình dọc (tạm ẩn nội dung khi mở Modal toàn màn hình) */}
             <View style={styles.preview}>
                 {!fullscreen.fullscreen && (
                     <View
@@ -581,6 +667,7 @@ export default function CameraViewer({
                         }}
                     >
                         {feeds}
+                        {/* Huy hiệu hiển thị chỉ số FPS thực tế của luồng video ở góc trên bên trái */}
                         {connection.active &&
                             connection.status?.connected &&
                             typeof connection.status?.fps === "number" && (
@@ -590,6 +677,7 @@ export default function CameraViewer({
                                     </Text>
                                 </View>
                             )}
+                        {/* Huy hiệu chấm đỏ nhấp nháy và bộ đếm giây khi đang quay video thủ công */}
                         {connection.isRecording && (
                             <View style={styles.recordingBadge}>
                                 <View style={styles.recordingDot} />
@@ -598,6 +686,7 @@ export default function CameraViewer({
                                 </Text>
                             </View>
                         )}
+                        {/* Thanh công cụ đáy video (lưới, chất lượng, ngày/đêm, phóng to); tự mờ ẩn và nhường chỗ cho thanh âm lượng */}
                         {!showVolumeControl && (
                             <Animated.View
                                 pointerEvents={toolbarVisible ? "auto" : "none"}
@@ -616,6 +705,7 @@ export default function CameraViewer({
                                 )}
                             </Animated.View>
                         )}
+                        {/* Thanh trượt âm lượng loa camera hiện ở đáy khung video khi được bật từ QuickActionBar */}
                         {showVolumeControl && (
                             <CameraVolumeSlider
                                 volume={intercom.speakerVolume}
@@ -625,6 +715,7 @@ export default function CameraViewer({
                     </View>
                 )}
             </View>
+            {/* Modal xem ngang toàn màn hình (CameraLandscapeView) kèm trạng thái đàm thoại và bảng PTZ/tùy chọn inline */}
             {fullscreen.fullscreen && (
                 <Modal
                     visible
@@ -684,10 +775,12 @@ export default function CameraViewer({
                     </SafeAreaView>
                 </Modal>
             )}
+            {/* Ở chế độ dọc, render các bảng tùy chọn dạng Modal riêng bên ngoài khung video */}
             {!fullscreen.fullscreen && options}
         </>
     );
 }
+// Bảng style cho khung xem trước 16:9, bố cục lưới 2x2, thanh công cụ nổi, badge FPS/REC và panel xoay PTZ.
 const styles = StyleSheet.create({
     preview: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000" },
     fullscreen: { flex: 1, backgroundColor: "#000" },

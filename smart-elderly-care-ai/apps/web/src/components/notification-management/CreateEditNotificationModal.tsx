@@ -1,4 +1,9 @@
-// Hộp thoại tạo mới hoặc chỉnh sửa thông báo hệ thống với cấu hình phân loại, đối tượng nhận, lịch gửi và thời hạn.
+/**
+ * TỔNG QUAN FILE: CreateEditNotificationModal.tsx (web/components/notification-management)
+ * - Vai trò: Hộp thoại tạo mới hoặc chỉnh sửa thông báo toàn hệ thống (tiêu đề, nội dung, loại, đối tượng nhận, lịch gửi, thời hạn và người duyệt phụ).
+ * - Nơi sử dụng: Trang Quản lý thông báo (`NotificationManagementPage.tsx`).
+ * - Luồng dữ liệu: Nhận toàn bộ state form controlled từ trang cha -> render qua React Portal (`createPortal`) -> người dùng chọn cấu hình phát hành/lên lịch/hết hạn và submit form.
+ */
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -16,33 +21,59 @@ import {
   TargetAudience,
 } from '../../types';
 
+/** Props đầu vào cho modal tạo mới hoặc chỉnh sửa thông báo toàn hệ thống. */
 interface CreateEditNotificationModalProps {
+  /** Cờ bật/tắt hiển thị modal qua portal. */
   isOpen: boolean;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Bản ghi thông báo đang chỉnh sửa (`null` nếu đang ở chế độ tạo mới). */
   editingNotification: SystemNotification | null;
+  /** Chuỗi tiêu đề thông báo. */
   formTitle: string;
+  /** Hàm cập nhật tiêu đề thông báo. */
   setFormTitle: (v: string) => void;
+  /** Nội dung chi tiết thông báo. */
   formBody: string;
+  /** Hàm cập nhật nội dung chi tiết thông báo. */
   setFormBody: (v: string) => void;
+  /** Phân loại thông báo (`info`, `emergency`, `system_maintenance`...). */
   formType: NotificationType;
+  /** Hàm cập nhật phân loại thông báo. */
   setFormType: (v: NotificationType) => void;
+  /** Nhóm đối tượng nhận thông báo (`all`, `caregivers`, `doctors`, `elderly`). */
   formAudience: TargetAudience;
+  /** Hàm cập nhật đối tượng nhận thông báo. */
   setFormAudience: (v: TargetAudience) => void;
+  /** Chế độ hành động khi lưu: lưu nháp, phát hành ngay hoặc lên lịch. */
   formActionType: 'draft' | 'publish' | 'schedule';
+  /** Hàm chuyển chế độ hành động lưu/phát hành. */
   setFormActionType: (v: 'draft' | 'publish' | 'schedule') => void;
+  /** Mốc thời gian hẹn giờ phát hành dạng chuỗi. */
   formScheduledAt: string;
+  /** Hàm cập nhật thời gian hẹn phát hành. */
   setFormScheduledAt: (v: string) => void;
+  /** Kiểu thiết lập thời hạn hết hạn (vĩnh viễn, preset nhanh hoặc tự chọn). */
   formExpiryType: 'never' | 'preset_1h' | 'preset_24h' | 'preset_3d' | 'preset_7d' | 'custom';
+  /** Callback chọn nhanh một mốc thời hạn hết hạn cài sẵn. */
   onSelectExpiryPreset: (type: 'never' | 'preset_1h' | 'preset_24h' | 'preset_3d' | 'preset_7d' | 'custom') => void;
+  /** Mốc thời gian hết hạn tùy chỉnh. */
   formExpiresAt: string;
+  /** Hàm cập nhật thời gian hết hạn. */
   setFormExpiresAt: (v: string) => void;
+  /** Tên/email người duyệt cấp 2 cho thông báo khẩn cấp (nếu cần). */
   secondaryApprover?: string;
+  /** Hàm cập nhật người duyệt cấp 2. */
   setSecondaryApprover?: (v: string) => void;
+  /** Callback gửi thử thông báo kiểm tra trước khi phát hành thật. */
   onTestSend?: () => void;
+  /** Callback submit lưu hoặc phát hành thông báo. */
   onSubmit: (e: React.FormEvent) => void;
 }
 
-// Hộp thoại tạo mới hoặc chỉnh sửa thông báo toàn hệ thống qua portal.
+/**
+ * Hộp thoại portal cho phép quản trị viên soạn mới hoặc chỉnh sửa thông báo hệ thống kèm lịch gửi và thời hạn.
+ */
 export const CreateEditNotificationModal: React.FC<CreateEditNotificationModalProps> = ({
   isOpen,
   onClose,

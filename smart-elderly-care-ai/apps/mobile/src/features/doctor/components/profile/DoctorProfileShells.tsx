@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Hai khung modal dùng chung trong khu vực Hồ sơ Bác sĩ: `DialogShell` (hộp thoại thông tin)
+ * và `FormShell` (modal bottom-sheet kèm thanh nút Hủy/Lưu).
+ */
 // Các khung hộp thoại modal dùng chung cho khu vực hồ sơ và cài đặt của bác sĩ.
 import React from 'react';
 import { View, Text, TouchableOpacity, Modal, KeyboardAvoidingView, Platform } from 'react-native';

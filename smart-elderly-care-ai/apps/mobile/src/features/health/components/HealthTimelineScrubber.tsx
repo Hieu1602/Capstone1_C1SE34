@@ -1,13 +1,10 @@
-// ==============================================================================
-// TỆP: HealthTimelineScrubber.tsx
-// PHÂN HỆ: Thanh Tua Dòng Thời Gian Tương Tác (Interactive Timeline Scrubber)
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// MÔ TẢ CHỨC NĂNG:
-//   - Cho phép người dùng kéo thanh trượt hoặc bấm chọn nhanh các mốc giờ trong ngày
-//     (Sáng 07:00, Trưa 12:00, Chiều 17:00, Tối 21:00).
-//   - Hiển thị chi tiết bản ghi sinh hiệu gần nhất với thời điểm đang chọn (Nhịp tim,
-//     SpO2, Nhiệt độ da, Âm thanh).
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: HealthTimelineScrubber.tsx (apps/mobile/src/features/health/components/HealthTimelineScrubber.tsx)
+ * - Vai trò: Thanh tua dòng thời gian tương tác (Timeline Scrubber) cho phép kéo trượt từng bước 5 phút
+ *   hoặc bấm nhanh các mốc Sáng/Trưa/Chiều/Tối để xem lại sinh hiệu tại thời điểm đó trong ngày.
+ * - Nơi sử dụng: Màn hình Chi tiết Sức khỏe (`HealthDetailScreen`) trong `apps/mobile` (Tác giả gốc: Phan Nguyễn Giáng My).
+ * - Luồng dữ liệu: Xử lý cử chỉ kéo qua `PanResponder` -> cập nhật mượt local state + debounce 1 giây trước khi đồng bộ `setScrubberMinutes`.
+ */
 
 import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
 import { View, TouchableOpacity, Platform, PanResponder } from 'react-native';
@@ -26,19 +23,36 @@ const QUICK_JUMP_PRESETS = [
 
 const FIXED_AXIS_LABELS = ['00:00', '06:00', '12:00', '18:00'] as const;
 
+/** Props đầu vào cho thanh tua dòng thời gian HealthTimelineScrubber. */
 interface HealthTimelineScrubberProps {
+  /** Mốc phút hiện tại đang chọn trong ngày (tính từ 00:00, giá trị `0..1439`). */
   scrubberMinutes: number;
+  /** Callback cập nhật mốc phút mới lên màn hình cha (sau debounce khi kéo). */
   setScrubberMinutes: (val: number) => void;
+  /** Bản ghi sinh hiệu gần nhất với mốc thời gian đang chọn do màn hình cha tính sẵn. */
   closestVital: any;
+  /** Danh sách toàn bộ bản ghi sinh hiệu trong ngày để tra cứu tức thì trên RAM khi kéo thanh trượt. */
   parsedDayVitals?: any[];
+  /** Cờ báo đang tải dữ liệu sinh hiệu từ máy chủ. */
   isLoadingVitals: boolean;
+  /** Cờ báo ngày đang chọn có dữ liệu sinh hiệu hay không. */
   hasData: boolean;
+  /** Chuỗi ngày đang xem (`YYYY-MM-DD`) dùng để giới hạn không tua tới tương lai nếu là hôm nay. */
   selectedDate: string;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors: any;
+  /** Callback thông báo trạng thái đang kéo/đã thả tay để màn hình cha khóa cuộn ScrollView khi kéo. */
   onScrubbingChange?: (isScrubbing: boolean) => void;
 }
 
+/**
+ * Thanh kéo dòng thời gian (24h) cho phép tua xem lại chỉ số nhịp tim, SpO2 và nhiệt độ tại từng thời điểm trong ngày.
+ *
+ * @param props Mốc phút hiện tại, mảng dữ liệu trong ngày và các callback đồng bộ/khóa cuộn.
+ * @returns Thẻ điều khiển thanh tua thời gian kèm card sinh hiệu tại mốc đang chọn.
+ */
 export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = React.memo(({
   scrubberMinutes,
   setScrubberMinutes,
@@ -74,6 +88,12 @@ export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = Rea
   const onScrubbingChangeRef = useRef(onScrubbingChange);
   onScrubbingChangeRef.current = onScrubbingChange;
 
+  /**
+   * Trì hoãn cập nhật mốc phút `setScrubberMinutes` nhằm tránh re-render biểu đồ liên tục khi đang kéo hoặc bấm liên tiếp.
+   *
+   * @param mins Số phút trong ngày muốn đồng bộ (`0..maxScrubMinutes`).
+   * @param delayMs Thời gian chờ debounce theo mili-giây (mặc định 1000ms).
+   */
   const commitScrubDebounced = useCallback((mins: number, delayMs = 1000) => {
     const safeMins = Number.isFinite(mins) ? Math.max(0, Math.min(mins, maxScrubMinutesRef.current)) : 0;
     if (debounceTimerRef.current) {
@@ -132,7 +152,12 @@ export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = Rea
     return best ?? closestVital;
   }, [parsedDayVitals, displayMinutes, isToday, nowMinutes, closestVital]);
 
-  // Quy đổi tọa độ ngang chạm trên thanh tua thành số phút làm tròn bội 5 và giới hạn biên.
+  /**
+   * Quy đổi tọa độ chạm ngang (`locationX`) trên thanh track thành số phút làm tròn theo bội số của 5 phút.
+   *
+   * @param rawLocX Tọa độ X theo pixel tính từ mép trái thanh track.
+   * @returns Giá trị phút hợp lệ nằm trong `[0, maxScrubMinutes]`.
+   */
   const calcMinutesFromLocationX = (rawLocX: any): number => {
     const w = trackWidthRef.current > 0 ? trackWidthRef.current : 280;
     if (typeof rawLocX !== 'number' || !Number.isFinite(rawLocX)) {
@@ -143,6 +168,7 @@ export const HealthTimelineScrubber: React.FC<HealthTimelineScrubberProps> = Rea
     return Math.max(0, Math.min(targetMins, maxScrubMinutesRef.current));
   };
 
+  // Xử lý cử chỉ kéo ngang trên thanh timeline để tua dữ liệu sinh hiệu
   const panResponder = useMemo(() => {
     // Kết thúc kéo thanh tua, hủy frame animation chờ và trì hoãn một giây trước khi đồng bộ biểu đồ.
     const finishScrub = (mins: number) => {

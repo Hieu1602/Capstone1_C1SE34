@@ -1,4 +1,9 @@
-"""queries.py – Mixin truy vấn sinh hiệu mới nhất, lịch sử, thống kê và tổng hợp ngày."""
+"""
+TỔNG QUAN FILE: queries.py (crud/vital)
+- Vai trò: Mixin truy vấn dữ liệu sinh hiệu đã lưu (mẫu mới nhất, lịch sử chuỗi thời gian theo ngày/giờ, thống kê min/max/trung bình và snapshot hiện tại theo user).
+- Ai gọi / Nơi sử dụng: Kế thừa bởi `CRUDVital` (`crud_vital.py`); gọi bởi REST `/vitals`, Mobile Dashboard và `ChatbotContextBuilder`.
+- Luồng dữ liệu: Nhận `device_id` hoặc `user_id` -> chuẩn hóa múi giờ UTC+7 (Việt Nam) -> truy vấn `VitalSign` trên TimescaleDB/PostgreSQL -> trả về bản ghi hoặc thống kê.
+"""
 
 import json
 import logging
@@ -22,7 +27,7 @@ class VitalQueriesMixin:
     async def get_latest(
         self, db: AsyncSession, device_id: Union[str, UUID]
     ) -> Optional[VitalSign]:
-        """Lấy bản ghi sinh hiệu mới nhất theo thiết bị."""
+        """Lấy bản ghi sinh hiệu mới nhất theo thời gian (`time DESC`) của một thiết bị."""
         uuid_val = await self.resolve_device_uuid(db, device_id)
         if not uuid_val:
             return None
@@ -45,7 +50,19 @@ class VitalQueriesMixin:
         start_time: Optional[datetime] = None,
         end_time: Optional[datetime] = None,
     ) -> List[VitalSign]:
-        """Lấy lịch sử chuỗi thời gian sinh hiệu của thiết bị (phân trang, lọc ngày hoặc khoảng thời gian)."""
+        """Lấy lịch sử chuỗi thời gian sinh hiệu theo cửa sổ `start_time`–`end_time`, theo ngày Việt Nam (`YYYY-MM-DD`) hoặc phân trang mặc định.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            device_id: UUID hoặc serial thiết bị (nếu bỏ trống lấy tất cả).
+            limit: Số bản ghi tối đa trả về.
+            offset: Vị trí bỏ qua khi phân trang.
+            target_date: Ngày cần xem theo giờ VN định dạng `'YYYY-MM-DD'`.
+            start_time: Mốc bắt đầu khoảng thời gian lọc.
+            end_time: Mốc kết thúc khoảng thời gian lọc.
+        Trả về:
+            Danh sách `VitalSign` sắp xếp phù hợp để vẽ biểu đồ.
+        """
         uuid_val = None
         if device_id:
             uuid_val = await self.resolve_device_uuid(db, device_id)
@@ -98,6 +115,7 @@ class VitalQueriesMixin:
         device_id: Union[str, UUID],
         hours: int = 24,
     ) -> VitalStats:
+        """Tính thống kê tổng hợp (min/max/trung bình nhịp tim, SpO2, nhiệt độ...) cho thiết bị trong `hours` giờ gần nhất."""
         """Thống kê chỉ số sinh hiệu trong N giờ gần nhất."""
         uuid_val = await self.resolve_device_uuid(db, device_id)
         if not uuid_val:

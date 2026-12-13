@@ -1,15 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-rag_service.py – Dịch vụ RAG Chatbot Y tế Thông minh (Modular RAG Orchestrator).
-Vị trí: backend/app/services/chatbot/rag_service.py
-
-Kiến trúc:
-1. Context Builder: Lấy dữ liệu sinh hiệu thực tế từ TimescaleDB, hồ sơ bệnh án, bác sĩ phụ trách và lịch khám.
-2. Medical Retriever: Trích xuất tri thức cẩm nang lão khoa chính thống (BM25 Pure Python).
-3. Medical Triage & Red Flags: Phân loại khẩn cấp (GREEN, YELLOW, RED) và cảnh báo dấu hiệu đỏ.
-4. Multi-Model LLM Client: Hỗ trợ đa mô hình (Gemini, OpenAI) với cơ chế tự động Fallback.
-5. Dual-AI Verification: AI 1 sinh phản hồi + AI 2 Medical Critic thẩm định an toàn lâm sàng.
-6. Pure RAG Local Synthesizer: Luôn phản hồi chính xác, mạch lạc ngay cả khi mất mạng / timeout / hết quota.
+TỔNG QUAN FILE: rag_service.py (services/chatbot)
+- Vai trò: Nhạc trưởng điều phối toàn bộ pipeline RAG Chatbot Y tế (lọc an toàn -> chuẩn hóa thực thể -> dựng ngữ cảnh DB -> tìm tài liệu BM25 -> gọi AI 1 + AI 2 Critic hoặc Pure RAG fallback).
+- Ai gọi / Nơi sử dụng: REST endpoint chatbot (`chatbot.py`) gọi phương thức `ask(...)` qua singleton `get_chatbot_rag_service()`.
+- Luồng dữ liệu: Câu hỏi người dùng -> kiểm tra tục tĩu/spam/ngoài phạm vi -> phân giải thực thể & bệnh nhân đang hỏi -> dựng ngữ cảnh sinh hiệu + truy xuất cẩm nang -> sinh phản hồi có phân loại khẩn cấp Triage (GREEN/YELLOW/RED).
 """
 from __future__ import annotations
 
@@ -43,10 +37,10 @@ logger = logging.getLogger(__name__)
 
 
 class ChatbotRAGService:
-    """Điều phối toàn diện luồng RAG Y tế Lão khoa."""
+    """Điều phối toàn diện quy trình tư vấn y tế RAG cho chatbot gia đình SmartCare."""
 
-    # Khởi tạo các thành phần truy xuất, dựng ngữ cảnh, LLM và phân giải thực thể.
     def __init__(self):
+        """Khởi tạo các thành phần: bộ tìm kiếm BM25, builder ngữ cảnh DB, client LLM, bộ phân giải thực thể và ngưỡng timeout."""
         self.retriever: MedicalRetriever = get_medical_retriever()
         self.context_builder: ChatbotContextBuilder = ChatbotContextBuilder()
         self.llm_client: MultiModelLLMClient = MultiModelLLMClient()
@@ -185,9 +179,16 @@ class ChatbotRAGService:
             ],
         )
 
-    # Kiểm tra tên đầy đủ hoặc thành phần tên bệnh nhân có trong câu hỏi.
     @staticmethod
     def _matches_patient_name(text_lower: str, full_name: str) -> bool:
+        """Kiểm tra tên đầy đủ hoặc tên riêng của một người cao tuổi có được nhắc trong văn bản hay không.
+
+        Tham số:
+            text_lower: Câu văn đã chuyển về chữ thường.
+            full_name: Họ tên đầy đủ của người cao tuổi trong hồ sơ.
+        Trả về:
+            `True` nếu nhận diện được tên bệnh nhân trong câu văn.
+        """
         p_name = (full_name or "").strip().lower()
         if not p_name:
             return False
@@ -587,9 +588,16 @@ class ChatbotRAGService:
         language: str = "vi",
         chat_history: Optional[List[Dict[str, str]]] = None,
     ) -> Dict[str, Any]:
-        """
-        Xử lý toàn diện câu hỏi của người dùng và trả về phản hồi y khoa tiêu chuẩn.
-        Bao gồm phân loại khẩn cấp (Triage), ràng buộc CSDL (Context Binding) và kiểm định an toàn (Red Flags).
+        """Xử lý toàn diện một câu hỏi tới chatbot và trả về phản hồi y khoa có kiểm định an toàn.
+
+        Tham số:
+            db: Phiên kết nối CSDL `AsyncSession` để lấy sinh hiệu, sự cố và hồ sơ.
+            user_id: UUID người dùng đang đăng nhập.
+            question: Nội dung câu hỏi từ người dùng.
+            language: Ngôn ngữ phản hồi (`"vi"` hoặc `"en"`).
+            chat_history: Danh sách tin nhắn hội thoại gần đây.
+        Trả về:
+            Dict kết quả gồm `answer`, `sources`, `triage_level`, `is_emergency`, `suggested_actions` và metadata.
         """
         now_str = datetime.now(timezone.utc).isoformat()
         is_en = language == "en"
@@ -936,8 +944,8 @@ class ChatbotRAGService:
 _rag_service_instance: Optional[ChatbotRAGService] = None
 
 
-# Lấy hoặc khởi tạo thể hiện singleton của dịch vụ chatbot RAG.
 def get_chatbot_rag_service() -> ChatbotRAGService:
+    """Lấy hoặc khởi tạo thể hiện singleton của `ChatbotRAGService` dùng chung toàn ứng dụng."""
     global _rag_service_instance
     if _rag_service_instance is None:
         _rag_service_instance = ChatbotRAGService()

@@ -1,5 +1,9 @@
-// src/components/clinical/PrescriptionForm.tsx
-// Form kê đơn thuốc mới (đồng bộ 100% với Mobile App)
+/**
+ * TỔNG QUAN FILE: PrescriptionForm.tsx (doctor-web/components/clinical/prescriptions)
+ * - Vai trò: Biểu mẫu kê đơn thuốc mới cho bác sĩ trên Web (chẩn đoán, dặn dò, ngày bắt đầu/kết thúc, danh sách thuốc, giờ nhắc và tùy chọn phát loa Hub).
+ * - Nơi sử dụng: Render bên trong `PrescriptionModal.tsx` trên cổng Web Bác sĩ.
+ * - Luồng dữ liệu: Khởi tạo danh sách nháp `MedicationDraft` từ helper -> bác sĩ thêm/sửa từng dòng thuốc & khung giờ uống -> gửi API tạo đơn thuốc qua `doctorApi` và gọi `onSuccess`.
+ */
 
 import React, { useState } from 'react';
 import { Plus, Trash2, X, Loader2, AlarmClock, Calendar } from 'lucide-react';
@@ -18,7 +22,10 @@ import {
   parseCustomTime,
 } from './prescriptionHelpers';
 
-// Ô chọn danh sách giá trị có sẵn kết hợp chế độ chuyển sang nhập tùy chỉnh.
+/**
+ * Ô chọn kết hợp giữa danh sách giá trị cài sẵn và chế độ nhập tay tùy chỉnh (`Khác (tự nhập)...`).
+ * @param props Gồm `value`, danh sách `options`, callback `onChange`, `placeholder` và cờ `required`.
+ */
 const ComboSelect: React.FC<{
   value: string;
   options: readonly string[];
@@ -67,14 +74,21 @@ const ComboSelect: React.FC<{
   );
 };
 
+/** Props đầu vào cho biểu mẫu kê đơn thuốc mới trên Web Bác sĩ. */
 interface PrescriptionFormProps {
+  /** ID bệnh nhân được kê đơn thuốc. */
   patientId: string;
+  /** Callback hủy bỏ và đóng biểu mẫu. */
   onCancel: () => void;
+  /** Callback thông báo ra ngoài khi lưu đơn thuốc thành công. */
   onSuccess: () => void;
+  /** Callback truyền hoặc xóa thông báo lỗi hiển thị trên modal cha. */
   onError: (msg: string | null) => void;
 }
 
-// Biểu mẫu kê đơn thuốc mới gồm chẩn đoán, dặn dò chung, ngày bắt đầu và danh sách thuốc.
+/**
+ * Biểu mẫu kê đơn thuốc đa thuốc với chọn nhanh thời lượng điều trị, giờ nhắc uống thuốc và phát loa tiếng Việt.
+ */
 export const PrescriptionForm: React.FC<PrescriptionFormProps> = ({
   patientId,
   onCancel,
@@ -91,7 +105,7 @@ export const PrescriptionForm: React.FC<PrescriptionFormProps> = ({
   const [customTimeTargetId, setCustomTimeTargetId] = useState<string | null>(null);
   const [customTimeInput, setCustomTimeInput] = useState('');
 
-  // Tính nhanh ngày kết thúc đơn thuốc bằng cách cộng số ngày điều trị vào ngày bắt đầu hoặc hôm nay.
+  /** Tính nhanh ngày kết thúc đơn thuốc bằng cách cộng `days` ngày vào ngày bắt đầu điều trị. */
   const handleSetDuration = (days: number) => {
     const base = startDate || getTodayYMD();
     setEndDate(addDays(base, days));

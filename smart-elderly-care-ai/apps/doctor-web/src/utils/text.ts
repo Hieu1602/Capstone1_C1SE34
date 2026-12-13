@@ -1,6 +1,11 @@
-// src/utils/text.ts
-// Tiện ích xử lý chuỗi và tìm kiếm tiếng Việt không dấu
+/**
+ * TỔNG QUAN FILE: text.ts (apps/doctor-web/src/utils)
+ * - Vai trò: Tiện ích chuẩn hóa chuỗi tiếng Việt không dấu phục vụ tìm kiếm (`removeVietnameseTones`) và trích xuất chữ cái viết tắt tên bác sĩ (`getDoctorInitial`).
+ * - Ai gọi / Nơi sử dụng: `AppointmentsPage.tsx`, `SettingsPage.tsx`, `PatientsPage.tsx` trên `doctor-web`.
+ * - Luồng dữ liệu: Hàm thuần túy chuyển chuỗi tiếng Việt sang không dấu chữ thường hoặc lấy ký tự đầu của tên riêng.
+ */
 
+/** Chuẩn hóa chuỗi tiếng Việt về dạng không dấu, chữ thường để hỗ trợ tìm kiếm gần đúng. */
 export function removeVietnameseTones(str?: string): string {
   if (!str) return '';
   return str

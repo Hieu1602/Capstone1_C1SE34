@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Phiên bản Web của modal quét mã QR/mã vạch thiết bị dùng `navigator.mediaDevices.getUserMedia`
+ * kết hợp `BarcodeDetector` API của trình duyệt (bật đèn torch nếu hỗ trợ) và form nhập mã S/N thủ công.
+ */
 // Modal quét mã QR và mã vạch thiết bị dùng webcam trình duyệt getUserMedia kèm nhập tay dự phòng.
 import React, { useState, useEffect, useRef } from 'react';
 import {

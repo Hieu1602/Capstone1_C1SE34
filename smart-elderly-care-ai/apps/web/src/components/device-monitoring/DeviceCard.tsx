@@ -1,4 +1,10 @@
-// Thẻ hiển thị trạng thái trực tuyến, pin, ngưỡng cảnh báo sức khỏe của thiết bị IoT cùng nút khởi động lại và cấu hình.
+/**
+ * TỔNG QUAN FILE: DeviceCard.tsx (apps/web/src/components/device-monitoring/DeviceCard.tsx)
+ * - Vai trò: Thẻ hiển thị chi tiết thông số kỹ thuật và trạng thái của từng thiết bị IoT (Camera AI, Smartband BLE, Edge Hub, Sensor)
+ *   cùng hai nút hành động: Khởi động lại từ xa (Reboot qua MQTT) và Mở modal cấu hình ngưỡng.
+ * - Nơi sử dụng: Trang Giám sát Thiết bị `DeviceMonitoringPage.tsx` (`apps/web`).
+ * - Luồng dữ liệu: Phân nhánh hiển thị theo `device.device_type` -> gọi `onReboot(device)` hoặc `onOpenConfig(device)`.
+ */
 import React from 'react';
 import {
   Video,
@@ -14,10 +20,15 @@ import {
 import { Device } from '../../types';
 import { DEVICE_TYPE_META } from '../../utils/deviceMeta';
 
+/** Props đầu vào cho thẻ thiết bị IoT DeviceCard. */
 interface DeviceCardProps {
+  /** Đối tượng thông tin và cấu hình hiện tại của thiết bị IoT. */
   device: Device;
+  /** Cờ báo thiết bị này đang trong tiến trình gửi lệnh khởi động lại (Reboot). */
   isRebooting: boolean;
+  /** Callback gửi lệnh khởi động lại thiết bị qua MQTT. */
   onReboot: (device: Device) => void;
+  /** Callback mở modal hiệu chuẩn ngưỡng sinh hiệu và cài đặt thiết bị. */
   onOpenConfig: (device: Device) => void;
 }
 
@@ -28,7 +39,12 @@ const EDGE_HUB_STATS = [
   { label: 'Broker:', value: 'EMQX :1883', color: 'text-indigo-600 dark:text-indigo-400' },
 ];
 
-// Component thẻ hiển thị thông tin, trạng thái và thao tác cấu hình thiết bị IoT.
+/**
+ * Thẻ hiển thị thông tin, trạng thái trực tuyến, ngưỡng cảnh báo và nút thao tác cho một thiết bị IoT.
+ *
+ * @param props Dữ liệu thiết bị, trạng thái reboot và các hàm xử lý reboot / mở cấu hình.
+ * @returns Thẻ thiết bị tương ứng loại phần cứng (Smartband, Camera AI hoặc Edge Hub).
+ */
 export const DeviceCard: React.FC<DeviceCardProps> = ({
   device,
   isRebooting,

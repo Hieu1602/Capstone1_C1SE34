@@ -1,4 +1,9 @@
-// Cung cấp cấu hình biểu đồ sinh hiệu, hàm tính điểm nguy cơ ngã và tổng hợp dữ liệu theo khung thời gian.
+/**
+ * TỔNG QUAN FILE: telemetryUtils.ts (apps/web/src/utils)
+ * - Vai trò: Tập hợp cấu hình chuỗi chỉ số biểu đồ sinh hiệu (`METRIC_CONFIGS`), metadata module hệ thống, hàm tính điểm nguy cơ ngã và tổng hợp telemetry theo mốc thời gian.
+ * - Ai gọi / Nơi sử dụng: Trang Tổng quan (`DashboardPage`) và Giám sát hệ thống (`SystemMonitoringPage`) trong `apps/web`.
+ * - Luồng dữ liệu: Chuyển đổi bản ghi sinh hiệu/cảnh báo từ API thành mảng `TelemetryPoint[]` phục vụ biểu đồ vùng (`live` / `week` / `month`).
+ */
 import { Users, ShieldCheck, Activity, Server } from 'lucide-react';
 
 export type TimeRange = 'live' | 'week' | 'month';

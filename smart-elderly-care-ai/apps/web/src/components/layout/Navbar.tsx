@@ -1,5 +1,10 @@
-// src/components/layout/Navbar.tsx
-// Dual Theme Support: Light Mode (Enterprise Source of Truth) · Dark Mode (Black Metallic + Orange)
+/**
+ * TỔNG QUAN FILE: Navbar.tsx (apps/web/src/components/layout/Navbar.tsx)
+ * - Vai trò: Thanh tiêu đề trên cùng của Web Admin (`apps/web`), hiển thị breadcrumb tên trang hiện tại
+ *   theo route đang mở (`ROUTE_TITLES`), đèn trạng thái hệ thống, nút chuyển Dark/Light mode và thông tin Admin.
+ * - Nơi sử dụng: Bên trong `MainLayout.tsx` (`apps/web`).
+ * - Luồng dữ liệu: Đọc `location.pathname` từ React Router và state theme/user từ Zustand stores.
+ */
 
 import React from 'react';
 import { useLocation } from 'react-router-dom';
@@ -21,7 +26,11 @@ const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
   '/infrastructure': { title: 'Quản lý hạ tầng', subtitle: 'Cơ sở dữ liệu, Cache & MQTT Broker' },
 };
 
-// Thanh tiêu đề hiển thị đường dẫn trang, trạng thái hệ thống và nút đổi giao diện.
+/**
+ * Thanh tiêu đề trên cùng hiển thị tên phân hệ đang xem, trạng thái hệ thống, nút chuyển Sáng/Tối và hồ sơ Admin.
+ *
+ * @returns Thẻ `<header role="banner">` dính ở đầu vùng nội dung Web Admin.
+ */
 export const Navbar: React.FC = () => {
   const { isDark, toggleTheme } = useThemeStore();
   const { user } = useAuthStore();

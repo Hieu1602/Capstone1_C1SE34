@@ -1,4 +1,9 @@
-"""eSMS (esms.vn) SMS Gateway integration."""
+"""
+TỔNG QUAN FILE: esms_service.py (services/notification)
+- Vai trò: Tích hợp cổng tin nhắn SMS eSMS.vn API v4 để gửi OTP xác thực qua SMS Brandname và kiểm tra số dư tài khoản.
+- Ai gọi / Nơi sử dụng: `otp_service.py` khi hệ thống chạy ở chế độ `OTP_MODE="esms"`.
+- Luồng dữ liệu: Chuẩn hóa SĐT (`normalize_phone_for_esms`) -> gửi POST JSON kèm `ApiKey`/`SecretKey`/`TempID` tới `ESMS_SEND_URL` -> tự gửi lại không dùng `TempID` nếu gặp mã lỗi `789`.
+"""
 
 import logging
 import re
@@ -15,7 +20,7 @@ ESMS_BALANCE_URL = "http://rest.esms.vn/MainService.svc/json/GetBalance/{api_key
 
 
 def normalize_phone_for_esms(phone: str) -> str:
-    """Chuẩn hóa số điện thoại về định dạng eSMS (09xxxxxxxx hoặc 84xxxxxxxx)."""
+    """Chuẩn hóa số điện thoại về định dạng nội địa `0xxxxxxxxx` phù hợp yêu cầu cổng eSMS."""
     clean = re.sub(r"[\s().-]", "", phone or "")
     if clean.startswith("+84"):
         return "0" + clean[3:]
@@ -30,9 +35,15 @@ def send_esms_sms(
     temp_id: Optional[str] = None,
     params: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """
-    Gửi tin nhắn SMS qua cổng eSMS API v4 (SendMultipleMessage_V4_post_json).
-    Tương thích với các mẫu Template Brandname CSKH đã đăng ký trên eSMS.
+    """Gửi tin nhắn SMS qua eSMS API v4 (tự động fallback bỏ `TempID` nếu gặp lỗi 789 template chưa cấu hình).
+
+    Tham số:
+        phone: Số điện thoại người nhận (tự chuẩn hóa bỏ `+84`/`84`).
+        content: Nội dung tin nhắn văn bản không dấu.
+        temp_id: Mã Template Brandname đã đăng ký trên eSMS (tùy chọn).
+        params: Danh sách tham số truyền vào template (ví dụ `[code]`).
+    Trả về:
+        Dict JSON phản hồi từ cổng eSMS khi gửi thành công (`CodeResult == "100"`).
     """
     api_key = (settings.ESMS_API_KEY or "").strip()
     secret_key = (settings.ESMS_SECRET_KEY or "").strip()
@@ -121,7 +132,7 @@ def send_esms_sms(
 
 
 def get_esms_balance() -> Dict[str, Any]:
-    """Kiểm tra số dư tài khoản eSMS."""
+    """Truy vấn số dư tài khoản eSMS hiện tại thông qua API `GetBalance`."""
     api_key = (settings.ESMS_API_KEY or "").strip()
     secret_key = (settings.ESMS_SECRET_KEY or "").strip()
     # Chặn truy vấn số dư tài khoản eSMS và báo lỗi nếu thiếu cặp khóa xác thực

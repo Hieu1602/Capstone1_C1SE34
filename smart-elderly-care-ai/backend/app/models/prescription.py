@@ -1,6 +1,8 @@
 """
-prescription.py – SQLAlchemy ORM Model for Patient Prescriptions.
-Provides PostgreSQL persistence for doctor medical prescriptions and daily reminder schedules.
+TỔNG QUAN FILE: prescription.py (models)
+- Vai trò: Định nghĩa ORM Model `Prescription` (bảng `prescriptions`) lưu đơn thuốc của bác sĩ và khung giờ nhắc uống thuốc hàng ngày.
+- Ai gọi / Nơi sử dụng: `crud_prescription.py`, `voice_reminder_scheduler.py` và các API quản lý đơn thuốc bác sĩ/gia đình.
+- Luồng dữ liệu: Gắn với bệnh nhân (`ElderlyProfile`) và bác sĩ kê đơn (`User`), lưu lịch nhắc dạng JSON trong `schedule_times_json` và cung cấp property `schedule_times`.
 """
 
 from __future__ import annotations
@@ -102,9 +104,9 @@ class Prescription(Base):
         "User", lazy="selectin"
     )
 
-    # Thuộc tính phân tích chuỗi JSON schedule_times_json thành danh sách giờ uống thuốc mặc định 08:00
     @property
     def schedule_times(self) -> List[str]:
+        """Giải mã JSON từ `schedule_times_json` thành danh sách giờ uống thuốc (mặc định `["08:00"]` nếu trống hoặc lỗi JSON)."""
         if not self.schedule_times_json:
             return ["08:00"]
         # Bắt lỗi giải mã JSON giờ uống thuốc bị hỏng và trả về mốc mặc định 08:00 tránh crash model.
@@ -114,7 +116,7 @@ class Prescription(Base):
         except Exception:
             return ["08:00"]
 
-    # Setter tuần tự hóa danh sách giờ uống thuốc thành chuỗi JSON lưu vào schedule_times_json
     @schedule_times.setter
     def schedule_times(self, times: List[str]) -> None:
+        """Tuần tự hóa danh sách khung giờ uống thuốc `times` thành JSON lưu vào `schedule_times_json`."""
         self.schedule_times_json = json.dumps(times or ["08:00"])

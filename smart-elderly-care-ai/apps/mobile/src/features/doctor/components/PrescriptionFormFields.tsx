@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Các thành phần form và khung modal dùng chung khi Bác sĩ kê đơn thuốc (`BaseModal`,
+ * `SubmitBtn`, `LabeledField`, `ComboField`) cùng danh sách gợi ý liều lượng và tần suất uống.
+ */
 // PrescriptionFormFields.tsx
 // Các thành phần form và modal dùng chung cho kê đơn thuốc
 

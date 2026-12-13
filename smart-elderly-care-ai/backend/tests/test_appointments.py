@@ -1,13 +1,33 @@
 """
-test_appointments.py – Unit, ASGI, and orphan-free integration tests for
-Appointment & Follow-up Visits (UC.0), covering:
-- Schemas (duration 5..240, visit_type HOME->HOME_VISIT, recurrence, cancel strip, complete request)
-- Overlap conflict detection (same-day multi-hour, back-to-back, partial/duration overlap, UTC normalization)
-- CRUD scoping, UUID validation, real patient_name, status transitions (404 vs 400 vs 409)
-- Two-way sync (APT:<uuid> extraction, acknowledge & acknowledge-all, APPOINTMENT_REQUESTED skip,
-  INCIDENT_RESOLVED real Incident.id, Redis cache invalidation, WS dead-socket pruning, UTC+7)
-- Context builder scoping & scheduler dispatch
-- Consolidated PostgreSQL lifecycle test with guaranteed reverse-FK cleanup
+TỔNG QUAN FILE: test_appointments.py
+
+- Vai trò:
+  Bộ kiểm thử toàn diện (Unit test, ASGI API test và Integration test trên PostgreSQL thật) cho tính năng
+  Quản lý Lịch hẹn & Tái khám (UC.0) giữa Bác sĩ, Bệnh nhân/Người nhà và hệ thống Thông báo hai chiều.
+
+- Đối tượng được kiểm thử / Mock sử dụng:
+  + Schemas: `AppointmentCreate`, `AppointmentUpdate`, `AppointmentCancelRequest`, `AppointmentCompleteRequest`,
+    cùng các Enum (`VisitTypeEnum`, `AppointmentStatusEnum`, `RecurrencePatternEnum`, `ReminderTypeEnum`).
+  + CRUD & Services: `crud_appointment`, `crud_incident`, `ChatbotContextBuilder`,
+    `AppointmentSchedulerService`, `appointment_notify` (`extract_appointment_id`, `format_vn_dt`,
+    `broadcast_alert_ws`, `notify_doctor_appointment_confirmed`).
+  + Mock sử dụng: `FakeRedis` (in-memory hỗ trợ `scan`/`delete`), `AsyncMock`/`MagicMock` giả lập SQLAlchemy
+    `AsyncSession`, `_make_mock_apt` tạo đối tượng lịch hẹn `SimpleNamespace`, `httpx.ASGITransport` gọi FastAPI
+    không qua mạng, và riêng bài test Section 7 sử dụng PostgreSQL thật kèm dọn dẹp theo thứ tự khóa ngoại (FK).
+
+- Các nhóm test case chính:
+  1. Baseline Schema & Logic: kiểm tra validation thời lượng (5..240 phút), lý do hủy, số lần lặp (1..12),
+     enum trạng thái/tần suất, tính thời gian nhắc trước 24h/2h và kiểm tra không xung đột khác giờ.
+  2. Chuẩn hóa Schema & Helpers: chuyển `HOME` -> `HOME_VISIT`, xóa bỏ `_APPOINTMENT_STORE` cũ, định dạng
+     giờ Việt Nam UTC+7, trích xuất `APT:<uuid>` và loại bỏ WebSocket chết.
+  3. CRUD Overlap, Scoping & Transition: ma trận kiểm tra trùng giờ (sát giờ CLINIC vs đệm ±60p cho HOME_VISIT),
+     lọc quyền bác sĩ, từ chối UUID sai/thiếu hồ sơ, không sửa/hoàn tất lịch đã đóng.
+  4. Đồng bộ hai chiều & Redis Cache: giữ thẻ `APT:`/`APPOINTMENT_REQUESTED` khi xác nhận sự cố, đồng bộ
+     `INCIDENT_RESOLVED` và xóa cache Redis.
+  5. Kiểm thử hồi quy Endpoint ASGI & Handler 422: kiểm tra toàn bộ API `/doctor/appointments`,
+     `/patients/{id}/appointments`, `/incidents/acknowledge-all` và đảm bảo `main_app` trả 422 thay vì 500.
+  6. ChatbotContextBuilder & AppointmentSchedulerService: lọc lịch hẹn theo nhà người dùng và phát nhắc lịch WS/FCM.
+  7. Integration Test PostgreSQL thật: chạy trọn vòng đời tạo/dời/trùng/xác nhận/hoàn tất/hủy/xóa và dọn sạch DB.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -24,7 +44,7 @@ import pytest
 from sqlalchemy import delete
 
 from app.api.deps import get_current_user_optional
-from app.api.v1.api import api_router
+from app.api.rest.api import api_router
 from app.api.websockets.vitals_ws import alert_clients
 from app.core.database import AsyncSessionFactory, engine, get_db, get_redis
 from app.crud import crud_doctor
@@ -60,23 +80,27 @@ from app.services.scheduler.appointment_scheduler import AppointmentSchedulerSer
 
 
 class FakeRedis:
-    """In-memory Redis supporting scan/delete for cache invalidation tests."""
+    """Bộ nhớ giả lập Redis trong RAM hỗ trợ `get`/`set`/`delete`/`scan` cho kiểm thử xóa cache."""
 
     # Khởi tạo kho lưu trữ từ điển trong bộ nhớ mô phỏng Redis cho kiểm thử
     def __init__(self):
+        """Khởi tạo từ điển rỗng lưu cặp key-value chuỗi mô phỏng Redis."""
         self._store: Dict[str, str] = {}
 
     # Lấy giá trị chuỗi theo khóa từ bộ nhớ giả lập Redis bất đồng bộ
     async def get(self, key: str) -> Optional[str]:
+        """Trả về giá trị chuỗi theo `key` hoặc `None` nếu không tồn tại."""
         return self._store.get(key)
 
     # Lưu cặp khóa và giá trị vào bộ nhớ giả lập Redis trong kiểm thử
     async def set(self, key: str, value: str, ex: Optional[int] = None) -> bool:
+        """Ghi `value` vào `key` trong bộ nhớ giả (tham số TTL `ex` giữ cho khớp chữ ký)."""
         self._store[key] = value
         return True
 
     # Xóa một hoặc nhiều khóa khỏi bộ nhớ giả lập Redis và trả số lượng
     async def delete(self, *keys: str) -> int:
+        """Xóa danh sách `keys` truyền vào và trả về tổng số khóa thực tế đã bị xóa."""
         deleted = 0
         for k in keys:
             if self._store.pop(k, None) is not None:
@@ -85,6 +109,7 @@ class FakeRedis:
 
     # Tìm các khóa khớp mẫu ký tự đại diện trong bộ nhớ giả lập Redis
     async def scan(self, cursor: int = 0, match: str = "*", count: int = 100):
+        """Quét toàn bộ khóa khớp mẫu glob `match` (dùng `fnmatch`) và trả cursor `0` báo hết trang."""
         import fnmatch
         matched = [k for k in list(self._store.keys()) if fnmatch.fnmatch(k, match)]
         return 0, matched
@@ -105,6 +130,7 @@ def _make_mock_apt(
     clinical_notes: Optional[str] = None,
     cancellation_reason: Optional[str] = None,
 ):
+    """Helper dựng đối tượng lịch hẹn `SimpleNamespace` mô phỏng ORM `Appointment` với giá trị mặc định hợp lệ."""
     now = datetime.now(timezone.utc)
     return SimpleNamespace(
         id=apt_id or uuid.uuid4(),
@@ -135,7 +161,7 @@ def _make_mock_apt(
 
 
 def test_appointment_create_valid():
-    """Verify valid appointment payload passes schema validation."""
+    """Kiểm thử payload tạo lịch hẹn hợp lệ vượt qua kiểm tra schema `AppointmentCreate`."""
     future_time = datetime.now(timezone.utc) + timedelta(days=2)
     payload = {
         "patient_id": str(uuid.uuid4()),
@@ -154,12 +180,13 @@ def test_appointment_create_valid():
 
 
 def test_appointment_cancel_requires_reason():
-    """Verify cancellation requires a reason with minimum length 3."""
+    """Kiểm thử schema hủy lịch bắt buộc lý do có tối thiểu 3 ký tự sau khi cắt khoảng trắng."""
     with pytest.raises(ValidationError):
         AppointmentCancelRequest.model_validate({"cancellation_reason": "ab"})
     with pytest.raises(ValidationError):
         AppointmentCancelRequest.model_validate({"cancellation_reason": "   "})
 
+    # Khoảng trắng hai đầu phải được tự động cắt bỏ (strip)
     valid = AppointmentCancelRequest.model_validate(
         {"cancellation_reason": "  Bệnh nhân có việc gia đình đột xuất  "}
     )
@@ -167,7 +194,7 @@ def test_appointment_cancel_requires_reason():
 
 
 def test_appointment_recurrence_occurrences_limit():
-    """Verify recurrence occurrences bounded between 1 and 12."""
+    """Kiểm thử giới hạn số lần lặp lịch định kỳ không vượt quá khoảng cho phép [1..12]."""
     future_time = datetime.now(timezone.utc) + timedelta(days=1)
     with pytest.raises(ValidationError):
         AppointmentCreate.model_validate({
@@ -178,7 +205,7 @@ def test_appointment_recurrence_occurrences_limit():
 
 
 def test_appointment_update_schema():
-    """Verify partial updates allow modifying only selected fields."""
+    """Kiểm thử cập nhật từng phần (`AppointmentUpdate`) cho phép bỏ trống trường không sửa."""
     future_time = datetime.now(timezone.utc) + timedelta(days=5)
     update_data = AppointmentUpdate.model_validate({
         "scheduled_at": future_time.isoformat(),
@@ -189,14 +216,14 @@ def test_appointment_update_schema():
 
 
 def test_appointment_status_enum_values():
-    """Verify all valid appointment status enum values."""
+    """Kiểm thử các hằng số giá trị hợp lệ của `AppointmentStatusEnum`."""
     assert AppointmentStatusEnum.UPCOMING.value == "UPCOMING"
     assert AppointmentStatusEnum.COMPLETED.value == "COMPLETED"
     assert AppointmentStatusEnum.CANCELLED.value == "CANCELLED"
 
 
 def test_appointment_recurrence_patterns():
-    """Verify supported recurrence patterns."""
+    """Kiểm thử các mẫu lặp định kỳ được hỗ trợ trong `RecurrencePatternEnum`."""
     assert RecurrencePatternEnum.NONE.value == "NONE"
     assert RecurrencePatternEnum.WEEKLY.value == "WEEKLY"
     assert RecurrencePatternEnum.MONTHLY.value == "MONTHLY"
@@ -204,7 +231,7 @@ def test_appointment_recurrence_patterns():
 
 
 def test_appointment_reminder_lead_time_calculation():
-    """Verify reminder timing calculates correctly for 24h and 2h before visit."""
+    """Kiểm thử phép tính mốc thời gian nhắc lịch trước 24 giờ và 2 giờ theo UTC."""
     scheduled = datetime(2026, 11, 15, 10, 0, 0, tzinfo=timezone.utc)
     t_24h = scheduled - timedelta(hours=24)
     t_2h = scheduled - timedelta(hours=2)
@@ -215,7 +242,7 @@ def test_appointment_reminder_lead_time_calculation():
 
 @pytest.mark.asyncio
 async def test_same_day_different_hour_no_conflict():
-    """Verify two appointments on the same day with different hours do not conflict."""
+    """Kiểm thử không báo xung đột khi DB không trả về lịch nào trùng trong ngày."""
     db = AsyncMock()
     res_mock = MagicMock()
     res_mock.all.return_value = []
@@ -236,7 +263,12 @@ async def test_same_day_different_hour_no_conflict():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử chuẩn hóa schema loại khám, thời lượng, yêu cầu hoàn tất và bỏ hẳn bộ nhớ đệm cũ.
 def test_schema_visit_type_duration_and_complete_request():
+    """
+    Kiểm thử chuẩn hóa bí danh `visit_type` (`home` -> `HOME_VISIT`), biên thời lượng (5..240),
+    `AppointmentCompleteRequest` và xác nhận đã gỡ bỏ bộ nhớ tạm `_APPOINTMENT_STORE` cũ.
+    """
     future_time = datetime.now(timezone.utc) + timedelta(days=2)
     m_home = AppointmentCreate.model_validate({
         "patient_id": str(uuid.uuid4()),
@@ -256,6 +288,7 @@ def test_schema_visit_type_duration_and_complete_request():
     })
     assert m_tele.visit_type == VisitTypeEnum.TELEHEALTH.value
 
+    # Thời lượng < 5 phút hoặc visit_type lạ phải ném ValidationError
     with pytest.raises(ValidationError):
         AppointmentCreate.model_validate({
             "patient_id": str(uuid.uuid4()),
@@ -278,13 +311,16 @@ def test_schema_visit_type_duration_and_complete_request():
     c_notes = AppointmentCompleteRequest.model_validate({"clinical_notes": "Sinh hiệu ổn định"})
     assert c_notes.clinical_notes == "Sinh hiệu ổn định"
 
+    # Đảm bảo mã cũ lưu lịch hẹn trong RAM (_APPOINTMENT_STORE) đã bị xóa vĩnh viễn
     assert not hasattr(crud_doctor, "_APPOINTMENT_STORE")
     assert not hasattr(crud_doctor.crud_doctor, "delete_appointment")
 
 
 # Kiểm thử định dạng ngày giờ Việt Nam và trích xuất UUID lịch hẹn
 def test_format_vn_dt_and_extract_appointment_id():
+    """Kiểm thử chuyển múi giờ UTC -> UTC+7 (`format_vn_dt`) và tách UUID từ thẻ `APT:<uuid>`."""
     assert format_vn_dt(None, "mặc định") == "mặc định"
+    # 02:00 UTC tương ứng 09:00 giờ Việt Nam cùng ngày; 17:30 UTC là 00:30 ngày hôm sau
     assert format_vn_dt(datetime(2026, 11, 21, 2, 0)) == "09:00 ngày 21/11/2026"
     assert format_vn_dt(datetime(2026, 11, 21, 17, 30, tzinfo=timezone.utc)) == "00:30 ngày 22/11/2026"
 
@@ -298,6 +334,7 @@ def test_format_vn_dt_and_extract_appointment_id():
 # Kiểm thử phát thông báo WebSocket tự động loại bỏ các kết nối đã đóng
 @pytest.mark.asyncio
 async def test_broadcast_alert_ws_prunes_dead_sockets():
+    """Kiểm thử `broadcast_alert_ws` vẫn gửi tới socket sống và tự dọn socket lỗi khỏi `alert_clients`."""
     good_ws = AsyncMock()
     bad_ws = AsyncMock()
     bad_ws.send_text.side_effect = RuntimeError("closed")
@@ -321,8 +358,15 @@ async def test_broadcast_alert_ws_prunes_dead_sockets():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử ma trận kiểm tra xung đột giờ khám và quy tắc hai khung giờ sát nhau.
 @pytest.mark.asyncio
 async def test_check_conflict_overlap_and_back_to_back_matrix():
+    """
+    Kiểm thử ma trận kiểm tra trùng lịch `check_conflict`:
+    - `CLINIC`: cho phép đặt sát giờ (09:30 sau 09:00-09:30), chặn nếu đè thời gian.
+    - Chuẩn hóa múi giờ `+07:00` về UTC khi so sánh.
+    - `HOME_VISIT`: áp dụng khoảng đệm di chuyển ±60 phút so với lịch khác.
+    """
     existing_start = datetime(2026, 11, 21, 9, 0, tzinfo=timezone.utc)
 
     # Hàm giả lập truy vấn DB để kiểm tra xung đột giờ khám theo thời lượng và quy tắc đệm di chuyển.
@@ -333,6 +377,7 @@ async def test_check_conflict_overlap_and_back_to_back_matrix():
         stored_visit_type: str = "CLINIC",
         new_visit_type: str = "CLINIC",
     ) -> bool:
+        """Dựng DB mock trả về 1 lịch đang có lúc 09:00 UTC rồi gọi `crud_appointment.check_conflict`."""
         db = AsyncMock()
         res_mock = MagicMock()
         res_mock.all.return_value = [(uuid.uuid4(), existing_start, stored_dur, stored_visit_type)]
@@ -360,7 +405,7 @@ async def test_check_conflict_overlap_and_back_to_back_matrix():
     vn_tz = timezone(timedelta(hours=7))
     assert await _run_check(datetime(2026, 11, 21, 16, 0, tzinfo=vn_tz), 30) is True
 
-    # HOME_VISIT ±60m travel buffer rules
+    # HOME_VISIT ±60m travel buffer rules: cách 30 phút bị chặn (True), cách đủ 60 phút thì hợp lệ (False)
     assert await _run_check(
         datetime(2026, 11, 21, 9, 30, tzinfo=timezone.utc), 30,
         stored_visit_type="HOME_VISIT", new_visit_type="CLINIC",
@@ -382,6 +427,10 @@ async def test_check_conflict_overlap_and_back_to_back_matrix():
 # Kiểm thử phân quyền truy vấn CRUD lịch hẹn và xử lý lỗi dữ liệu
 @pytest.mark.asyncio
 async def test_crud_scoping_and_validation_errors():
+    """
+    Kiểm thử câu SQL lọc `get_appointments(status="ALL")`, bắt lỗi UUID/hồ sơ thiếu khi tạo lịch,
+    và kiểm soát chuyển đổi trạng thái trong `update_appointment`/`mark_completed`.
+    """
     db = AsyncMock()
     res_mock = MagicMock()
     res_mock.scalars.return_value.all.return_value = []
@@ -390,6 +439,7 @@ async def test_crud_scoping_and_validation_errors():
     doc_id = uuid.uuid4()
     await crud_appointment.get_appointments(db=db, doctor_id=doc_id, status="ALL")
     stmt_sql = str(db.execute.call_args[0][0])
+    # Khi status="ALL" thì câu SQL không được lọc theo status, và doctor_id không bị ghép IS NULL
     assert "appointments.doctor_id IS NULL" not in stmt_sql
     assert "appointments.status =" not in stmt_sql
 
@@ -411,7 +461,7 @@ async def test_crud_scoping_and_validation_errors():
     with pytest.raises(ValueError, match="Không tìm thấy hồ sơ người cao tuổi"):
         await crud_appointment.create_appointment_series(db, missing_payload, doctor_id=doc_id)
 
-    # update_appointment / mark_completed: None on missing, ValueError on non-UPCOMING
+    # update_appointment / mark_completed: trả None nếu không thấy bản ghi, ném ValueError nếu đã COMPLETED
     with patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=None)):
         assert await crud_appointment.update_appointment(db, uuid.uuid4(), AppointmentUpdate()) is None
         assert await crud_appointment.mark_completed(db, uuid.uuid4()) is None
@@ -435,8 +485,10 @@ async def test_crud_scoping_and_validation_errors():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử acknowledge sự cố vẫn bảo toàn thẻ metadata APT và APPOINTMENT_REQUESTED.
 @pytest.mark.asyncio
 async def test_crud_incident_acknowledge_preserves_apt_and_requested_tags():
+    """Kiểm thử `crud_incident.acknowledge` thêm ghi chú xác nhận mà không xóa thẻ `USER:`/`APT:`/`APPOINTMENT_REQUESTED`."""
     apt_id = uuid.uuid4()
     user_id = uuid.uuid4()
     inc = SimpleNamespace(
@@ -457,6 +509,12 @@ async def test_crud_incident_acknowledge_preserves_apt_and_requested_tags():
 # Kiểm thử xác nhận lịch hẹn đồng bộ trạng thái sự cố và xóa cache Redis
 @pytest.mark.asyncio
 async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache():
+    """
+    Kiểm thử `notify_doctor_appointment_confirmed`:
+    - Từ chối lịch không ở trạng thái `UPCOMING` (`ValueError`).
+    - Khi xác nhận thành công: đánh dấu `old_inc.is_acknowledged = True`, xóa khóa `cache:incidents:*`
+      trên `FakeRedis` và phát sự kiện WebSocket `INCIDENT_RESOLVED` kèm đúng `incident_id` và `appointment_id`.
+    """
     apt_id = uuid.uuid4()
     doc_id = uuid.uuid4()
     pat_id = uuid.uuid4()
@@ -484,7 +542,7 @@ async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache()
     with pytest.raises(ValueError, match="UPCOMING"):
         await notify_doctor_appointment_confirmed(db_err, f"APT:{apt_id}|PATIENT:{pat_id}")
 
-    # Test full happy path
+    # Test full happy path: chuẩn bị 6 kết quả execute tuần tự cho các truy vấn nội bộ
     db = AsyncMock()
     db.add = MagicMock()
     r1 = MagicMock(); r1.scalar_one_or_none.return_value = apt
@@ -502,6 +560,7 @@ async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache()
 
     # Hàm giả lập thu thập payload WebSocket phát ra khi xác nhận lịch hẹn để kiểm tra sự kiện INCIDENT_RESOLVED.
     async def _capture_ws(payload: dict):
+        """Lưu lại các thông điệp WebSocket phát ra vào danh sách `ws_messages`."""
         ws_messages.append(payload)
 
     with (
@@ -514,6 +573,7 @@ async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache()
 
     assert result.id == apt_id
     assert old_inc.is_acknowledged is True
+    # Cache sự cố cũ phải bị xóa khỏi Redis để client tải lại trạng thái mới
     assert "cache:incidents:u_1" not in fake_redis._store
     resolved_msgs = [m for m in ws_messages if m.get("type") == "INCIDENT_RESOLVED"]
     assert len(resolved_msgs) == 1
@@ -526,8 +586,19 @@ async def test_notify_doctor_appointment_confirmed_syncs_incident_id_and_cache()
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử hồi quy ASGI các endpoint lịch hẹn về UUID, RBAC, tên bệnh nhân và đồng bộ vòng đời.
 @pytest.mark.asyncio
 async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
+    """
+    Kiểm thử hồi quy luồng ASGI đầy đủ cho các endpoint bác sĩ, bệnh nhân và sự cố:
+    1. Lỗi UUID (400), sai vai trò (403) và phạm vi `DEMO_DOCTOR_ID` khi chưa đăng nhập.
+    2. API phía bệnh nhân chặn UUID sai (400) và thiếu hồ sơ (404).
+    3. Xác nhận lịch kiểm tra đúng `patient_id` (400/404).
+    4. Bác sĩ tạo lịch chuẩn hóa `HOME` -> `HOME_VISIT`, gắn `BY_DOCTOR:` và trả `patient_name` thật.
+    5. Quyền sở hữu bác sĩ (403), chặn sửa/hoàn tất lịch đã đóng (400), đồng bộ `APPOINTMENT_COMPLETED`/`INCIDENT_RESOLVED`,
+       và `DELETE` phát `APPOINTMENT_DELETED`.
+    6. `acknowledge-all` bỏ qua `APPOINTMENT_REQUESTED` và chỉ xác nhận lời mời từ bác sĩ.
+    """
     app = FastAPI()
     app.include_router(api_router, prefix="/api/v1")
 
@@ -599,9 +670,9 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         mock_db.execute.return_value = MagicMock(scalar_one_or_none=MagicMock(return_value=uuid.uuid4()))
         with (
             patch.object(crud_appointment, "create_appointment_series", AsyncMock(return_value=(created_apt, 1, 2))),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
-            patch("app.api.v1.endpoints.mobile.doctor.send_appointment_fcm", AsyncMock()),
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws,
+            patch("app.api.rest.endpoints.doctor.doctor.send_appointment_fcm", AsyncMock()),
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache,
         ):
             res_post = await client.post(
                 "/api/v1/doctor/appointments",
@@ -639,8 +710,8 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=up_apt)),
             patch.object(crud_appointment, "mark_completed", AsyncMock(return_value=fin_apt)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_done,
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_done,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_done,
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_done,
         ):
             res_comp = await client.post(f"/api/v1/doctor/appointments/{apt_id}/complete")
             assert res_comp.status_code == 200
@@ -660,8 +731,8 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
         with (
             patch.object(crud_appointment, "get_by_id", AsyncMock(return_value=up_apt)),
             patch.object(crud_appointment, "delete_appointment", AsyncMock(return_value=True)),
-            patch("app.api.v1.endpoints.mobile.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_del,
-            patch("app.api.v1.endpoints.mobile.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_del,
+            patch("app.api.rest.endpoints.doctor.doctor.broadcast_alert_ws", AsyncMock()) as m_ws_del,
+            patch("app.api.rest.endpoints.doctor.doctor._invalidate_incidents_cache_safe", AsyncMock()) as m_cache_del,
         ):
             res_del = await client.delete(f"/api/v1/doctor/appointments/{apt_id}")
             assert res_del.status_code == 200
@@ -700,7 +771,7 @@ async def test_endpoints_uuid_rbac_patient_name_and_lifecycle_sync():
 
 @pytest.mark.asyncio
 async def test_main_app_validation_handler_returns_422_on_value_error():
-    """Verify app.main.app serializes Pydantic ValueError ctx cleanly as HTTP 422 (not 500)."""
+    """Kiểm thử handler lỗi validation của `app.main.app` trả về HTTP 422 chuẩn (không bị 500 khi serialize `ValueError`)."""
     mock_db = AsyncMock()
     doc_user = SimpleNamespace(id=uuid.uuid4(), role="doctor", full_name="BS. Test", is_active=True)
     pat_id = str(uuid.uuid4())
@@ -754,8 +825,15 @@ async def test_main_app_validation_handler_returns_422_on_value_error():
 # ---------------------------------------------------------------------------
 
 
+# Kiểm thử ChatbotContextBuilder chỉ lấy lịch hẹn thuộc nhà người dùng và định dạng giờ VN.
 @pytest.mark.asyncio
 async def test_context_builder_scopes_appointments_and_formats_vn_dt():
+    """
+    Kiểm thử `ChatbotContextBuilder.get_realtime_context`:
+    - Nếu người dùng không có nhà/hồ sơ người cao tuổi, tuyệt đối không truy vấn bảng `appointments`.
+    - Nếu có nhà, câu truy vấn lịch hẹn phải lọc theo `patient_id IN (...)` và `scheduled_at >=`,
+      đồng thời định dạng giờ hiển thị sang giờ Việt Nam (UTC+7).
+    """
     builder = ChatbotContextBuilder()
     user_no_house = uuid.uuid4()
     db_empty = AsyncMock()
@@ -802,6 +880,7 @@ async def test_context_builder_scopes_appointments_and_formats_vn_dt():
     ):
         ctx_scoped = await builder.get_realtime_context(db=db_scoped, user_id=user_with_house)
 
+    # 02:00 UTC -> 09:00 ngày 01/12/2026 theo giờ Việt Nam
     assert ctx_scoped["appointment"]["scheduled_at"] == "09:00 ngày 01/12/2026"
     apt_sql = str(db_scoped.execute.call_args_list[-1][0][0])
     assert "appointments.patient_id IN" in apt_sql
@@ -811,6 +890,7 @@ async def test_context_builder_scopes_appointments_and_formats_vn_dt():
 # Kiểm thử bộ lập lịch gửi nhắc hẹn WebSocket, FCM và đánh dấu đã gửi
 @pytest.mark.asyncio
 async def test_appointment_scheduler_dispatches_ws_fcm_and_marks_sent():
+    """Kiểm thử `AppointmentSchedulerService._dispatch_reminder` phát `APPOINTMENT_REMINDER` WS + FCM và đánh dấu `SENT`."""
     scheduler = AppointmentSchedulerService()
     apt_id = uuid.uuid4()
     pat_id = uuid.uuid4()
@@ -856,14 +936,14 @@ async def test_appointment_scheduler_dispatches_ws_fcm_and_marks_sent():
 @pytest.mark.asyncio
 async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
     """
-    Consolidated real-PostgreSQL integration test:
-    - Same-day multi-hour (09:00 CLINIC 30m + 14:00 HOME->HOME_VISIT 30m) -> 201
-    - CLINIC back-to-back (09:30 CLINIC 30m after 09:00 CLINIC) -> 201
-    - HOME_VISIT ±60m buffer (14:30 CLINIC against 14:00 HOME_VISIT) -> 409
-    - Overlap (09:15 30m & 09:45 30m) -> 409
-    - GET ?status=ALL, PUT reschedule (+ overlap 409), family incident confirm,
-      POST /complete with clinical_notes, POST /cancel, DELETE 200 -> DELETE 404.
-    - Guaranteed reverse-FK cleanup in finally (zero orphan rows).
+    Kiểm thử tích hợp toàn vẹn trên cơ sở dữ liệu PostgreSQL thật (không để lại bản ghi mồ côi):
+    - Cùng ngày khác giờ (09:00 CLINIC 30p + 14:00 HOME->HOME_VISIT 30p) -> 201.
+    - Lịch CLINIC sát giờ liền kề (09:30 sau 09:00-09:30) -> 201.
+    - Quy tắc đệm di chuyển ±60p cho HOME_VISIT (14:30 CLINIC đụng 14:00 HOME_VISIT) -> 409.
+    - Trùng khung giờ (09:15 và 09:45) -> 409.
+    - `GET ?status=ALL`, `PUT` dời lịch (409 khi trùng, 200 khi trống), xác nhận hai chiều qua sự cố,
+      `POST /complete` kèm ghi chú lâm sàng, `POST /cancel`, `DELETE` 200 rồi 404.
+    - Khối `finally` dọn sạch toàn bộ dữ liệu theo đúng thứ tự ngược khóa ngoại (FK).
     """
     await engine.dispose()
     doc_id = uuid.uuid4()
@@ -873,6 +953,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
     dev_id = uuid.uuid4()
     suffix = doc_id.hex[:8]
 
+    # Tạo đầy đủ dữ liệu mẫu trong DB thật: bác sĩ, chủ hộ, nhà, phân công bác sĩ, hồ sơ người cao tuổi và thiết bị
     async with AsyncSessionFactory() as setup_db:
         doc_user = User(
             id=doc_id,
@@ -924,7 +1005,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
     try:
         with patch.object(redis_service, "_client", AsyncMock(return_value=fake_redis)):
           async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            # 1. Create 09:00 CLINIC (30m)
+            # 1. Tạo lịch 09:00 CLINIC (30 phút)
             r1 = await client.post(
                 "/api/v1/doctor/appointments",
                 json={
@@ -939,7 +1020,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
             assert r1.json()["visit_type"] == "CLINIC"
             assert r1.json()["patient_name"] == "Cụ Test Đồng Bộ"
 
-            # 2. Same-day different hour 14:00 HOME -> HOME_VISIT (30m) -> 201
+            # 2. Tạo lịch cùng ngày khác giờ 14:00 HOME -> chuẩn hóa thành HOME_VISIT -> 201
             r2 = await client.post(
                 "/api/v1/doctor/appointments",
                 json={
@@ -953,7 +1034,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
             apt2_id = r2.json()["id"]
             assert r2.json()["visit_type"] == "HOME_VISIT"
 
-            # 3. Back-to-back CLINIC 09:30 (30m) after 09:00 CLINIC -> 201
+            # 3. Đặt lịch CLINIC sát giờ 09:30 (30 phút) ngay sau 09:00 CLINIC -> 201
             r3 = await client.post(
                 "/api/v1/doctor/appointments",
                 json={
@@ -966,7 +1047,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
             assert r3.status_code == 201
             apt3_id = r3.json()["id"]
 
-            # 3b. HOME_VISIT ±60m buffer: 14:30 against 14:00 HOME_VISIT -> 409
+            # 3b. Kiểm tra khoảng đệm ±60 phút của HOME_VISIT: 14:30 CLINIC bị chặn 409 vì đụng 14:00 HOME_VISIT
             r_home_buf = await client.post(
                 "/api/v1/doctor/appointments",
                 json={
@@ -978,7 +1059,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
             )
             assert r_home_buf.status_code == 409
 
-            # 4. Overlapping slots -> 409
+            # 4. Các khung giờ chồng chéo 09:15 và 09:45 -> 409 Conflict
             r_ov1 = await client.post(
                 "/api/v1/doctor/appointments",
                 json={
@@ -1001,7 +1082,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
             )
             assert r_ov2.status_code == 409
 
-            # 5. PUT reschedule conflict (move apt2 to 09:15 -> 409) and non-conflict (16:00 -> 200)
+            # 5. Dời lịch apt2: chuyển về 09:15 bị trùng (409), chuyển sang 16:00 thành công (200)
             r_put_ov = await client.put(
                 f"/api/v1/doctor/appointments/{apt2_id}",
                 json={"scheduled_at": day.replace(hour=9, minute=15).isoformat()},
@@ -1015,7 +1096,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
             assert r_put_ok.status_code == 200
             assert r_put_ok.json()["patient_name"] == "Cụ Test Đồng Bộ"
 
-            # 6. Family two-way confirm via incident acknowledge
+            # 6. Gia đình xác nhận lịch hai chiều thông qua thao tác acknowledge sự cố APPOINTMENT_SCHEDULED
             current_actor["user"] = owner_user
             inc_list = await client.get("/api/v1/incidents?limit=20")
             assert inc_list.status_code == 200
@@ -1027,7 +1108,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
             r_ack = await client.post(f"/api/v1/incidents/{matching_inc['id']}/acknowledge")
             assert r_ack.status_code == 200
 
-            # 7. Complete apt1 with clinical_notes, cancel apt3, GET status=ALL, delete apt2
+            # 7. Bác sĩ hoàn tất apt1 kèm ghi chú, hủy apt3, kiểm tra GET status=ALL và xóa apt2
             current_actor["user"] = doc_user
             r_comp = await client.post(
                 f"/api/v1/doctor/appointments/{apt1_id}/complete",
@@ -1053,6 +1134,7 @@ async def test_postgres_full_appointment_lifecycle_and_conflict_cleanup():
             r_del2 = await client.delete(f"/api/v1/doctor/appointments/{apt2_id}")
             assert r_del2.status_code == 404
     finally:
+        # Dọn dẹp triệt để theo thứ tự ngược phụ thuộc khóa ngoại để không sót bản ghi test nào
         app.dependency_overrides.clear()
         async with AsyncSessionFactory() as cleanup_db:
             await cleanup_db.execute(delete(Incident).where(Incident.device_id == dev_id))

@@ -1,12 +1,20 @@
-// Chiều cao bàn phím hiện tại (0 khi ẩn).
-// Trên Android, nội dung bên trong <Modal> không tự co lại khi bàn phím mở (softwareKeyboardLayoutMode
-// chỉ áp dụng cho cửa sổ chính) -> dùng giá trị này để đẩy khung lên trên bàn phím.
+/**
+ * TỔNG QUAN FILE: useKeyboardHeight.ts (apps/mobile/src/hooks/useKeyboardHeight.ts)
+ * - Vai trò: Custom hook lắng nghe sự kiện hiện/ẩn bàn phím trên iOS và Android để trả về chiều cao bàn phím theo pixel.
+ * - Nơi sử dụng: Các `<Modal>` chứa ô nhập liệu trên Android/iOS trong `apps/mobile` (do Android Modal không tự đẩy nội dung khi mở bàn phím).
+ * - Luồng dữ liệu: Đăng ký listener `Keyboard` của React Native -> cập nhật state `height` -> trả về `0` khi bàn phím đóng.
+ */
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 
-// Hook lắng nghe sự kiện bàn phím để trả về chiều cao bàn phím hiện tại.
+/**
+ * Lắng nghe sự kiện bật/tắt bàn phím hệ thống và trả về chiều cao bàn phím hiện tại (px).
+ *
+ * @returns Chiều cao bàn phím hiện tại theo pixel (`0` khi bàn phím đang ẩn).
+ */
 export function useKeyboardHeight(): number {
   const [height, setHeight] = useState(0);
+  // Đăng ký sự kiện bật/tắt bàn phím theo từng nền tảng iOS và Android
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';

@@ -1,4 +1,9 @@
-"""Bounded frame queue, durable disk outbox, and independent S3 upload worker."""
+"""
+TỔNG QUAN FILE: video_archive.py (edge/src/services)
+- Vai trò: Dịch vụ ghi lưu trữ đệm cục bộ theo đoạn 2 giây và tải video sự cố lên AWS S3 (`VideoArchive`).
+- Ai gọi / Nơi sử dụng: `CameraDriver`, `AlertDispatcher` và dịch vụ Tapo Edge.
+- Luồng dữ liệu: Nhận frame giới hạn theo FPS -> đẩy hàng đợi RAM `frames`/`events` -> mã hóa đoạn H.264 bằng FFmpeg xuống thư mục spool -> luồng nền upload S3 và báo metadata qua `VIDEO_METADATA_URL`.
+"""
 import json
 import logging
 import os
@@ -16,10 +21,10 @@ from uuid import UUID, uuid4
 LOG = logging.getLogger(__name__)
 
 
-# Lớp lưu trữ đệm cục bộ và tải lên video sự cố lên cloud.
 class VideoArchive:
-    # Khởi tạo bộ lưu trữ video, kiểm tra URL HTTPS, token và thư mục đệm.
+    """Bộ đệm lưu đĩa tuần hoàn có giới hạn dung lượng và worker tải video sự cố lên S3 độc lập."""
     def __init__(self, fps=25):
+        """Khởi tạo thư mục spool, kiểm tra `VIDEO_METADATA_URL` HTTPS + `VIDEO_INGEST_TOKEN` và hai hàng đợi khung hình/sự cố."""
         self.fps = fps
         self.device_id = str(UUID(os.environ["CAMERA_DEVICE_ID"]))
         self.endpoint = os.environ["VIDEO_METADATA_URL"]
@@ -44,8 +49,8 @@ class VideoArchive:
         self._client = None
         self.threads = []
 
-    # Kiểm tra FFmpeg và khởi chạy hai luồng nền ghi và tải lên video.
     def start(self):
+        """Kiểm tra `ffmpeg` khả dụng và khởi chạy 2 thread nền ghi đoạn (`_record`) & upload (`_upload`)."""
         # Ngăn khởi chạy trùng lặp hai luồng nền ghi và tải video nếu các luồng này đã đang hoạt động.
         if self.threads:
             return
@@ -57,8 +62,8 @@ class VideoArchive:
         for thread in self.threads:
             thread.start()
 
-    # Nhận khung hình theo giới hạn FPS và đưa vào hàng đợi ghi video.
     def submit(self, frame):
+        """Nhận một frame theo giới hạn FPS và đưa không chặn vào hàng đợi ghi video (đếm frame rơi nếu quá tải)."""
         now = time.monotonic()
         if self.stopping.is_set() or now - self.last_frame < 1 / self.fps:
             return
@@ -71,8 +76,8 @@ class VideoArchive:
             if self.dropped_frames % self.fps == 1:
                 LOG.error("Video encoder overloaded; recording frames dropped: %d", self.dropped_frames)
 
-    # Đưa danh sách khung hình bằng chứng sự cố theo UUID vào hàng đợi lưu.
     def incident(self, incident_id, frames):
+        """Đưa danh sách khung hình bằng chứng sự cố gắn UUID vào hàng đợi lưu khẩn cấp."""
         if not frames:
             return False
         # Đẩy khung hình bằng chứng sự cố vào hàng đợi không chặn; ghi lỗi và giữ bằng chứng cục bộ nếu đầy.
@@ -83,8 +88,8 @@ class VideoArchive:
             LOG.error("Incident evidence queue full; local evidence must be retained")
             return False
 
-    # Dừng luồng ghi và luồng tải lên video một cách tuần tự có timeout.
     def close(self):
+        """Đặt cờ dừng và chờ hai luồng ghi/upload kết thúc tuần tự theo timeout an toàn."""
         self.stopping.set()
         if self.threads:
             self.threads[0].join(timeout=35)
@@ -92,8 +97,8 @@ class VideoArchive:
         if self.threads:
             self.threads[1].join(timeout=5)
 
-    # Luồng nền gom khung hình theo đoạn hai giây và lưu bằng chứng sự cố.
     def _record(self):
+        """Luồng nền gom frame thành đoạn MP4 mỗi 2 giây và lưu ưu tiên bằng chứng sự cố khẩn cấp."""
         frames = []
         start = wall = 0.0
         while not self.stopping.is_set() or not self.frames.empty() or not self.events.empty():

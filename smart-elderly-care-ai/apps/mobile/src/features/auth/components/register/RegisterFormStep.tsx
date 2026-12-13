@@ -1,6 +1,9 @@
-// ==============================================================================
-// RegisterFormStep – Bước 2 đăng ký: Nhập thông tin cá nhân, mật khẩu và CCHN (nếu là Bác sĩ)
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: RegisterFormStep.tsx (apps/mobile/src/features/auth/components/register)
+ * - Vai trò: Bước 2 của quy trình đăng ký tài khoản: nhập họ tên, số điện thoại nhận OTP, mật khẩu (kèm chỉ báo độ mạnh) và thông tin CCHN/công tác nếu chọn vai trò Bác sĩ.
+ * - Ai gọi / Nơi sử dụng: Màn hình Đăng ký (`RegisterScreen`) trong feature `auth` của `mobile`.
+ * - Luồng dữ liệu: Nhận state và setters từ `RegisterScreen` -> cập nhật input, kích hoạt `onCheckCchn` cho bác sĩ và gọi `onSubmit` để chuyển sang bước xác thực OTP.
+ */
 
 import React from "react";
 import {

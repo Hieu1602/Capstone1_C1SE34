@@ -1,10 +1,16 @@
-// src/store/useThemeStore.ts
-// Quản lý trạng thái Light / Dark Theme toàn cục cho hệ thống Smart Elderly Care AI (Persisted)
+/**
+ * TỔNG QUAN FILE: useThemeStore.ts (apps/mobile/src/store/useThemeStore.ts)
+ * - Vai trò: Kho lưu trữ trạng thái giao diện Sáng / Tối (Light/Dark Theme) và tỷ lệ cỡ chữ toàn cục cho app mobile,
+ *   tự động lưu lựa chọn vào AsyncStorage để giữ nguyên khi mở lại ứng dụng.
+ * - Nơi sử dụng: Toàn bộ các màn hình và component trong `apps/mobile` thông qua hook `useTheme()`.
+ * - Luồng dữ liệu: Cung cấp bảng màu `lightTheme`/`darkTheme`, store Zustand `useThemeStore` và helper `createThemeStyles`.
+ */
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+/** Bộ token màu chuẩn áp dụng thống nhất trên toàn bộ giao diện Mobile. */
 export interface ThemeColors {
   background: string;
   card: string;
@@ -23,6 +29,7 @@ export interface ThemeColors {
   inputBg: string;
 }
 
+/** Bảng token màu giao diện Sáng mặc định. */
 export const lightTheme: ThemeColors = {
   background: '#F8FAFC',
   card: '#FFFFFF',
@@ -41,6 +48,7 @@ export const lightTheme: ThemeColors = {
   inputBg: '#F8FAFC',
 };
 
+/** Bảng token màu giao diện Tối tương phản cao. */
 export const darkTheme: ThemeColors = {
   background: '#0B0F19',
   card: '#1E293B',
@@ -59,7 +67,14 @@ export const darkTheme: ThemeColors = {
   inputBg: '#1E293B',
 };
 
-// Tự động chuyển đổi bảng màu style sang giao diện tối khi bật dark mode
+/**
+ * Tự động chuyển đổi object `StyleSheet` nền sáng sang bảng màu tối khi `isDarkMode = true`.
+ *
+ * @param baseStyles Object style gốc được viết theo màu nền sáng.
+ * @param isDarkMode Cờ cho biết app có đang bật chế độ tối hay không.
+ * @param colors Bảng màu `ThemeColors` hiện tại.
+ * @returns Object style đã được ánh xạ màu phù hợp với giao diện hiện tại.
+ */
 export function createThemeStyles<T extends object>(
   baseStyles: T,
   isDarkMode: boolean,
@@ -73,6 +88,7 @@ export function createThemeStyles<T extends object>(
 
       const darkStyle = { ...(style as Record<string, unknown>) };
       for (const [key, value] of Object.entries(darkStyle)) {
+        // Ánh xạ màu nền sáng/pastel sang nền thẻ hoặc nền phụ của dark theme
         if (key === 'backgroundColor' && typeof value === 'string') {
           if (['#FFF', '#FFFFFF', '#FFFBF7'].includes(value)) {
             darkStyle[key] = colors.card;
@@ -84,6 +100,7 @@ export function createThemeStyles<T extends object>(
             darkStyle[key] = colors.surfaceSubtle;
           }
         } else if (key === 'color' && typeof value === 'string') {
+          // Chuyển màu chữ tối mặc định sang textPrimary/textSecondary sáng trên nền tối
           if (['#0F172A', '#1E293B'].includes(value)) {
             darkStyle[key] = colors.textPrimary;
           } else if (['#334155', '#475569', '#64748B'].includes(value)) {
@@ -114,6 +131,7 @@ interface ThemeState {
   setFontSizeMode: (mode: 'system' | 'custom') => void;
 }
 
+// Store Zustand lưu trạng thái dark mode, bảng màu hiện tại và tỷ lệ cỡ chữ xuống AsyncStorage
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({
@@ -143,6 +161,7 @@ export const useThemeStore = create<ThemeState>()(
           colors: isDark ? darkTheme : lightTheme,
         }),
       setFontScale: (scale: number) =>
+        // Giới hạn tỷ lệ phóng chữ an toàn trong khoảng 0.8x - 1.8x để không vỡ bố cục
         set({
           fontScale: Math.min(Math.max(scale, 0.8), 1.8),
         }),
@@ -157,6 +176,7 @@ export const useThemeStore = create<ThemeState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {
+          // Đồng bộ lại object màu theo isDarkMode và reset cỡ chữ về theo hệ thống mỗi lần mở app
           state.colors = state.isDarkMode ? darkTheme : lightTheme;
           state.setFontScale(1);
           state.setFontSizeMode('system');
@@ -166,7 +186,11 @@ export const useThemeStore = create<ThemeState>()(
   )
 );
 
-// Custom hook lấy trạng thái giao diện sáng tối, màu sắc và cỡ chữ
+/**
+ * Custom hook tiện ích giúp component đọc nhanh chế độ sáng/tối, bảng màu, cỡ chữ và các hàm điều chỉnh.
+ *
+ * @returns Trạng thái theme hiện tại cùng các action bật/tắt dark mode và đổi cỡ chữ.
+ */
 export const useTheme = () => {
   const isDarkMode = useThemeStore((s) => s.isDarkMode);
   const colors = useThemeStore((s) => s.colors);

@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Bộ modal chỉnh sửa hồ sơ y tế nâng cao dành cho Bác sĩ (ghi chú lâm sàng, hẹn tái khám nhanh,
+ * chỉnh sửa bệnh nền, dị ứng và chế độ dinh dưỡng của người cao tuổi).
+ */
 // MedicalRecordEditModals.tsx
 // 4 Modal nâng cấp thông minh (Chips, Preset Templates, Steppers, Date-Time Picker) cho Hồ sơ Bệnh nhân Y tế
 

@@ -1,4 +1,9 @@
-// Modal cảnh báo khẩn cấp đếm ngược thời gian, tự động gọi cấp cứu 115 hoặc cho người nhà xác nhận hỗ trợ.
+/**
+ * TỔNG QUAN FILE: CriticalEscalationModal.tsx (mobile/components)
+ * - Vai trò: Hộp thoại cảnh báo khẩn cấp đếm ngược toàn màn hình (30 giây mặc định), tự động kích hoạt gọi tổng đài cấp cứu 115 khi hết giờ hoặc nhận tín hiệu `ESCALATED` từ server.
+ * - Nơi sử dụng: Render toàn cục ở cấp App Navigator / Root layout khi `useEscalationStore().activeEscalation` khác `null`.
+ * - Luồng dữ liệu: Đọc `activeEscalation` từ `useEscalationStore` -> xin quyền `CALL_PHONE`, đếm ngược & hiển thị ảnh bằng chứng camera -> nếu người nhà không hủy kịp, gọi `incidentsApi.escalate` và `dialEmergencyNumber`.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
@@ -22,7 +27,9 @@ import { resolveIncidentMediaUrl } from '../services/camera';
 import { dialEmergencyNumber, EMERGENCY_TEST_PHONE, isDoctorSession, requestEmergencyCallPermission } from '../services/emergency';
 import { notificationService } from '../services/notificationService';
 
-// Modal cảnh báo khẩn cấp đếm ngược thời gian và tự động gọi hỗ trợ
+/**
+ * Hộp thoại cảnh báo khẩn cấp đếm ngược thời gian phản ứng, hiển thị snapshot sự cố và tự động gọi cấp cứu 115 nếu hết thời gian chờ.
+ */
 export const CriticalEscalationModal: React.FC = () => {
   const { activeEscalation, autoCallEnabled, markEscalated, clearEscalation } = useEscalationStore();
   const [secondsLeft, setSecondsLeft] = useState<number>(30);

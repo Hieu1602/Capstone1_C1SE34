@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HeartRateChart.tsx (apps/mobile/src/features/health/components)
+ * ============================================================================
+ * - Vai trò: Thành phần vẽ biểu đồ đường nhịp tim thời gian thực bằng thư viện `victory-native`.
+ * - Ai gọi / Nơi sử dụng: Các màn hình theo dõi chỉ số sinh hiệu dùng store `useVitalStore`.
+ * - Luồng dữ liệu: Khi `activeDevice` thay đổi -> gọi `vitalsApi.getHistory(devId, 50)` nạp tối đa
+ *   50 điểm đo lịch sử -> nối thêm các điểm mới nhận từ WebSocket (`currentVitals`) vào cửa sổ cuộn
+ *   60 điểm gần nhất; nếu chưa có thiết bị hoặc dữ liệu trả trạng thái rỗng.
+ */
 // ============================================================================
 // BIỂU ĐỒ NHỊP TIM THỜI GIAN THỰC (HEART RATE CHART)
 // Hệ thống: Smart Elderly Care AI (SECA)
@@ -29,7 +39,10 @@ interface DataPoint {
   y: number;   // Nhịp tim (bpm)
 }
 
-// Component vẽ biểu đồ lịch sử và nhịp tim thời gian thực từ store.
+/**
+ * Thành phần vẽ biểu đồ nhịp tim thời gian thực kèm dải lịch sử 50–60 điểm đo gần nhất.
+ * Trả về placeholder khi đang tải hoặc khi người dùng chưa liên kết đồng hồ đo thực tế.
+ */
 export default function HeartRateChart() {
   // Lấy thông tin thiết bị đang kích hoạt và dữ liệu sinh hiệu thời gian thực từ Store
   const { activeDevice, currentVitals } = useVitalStore();

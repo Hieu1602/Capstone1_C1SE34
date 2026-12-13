@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Giao diện xem chi tiết thông báo y tế của Bác sĩ: đối chiếu bệnh nhân liên quan, hiển thị nhịp tim/SpO2,
+ * khuyến nghị xử lý và nút phản hồi lời mời tham gia nhà.
+ */
 // Giao diện xem chi tiết thông báo y tế, sinh hiệu bệnh nhân liên quan và phản hồi lời mời tham gia nhà.
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';

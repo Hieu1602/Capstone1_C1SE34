@@ -1,13 +1,30 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: DoctorHomeComponents.styles.ts (apps/mobile/src/features/doctor/components)
+ * ============================================================================
+ * - Vai trò: Định nghĩa `doctorHomeStyles` cho các khối giao diện chính trên
+ *   màn hình Trang chủ Bác sĩ (lời mời vào nhà, banner lịch khám hôm nay,
+ *   cảnh báo lâm sàng, dải avatar chọn bệnh nhân và thẻ Hero sinh hiệu).
+ * - Ai gọi / Nơi sử dụng:
+ *   + `DoctorHomeComponents.tsx`: dùng cho `DoctorInviteCard`, `ClinicalWarningsSection`,
+ *     `PatientQuickSelector` và thẻ Hero tổng quan bệnh nhân.
+ *   + `DoctorHomeScheduleBanner.tsx`: dùng cho `TodayScheduleBanner`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Giữ bố cục tĩnh và các màu chủ đạo xanh y tế (`#1D4ED8`, `#1E40AF`, `#2563EB`);
+ *     các thành phần nền/chữ phụ được truyền động qua `colors` / `isDarkMode` tại component gọi.
+ * ============================================================================
+ */
 // Bảng style cho các component trên màn hình Trang chủ Bác sĩ
 import { StyleSheet } from 'react-native';
 
 export const doctorHomeStyles = StyleSheet.create({
-  // Tiêu đề các mục và thẻ lời mời bác sĩ gia đình
+  // ---- 1. Tiêu đề từng phân khu & liên kết "Xem tất cả" ----
   sectionArea: { marginBottom: 16 },
   sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   sectionTitle: { fontSize: 14.5, fontWeight: '800' },
   seeAllText: { fontSize: 12, fontWeight: '700', color: '#2563EB' },
 
+  // ---- 2. Thẻ lời mời tham gia hộ gia đình với vai trò Bác sĩ gia đình ----
   inviteCard: { borderRadius: 18, borderWidth: 1.5, padding: 14, marginBottom: 14 },
   inviteCardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 12 },
   inviteIconCircle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
@@ -21,7 +38,7 @@ export const doctorHomeStyles = StyleSheet.create({
   inviteAcceptBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8 },
   inviteAcceptBtnText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
 
-  // Banner lịch khám hôm nay (nền xanh dương kèm ảnh minh họa)
+  // ---- 3. Banner lịch khám hôm nay (nền xanh dương kèm ảnh bác sĩ & trạng thái trống) ----
   scheduleBannerCard: {
     borderRadius: 20,
     backgroundColor: '#1D4ED8',
@@ -37,6 +54,7 @@ export const doctorHomeStyles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 4,
   },
+  // Lớp phủ xanh dương đảm bảo độ tương phản chữ trắng trên banner
   cardGradientLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(29, 78, 216, 0.95)' },
   bannerLeftContent: { flex: 1, padding: 16, zIndex: 2, justifyContent: 'center' },
   nextTagBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.22)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, alignSelf: 'flex-start', marginBottom: 6 },
@@ -48,12 +66,13 @@ export const doctorHomeStyles = StyleSheet.create({
   bannerRightImageWrap: { width: 115, height: '100%', position: 'relative', overflow: 'hidden', flexShrink: 0 },
   doctorBannerImage: { width: 115, height: '100%' },
   imageFadeOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(29, 78, 216, 0.25)' },
+  // Nội dung hiển thị trên banner khi hôm nay chưa có lịch hẹn nào
   emptyCardTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', marginBottom: 2 },
   emptyCardSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11, marginBottom: 10, lineHeight: 15 },
   btnWhiteAddSchedule: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
   btnWhiteAddScheduleText: { color: '#2563EB', fontSize: 11.5, fontWeight: '700' },
 
-  // Thẻ cảnh báo bệnh nhân cần lưu ý lâm sàng
+  // ---- 4. Thẻ cảnh báo bệnh nhân có chỉ số bất thường cần lưu ý lâm sàng ----
   warningAlertCard: {
     borderRadius: 18,
     borderWidth: 1.5,
@@ -75,7 +94,7 @@ export const doctorHomeStyles = StyleSheet.create({
   btnPrimaryAppt: { flex: 1, backgroundColor: '#2563EB', paddingVertical: 7, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   btnPrimaryApptText: { fontSize: 11.5, fontWeight: '700', color: '#FFFFFF' },
 
-  // Dải avatar chọn nhanh bệnh nhân đang theo dõi
+  // ---- 5. Dải avatar cuộn ngang chọn nhanh bệnh nhân đang theo dõi ----
   patientSelectorSection: { marginBottom: 14 },
   sectionHeaderCompact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   selectorHeading: { fontSize: 14, fontWeight: '800' },
@@ -87,7 +106,7 @@ export const doctorHomeStyles = StyleSheet.create({
   stripAvatarLetter: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   stripPatientName: { fontSize: 11, fontWeight: '600' },
 
-  // Thẻ Hero hiển thị điểm an toàn và sinh hiệu tổng quan của bệnh nhân đang chọn
+  // ---- 6. Thẻ Hero hiển thị điểm an toàn & cụm ô kính mờ (Glass Pills) sinh hiệu ----
   heroHealthCard: {
     width: '100%',
     minWidth: 0,
@@ -99,6 +118,7 @@ export const doctorHomeStyles = StyleSheet.create({
     marginBottom: 16,
   },
   heroCardTop: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+  // Vòng tròn điểm an toàn (Safety Score) nổi bật bên trái thẻ Hero
   heroScoreCircle: {
     width: 60,
     height: 60,
@@ -139,6 +159,7 @@ export const doctorHomeStyles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  // Hàng các thẻ kính mờ bán trong suốt hiển thị nhịp tim, SpO2, huyết áp
   glassPillsRow: { flexDirection: 'row', width: '100%', minWidth: 0, gap: 8 },
   glassPill: {
     flexBasis: 0,

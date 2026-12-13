@@ -1,14 +1,22 @@
-// src/store/useAuthStore.ts - Zustand store for Admin Auth
+/**
+ * TỔNG QUAN FILE: useAuthStore.ts (apps/web/src/store)
+ * - Vai trò: Store Zustand quản lý phiên đăng nhập quản trị viên (`token`, `user`, `isAuthenticated`) trên `apps/web`.
+ * - Ai gọi / Nơi sử dụng: `App.tsx`, màn hình đăng nhập Admin và mọi request interceptor cần token.
+ * - Luồng dữ liệu: Đọc sẵn token từ `localStorage` (chỉ chấp nhận tài khoản `role === 'admin'`); cung cấp `login`/`logout` đồng bộ giữa Zustand state, `localStorage` và `authApi.logout`.
+ */
 
 import { create } from 'zustand';
 import { User } from '../types';
 import { authApi } from '../services/api';
 
+/** Cấu trúc state và action xác thực của Admin Web Store. */
 interface AuthState {
   token: string | null;
   user: User | null;
   isAuthenticated: boolean;
+  /** Lưu token và thông tin quản trị viên vào `localStorage` rồi cập nhật store. */
   login: (token: string, user: User) => void;
+  /** Gọi API đăng xuất, xóa thông tin phiên khỏi `localStorage` và reset state về chưa đăng nhập. */
   logout: () => void;
 }
 

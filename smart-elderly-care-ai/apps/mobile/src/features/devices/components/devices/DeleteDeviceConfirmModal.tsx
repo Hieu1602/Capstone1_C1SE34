@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Modal xác nhận xóa một thiết bị IoT khỏi danh sách quản lý của hệ thống,
+ * hiển thị tên và thông tin phụ của thiết bị trước khi thực thi callback `onConfirmDelete`.
+ */
 // Modal xác nhận thao tác xóa một thiết bị IoT khỏi danh sách quản lý của hệ thống.
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal, TouchableWithoutFeedback } from 'react-native';

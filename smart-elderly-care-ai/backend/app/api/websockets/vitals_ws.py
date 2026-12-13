@@ -1,9 +1,8 @@
 """
-vitals_ws.py
-WebSocket endpoint – Đẩy chỉ số sinh hiệu Real-time xuống client.
-
-Clients (mobile app / web dashboard) kết nối WebSocket và nhận
-telemetry ngay khi MQTT message đến từ Edge Hub.
+TỔNG QUAN FILE: vitals_ws.py (api/websockets)
+- Vai trò: Endpoint WebSocket đẩy chỉ số sinh hiệu thời gian thực (`/ws/vitals/{device_id}`) và cảnh báo khẩn cấp (`/ws/alerts`) xuống Web/Mobile client.
+- Ai gọi / Nơi sử dụng: FastAPI router đăng ký tại `app/main.py`; dịch vụ MQTT Subscriber gọi `manager.broadcast_to_device(...)` và `alert_clients` để đẩy dữ liệu ngay khi Edge Hub gửi tin.
+- Luồng dữ liệu: Client kết nối WS -> gửi tức thì cache mới nhất từ `redis_service` -> duy trì vòng lặp `ping`/`pong` và phát broadcast khi có sự kiện mới.
 """
 
 import asyncio
@@ -19,29 +18,39 @@ ws_router = APIRouter()
 
 # ---- Connection Manager ----
 class VitalsConnectionManager:
-    """Quản lý tất cả WebSocket connections theo device_id."""
+    """Quản lý tập kết nối WebSocket đang lắng nghe dữ liệu sinh hiệu theo từng `device_id`."""
 
-    # Khởi tạo từ điển lưu danh sách kết nối WebSocket theo từng mã thiết bị.
     def __init__(self):
+        """Khởi tạo từ điển ánh xạ `device_id` sang danh sách `WebSocket` client đang kết nối."""
         # device_id (str) → list of WebSocket clients
         self._connections: dict[str, list[WebSocket]] = {}
 
-    # Chấp nhận kết nối WebSocket mới và thêm vào danh sách theo dõi thiết bị.
     async def connect(self, device_id: str, ws: WebSocket) -> None:
+        """Chấp nhận kết nối WebSocket mới và đăng ký vào nhóm theo dõi của thiết bị `device_id`.
+
+        Tham số:
+            device_id: Mã thiết bị cần nhận sinh hiệu thời gian thực.
+            ws: Phiên kết nối WebSocket của client.
+        """
         await ws.accept()
         self._connections.setdefault(device_id, []).append(ws)
         logger.info("[WS] Client kết nối device=%s. Total: %d",
                     device_id, len(self._connections[device_id]))
 
-    # Loại bỏ kết nối WebSocket đã ngắt khỏi danh sách theo dõi thiết bị.
     def disconnect(self, device_id: str, ws: WebSocket) -> None:
+        """Gỡ kết nối WebSocket đã đóng khỏi danh sách theo dõi của `device_id`."""
         conns = self._connections.get(device_id, [])
         if ws in conns:
             conns.remove(ws)
         logger.info("[WS] Client ngắt kết nối device=%s.", device_id)
 
     async def broadcast_to_device(self, device_id: str, data: dict) -> None:
-        """Gửi data đến tất cả clients đang theo dõi device_id."""
+        """Phát bản tin JSON `data` tới toàn bộ client đang theo dõi `device_id` và dọn các kết nối chết.
+
+        Tham số:
+            device_id: Mã thiết bị đích.
+            data: Payload sinh hiệu hoặc trạng thái cần gửi xuống client.
+        """
         conns = self._connections.get(device_id, [])
         if not conns:
             return
@@ -60,7 +69,7 @@ class VitalsConnectionManager:
             self.disconnect(device_id, ws)
 
     async def broadcast_all(self, data: dict) -> None:
-        """Gửi data đến tất cả clients."""
+        """Phát một bản tin `data` tới toàn bộ client đang kết nối ở mọi thiết bị."""
         for device_id in list(self._connections.keys()):
             await self.broadcast_to_device(device_id, data)
 
@@ -72,15 +81,11 @@ manager = VitalsConnectionManager()
 
 @ws_router.websocket("/vitals/{device_id}")
 async def vitals_websocket(websocket: WebSocket, device_id: str):
-    """
-    WebSocket endpoint cho real-time vital signs.
+    """Kênh WebSocket đẩy chỉ số sinh hiệu thời gian thực theo từng thiết bị (`ws://host/ws/vitals/{device_id}`).
 
-    Client kết nối: ws://host/ws/vitals/{device_id}
-    Server sẽ:
-    1. Chấp nhận kết nối và đăng ký vào ConnectionManager.
-    2. [REDIS TỐI ƯU]: Lấy ngay chỉ số sinh hiệu mới nhất từ Redis Cache gửi cho client
-       ngay trong 1ms đầu tiên, giúp giao diện không bị trắng/loading.
-    3. Lắng nghe các bản tin đẩy tiếp theo từ MQTT Subscriber.
+    Tham số:
+        websocket: Phiên WebSocket từ Web Admin, Doctor Web hoặc Mobile App.
+        device_id: Mã định danh thiết bị muốn theo dõi sinh hiệu.
     """
     await manager.connect(device_id, websocket)
 
@@ -120,10 +125,10 @@ alert_clients: list[WebSocket] = []
 
 @ws_router.websocket("/alerts")
 async def alerts_websocket(websocket: WebSocket):
-    """
-    WebSocket endpoint cho real-time cảnh báo sự cố (Alerts & Incidents).
-    Admin & Doctor Web Portal kết nối: ws://host/ws/alerts
-    Tích hợp Redis: Lấy ngay danh sách cảnh báo tức thời từ Redis RAM và phát hiện tức thì sự cố.
+    """Kênh WebSocket đẩy cảnh báo khẩn cấp thời gian thực cho Admin & Doctor Web (`ws://host/ws/alerts`).
+
+    Tham số:
+        websocket: Phiên WebSocket của cổng quản trị hoặc cổng bác sĩ.
     """
     await websocket.accept()
     alert_clients.append(websocket)

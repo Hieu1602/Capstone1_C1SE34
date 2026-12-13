@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Tập hợp 4 popover nổi phục vụ biểu mẫu đặt/sửa lịch hẹn khám của Bác sĩ:
+ * chọn bệnh nhân, chọn ngày trên lịch tháng, chọn khung giờ trống và chọn loại hình khám.
+ */
 // Các popover nổi chọn bệnh nhân, ngày khám, khung giờ tùy chỉnh và loại hình khám cho form lịch hẹn.
 import React from 'react';
 import { View, ScrollView, TouchableOpacity } from 'react-native';

@@ -1,4 +1,10 @@
-// Component vẽ biểu đồ SVG chỉ số nhịp tim, SpO2 hoặc thân nhiệt trong cửa sổ hai phút quanh thời điểm cảnh báo
+/**
+ * TỔNG QUAN FILE: AlertWindowChart.tsx (apps/mobile/src/features/alerts/components/AlertWindowChart.tsx)
+ * - Vai trò: Vẽ biểu đồ SVG diễn biến Nhịp tim, SpO2 hoặc Thân nhiệt trong cửa sổ 2 phút (±60 giây quanh thời điểm cảnh báo).
+ * - Nơi sử dụng: Màn hình chi tiết cảnh báo/sự cố trên `apps/mobile`.
+ * - Luồng dữ liệu: Phân tích loại cảnh báo (`alert_type`) + trích xuất ngưỡng từ `message` -> gọi `vitalsApi.getHistory`
+ *   lấy các mẫu trong ±60s -> downsample có giữ điểm cực trị -> vẽ đường cong SVG kèm vạch ngưỡng tham chiếu.
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import Svg, { Path, Circle, Defs, LinearGradient, Stop, Line, Text as SvgText } from 'react-native-svg';
@@ -6,19 +12,33 @@ import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { vitalsApi } from '../../../services/api';
 import { useDeviceStore } from '../../../store/useDeviceStore';
 
+/** Props đầu vào cho biểu đồ cửa sổ cảnh báo AlertWindowChart. */
 interface AlertWindowChartProps {
+  /** Bản ghi cảnh báo chứa `alert_type`, `message`, `created_at` và `device_id`/`elderly_id`. */
   alertItem: any;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode?: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors?: any;
 }
 
+/** Cấu trúc một điểm dữ liệu đã chuẩn hóa để vẽ lên đồ thị SVG. */
 interface ChartPoint {
+  /** Dấu thời gian Unix (milliseconds). */
   ts: number;
+  /** Giá trị sinh hiệu đo được (bpm, % hoặc °C). */
   value: number;
+  /** Nhãn giờ hiển thị trên trục hoành (`HH:mm` hoặc `HH:mm:ss`). */
   label: string;
 }
 
-// Định dạng dấu thời gian thành chuỗi giờ phút hoặc kèm giây
+/**
+ * Định dạng dấu thời gian Unix thành chuỗi giờ:phút hoặc giờ:phút:giây.
+ *
+ * @param ts Thời điểm tính theo mili-giây.
+ * @param showSeconds Nếu `true` sẽ kèm cả giây (`HH:mm:ss`) khi số điểm ít.
+ * @returns Chuỗi thời gian đã định dạng.
+ */
 function formatHm(ts: number, showSeconds: boolean): string {
   const d = new Date(ts);
   const hh = String(d.getHours()).padStart(2, '0');
@@ -28,7 +48,12 @@ function formatHm(ts: number, showSeconds: boolean): string {
   return `${hh}:${mm}:${ss}`;
 }
 
-// Component vẽ biểu đồ chỉ số sinh hiệu trong khoảng thời gian cảnh báo
+/**
+ * Biểu đồ SVG trực quan hóa biến thiên chỉ số sinh hiệu trong cửa sổ ±60 giây quanh thời điểm phát sinh cảnh báo.
+ *
+ * @param props Dữ liệu sự cố/cảnh báo và cấu hình màu sắc giao diện.
+ * @returns Khối biểu đồ SVG hoặc trạng thái đang tải / không có dữ liệu.
+ */
 export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
   alertItem,
   isDarkMode = false,
@@ -47,6 +72,7 @@ export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
   const metricLabel = isSpo2 ? 'SpO2 (%)' : isTemp ? 'Thân nhiệt (°C)' : 'Nhịp tim (bpm)';
   const strokeColor = isSpo2 ? '#0284C7' : isTemp ? '#EA580C' : '#EF4444';
 
+  // Trích xuất giá trị ngưỡng cảnh báo số học (SpO2, nhiệt độ hoặc nhịp tim) từ nội dung thông báo
   const thresholdVal = useMemo(() => {
     const m = isSpo2
       ? msg.match(/(?:vượt|dưới|ngưỡng(?:\s+an\s+toàn)?)\s*\(?\s*(\d{2,3})\s*%/i)
@@ -56,6 +82,7 @@ export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
     return m ? parseFloat(m[1]) : null;
   }, [msg, isSpo2, isTemp]);
 
+  // Chuẩn hóa dấu thời gian tạo cảnh báo (milliseconds) để làm tâm cửa sổ truy vấn 2 phút
   const alertMs = useMemo(() => {
     const parsed = alertItem?.created_at ? new Date(alertItem.created_at).getTime() : NaN;
     return Number.isFinite(parsed) ? parsed : Date.now();
@@ -149,6 +176,7 @@ export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
     };
   }, [alertItem?.id, alertItem?.device_id, alertItem?.elderly_id, alertMs, isSpo2, isTemp, isLowHr, iotDevices]);
 
+  // Tính toán tọa độ điểm SVG, đường ngưỡng và đường gấp khúc biểu đồ sinh hiệu quanh cảnh báo
   const chart = useMemo(() => {
     // Trả về null khi chưa có điểm dữ liệu sinh hiệu hợp lệ để tránh tính toán trục tọa độ SVG bị lỗi
     if (points.length === 0) return null;

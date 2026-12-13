@@ -1,10 +1,9 @@
-// AnalyticsComponents.tsx
-// Tập hợp các thành phần trực quan hóa dữ liệu sinh hiệu cho Bác sĩ:
-// 1. AnalyticsOverviewCards: Thẻ điểm nhận định AI & các chỉ số thống kê tổng quan
-// 2. AnalyticsTrendChart: Đồ thị thanh diễn tiến lâm sàng theo ngày
-// 3. AnalyticsVitalsTable: Bảng nhật ký chi tiết các mốc đo sinh hiệu
-// 4. DayVitalsDetailModal & DayFilterSelectorModal: re-exported từ ./AnalyticsModals
-// 5. PatientSelectionView: re-exported từ ./AnalyticsPatientSelectionView
+/**
+ * TỔNG QUAN FILE: AnalyticsComponents.tsx (features/doctor/components)
+ * - Vai trò: Tập hợp các component trực quan hóa dữ liệu phân tích sinh hiệu cho bác sĩ (thẻ điểm AI, lưới chỉ số tổng quan, đồ thị diễn tiến, bảng nhật ký và re-export modal).
+ * - Nơi sử dụng: Màn hình Phân tích sinh hiệu phía bác sĩ (`DoctorAnalyticsScreen`).
+ * - Luồng dữ liệu: Nhận `selectedPatient`, `analytics` và `filteredDayItem` -> tính chỉ số trung bình/min/max theo ngày hoặc toàn kỳ -> render lưới thẻ có hỗ trợ lọc theo từng chỉ số.
+ */
 
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
@@ -18,20 +17,27 @@ export type { DayVitalsDetailModalProps, DayFilterSelectorModalProps } from './A
 export { PatientSelectionView } from './AnalyticsPatientSelectionView';
 export type { PatientSelectionViewProps } from './AnalyticsPatientSelectionView';
 
-// =============================================================
-// 1. THẺ ĐIỂM ĐÁNH GIÁ & CÁC CHỈ SỐ TỔNG QUAN
-// =============================================================
+/** Props đầu vào cho thẻ nhận định AI và lưới các chỉ số sinh hiệu tổng quan. */
 export interface AnalyticsOverviewCardsProps {
+  /** Bệnh nhân đang được chọn để xem phân tích sinh hiệu. */
   selectedPatient: PatientOption;
+  /** Dữ liệu phân tích tổng hợp nhận từ API backend (`null` khi chưa có). */
   analytics: AnalyticsData | null;
+  /** Dữ liệu của riêng một ngày cụ thể khi bác sĩ lọc theo ngày (tùy chọn). */
   filteredDayItem?: TrendItem | null;
+  /** Bộ lọc chỉ số đang được chọn (`ALL`, `HR`, `SPO2`, `BP`, `TEMP`). */
   selectedMetricFilter?: 'ALL' | 'HR' | 'SPO2' | 'BP' | 'TEMP';
+  /** Callback đổi bộ lọc chỉ số khi bấm vào từng thẻ. */
   onSelectMetricFilter?: (metric: 'ALL' | 'HR' | 'SPO2' | 'BP' | 'TEMP') => void;
+  /** Cờ bật/tắt chế độ giao diện tối. */
   isDarkMode: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors: any;
 }
 
-// Hiển thị thẻ đánh giá AI và lưới các chỉ số sinh hiệu tổng quan.
+/**
+ * Hiển thị thẻ điểm đánh giá ổn định AI cùng lưới các chỉ số tổng quan (Nhịp tim, SpO2, Huyết áp, Thân nhiệt, Tụt SpO2).
+ */
 export const AnalyticsOverviewCards: React.FC<AnalyticsOverviewCardsProps> = ({
   selectedPatient,
   analytics,

@@ -1,3 +1,8 @@
+"""
+TỔNG QUAN FILE:
+Bộ kiểm thử đơn vị cho mô-đun nhận dạng khuôn mặt `FaceReIDManager` (`src/ai/vision/face_reid.py`).
+Kiểm chứng vector đặc trưng 128 chiều, cắt chân dung, căn chỉnh khuôn mặt nghiêng 35 độ, lưu/lọc cache theo mô hình và từ chối ảnh không có mặt ở SFace.
+"""
 # Bộ kiểm thử đơn vị cho FaceReID kiểm tra embedding 128 chiều, căn chỉnh mặt nghiêng và bộ nhớ đệm.
 import math
 import tempfile

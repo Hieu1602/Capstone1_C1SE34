@@ -1,6 +1,9 @@
-// ==============================================================================
-// ProfileHeader – Thanh tiêu đề trên cùng của tab Menu / Hồ sơ
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileHeader.tsx (features/auth/components/profile)
+ * - Vai trò: Thanh tiêu đề trên cùng của tab Menu / Hồ sơ gồm chữ "Menu" và 2 nút tròn truy cập nhanh Tìm kiếm & Cài đặt.
+ * - Nơi sử dụng: Màn hình Hồ sơ / Menu (`ProfileScreen`).
+ * - Luồng dữ liệu: Nhận theme (`isDarkMode`, `colors`) và callback `onPressSearch`, `onPressSettings` từ màn hình cha.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';

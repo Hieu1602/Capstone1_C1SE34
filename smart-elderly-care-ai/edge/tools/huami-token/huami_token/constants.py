@@ -18,46 +18,77 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+"""TỔNG QUAN FILE: Tập hợp các hằng số giao thức HTTP, URL, header và khóa mã hóa cho Zepp và Xiaomi.
+
+Vai trò:
+    Lưu trữ tập trung toàn bộ cấu hình giao thức mạng giả lập ứng dụng di động Zepp (Amazfit)
+    và cổng xác thực tài khoản Xiaomi Mi Account.
+
+Ai gọi / Nơi sử dụng:
+    - `huami_token/zepp.py` sử dụng `ZEPP_ENCRYPTION_PARAMS`, `URLS`, `PAYLOADS`, `HEADERS`, `URL_PARAMS`.
+    - `huami_token/xiaomi.py` sử dụng `XIAOMI_URLS`, `XIAOMI_HEADERS`.
+
+Luồng dữ liệu / Cách hoạt động:
+    Các module khác đọc trực tiếp giá trị `.value` từ từng Enum, sao chép bản mẫu dict
+    (`.copy()`) rồi điền các thông tin động theo phiên như `emailOrPhone`, `password`,
+    `code`, `userid`, `apptoken` hoặc `x-request-id` trước khi gửi HTTP request.
+"""
+
 from enum import Enum
 
 
-# Enum lưu cặp khóa và vector khởi tạo dùng cho mã hóa giao thức Zepp.
 class ZEPP_ENCRYPTION_PARAMS(bytes, Enum):
+    """Cặp khóa và vector khởi tạo cố định cho thuật toán AES-128-CBC của giao thức đăng nhập Zepp."""
+
+    # Khóa AES 16 byte (128-bit) trích xuất từ ứng dụng Zepp để mã hóa payload đăng nhập
     KEY = b"xeNtBVqzDc6tuNTh"
+    # Vector khởi tạo (IV) 16 byte cố định đi kèm khóa KEY khi mã hóa AES-CBC
     IV = b"MAAAYAAAAAAAAABg"
 
 
-# Enum định nghĩa hằng số kênh kết nối mặc định cho API Zepp
 class MAGIC(str, Enum):
+    """Các hằng số định danh kênh kết nối đặc trưng của ứng dụng Zepp."""
+
+    # Mã kênh (channel) mặc định của bản dựng ứng dụng Zepp trên Android
     ZEPP_CHANNEL = "a100900101016"
 
 
-# Enum lưu các đường dẫn endpoint API đăng nhập, thiết bị và GPS của Zepp
 class URLS(str, Enum):
+    """Danh sách endpoint API của máy chủ Zepp (đăng nhập, đăng xuất, lấy thiết bị và tải AGPS)."""
+
+    # Endpoint bước 1: nhận payload mã hóa AES-CBC và trả về chuyển hướng 303 chứa access/refresh token
     ZEPP_TOKENS = "https://api-user-us2.zepp.com/v2/registrations/tokens"
+    # Endpoint bước 2: đổi access token lấy cặp login_token, app_token và user_id
     ZEPP_LOGIN = "https://api-mifit-us2.zepp.com/v2/client/login"
+    # Endpoint đăng xuất phiên hiện tại bằng login_token
     ZEPP_LOGOUT = "https://api-mifit-us2.zepp.com/v1/client/logout"
+    # Endpoint lấy danh sách thiết bị đeo đã ghép đôi (chứa auth_key); cần format {user_id}
     ZEPP_DEVICES = "https://api-mifit.zepp.com/users/{user_id}/devices"
+    # Endpoint lấy URL tải gói dữ liệu vệ tinh AGPS/EPO/LLE; cần format {file_type}
     ZEPP_GPS = "https://api-mifit-us2.zepp.com/apps/com.xiaomi.hm.health/fileTypes/{file_type}/files"
 
 
-# Enum chứa mẫu payload mặc định dùng cho các yêu cầu xác thực Zepp
 class PAYLOADS(dict, Enum):  # type: ignore[misc]
+    """Mẫu dữ liệu form (payload) mặc định cho hai bước xác thực tài khoản Zepp."""
+
+    # Payload bước 1 (sẽ được URL-encode và mã hóa AES-CBC trước khi POST lên ZEPP_TOKENS)
     ZEPP_TOKENS = {
-        "emailOrPhone": None,
+        "emailOrPhone": None,  # Email hoặc số điện thoại đăng nhập (điền lúc chạy)
         "state": "REDIRECTION",
         "client_id": "HuaMi",
-        "password": None,
+        "password": None,  # Mật khẩu tài khoản Zepp (điền lúc chạy)
         "redirect_uri": "https://s3-us-west-2.amazonaws.com/hm-registration/successsignin.html",
         "region": "us-west-2",
-        "token": ["access", "refresh"],
+        "token": ["access", "refresh"],  # Yêu cầu server cấp cả access token và refresh token
         "country_code": "US",
     }
+    # Payload bước 2 gửi dạng form thường tới ZEPP_LOGIN để đổi code lấy app_token
     ZEPP_LOGIN = {
-        "code": None,
-        "device_id": None,
+        "code": None,  # Gán bằng access_token thu được ở bước 1
+        "device_id": None,  # UUID v4 ngẫu nhiên đại diện cho thiết bị di động giả lập
         "device_model": "android_phone",
         "app_version": "9.12.5",
+        # Danh sách tên miền dịch vụ Zepp cần cấp quyền truy cập
         "dn": "api-mifit.zepp.com,api-user.zepp.com,api-mifit.zepp.com,api-watch.zepp.com,app-analytics.zepp.com,auth.zepp.com,api-analytics.zepp.com",
         "third_name": "huami",
         "source": "com.huami.watch.hmwatchmanager:9.12.5:151689",
@@ -70,12 +101,14 @@ class PAYLOADS(dict, Enum):  # type: ignore[misc]
     }
 
 
-# Enum định nghĩa tập HTTP header giả lập ứng dụng Zepp khi gọi API
 class HEADERS(dict, Enum):  # type: ignore[misc]
+    """Tập HTTP header giả lập ứng dụng Zepp Android và trình duyệt web cho từng API Zepp."""
+
+    # Header bước 1: cờ x-hm-ekv=1 báo hiệu cho máy chủ biết body đã được mã hóa AES-CBC
     ZEPP_TOKENS = {
         "app_name": "com.huami.midong",
         "appname": "com.huami.midong",
-        "cv": "151689_9.12.5",
+        "cv": "151689_9.12.5",  # Mã phiên bản kết hợp build và version name của Zepp
         "v": "2.0",
         "appplatform": "android_phone",
         "vb": "202509151347",
@@ -86,6 +119,7 @@ class HEADERS(dict, Enum):  # type: ignore[misc]
         "accept-encoding": "gzip",
     }
 
+    # Header bước 2: giả lập luồng đăng nhập OAuth từ cổng web user.zepp.com
     ZEPP_LOGIN = {
         "app_name": "com.huami.webapp",
         "appname": "com.huami.webapp",
@@ -97,12 +131,13 @@ class HEADERS(dict, Enum):  # type: ignore[misc]
         "accept-language": "en-US,en;q=0.5",
     }
 
+    # Header khi gọi API lấy danh sách thiết bị (bắt buộc điền x-request-id và apptoken)
     ZEPP_DEVICES = {
         "hm-privacy-diagnostics": "false",
         "country": "US",
         "appplatform": "android_phone",
         "hm-privacy-ceip": "true",
-        "x-request-id": None,
+        "x-request-id": None,  # UUID định danh mỗi lần gọi API
         "timezone": "Europe/London",
         "channel": MAGIC.ZEPP_CHANNEL.value,
         "vb": "202509151347",
@@ -110,12 +145,13 @@ class HEADERS(dict, Enum):  # type: ignore[misc]
         "appname": "com.huami.midong",
         "v": "2.0",
         "vn": "9.12.5",
-        "apptoken": None,
+        "apptoken": None,  # Token phiên ứng dụng nhận được sau bước ZEPP_LOGIN
         "lang": "en_US",
         "user-agent": "Zepp/9.12.5 (Pixel 4; Android 12; Density/2.75)",
         "accept-encoding": "gzip",
     }
 
+    # Header dành cho API truy vấn dữ liệu GPS (tương tự ZEPP_DEVICES nhưng tắt ceip)
     ZEPP_GPS = {
         "hm-privacy-diagnostics": "false",
         "country": "US",
@@ -135,6 +171,7 @@ class HEADERS(dict, Enum):  # type: ignore[misc]
         "accept-encoding": "gzip",
     }
 
+    # Header gửi kèm yêu cầu đăng xuất phiên Zepp
     ZEPP_LOGOUT = {
         "app_name": "com.huami.midong",
         "hm-privacy-ceip": "false",
@@ -150,14 +187,19 @@ class HEADERS(dict, Enum):  # type: ignore[misc]
     }
 
 
-# Enum lưu các URL endpoint phục vụ quá trình đăng nhập tài khoản Xiaomi
 class XIAOMI_URLS(str, Enum):
+    """Các endpoint đăng nhập chính thức của máy chủ Xiaomi Mi Account."""
+
+    # Bước 1: lấy tham số ký phiên (_sign, qs, callback) trước khi gửi mật khẩu
     SERVICE_LOGIN = "https://account.xiaomi.com/pass/serviceLogin"
+    # Bước 2: gửi tài khoản và mật khẩu băm MD5 để nhận ssecurity, nonce và location
     SERVICE_LOGIN_AUTH2 = "https://account.xiaomi.com/pass/serviceLoginAuth2"
 
 
-# Enum chứa HTTP header trình duyệt di động dùng cho yêu cầu đăng nhập Xiaomi
 class XIAOMI_HEADERS(dict, Enum):  # type: ignore[misc]
+    """HTTP header giả lập WebView trên Android khi tương tác với cổng đăng nhập Xiaomi."""
+
+    # Header cho yêu cầu GET serviceLogin và GET location lấy serviceToken
     SERVICE_LOGIN = {
         "User-Agent": (
             "Mozilla/5.0 (Linux; Android 12; Pixel 4 Build/SP1A.210812.016.C1;"
@@ -168,6 +210,7 @@ class XIAOMI_HEADERS(dict, Enum):  # type: ignore[misc]
         "Accept-Language": "en-US,en;q=0.5",
     }
 
+    # Header cho yêu cầu POST form đăng nhập serviceLoginAuth2
     SERVICE_LOGIN_AUTH2 = {
         "User-Agent": (
             "Mozilla/5.0 (Linux; Android 12; Pixel 4 Build/SP1A.210812.016.C1;"
@@ -180,13 +223,15 @@ class XIAOMI_HEADERS(dict, Enum):  # type: ignore[misc]
     }
 
 
-# Enum định nghĩa mẫu tham số truy vấn URL cho các API của Zepp
 class URL_PARAMS(dict, Enum):  # type: ignore[misc]
+    """Mẫu query parameter gắn trên URL cho các yêu cầu GET thiết bị và GPS của Zepp."""
+
+    # Query params cho API lấy danh sách thiết bị (các khóa None sẽ được điền lúc chạy)
     ZEPP_DEVICES = {
-        "r": None,  # yes, twice
-        "enableMultiDeviceOnMultiType": ["true", "true"],
+        "r": None,  # Tham số UUID ngẫu nhiên; app Zepp thực tế truyền lặp lại 2 lần trong query
+        "enableMultiDeviceOnMultiType": ["true", "true"],  # Cho phép nhiều thiết bị cùng loại
         "userid": None,
-        "appid": None,
+        "appid": None,  # Chuỗi số ngẫu nhiên 64-bit giả lập ID phiên ứng dụng
         "channel": MAGIC.ZEPP_CHANNEL.value,
         "country": "US",
         "cv": "151689_9.12.5",
@@ -198,8 +243,9 @@ class URL_PARAMS(dict, Enum):  # type: ignore[misc]
         "v": "2.0",
     }
 
+    # Query params cho API lấy danh sách đường dẫn tải tệp AGPS/LLE/EPO/LTO
     ZEPP_GPS = {
-        "r": None,  # yes, twice again
+        "r": None,  # Tham số UUID ngẫu nhiên (cũng được lặp lại 2 lần giống app gốc)
         "userid": None,
         "appid": None,
         "channel": MAGIC.ZEPP_CHANNEL.value,

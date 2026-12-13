@@ -1,5 +1,9 @@
-// src/components/settings/SettingsPreferencesColumn.tsx
-// Cột phải trang Cài đặt: Cảnh báo sinh hiệu, Loa Hub, Bảo mật & Chế độ nền tối
+/**
+ * TỔNG QUAN FILE: SettingsPreferencesColumn.tsx (apps/doctor-web/src/components/settings)
+ * - Vai trò: Cột phải trang Cài đặt gồm công tắc cấu hình cảnh báo sinh hiệu/loa Hub, mục bảo mật & thiết bị, chuyển giao diện sáng/tối và nút đăng xuất.
+ * - Ai gọi / Nơi sử dụng: Trang Cài đặt (`SettingsPage`) trong `apps/doctor-web`.
+ * - Luồng dữ liệu: Nhận mảng `alertSwitches`, `menuActions`, `isDarkMode` từ trang Cài đặt -> tính trạng thái tổng hợp và kích hoạt callback tương ứng.
+ */
 
 import React from 'react';
 import { Bell, LogOut, ChevronRight, Moon, type LucideIcon } from 'lucide-react';
@@ -9,7 +13,7 @@ interface ToggleSwitchProps {
   onToggle: () => void;
 }
 
-// Nút gạt bật tắt trạng thái dùng chung trong phần tùy chọn cài đặt.
+/** Công tắc gạt bật/tắt trạng thái dùng chung trong các dòng tùy chọn cài đặt. */
 const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onToggle }) => (
   <button
     type="button"
@@ -49,7 +53,11 @@ interface SettingsPreferencesColumnProps {
   onOpenLogout: () => void;
 }
 
-// Cột cài đặt tùy chọn cảnh báo, giao diện tối, bảo mật và đăng xuất.
+/**
+ * Cột cài đặt tùy chọn thông báo, bảo mật tài khoản, chế độ tối và nút đăng xuất.
+ *
+ * @param props - Danh sách công tắc thông báo, các mục hành động bảo mật, trạng thái Dark Mode và handler đăng xuất.
+ */
 export const SettingsPreferencesColumn: React.FC<SettingsPreferencesColumnProps> = ({
   alertSwitches,
   menuActions,

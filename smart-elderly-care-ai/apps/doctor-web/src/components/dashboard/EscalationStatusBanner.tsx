@@ -1,19 +1,28 @@
-// Banner cảnh báo các sự cố nghiêm trọng chưa được xác nhận trên trang tổng quan bác sĩ
+/**
+ * TỔNG QUAN FILE: EscalationStatusBanner.tsx (doctor-web/components/dashboard)
+ * - Vai trò: Banner cảnh báo khẩn cấp nổi bật trên Dashboard Bác sĩ hiển thị tối đa 2 sự cố CRITICAL trong 24 giờ qua chưa xác nhận (té ngã, đột quỵ/triad) và theo dõi sự kiện leo thang WebSocket real-time.
+ * - Nơi sử dụng: Trang chủ Dashboard Web Bác sĩ (`DoctorDashboardPage`).
+ * - Luồng dữ liệu: Lọc `incidents` chưa `is_acknowledged` trong vòng 24h -> đăng ký `doctorWebSocket` lắng nghe `INCIDENT_ESCALATED` -> render banner cảnh báo và nút điều hướng tới `onOpenNotifications`.
+ */
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Clock, ArrowRight } from 'lucide-react';
 import { Incident } from '../../types';
 import { doctorWebSocket } from '../../services/websocket';
 
-/** Props cho banner trạng thái leo thang sự cố */
+/** Props đầu vào cho banner cảnh báo sự cố khẩn cấp chưa xử lý trên Dashboard Bác sĩ. */
 interface EscalationStatusBannerProps {
+  /** Danh sách các sự cố/cảnh báo tải từ store hoặc backend. */
   incidents: Incident[];
+  /** Callback mở trang/trung tâm thông báo sự cố để bác sĩ xử lý chi tiết. */
   onOpenNotifications: () => void;
 }
 
 // Khoảng thời gian lọc sự cố gần đây (24 giờ tính bằng mili-giây)
 const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** Hiển thị banner tối đa 2 cảnh báo nghiêm trọng chưa xác nhận và theo dõi sự kiện leo thang qua WebSocket */
+/**
+ * Hiển thị tối đa 2 banner cảnh báo sự cố mức độ nghiêm trọng trong 24 giờ qua và tự cập nhật trạng thái leo thang qua WebSocket.
+ */
 export const EscalationStatusBanner: React.FC<EscalationStatusBannerProps> = ({
   incidents,
   onOpenNotifications,

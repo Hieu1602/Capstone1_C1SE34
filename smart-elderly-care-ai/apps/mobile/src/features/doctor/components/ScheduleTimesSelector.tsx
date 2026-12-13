@@ -1,16 +1,27 @@
-// ScheduleTimesSelector.tsx
-// Bộ chọn khung giờ uống thuốc (preset + tùy chỉnh web/mobile)
+/**
+ * TỔNG QUAN FILE: ScheduleTimesSelector.tsx (apps/mobile/src/features/doctor/components/ScheduleTimesSelector.tsx)
+ * - Vai trò: Bộ chọn nhiều khung giờ uống thuốc trong ngày cho Bác sĩ kê đơn (chọn nhanh Sáng/Trưa/Chiều/Tối
+ *   hoặc tự nhập giờ tùy chỉnh `HH:mm` trên cả Web lẫn Mobile).
+ * - Nơi sử dụng: Các modal kê/sửa đơn thuốc (`PatientDetailModals.tsx`,...) trong phân hệ Bác sĩ (`apps/mobile`).
+ * - Luồng dữ liệu: Nhận chuỗi giờ ngăn cách bởi dấu phẩy (`value`, ví dụ `"08:00, 20:00"`) -> thêm/xóa & sắp xếp tăng dần -> trả về qua `onChange`.
+ */
 
 import React, { useState, useMemo } from 'react';
 import { View, Text, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { patientDetailModalStyles as styles } from './PatientDetailModals.styles';
 
+/** Props đầu vào cho component chọn khung giờ uống thuốc ScheduleTimesSelector. */
 export interface ScheduleTimesSelectorProps {
+  /** Chuỗi các mốc giờ uống thuốc cách nhau bởi dấu phẩy (ví dụ `"08:00, 12:00"`). */
   value?: string;
+  /** Callback trả về chuỗi mốc giờ mới sau khi bác sĩ thêm hoặc xóa giờ. */
   onChange: (val: string) => void;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors: any;
+  /** Nhãn tiêu đề hiển thị phía trên bộ chọn giờ (mặc định `'Giờ uống thuốc'`). */
   label?: string;
 }
 
@@ -21,18 +32,34 @@ const TIME_PRESETS = [
   { label: 'Tối', time: '20:00', icon: 'moon-outline' },
 ];
 
-// Phân tích chuỗi giờ phút thành đối tượng số giờ và phút hợp lệ
+/**
+ * Tách chuỗi giờ phút `"HH:mm"` thành cặp số `{ h, m }` hợp lệ trong khoảng 0..23 và 0..59.
+ *
+ * @param t Chuỗi giờ phút cần phân tích (nếu sai định dạng sẽ trả mặc định `09:00`).
+ * @returns Object `{ h, m }` đã kẹp biên hợp lệ.
+ */
 const parseHourMin = (t: string) => {
   const m = /^(\d{1,2}):(\d{1,2})$/.exec(t.trim());
   if (!m) return { h: 9, m: 0 };
   return { h: Math.min(23, Math.max(0, Number(m[1]))), m: Math.min(59, Math.max(0, Number(m[2]))) };
 };
 
-// Định dạng số giờ và phút thành chuỗi thời gian HH:MM chuẩn hóa
+/**
+ * Định dạng số giờ và phút thành chuỗi chuẩn `"HH:mm"` (có số 0 ở đầu nếu dưới 10).
+ *
+ * @param h Giá trị giờ.
+ * @param m Giá trị phút.
+ * @returns Chuỗi thời gian chuẩn `"HH:mm"`.
+ */
 const formatHM = (h: number, m: number) =>
   `${String((h + 24) % 24).padStart(2, '0')}:${String((m + 60) % 60).padStart(2, '0')}`;
 
-// Component cho phép bác sĩ chọn hoặc nhập nhiều khung giờ uống thuốc
+/**
+ * Bộ chọn khung giờ uống thuốc hỗ trợ chọn nhanh 4 buổi trong ngày hoặc nhập giờ tùy chỉnh.
+ *
+ * @param props Giá trị chuỗi giờ hiện tại, hàm `onChange` và thông số theme.
+ * @returns Khối giao diện các chip chọn giờ uống thuốc.
+ */
 export const ScheduleTimesSelector: React.FC<ScheduleTimesSelectorProps> = ({
   value = '',
   onChange,
@@ -43,6 +70,7 @@ export const ScheduleTimesSelector: React.FC<ScheduleTimesSelectorProps> = ({
   const [customInput, setCustomInput] = useState('09:00');
   const [showCustomInput, setShowCustomInput] = useState(false);
 
+  // Tách chuỗi giờ uống thuốc cách nhau bởi dấu phẩy thành mảng khung giờ sạch để đánh dấu nút chọn
   const selectedTimes: string[] = useMemo(
     () => (value ? value.split(',').map((t) => t.trim()).filter(Boolean) : []),
     [value]

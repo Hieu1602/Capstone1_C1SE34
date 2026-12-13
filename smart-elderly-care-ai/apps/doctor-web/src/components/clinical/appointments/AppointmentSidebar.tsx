@@ -1,20 +1,31 @@
-// src/components/clinical/AppointmentSidebar.tsx
-// Cột phải: Thống kê hiệu suất khám trong tuần
-
+/**
+ * TỔNG QUAN FILE: AppointmentSidebar.tsx (apps/doctor-web/src/components/clinical/appointments)
+ * - Vai trò: Cột phải trong trang quản lý lịch khám của bác sĩ, hiển thị tỷ lệ hoàn thành và số lượng lịch hẹn theo trạng thái trong tuần.
+ * - Ai gọi / Nơi sử dụng: Màn hình Lịch khám lâm sàng (`doctor-web`).
+ * - Luồng dữ liệu: Nhận `counts` và `completionRate` đã tính sẵn từ component cha -> render bảng tóm tắt KPI.
+ */
 import React from 'react';
 import { Sparkles } from 'lucide-react';
 
+/** Props đầu vào cho cột thống kê `AppointmentSidebar`. */
 interface AppointmentSidebarProps {
+  /** Số lượng lịch hẹn phân theo từng nhóm trạng thái. */
   counts: {
     UPCOMING: number;
     COMPLETED: number;
     CANCELLED: number;
     ALL: number;
   };
+  /** Tỷ lệ hoàn thành lịch hẹn (0–100%). */
   completionRate: number;
 }
 
-// Cột bên hiển thị tỷ lệ hoàn thành và thống kê số lượng lịch hẹn trong tuần.
+/**
+ * Cột bên phải hiển thị tỷ lệ hoàn thành khám và thống kê số lượng lịch hẹn trong tuần.
+ *
+ * @param props.counts - Bộ đếm lịch hẹn theo trạng thái sắp tới, hoàn thành, đã hủy và tổng số.
+ * @param props.completionRate - Phần trăm lịch hẹn đã hoàn thành.
+ */
 export const AppointmentSidebar: React.FC<AppointmentSidebarProps> = ({
   counts,
   completionRate,

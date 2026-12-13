@@ -1,5 +1,11 @@
 /**
- * Hiển thị panel Talk, Voice Call và Pan/Tilt bên dưới video trực tiếp.
+ * TỔNG QUAN FILE: CameraControlPanel.tsx
+ * - Vai trò: Hiển thị bảng điều khiển mở rộng nằm phía dưới khung video trực tiếp, gồm 3 chế độ chính: Đàm thoại một chiều (`talk` / Push-to-Talk), Gọi thoại hai chiều (`call`) và Điều khiển xoay camera (`pan` / Pan-Tilt).
+ * - Ai gọi / Nơi sử dụng: Được render trong màn hình xem camera trực tiếp khi người dùng nhấn mở một trong các chức năng đàm thoại, gọi thoại hoặc xoay camera.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Nhận tab đang chọn (`panel`), trạng thái & hàm điều khiển âm thanh (`intercom` từ `useCameraIntercom`), callback xoay góc (`onMove`) và mức âm lượng từ component cha.
+ *   + Lưu lại `audioTab` gần nhất (`"talk"` hoặc `"call"`) để thanh tab luôn giữ đúng chế độ âm thanh khi người dùng chuyển qua lại với tab `"pan"`.
+ *   + Sử dụng `Animated` để chạy hiệu ứng trượt mở panel và chuyển tab mượt mà, hỗ trợ bật/tắt bảng chỉnh âm lượng loa/micro (`CameraAudioLevelSlider`).
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -11,31 +17,47 @@ import PanTiltControl, { PanTiltDirection } from "./PanTiltControl";
 import ControlActionButton, { ControlAction } from "./ControlActionButton";
 import CameraAudioLevelSlider from "./CameraAudioLevelSlider";
 
+/** Kiểu định danh các panel điều khiển có thể mở bên dưới video trực tiếp (`null` khi đóng). */
 export type CameraPanel = "talk" | "call" | "pan" | null;
+/**
+ * Props đầu vào cho component `CameraControlPanel`.
+ */
 interface Props {
+    /** Panel hiện đang mở (`talk`, `call`, `pan` hoặc `null` nếu đóng) */
     panel: CameraPanel;
+    /** Callback chuyển sang panel khác hoặc đóng panel (`null`) */
     onPanelChange: (panel: CameraPanel) => void;
+    /** Đối tượng trạng thái và hàm điều khiển âm thanh hai chiều từ hook `useCameraIntercom` */
     intercom: CameraIntercom;
+    /** Callback gửi lệnh xoay camera theo hướng Pan/Tilt */
     onMove: (direction: PanTiltDirection) => void;
+    /** Thông báo phản hồi thao tác gần nhất (ví dụ kết quả xoay camera) */
     feedback: string | null;
+    /** Callback chỉnh âm lượng nghe từ micro của camera trên điện thoại */
     onSpeakerVolumeChange: (volume: number) => void;
+    /** Callback chỉnh âm lượng phát ra loa vật lý của camera */
     onCameraSpeakerVolumeChange: (volume: number) => void;
+    /** Giá trị âm lượng hiện tại của loa camera (0-100) */
     cameraSpeakerVolume: number;
+    /** Cờ xác định tài khoản hiện tại có quyền chỉnh loa camera hay không */
     canManageAudio: boolean;
 }
+/** Màu cam nhấn chủ đạo cho các tab đang chọn và nút hành động chính. */
 const ACCENT = "#ff7a00";
 
 /**
- * Ghép các tab điều khiển và trạng thái audio vào panel đang được chọn.
+ * Ghép các tab điều khiển (`Đàm thoại` / `Gọi thoại` / `Xoay camera`) và trạng thái audio vào panel đang được chọn.
  * @param props - Tab hiện tại, trạng thái intercom và callback điều khiển.
- * @returns Giao diện panel; null khi panel đóng.
+ * @returns Giao diện panel có hiệu ứng động; `null` khi panel đang đóng.
  * @remarks Tác động: Nhớ tab audio gần nhất; thao tác người dùng gọi callback từ màn hình.
  */
 export default function CameraControlPanel(props: Props) {
     const { colors } = useTheme();
     // Nhớ Talk/Voice Call gần nhất khi chuyển sang tab Pan/Tilt.
     const [audioTab, setAudioTab] = useState<"talk" | "call">("talk");
+    // Bật/tắt thẻ thanh trượt chỉnh âm lượng loa & micro camera
     const [showAudioSettings, setShowAudioSettings] = useState(false);
+    // Các giá trị Animated điều khiển hiệu ứng hiện/trượt panel và chuyển nội dung tab
     const fadeAnim = useRef(new Animated.Value(0)).current;
     const slideAnim = useRef(new Animated.Value(24)).current;
     const contentAnim = useRef(new Animated.Value(1)).current;
@@ -80,6 +102,7 @@ export default function CameraControlPanel(props: Props) {
     }, [props.panel]);
     // Không render bảng điều khiển nếu chưa có mục panel nào được người dùng chọn mở.
     if (!props.panel) return null;
+    // Khai báo style động theo theme sáng/tối và danh sách 2 tab trên thanh đầu panel
     const surface = { backgroundColor: colors.card };
     const textColor = { color: colors.textPrimary };
     /**
@@ -90,6 +113,7 @@ export default function CameraControlPanel(props: Props) {
     const action = (item: ControlAction) => (
         <ControlActionButton key={item.label} {...item} />
     );
+    // Danh sách 2 tab điều hướng ở header: tab âm thanh (theo audioTab nhớ gần nhất) và tab Xoay camera
     const tabs = [
         { id: audioTab, label: audioTab === "call" ? "Gọi thoại" : "Đàm thoại" },
         { id: "pan", label: "Xoay camera" },
@@ -105,12 +129,14 @@ export default function CameraControlPanel(props: Props) {
                 },
             ]}
         >
+            {/* Thanh tiêu đề panel: nút đóng (trái), các tab chuyển chế độ (giữa) và nút mở chỉnh âm lượng (phải) */}
             <View style={styles.panelHeader}>
                 {action({
                     label: "Đóng điều khiển",
                     icon: "close",
                     onPress: () => props.onPanelChange(null),
                 })}
+                {/* Nhóm tab chọn chế độ Đàm thoại/Gọi thoại hoặc Xoay camera */}
                 <View style={styles.tabs}>
                     {tabs.map((tab) => (
                         <TouchableOpacity
@@ -139,6 +165,7 @@ export default function CameraControlPanel(props: Props) {
                         </TouchableOpacity>
                     ))}
                 </View>
+                {/* Nút biểu tượng thanh trượt mở/ẩn thẻ điều chỉnh âm lượng loa & micro camera */}
                 <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={showAudioSettings ? "Ẩn cài đặt âm thanh" : "Điều chỉnh âm thanh camera"}
@@ -159,6 +186,7 @@ export default function CameraControlPanel(props: Props) {
                     </View>
                 </TouchableOpacity>
             </View>
+            {/* Thẻ điều chỉnh âm lượng loa và micro camera (chỉ hiện khi bật showAudioSettings) */}
             {showAudioSettings && (
                 <View
                     style={[
@@ -180,11 +208,14 @@ export default function CameraControlPanel(props: Props) {
                     />
                 </View>
             )}
+            {/* Khối nội dung chính chuyển đổi theo tab kèm hiệu ứng fade */}
             <Animated.View style={{ flex: 1, opacity: contentAnim }}>
             <ScrollView contentContainerStyle={styles.panelBody}>
+                {/* Rẽ nhánh giao diện theo tab: Pan/Tilt | Gọi thoại 2 chiều | Đàm thoại Push-to-Talk */}
                 {props.panel === "pan" ? (
                     <PanTiltControl onMove={props.onMove} />
                 ) : props.panel === "call" ? (
+                    // Giao diện Gọi thoại: 2 nút bật/tắt Micro và Loa riêng biệt
                     <View style={styles.callControls}>
                         {(
                             [
@@ -223,6 +254,7 @@ export default function CameraControlPanel(props: Props) {
                         ))}
                     </View>
                 ) : (
+                    // Giao diện Đàm thoại: hiển thị vòng tròn icon minh họa chờ giữ nút nói
                     <View style={styles.talkIllustration}>
                         <CameraControlIcon
                             name="chatbubble-ellipses"
@@ -231,6 +263,7 @@ export default function CameraControlPanel(props: Props) {
                         />
                     </View>
                 )}
+                {/* Dòng trạng thái kết nối intercom hoặc thông báo lỗi âm thanh (ẩn ở tab xoay camera) */}
                 {props.panel !== "pan" && (
                     <Text
                         style={[
@@ -248,6 +281,7 @@ export default function CameraControlPanel(props: Props) {
                                 "Giữ nút để nói hoặc bắt đầu gọi thoại."}
                     </Text>
                 )}
+                {/* Thông báo phản hồi thao tác từ màn hình cha (hỗ trợ live region cho accessibility) */}
                 {props.feedback && (
                     <Text
                         accessibilityLiveRegion="polite"
@@ -260,6 +294,7 @@ export default function CameraControlPanel(props: Props) {
                     </Text>
                 )}
             </ScrollView>
+            {/* Nút hành động chính ở đáy panel: bấm để gọi/dừng (Call) hoặc nhấn giữ để nói (Talk) */}
             {props.panel !== "pan" && (
                 <TouchableOpacity
                     accessibilityRole="button"
@@ -309,6 +344,7 @@ export default function CameraControlPanel(props: Props) {
         </Animated.View>
     );
 }
+// StyleSheet định nghĩa bố cục panel điều khiển, thanh tab, nút chỉnh âm lượng và nút hành động chính.
 const styles = StyleSheet.create({
     label: { fontSize: 14, textAlign: "center" },
     panel: {

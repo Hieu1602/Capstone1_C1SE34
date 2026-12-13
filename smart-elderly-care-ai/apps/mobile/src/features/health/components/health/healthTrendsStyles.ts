@@ -1,8 +1,27 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: healthTrendsStyles.ts (apps/mobile/src/features/health/components/health)
+ * ============================================================================
+ * - Vai trò: Định nghĩa `healthTrendsStyles` cho khối "Xu hướng sinh hiệu hôm nay"
+ *   trên Trang chủ gia đình: tiêu đề chuẩn y khoa, cặp thẻ biểu đồ mini
+ *   (Nhịp tim 12h & Phân bổ vận động) và thước đo SpO2.
+ * - Ai gọi / Nơi sử dụng:
+ *   + `HealthTrendsCard.tsx`: dùng cho phần tiêu đề khối & hàng chứa 2 thẻ mini.
+ *   + `HeartRateMiniCard.tsx`: dùng cho thẻ biểu đồ đường/cột nhịp tim và trạng thái rỗng.
+ *   + `ActivityMiniCard.tsx`: dùng cho thanh tiến trình xếp chồng (Stacked Bar) & chú giải vận động.
+ *   + `Spo2RulerCard.tsx`: dùng cho thẻ thước đo phân vùng SpO2 và kim chỉ mốc phần trăm.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Sử dụng token `Colors` và `Shadows.soft` (tự động chọn CSS `boxShadow` trên Web
+ *     hoặc `elevation` trên Native) từ `../../../../theme/colors`.
+ *   + Hỗ trợ Dark Mode bằng cách các component con ghép thêm màu `colors` từ `useTheme()`.
+ * ============================================================================
+ */
 // Bảng style cho phần biểu đồ xu hướng sức khỏe (nhịp tim, vận động, thước đo SpO2)
 import { StyleSheet } from 'react-native';
 import { Colors, Shadows } from '../../../../theme/colors';
 
 export const healthTrendsStyles = StyleSheet.create({
+  // ---- 1. Phần tiêu đề khối & badge trạng thái chuẩn y khoa ----
   // Phần tiêu đề và badge chuẩn y khoa của mục xu hướng
   trendSectionContainer: {
     marginTop: 18,
@@ -33,6 +52,8 @@ export const healthTrendsStyles = StyleSheet.create({
     fontWeight: '700',
     color: '#15803D',
   },
+
+  // ---- 2. Hàng 2 thẻ biểu đồ mini cạnh nhau (Nhịp tim 12h & Phân bổ vận động) ----
   // Hàng thẻ biểu đồ mini (nhịp tim & phân bổ vận động)
   miniChartsRow: {
     flexDirection: 'row',
@@ -70,6 +91,7 @@ export const healthTrendsStyles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.primary,
   },
+  // Vùng vẽ đồ thị SVG nhịp tim (cao cố định 78px để cân bằng chiều cao với thẻ bên cạnh)
   miniBarChartArea: {
     height: 78,
     justifyContent: 'center',
@@ -83,6 +105,7 @@ export const healthTrendsStyles = StyleSheet.create({
     marginTop: 3,
     paddingHorizontal: 2,
   },
+  // Khung hiển thị thông báo khi chưa có dữ liệu đo từ Database
   miniEmptyBox: {
     height: 78,
     justifyContent: 'center',
@@ -120,6 +143,8 @@ export const healthTrendsStyles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '500',
   },
+
+  // ---- 3. Thanh xếp chồng (Stacked Bar), chú giải & tóm tắt mức độ vận động ----
   // Thanh tiến trình xếp chồng và chú giải phân bổ hoạt động
   stackedBarTrack: {
     height: 12,
@@ -151,6 +176,7 @@ export const healthTrendsStyles = StyleSheet.create({
     color: Colors.textSecondary,
     fontWeight: '500',
   },
+  // Hộp tóm tắt tổng bước chân / số phút vận động (đẩy xuống sát đáy thẻ nhờ marginTop: 'auto')
   activitySummaryCard: {
     backgroundColor: '#F8FAFC',
     borderRadius: 8,
@@ -172,6 +198,8 @@ export const healthTrendsStyles = StyleSheet.create({
     fontWeight: '700',
     color: '#0284C7',
   },
+
+  // ---- 4. Thẻ thước đo nồng độ oxy máu SpO2 (vùng cảnh báo/an toàn & kim chỉ) ----
   // Thẻ thước đo nồng độ oxy máu SpO2 và kim chỉ mốc
   spo2GaugeCard: {
     backgroundColor: '#FFFFFF',
@@ -219,6 +247,7 @@ export const healthTrendsStyles = StyleSheet.create({
   rulerContainer: {
     marginBottom: 10,
   },
+  // Thanh thước chia 2 vùng: cam nhạt (cảnh báo < 95%) và xanh lá (an toàn >= 95%)
   rulerTrackBg: {
     height: 14,
     flexDirection: 'row',
@@ -241,6 +270,7 @@ export const healthTrendsStyles = StyleSheet.create({
     borderBottomRightRadius: 7,
     backgroundColor: '#86EFAC',
   },
+  // Kim chỉ vị trí SpO2 hiện tại đặt tuyệt đối theo % dọc thanh thước
   rulerMarkerPin: {
     position: 'absolute',
     top: -6,
@@ -248,6 +278,7 @@ export const healthTrendsStyles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 2,
   },
+  // Tam giác mũi tên tạo bằng kỹ thuật CSS border trong suốt 2 bên
   rulerPointerArrow: {
     width: 0,
     height: 0,

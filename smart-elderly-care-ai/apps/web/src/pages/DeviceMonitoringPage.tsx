@@ -1,8 +1,10 @@
 /**
- * DeviceMonitoringPage.tsx
- * Phân hệ Giám sát Thiết bị IoT (Device Monitoring & Vital Threshold Configuration)
- * Quản lý thiết bị phần cứng (Camera AI, Vòng đeo tay BLE, Edge Hub RK3588),
- * đồng bộ trạng thái MQTT và hiệu chuẩn ngưỡng an toàn cho người cao tuổi.
+ * TỔNG QUAN FILE: DeviceMonitoringPage.tsx (apps/web/src/pages/DeviceMonitoringPage.tsx)
+ * - Vai trò: Trang Quản trị Giám sát Thiết bị IoT (Camera AI, Vòng đeo tay BLE, Edge Hub, Cảm biến)
+ *   và hiệu chuẩn ngưỡng sinh hiệu an toàn cho từng thiết bị qua MQTT.
+ * - Nơi sử dụng: Route Giám sát Thiết bị trên cổng Web Admin (`apps/web`).
+ * - Luồng dữ liệu: Gọi `devicesApi.list()` khi mở trang -> lọc theo loại & trạng thái -> mở modal sửa ngưỡng
+ *   (kiểm tra SpO2 >= 85%, bất động <= 60s, có bác sĩ chỉ định) -> gửi cấu hình hoặc lệnh Reboot qua API.
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -22,7 +24,11 @@ import { DEFAULT_CONFIG, DeviceFormConfig } from '../utils/deviceMeta';
 import { DeviceCard } from '../components/device-monitoring/DeviceCard';
 import { DeviceConfigModal } from '../components/device-monitoring/DeviceConfigModal';
 
-// Trang giám sát, lọc, cấu hình và khởi động lại các thiết bị
+/**
+ * Trang quản trị giám sát trạng thái trực tuyến, lọc danh sách, cấu hình ngưỡng y tế và khởi động lại thiết bị IoT.
+ *
+ * @returns Giao diện trang Giám sát Thiết bị trên Web Admin.
+ */
 export const DeviceMonitoringPage: React.FC = () => {
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -36,11 +42,20 @@ export const DeviceMonitoringPage: React.FC = () => {
   const [formConfig, setFormConfig] = useState<DeviceFormConfig>(DEFAULT_CONFIG);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  /**
+   * Hiển thị thông báo kết quả thao tác trên thiết bị và tự động ẩn sau 3,5 giây.
+   *
+   * @param type Loại thông báo (`success` hoặc `error`).
+   * @param message Nội dung thông báo cho quản trị viên.
+   */
   const showNotice = useCallback((type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3500);
   }, []);
 
+  /**
+   * Gọi API tải danh sách thiết bị IoT mới nhất và cập nhật cờ loading.
+   */
   const fetchDevices = useCallback(async () => {
     setLoading(true);
     // Bắt lỗi kết nối máy chủ IoT khi tải danh sách thiết bị để hiện cảnh báo và tắt trạng thái loading.
@@ -59,7 +74,11 @@ export const DeviceMonitoringPage: React.FC = () => {
     fetchDevices();
   }, [fetchDevices]);
 
-  /** Mở modal hiệu chuẩn: Điền thông số hiện tại hoặc nạp giá trị an toàn mặc định */
+  /**
+   * Mở modal cấu hình và nạp thông số hiện tại của thiết bị (hoặc giá trị mặc định an toàn) vào form.
+   *
+   * @param device Thiết bị IoT được chọn để hiệu chuẩn ngưỡng.
+   */
   const handleOpenConfig = (device: Device) => {
     setSelectedDevice(device);
     const cfg: Partial<DeviceConfig> = device.config || {};
@@ -80,7 +99,11 @@ export const DeviceMonitoringPage: React.FC = () => {
     setConfigModalOpen(true);
   };
 
-  /** Lưu cấu hình thiết bị: Đồng bộ qua MQTT topic /seca/devices/{device_id}/set */
+  /**
+   * Kiểm tra giới hạn an toàn y tế rồi lưu cấu hình thiết bị và đồng bộ qua MQTT.
+   *
+   * @param e Sự kiện submit form cấu hình trong modal.
+   */
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDevice) return;
@@ -149,7 +172,11 @@ export const DeviceMonitoringPage: React.FC = () => {
     setConfigModalOpen(false);
   };
 
-  /** Khởi động lại thiết bị: Gửi lệnh Reboot tới Broker MQTT */
+  /**
+   * Gửi lệnh khởi động lại (Reboot) thiết bị từ xa qua MQTT sau khi người dùng xác nhận.
+   *
+   * @param device Thiết bị cần khởi động lại.
+   */
   const handleReboot = async (device: Device) => {
     if (!confirm(`Bạn có chắc chắn muốn gửi lệnh khởi động lại (Reboot) cho thiết bị ${device.name}?`)) {
       return;
@@ -167,6 +194,7 @@ export const DeviceMonitoringPage: React.FC = () => {
     }, 2000);
   };
 
+  // Lọc danh sách thiết bị theo loại phần cứng và trạng thái kết nối trực tuyến
   const filteredDevices = useMemo(() => {
     return devices.filter((d) => {
       const matchType = filterType === 'ALL' || d.device_type === filterType;
@@ -178,6 +206,7 @@ export const DeviceMonitoringPage: React.FC = () => {
     });
   }, [devices, filterType, filterStatus]);
 
+  // Đếm tổng số lượng từng nhóm thiết bị IoT đang kết nối trong toàn hệ thống
   const stats = useMemo(
     () => ({
       total: devices.length,

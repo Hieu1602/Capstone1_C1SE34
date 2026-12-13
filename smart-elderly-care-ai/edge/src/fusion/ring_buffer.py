@@ -1,11 +1,8 @@
 """
-ring_buffer.py
-Ring Buffer lưu trữ luân phiên 5 giây video trong RAM.
-
-Thiết kế:
-- Thread-safe deque với maxlen tính theo số frame
-- Hỗ trợ snapshot: xuất N giây cuối thành list frames
-- Hỗ trợ ghi clip: lưu N giây video ra file (OpenCV VideoWriter)
+TỔNG QUAN FILE: ring_buffer.py (edge/src/fusion)
+- Vai trò: Bộ đệm vòng an toàn đa luồng (`VideoRingBuffer`) lưu luân phiên các frame video gần nhất trong RAM để xuất clip/ảnh bằng chứng khi có sự cố.
+- Ai gọi / Nơi sử dụng: `EdgeApp` (đẩy frame liên tục) và `AlertDispatcher` (lưu clip 5 giây + snapshot khi báo động).
+- Luồng dữ liệu: Đẩy frame qua `push` (có `threading.Lock`) -> lấy N giây cuối hoặc ghi ra MP4/JPEG qua OpenCV (`save_clip`).
 """
 
 import logging
@@ -28,8 +25,8 @@ class VideoRingBuffer:
         clip = buf.get_last_n_seconds(3)
     """
 
-    # Khởi tạo bộ đệm vòng lưu khung hình video theo thời lượng và FPS.
     def __init__(self, duration_sec: float = 5.0, fps: int = 25):
+        """Khởi tạo bộ đệm vòng RAM theo thời lượng lưu trước sự kiện và tốc độ khung hình FPS."""
         self.duration_sec = duration_sec
         self.fps = fps
         self._maxlen = int(duration_sec * fps)

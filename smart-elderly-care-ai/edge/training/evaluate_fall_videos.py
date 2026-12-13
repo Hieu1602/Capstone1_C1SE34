@@ -1,4 +1,7 @@
 """
+TỔNG QUAN FILE:
+Script đánh giá toàn bộ pipeline YOLOv8-Pose + ByteTrack + luật động học/ML trên từng thư mục video GMDCSA-24 và dữ liệu tự quay, xuất thống kê recall và false_alarm_rate.
+
 evaluate_fall_videos.py
 Chạy toàn bộ pipeline YOLOv8-Pose + ByteTrack + luật té ngã trên từng video
 và báo cáo theo loại hoạt động:
@@ -17,11 +20,12 @@ import os
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")
-if hasattr(sys.stderr, "reconfigure"):
-    sys.stderr.reconfigure(encoding="utf-8")
+for _stream in (sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if callable(_reconfigure):
+        _reconfigure(encoding="utf-8")
 
 import cv2
 
@@ -29,7 +33,10 @@ EDGE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(EDGE_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fall_dataset import list_videos  # noqa: E402
+try:
+    from edge.training.fall_dataset import list_videos  # noqa: E402
+except ImportError:
+    from fall_dataset import list_videos  # type: ignore[import-not-found]  # noqa: E402
 from src.ai.vision.pose_detector import PoseDetector  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -38,7 +45,7 @@ logger = logging.getLogger("FallEval")
 
 def build_config(rule_only: bool) -> dict:
     """Giống cấu hình camera service (tapo_camera.py) để kết quả phản ánh lúc triển khai."""
-    fall_cfg = {
+    fall_cfg: dict[str, Any] = {
         "horizontal_ratio_threshold": 0.5,
         "consecutive_frames": 3,
         "drop_velocity_threshold": float(os.getenv("FALL_DROP_VELOCITY", "0.55")),
@@ -59,11 +66,11 @@ def build_config(rule_only: bool) -> dict:
 
 
 # Khởi tạo PoseDetector dùng model sẵn có để đánh giá phát hiện ngã trên video.
-def evaluate_video(video: Path, cfg: dict, model, backend) -> dict:
+def evaluate_video(video: Path, cfg: dict, model, backend, target_fps: float = 0.0) -> dict:
     # Detector mới cho mỗi video để tracker/trạng thái không dính từ video trước; dùng lại model đã load.
     detector = PoseDetector(cfg)
     detector.model, detector.backend = model, backend
-    detector.tracker.face_manager.identify_face = lambda crop: (None, None, 0.0)  # không cần Face Re-ID khi đánh giá
+    setattr(detector.tracker.face_manager, "identify_face", lambda crop: (None, None, 0.0))  # không cần Face Re-ID khi đánh giá
 
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
@@ -87,7 +94,7 @@ def evaluate_video(video: Path, cfg: dict, model, backend) -> dict:
 
 # Tổng hợp kết quả đánh giá theo danh mục để tính recall hoặc false_alarm_rate.
 def summarize(results: list) -> dict:
-    by_cat = defaultdict(lambda: {"videos": 0, "alerted": 0})
+    by_cat: dict[str, dict[str, Any]] = defaultdict(lambda: {"videos": 0, "alerted": 0})
     for r in results:
         if "error" in r:
             continue

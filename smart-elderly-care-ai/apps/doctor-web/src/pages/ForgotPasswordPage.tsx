@@ -1,5 +1,9 @@
-// src/pages/ForgotPasswordPage.tsx
-// Trang Khôi phục / Đặt lại Mật khẩu dành cho Bác sĩ Gia đình (3 bước OTP)
+/**
+ * TỔNG QUAN FILE: ForgotPasswordPage.tsx (apps/doctor-web/src/pages)
+ * - Vai trò: Trang khôi phục / đặt lại mật khẩu 3 bước qua OTP SMS (`request` -> `verify` -> `newPassword`) dành cho Bác sĩ gia đình.
+ * - Ai gọi / Nơi sử dụng: Route công khai `/forgot-password` trong `apps/doctor-web/src/App.tsx`.
+ * - Luồng dữ liệu: Dùng chung layout `DoctorAuthSplitShell`, gọi lần lượt `authApi.requestPasswordResetOtp`, `verifyOtp` và `completePasswordReset`.
+ */
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -21,11 +25,11 @@ import {
 type Step = 'request' | 'verify' | 'newPassword';
 type Feedback = { type: 'success' | 'error' | 'info' | 'complete'; message: string };
 
-// Trang khôi phục mật khẩu bác sĩ qua xác thực số điện thoại và mã OTP.
+/** Trang khôi phục mật khẩu bác sĩ qua 3 bước xác thực số điện thoại và mã OTP 6 chữ số. */
 export const ForgotPasswordPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const initialPhone = (location.state as { phone?: string } | null)?.phone || '0905111222';
+  const initialPhone = (location.state as { phone?: string } | null)?.phone || '';
 
   const [step, setStep] = useState<Step>('request');
   const [phone, setPhone] = useState(initialPhone);
@@ -266,7 +270,7 @@ export const ForgotPasswordPage: React.FC = () => {
                 autoFocus
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="Nhập số điện thoại của bạn (VD: 0905111222)"
+                placeholder="Tài Khoản"
                 className="h-12 w-full rounded-xl border border-[#DBEAFE] bg-white pl-10 pr-4 text-sm font-medium text-[#0F172A] placeholder:text-slate-400 shadow-xs transition-all focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-blue-500/20"
               />
             </div>

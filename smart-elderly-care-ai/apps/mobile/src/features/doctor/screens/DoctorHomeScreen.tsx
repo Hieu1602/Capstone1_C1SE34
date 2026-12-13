@@ -1,5 +1,11 @@
-// DoctorHomeScreen.tsx
-// Trang chủ Bác sĩ gia đình
+/**
+ * TỔNG QUAN FILE: DoctorHomeScreen.tsx (apps/mobile/src/features/doctor/screens/DoctorHomeScreen.tsx)
+ * - Vai trò: Màn hình Trang chủ dành riêng cho Bác sĩ gia đình trên ứng dụng di động, hiển thị tóm tắt sức khỏe
+ *   bệnh nhân ưu tiên, danh sách bệnh nhân nhanh, cảnh báo lâm sàng, lời mời vào hộ gia đình và lịch khám hôm nay.
+ * - Nơi sử dụng: Tab Trang chủ khi đăng nhập bằng tài khoản `doctor` trong `apps/mobile`.
+ * - Luồng dữ liệu: Đọc cache cục bộ từ AsyncStorage để hiển thị tức thì -> gọi đồng thời các API trong `fetchData()`
+ *   -> lắng nghe WebSocket `alertsWS` -> đồng bộ trạng thái đọc thông báo.
+ */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
@@ -57,12 +63,17 @@ export { STANDARD_PATIENT_NAMES, normalizePatientsList };
 
 const DOCTOR_HOME_CACHE_KEY = '@seca_doctor_home_cache_v1';
 
-// Màn hình trang chủ tổng quan của bác sĩ với cảnh báo và lịch khám
+/**
+ * Màn hình Trang chủ tổng quan của Bác sĩ gia đình với cảnh báo lâm sàng, danh sách bệnh nhân và lịch khám.
+ *
+ * @returns Giao diện Dashboard di động dành cho bác sĩ.
+ */
 export default function DoctorHomeScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const { isDarkMode, colors } = useTheme();
   const { userId, userName, avatarUrl, avatar_url } = useAuthStore();
+  // Chuẩn hóa URI ảnh đại diện bác sĩ, bỏ qua blob URL tạm thời
   const doctorAvatarUri = (() => {
     const raw = avatarUrl || avatar_url;
     return raw && !raw.startsWith('blob:') ? resolveAvatarUrl(raw) : null;
@@ -90,6 +101,7 @@ export default function DoctorHomeScreen() {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const todayYMD = getLocalTodayYMD();
+  // Lọc và sắp xếp lịch hẹn hợp lệ trong ngày hôm nay theo thời gian
   const todayAppointments = useMemo(
     () =>
       appointments
@@ -97,6 +109,7 @@ export default function DoctorHomeScreen() {
         .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()),
     [appointments, todayYMD]
   );
+  // Lọc các lịch hẹn sắp tới hoặc đã xác nhận theo thứ tự thời gian
   const upcomingAppointments = useMemo(
     () =>
       appointments
@@ -104,6 +117,7 @@ export default function DoctorHomeScreen() {
         .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()),
     [appointments]
   );
+  // Chọn lịch hẹn ưu tiên tiếp theo (cho phép trễ tối đa 30 phút so với hiện tại)
   const nextAppointment = useMemo(() => {
     const cutoff = nowMs - 30 * 60 * 1000;
     // Kiểm tra trạng thái lịch hẹn có phải UPCOMING hoặc CONFIRMED để ưu tiên hiển thị lịch khám còn hiệu lực trên trang chủ.
@@ -175,6 +189,10 @@ export default function DoctorHomeScreen() {
       .catch(() => {});
   }, [incidents, patients, appointments, upcomingAppointments, userId, readVersion]);
 
+  /**
+   * Tải đồng thời danh sách bệnh nhân, lịch khám, hồ sơ bác sĩ và sự cố (giới hạn timeout 5 giây mỗi API),
+   * sau đó lưu lại bản cache vào AsyncStorage để giữ khả năng hiển thị ngoại tuyến.
+   */
   const fetchData = useCallback(async () => {
     // Gọi đồng thời API bệnh nhân, lịch hẹn, hồ sơ bác sĩ và sự cố với timeout 5s, giữ cache nếu mất mạng.
     try {
@@ -236,7 +254,13 @@ export default function DoctorHomeScreen() {
     }
   }, [fetchIncidents, fetchSharedAppointments, fetchSharedPatients, userId]);
 
-  // Xử lý bác sĩ chấp nhận hoặc từ chối lời mời vào nhà, xác nhận sự cố liên quan và tải lại danh sách bệnh nhân.
+  /**
+   * Xử lý bác sĩ chấp nhận hoặc từ chối lời mời tham gia chăm sóc một hộ gia đình,
+   * đồng thời xác nhận thông báo sự cố liên quan và tải lại danh sách bệnh nhân.
+   *
+   * @param incident Bản ghi sự cố/thông báo chứa lời mời vào nhà và mã thành viên.
+   * @param action Hành động phản hồi của bác sĩ (`accept` để đồng ý, `reject` để từ chối).
+   */
   const handleRespondHouseInvite = async (incident: any, action: 'accept' | 'reject') => {
     // Gửi phản hồi lời mời vào nhà kèm xác nhận sự cố qua API, bắt lỗi mạng hoặc quyền để báo thử lại.
     try {

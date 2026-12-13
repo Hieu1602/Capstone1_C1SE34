@@ -1,5 +1,10 @@
-// NotificationsBottomSheet.tsx
-// Bottom sheet hiển thị thông báo tập trung cho Bác sĩ: Cảnh báo y tế bệnh nhân & Lịch hẹn khám
+/**
+ * TỔNG QUAN FILE: NotificationsBottomSheet.tsx (apps/mobile/src/features/doctor/components/NotificationsBottomSheet.tsx)
+ * - Vai trò: Modal/Bottom-sheet Trung tâm Thông báo tập trung cho Bác sĩ trên di động: tổng hợp cảnh báo lâm sàng,
+ *   lịch hẹn khám, lời mời vào hộ gia đình và thông báo Admin; hỗ trợ lọc tab và đồng bộ trạng thái đọc với Doctor Web.
+ * - Nơi sử dụng: Màn hình Trang chủ Bác sĩ (`DoctorHomeScreen.tsx`) và các màn hình phân hệ Bác sĩ trên `apps/mobile`.
+ * - Luồng dữ liệu: Đọc cache cục bộ (0ms) -> đồng bộ từ server (`syncReadsFromServer`) -> nhận cập nhật WebSocket qua `subscribeReadState`.
+ */
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Modal, StyleSheet, TouchableOpacity, FlatList, SafeAreaView, Alert, ScrollView } from 'react-native';
@@ -27,26 +32,46 @@ import {
 import { NotificationDetailView } from './notifications/NotificationDetailView';
 import { NotificationListItem } from './notifications/NotificationListItem';
 
+/** Props đầu vào cho bottom-sheet thông báo bác sĩ NotificationsBottomSheet. */
 interface Props {
+  /** Bật/tắt hiển thị sheet thông báo. */
   visible: boolean;
+  /** Callback đóng sheet thông báo. */
   onClose: () => void;
+  /** Danh sách lịch hẹn khám dùng để tổng hợp mục thông báo lịch khám. */
   appointments: AppointmentItem[];
+  /** Danh sách lịch hẹn sắp diễn ra (tùy chọn). */
   upcomingAppointments?: AppointmentItem[];
+  /** Toàn bộ danh sách bệnh nhân phụ trách. */
   patients?: PatientCardData[];
+  /** Danh sách bệnh nhân đang ở mức cảnh báo / nguy cấp. */
   warningPatients?: PatientCardData[];
+  /** Danh sách sự cố lâm sàng và lời mời vào nhà. */
   incidents?: Incident[];
+  /** Callback điều hướng tới hồ sơ bệnh nhân khi bấm vào thông báo liên quan. */
   onSelectPatient?: (patientId: string) => void;
+  /** Callback điều hướng tới lịch hẹn khi bấm vào thông báo lịch khám. */
   onSelectAppointment?: (apt?: AppointmentItem) => void;
+  /** Callback điều hướng sang màn hình bất kỳ theo tên màn hình. */
   onNavigate?: (screenName: string, params?: any) => void;
+  /** Callback thông báo cho màn hình cha khi bác sĩ đánh dấu tất cả đã đọc. */
   onMarkAllRead?: () => void;
+  /** Callback cập nhật số lượng thông báo chưa đọc ra huy hiệu chuông màn hình cha. */
   onUnreadCountChange?: (count: number) => void;
+  /** Cờ trạng thái chưa đọc kế thừa từ phiên bản cũ. */
   hasUnread?: boolean;
+  /** Callback xử lý chấp nhận hoặc từ chối lời mời chăm sóc hộ gia đình trực tiếp trong sheet. */
   onRespondHouseInvite?: (incident: Incident, action: 'accept' | 'reject') => Promise<void>;
 }
 
 export { readIdsStorageKey } from './notifications/notificationReadSync';
 
-// Bottom sheet tổng hợp, lọc và đồng bộ trạng thái đọc thông báo cho bác sĩ.
+/**
+ * Bottom-sheet tổng hợp, phân loại và đồng bộ 2 chiều trạng thái đã đọc thông báo cho Bác sĩ trên di động.
+ *
+ * @param props Dữ liệu sự cố, bệnh nhân, lịch hẹn và các callback phản hồi/điều hướng.
+ * @returns Giao diện Modal bottom-sheet trung tâm thông báo bác sĩ.
+ */
 export default function NotificationsBottomSheet({
   visible,
   onClose,
@@ -102,6 +127,7 @@ export default function NotificationsBottomSheet({
     [],
   );
 
+  // Cập nhật tập ID đã đọc ngay trên UI rồi đồng bộ lên Backend theo tài khoản bác sĩ
   const persistReadIds = useCallback(async (newSet: Set<string>) => {
     const prev = readIds;
     setReadIds(new Set(newSet));

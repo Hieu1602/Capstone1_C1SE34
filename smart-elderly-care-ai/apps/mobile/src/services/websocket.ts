@@ -1,3 +1,30 @@
+/**
+ * ============================================================================
+ * TỆP: websocket.ts
+ * TỔNG QUAN FILE:
+ * - Vai trò: WebSocket client trung tâm duy trì kết nối thời gian thực (Real-time)
+ *   với Backend FastAPI qua `/ws/alerts` (và alias `vitalsWS` dùng chung kênh),
+ *   giúp ứng dụng nhận ngay lập tức cảnh báo té ngã, chỉ số sinh hiệu, lịch khám,
+ *   đơn thuốc, cập nhật thành viên nhà và trạng thái đọc thông báo.
+ * - Ai gọi / Nơi sử dụng:
+ *   + `features/home/screens/HomeScreen.tsx`, `RealtimeDashboardScreen.tsx`: Gọi `connect()`,
+ *     `subscribe()` để cập nhật Dashboard sinh hiệu & sự cố theo thời gian thực.
+ *   + `features/doctor/screens/DoctorHomeScreen.tsx`, `DoctorAppointmentsScreen.tsx`,
+ *     `DoctorPatientDetailScreen.tsx`: Lắng nghe sự kiện lịch khám & sinh hiệu bệnh nhân.
+ *   + `features/house/screens/HouseDetailScreen.tsx`, `features/health/screens/PatientMedicalRecordScreen.tsx`:
+ *     Đăng ký nhận sự kiện thay đổi nhà và bệnh án để tự tải lại dữ liệu.
+ *   + Gọi sang các store/service: `useVitalStore`, `useHealthStore`, `useAuthStore`,
+ *     `useEscalationStore`, `notificationService`, `emergency.ts`, `notificationReadSync.ts`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. `getWsBaseUrl()`: Tự động xác định URL WebSocket (`EXPO_PUBLIC_WS_URL` -> domain Web
+ *      hoặc EC2 fallback -> IP Metro LAN trên điện thoại -> EC2 mặc định).
+ *   2. `connect()` -> `_connect()`: Mở `WebSocket(`${WS_BASE_URL}/alerts`)`, gửi `'ping'`
+ *      mỗi 25 giây để giữ kết nối sống, tự động reconnect sau 3 giây khi bị ngắt.
+ *   3. `onmessage`: Parse JSON -> `_handleStoreUpdate(msg)` tự cập nhật các Zustand store
+ *      và kích hoạt chuông/modal khẩn cấp -> thông báo tiếp tới tất cả listener đã `subscribe()`.
+ * ============================================================================
+ */
+
 // websocket.ts
 // WebSocket client – Kết nối real-time với Backend FastAPI (/ws/alerts & /ws/vitals)
 // Nhận sự kiện cảnh báo té ngã tức thì (Feature 1) & chỉ số sinh hiệu mô phỏng 5s/lần (Feature 3)
@@ -12,9 +39,17 @@ import { notificationService } from './notificationService';
 import { dialEmergencyNumber, EMERGENCY_TEST_PHONE } from './emergency';
 import { handleReadsWsMessage } from '../features/doctor/components/notifications/notificationReadSync';
 
+/** Tập ID sự cố đã tự động quay số gọi cấp cứu trong phiên hiện tại để tránh gọi lặp nhiều lần. */
 const _autoDialedIncidentIds = new Set<string>();
 
 
+/**
+ * Xác định địa chỉ WebSocket cơ sở (`ws://...` hoặc `wss://...`) theo thứ tự ưu tiên:
+ * 1. Biến môi trường `EXPO_PUBLIC_WS_URL`.
+ * 2. Hostname của trình duyệt Web (nếu đang chạy ở `localhost` thì fallback về server EC2).
+ * 3. IP máy tính chạy Expo Metro server (cho điện thoại thật test qua mạng LAN Wi-Fi).
+ * 4. IP máy chủ AWS EC2 mặc định.
+ */
 // Xác định địa chỉ WebSocket cơ sở theo biến môi trường và nền tảng
 const getWsBaseUrl = (): string => {
   // 1. Biến môi trường được ưu tiên cho mọi nền tảng, bao gồm Expo Web.
@@ -36,7 +71,7 @@ const getWsBaseUrl = (): string => {
     return `${protocol}://${host}:8000/ws`;
   }
 
-  // 2. Tự động nhận diện IP máy tính từ Expo Metro host (kết nối trực tiếp điện thoại thật qua LAN Wi-Fi)
+  // 3. Tự động nhận diện IP máy tính từ Expo Metro host (kết nối trực tiếp điện thoại thật qua LAN Wi-Fi)
   const debuggerHost =
     Constants.expoConfig?.hostUri ||
     (Constants as any).manifest2?.extra?.expoClient?.hostUri ||
@@ -53,41 +88,76 @@ const getWsBaseUrl = (): string => {
   return 'ws://16.178.128.42:8000/ws';
 };
 
+/** URL gốc của WebSocket được tính một lần khi khởi nạp module. */
 const WS_BASE_URL: string = getWsBaseUrl();
 
+/**
+ * Kiểu gói tin chỉ số sinh hiệu thời gian thực nhận từ WebSocket (`VITALS_UPDATE`).
+ */
 export type VitalPayload = {
+  /** Nhịp tim hiện tại (bpm). */
   heart_rate?: number | null;
+  /** Nồng độ oxy trong máu SpO2 (%). */
   spo2?: number | null;
+  /** Nhiệt độ da / thân nhiệt đo được (°C). */
   skin_temp_max?: number | null;
+  /** Số lượng người phát hiện trong khung hình camera. */
   person_count?: number | null;
+  /** Cờ báo hiệu có phát hiện té ngã hay không. */
   fall_detected?: boolean;
+  /** Dấu thời gian ghi nhận (Unix epoch ms). */
   timestamp?: number | null;
   [key: string]: any;
 };
 
+/**
+ * Cấu trúc tổng quát của mọi gói tin sự kiện đẩy xuống từ kênh WebSocket `/ws/alerts`.
+ */
 export type WebSocketAlertEvent = {
+  /** Loại sự kiện cấp cao (`ALERT_NEW`, `INCIDENT_RESOLVED`, `VITALS_UPDATE`, `SYSTEM_MODE_UPDATE`, ...). */
   type: 'ALERT_NEW' | 'INCIDENT_RESOLVED' | 'VITALS_UPDATE' | 'SYSTEM_MODE_UPDATE' | 'telemetry' | string;
+  /** Mã loại cảnh báo chi tiết (ví dụ: `FALL_DETECTED`, `HIGH_HEART_RATE`, `APPOINTMENT_SCHEDULED`). */
   alert_type?: string;
+  /** ID sự cố liên quan (nếu có). */
   incident_id?: string;
+  /** ID căn nhà phát sinh sự kiện (dùng để lọc đúng gia đình). */
   house_id?: string;
+  /** ID người cao tuổi / bệnh nhân liên quan. */
   patient_id?: string | number;
+  /** ID lịch khám liên quan (nếu là sự kiện lịch hẹn). */
   appointment_id?: string;
+  /** Payload dữ liệu chi tiết đi kèm sự kiện. */
   data?: any;
+  /** Thời điểm phát sinh sự kiện từ server. */
   timestamp?: string | number;
   [key: string]: any;
 };
 
+/** Kiểu hàm callback đăng ký nhận mọi sự kiện từ WebSocket qua `alertsWS.subscribe()`. */
 type AlertHandler = (event: any) => void;
 
+/**
+ * Lớp quản lý kết nối WebSocket thời gian thực duy nhất cho toàn bộ cảnh báo, sinh hiệu và sự kiện hệ thống.
+ */
 // Lớp quản lý kết nối WebSocket thời gian thực cho cảnh báo và sự kiện
 class AlertsWebSocket {
+  /** Đối tượng WebSocket đang hoạt động (null nếu chưa mở hoặc đã ngắt). */
   private socket: WebSocket | null = null;
+  /** Tập các callback listener bên ngoài đã đăng ký qua `subscribe()`. */
   private handlers: Set<AlertHandler> = new Set();
+  /** Timer hẹn giờ tự kết nối lại (reconnect) sau 3 giây khi socket bị đóng. */
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Cờ cho phép tự động kết nối lại khi mất mạng (chỉ đặt về `false` khi gọi `disconnect()`). */
   private shouldReconnect = true;
+  /** Timer gửi tin `'ping'` mỗi 25 giây để giữ kết nối không bị proxy/NAT ngắt vì nhàn rỗi. */
   private pingInterval: ReturnType<typeof setInterval> | null = null;
+  /** Cờ khóa chống gọi `_connect()` trùng lặp khi kết nối đang trong quá trình thiết lập. */
   private isConnecting = false;
 
+  /**
+   * Mở kết nối WebSocket cảnh báo nếu chưa kết nối hoặc chưa đang kết nối.
+   * Bật sẵn cờ `shouldReconnect = true` để tự động nối lại nếu rớt mạng giữa chừng.
+   */
   // Bật chế độ tự kết nối lại và mở kết nối WebSocket cảnh báo
   connect(_deviceId?: string): void {
     if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
@@ -97,6 +167,11 @@ class AlertsWebSocket {
     this._connect();
   }
 
+  /**
+   * Thiết lập kết nối WebSocket thực tế tới `${WS_BASE_URL}/alerts`, gắn các sự kiện
+   * `onopen` (bật heartbeat ping 25s), `onmessage` (parse JSON & cập nhật store),
+   * `onclose` (lên lịch reconnect 3s) và `onerror`.
+   */
   // Thiết lập WebSocket tới /alerts, gửi ping định kỳ và tự động kết nối lại
   private _connect(): void {
     if (this.isConnecting) return;
@@ -110,7 +185,7 @@ class AlertsWebSocket {
       this.socket.onopen = () => {
         this.isConnecting = false;
         console.log('[WS] Kết nối WebSocket Real-time Alerts thành công:', wsUrl);
-        // Ping mỗi 25s để duy trì kết nối
+        // Ping mỗi 25s để duy trì kết nối không bị timeout
         this._clearPing();
         this.pingInterval = setInterval(() => {
           if (this.socket?.readyState === WebSocket.OPEN) {
@@ -128,10 +203,10 @@ class AlertsWebSocket {
           // Xử lý cập nhật Zustand store tự động cho toàn bộ ứng dụng
           this._handleStoreUpdate(msg);
 
-          // Báo cho các listener đã đăng ký
+          // Báo cho các listener (màn hình UI) đã đăng ký
           this.handlers.forEach((h) => h(msg));
         } catch {
-          // Bỏ qua tin nhắn không phải JSON
+          // Bỏ qua tin nhắn không phải JSON (ví dụ heartbeat text thuần)
         }
       };
 
@@ -153,8 +228,20 @@ class AlertsWebSocket {
     }
   }
 
+  /**
+   * Bộ điều phối trung tâm xử lý mọi sự kiện nhận được từ WebSocket để:
+   * - Đồng bộ avatar/hồ sơ (`USER_PROFILE_UPDATED`), trạng thái đã đọc (`handleReadsWsMessage`),
+   *   hoặc đồng bộ "đánh dấu tất cả" (`INCIDENTS_ACKNOWLEDGED`).
+   * - Xử lý các sự kiện hành chính/y tế nhẹ (`APPOINTMENT_*`, `MEDICAL_RECORD_UPDATED`,
+   *   `HOUSE_*`, `PRESCRIPTION_*`, `DEVICE_CONFIG_UPDATED`, `SYSTEM_NOTIFICATION`).
+   * - Xử lý cảnh báo khẩn cấp (`ALERT_NEW`, `FALL_DETECTED`, sinh hiệu nguy kịch, pin yếu) ->
+   *   lọc đúng nhà/thiết bị, bật còi/modal đếm ngược gọi 115 và bắn local notification.
+   * - Xử lý vòng đời sự cố (`INCIDENT_RESOLVED`, `INCIDENT_ESCALATED`, `INCIDENT_STOOD_DOWN`),
+   *   chỉ số sinh hiệu (`VITALS_UPDATE`) và chế độ an ninh nhà (`SYSTEM_MODE_UPDATE`).
+   */
   // Xử lý sự kiện WebSocket nhận được để cập nhật store và thông báo
   private _handleStoreUpdate(event: WebSocketAlertEvent) {
+    // Nhánh A: Đồng bộ tức thì ảnh đại diện và họ tên khi người dùng cập nhật từ thiết bị khác
     if (event.type === 'USER_PROFILE_UPDATED') {
       const auth = useAuthStore.getState();
       const curId = auth.userId || auth.user_id;
@@ -184,6 +271,7 @@ class AlertsWebSocket {
     }
 
     // 0. Lịch khám mới từ Bác sĩ hoặc Yêu cầu lịch khám từ Gia đình
+    // (Bỏ qua nếu chính người dùng hiện tại vừa tạo để tránh tự thông báo cho mình)
     if (
       event.alert_type === 'APPOINTMENT_SCHEDULED' ||
       event.type === 'APPOINTMENT_SCHEDULED' ||
@@ -238,6 +326,8 @@ class AlertsWebSocket {
     }
 
     // 0.1. Lịch khám đã được xác nhận (Doctor Appointment Confirmed)
+    // - Phía Gia đình: tự đánh dấu "đã xử lý" cho thông báo APPOINTMENT_SCHEDULED cũ và tạo thông báo mới khi Bác sĩ xác nhận.
+    // - Phía Bác sĩ: tạo thông báo mới kèm âm báo nhẹ khi Gia đình vừa xác nhận lịch.
     if (event.alert_type === 'APPOINTMENT_CONFIRMED' || event.type === 'APPOINTMENT_CONFIRMED') {
       const aptId = event.appointment_id || event.data?.appointment_id;
       const incData = event.data || {};
@@ -316,6 +406,7 @@ class AlertsWebSocket {
     }
 
     // 0.2. Lịch khám đã bị Bác sĩ hủy (Doctor Appointment Cancelled)
+    // Đóng thông báo lịch khám cũ tương ứng (nếu tìm thấy) và phát thông báo nhẹ kèm lý do hủy.
     if (event.alert_type === 'APPOINTMENT_CANCELLED' || event.type === 'APPOINTMENT_CANCELLED') {
       const aptId = event.appointment_id || event.data?.appointment_id;
       const reason = event.cancellation_reason || event.data?.cancellation_reason || 'Bác sĩ bận việc đột xuất';
@@ -345,7 +436,7 @@ class AlertsWebSocket {
       return;
     }
 
-    // 0.3. Hồ sơ bệnh án được cập nhật (Medical Record Updated)
+    // 0.3. Hồ sơ bệnh án được cập nhật (Medical Record Updated) -> thêm vào danh sách thông báo và kêu "ting ting" nhẹ
     if (event.alert_type === 'MEDICAL_RECORD_UPDATED' || event.type === 'MEDICAL_RECORD_UPDATED') {
       const incData = event.data || {};
       const newIncident: Incident = {
@@ -376,6 +467,7 @@ class AlertsWebSocket {
     }
 
     // 0.4. Lời mời tham gia nhà / Yêu cầu vào nhà / Xóa khỏi nhà
+    // Lọc đúng `targetUserId` (nếu có), tự đồng bộ lại quyền trong `useAuthStore` và thông tin nhà/thiết bị.
     if (['HOUSE_INVITE_PENDING', 'HOUSE_JOIN_REQUEST', 'HOUSE_MEMBER_ADDED', 'HOUSE_MEMBER_REMOVED', 'HOUSE_JOIN_APPROVED', 'HOUSE_JOIN_REJECTED', 'HOUSE_INVITE_REJECTED'].includes(event.alert_type || event.type)) {
       const incData = event.data || {};
       const alertType = event.alert_type || event.type;
@@ -524,6 +616,7 @@ class AlertsWebSocket {
     }
 
     // 0.6. Cập nhật ngưỡng cảnh báo sinh hiệu (DEVICE_CONFIG_UPDATED) -> Bắn lên thanh thông báo Android (ting ting)
+    // Đồng thời yêu cầu `useHealthStore` tải lại cấu hình ngưỡng từ backend cho đúng thiết bị đang xem.
     if (event.alert_type === 'DEVICE_CONFIG_UPDATED' || event.type === 'DEVICE_CONFIG_UPDATED') {
       const incData = event.data || {};
       const newIncident: Incident = {
@@ -577,6 +670,8 @@ class AlertsWebSocket {
     }
 
     // 1. Cảnh báo té ngã / pin yếu / sự cố khẩn cấp mới (Feature 1)
+    // Luồng xử lý: lọc theo nhà & thiết bị thuộc gia đình -> tạo Incident -> lưu store ->
+    // tùy loại sự cố mà chỉ báo nhẹ (pin), mở Modal đếm ngược gọi 115 + hú còi (té ngã / sinh hiệu nguy kịch).
     if (
       event.alert_type === 'LOW_BATTERY' ||
       event.alert_type === 'DEVICE_BATTERY_DEAD' ||
@@ -605,6 +700,7 @@ class AlertsWebSocket {
         });
       });
 
+      // Kiểm tra lại: chỉ gửi thông báo nếu sự cố thuộc căn nhà hoặc danh sách thiết bị của gia đình hiện tại
       // Bỏ qua cảnh báo nếu không thuộc ngôi nhà hoặc thiết bị của gia đình người dùng
       if (incHouseId && currentHouseId && incHouseId !== currentHouseId) {
         return;
@@ -756,6 +852,7 @@ class AlertsWebSocket {
 
 
     // 2. Sự cố đã được xử lý (Đánh dấu đã xử lý / Resolved)
+    // Tắt còi ngay lập tức, đóng modal đếm ngược leo thang và cập nhật trạng thái `is_acknowledged = true` trong RAM (localOnly = true).
     else if (event.type === 'INCIDENT_RESOLVED') {
       // Dừng ngay lập tức chuông báo động & ngắt rung điện thoại (0ms)
       notificationService.stopEmergencyAlarm();
@@ -785,7 +882,7 @@ class AlertsWebSocket {
       }
     }
 
-    // 2b. Sự cố đã tự động leo thang gọi điện khẩn cấp (ESCALATED_AUTO_CALL)
+    // 2b. Sự cố đã tự động leo thang gọi điện khẩn cấp (ESCALATED_AUTO_CALL) — chuyển Modal sang ESCALATED & quay số nếu đang ở Mobile
     else if (event.type === 'INCIDENT_ESCALATED') {
       const incId = event.incident_id || event.data?.id;
       if (incId) {
@@ -794,6 +891,7 @@ class AlertsWebSocket {
         if ((event.data as any)?.alert_level === 'CRITICAL') {
           store.setSirenActive(true);
         }
+        // Chống tự động quay số nhiều lần cho cùng 1 sự cố trong phiên nhờ Set _autoDialedIncidentIds
         if (Platform.OS !== 'web' && !_autoDialedIncidentIds.has(incKey)) {
           _autoDialedIncidentIds.add(incKey);
           const targetPhone = (event.data as any)?.target_phone || EMERGENCY_TEST_PHONE;
@@ -804,7 +902,7 @@ class AlertsWebSocket {
       }
     }
 
-    // 2c. Sự cố đã tự hồi phục an toàn sau RECHECK (STOOD_DOWN)
+    // 2c. Sự cố đã tự hồi phục an toàn sau RECHECK (STOOD_DOWN) -> đóng modal leo thang và tắt còi báo động
     else if (event.type === 'INCIDENT_STOOD_DOWN') {
       const incId = event.incident_id || event.data?.id;
       if (incId) {
@@ -813,7 +911,7 @@ class AlertsWebSocket {
       store.setSirenActive(false);
     }
 
-    // 3. Chỉ số sinh hiệu mô phỏng thời gian thực (Feature 3)
+    // 3. Chỉ số sinh hiệu mô phỏng / đo trực tiếp thời gian thực (Feature 3) -> cập nhật vào useHealthStore qua useVitalStore
     else if (
       (event.type === 'VITALS_UPDATE' || event.type === 'vital_update') &&
       (event.data || (event as any).heart_rate !== undefined || (event as any).bracelet_battery !== undefined)
@@ -833,7 +931,7 @@ class AlertsWebSocket {
       });
     }
 
-    // 4. Cập nhật chế độ an ninh nhà (Feature 4)
+    // 4. Cập nhật chế độ an ninh nhà (Feature 4: AWAY / HOME / NIGHT / ...) & trạng thái tạm tắt chuông (Mute/Snooze)
     else if (event.type === 'SYSTEM_MODE_UPDATE' && event.data) {
       const m = event.data;
       if (m.mode) {
@@ -845,17 +943,28 @@ class AlertsWebSocket {
     }
   }
 
+  /**
+   * Đăng ký một callback lắng nghe sự kiện WebSocket cho component/màn hình.
+   * Trả về hàm cleanup (`() => void`) dùng trực tiếp trong `useEffect` để tự hủy đăng ký khi unmount.
+   */
   // Đăng ký hàm lắng nghe sự kiện WebSocket và trả về hàm hủy
   subscribe(handler: AlertHandler): () => void {
     this.handlers.add(handler);
     return () => this.handlers.delete(handler);
   }
 
+  /**
+   * Hủy đăng ký thủ công một callback đã thêm qua `subscribe()`.
+   */
   // Xóa một hàm lắng nghe khỏi tập handlers của WebSocket
   unsubscribe(handler: AlertHandler): void {
     this.handlers.delete(handler);
   }
 
+  /**
+   * Chủ động ngắt kết nối WebSocket: tắt cờ tự nối lại (`shouldReconnect = false`),
+   * xóa toàn bộ timer ping/reconnect và đóng socket hiện tại.
+   */
   // Tắt tự kết nối lại, xóa timer ping và đóng kết nối WebSocket
   disconnect(): void {
     this.shouldReconnect = false;
@@ -868,6 +977,9 @@ class AlertsWebSocket {
     this.socket = null;
   }
 
+  /**
+   * Hủy timer gửi `'ping'` giữ kết nối nếu đang chạy.
+   */
   // Hủy bỏ bộ đếm thời gian gửi ping giữ kết nối WebSocket
   private _clearPing(): void {
     if (this.pingInterval) {
@@ -877,5 +989,7 @@ class AlertsWebSocket {
   }
 }
 
+/** Instance WebSocket mặc định dùng để nhận cảnh báo & sự kiện hệ thống toàn cục. */
 export const alertsWS = new AlertsWebSocket();
+/** Alias tương thích ngược trỏ về `alertsWS` (dùng chung một kết nối WebSocket cho cả sinh hiệu). */
 export const vitalsWS = alertsWS; // Alias tương thích ngược

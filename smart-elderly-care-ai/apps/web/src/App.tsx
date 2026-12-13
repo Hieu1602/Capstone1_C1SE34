@@ -1,4 +1,9 @@
-// src/App.tsx
+/**
+ * TỔNG QUAN FILE: App.tsx (apps/web/src)
+ * - Vai trò: Thành phần gốc khai báo bộ định tuyến React Router (`BrowserRouter`) và bảo vệ route Admin bằng `ProtectedRoute`.
+ * - Ai gọi / Nơi sử dụng: Được mount từ `main.tsx` để chạy toàn bộ cổng Web Admin.
+ * - Luồng dữ liệu: Đọc trạng thái dark mode từ `useThemeStore`, kiểm tra phiên đăng nhập Admin từ `useAuthStore` trước khi render `MainLayout` và 7 trang quản trị.
+ */
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { MainLayout } from './components/layout/MainLayout';
@@ -14,7 +19,7 @@ import { LoginPage } from './pages/LoginPage';
 import { useAuthStore } from './store/useAuthStore';
 import { useThemeStore } from './store/useThemeStore';
 
-// Protected Route Component - Chi Admin moi duoc phep truy cap
+/** Guard chặn truy cập trái phép: chỉ cho phép tài khoản đã đăng nhập với vai trò `admin` đi tiếp, ngược lại điều hướng về `/login`. */
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, user } = useAuthStore();
   if (!isAuthenticated || !user || user.role !== 'admin') {
@@ -23,7 +28,9 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
-// Component gốc cấu hình giao diện sáng tối và định tuyến các trang quản trị.
+/**
+ * Thành phần gốc của cổng Web Admin, đồng bộ class `'dark'` trên `<html>` và cấu hình định tuyến toàn ứng dụng.
+ */
 export const App: React.FC = () => {
   const { isDark } = useThemeStore();
 

@@ -1,6 +1,8 @@
 """
-config.py
-Pydantic Settings – Đọc cấu hình từ environment variables / .env file.
+TỔNG QUAN FILE: config.py (core)
+- Vai trò: Định nghĩa cấu hình tập trung cho toàn bộ Backend FastAPI (DB, Redis, JWT, MQTT, AWS S3, Firebase, LLM, bảo mật tài khoản) bằng Pydantic Settings.
+- Ai gọi / Nơi sử dụng: Hầu hết module Backend import `from app.core.config import settings` để đọc biến môi trường.
+- Luồng dữ liệu: Tìm và nạp file `.env` -> đọc biến môi trường vào lớp `Settings` -> lưu cache singleton qua `get_settings()` thành biến `settings`.
 """
 
 import os
@@ -25,8 +27,8 @@ for _p in _SEARCH_PATHS:
         break
 
 
-# Lớp cấu hình chính của ứng dụng nạp các biến môi trường từ tệp env.
 class Settings(BaseSettings):
+    """Lớp ánh xạ toàn bộ biến môi trường `.env` thành thuộc tính cấu hình có kiểu dữ liệu rõ ràng cho ứng dụng."""
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env", "../../.env"),
         env_file_encoding="utf-8",
@@ -38,10 +40,10 @@ class Settings(BaseSettings):
     APP_NAME: str = "Smart Elderly Care AI"
     DEBUG: bool = False
 
-    # Bộ kiểm tra Pydantic chuyển đổi giá trị cấu hình DEBUG sang kiểu boolean.
     @field_validator("DEBUG", mode="before")
     @classmethod
     def parse_debug(cls, v):
+        """Chuyển đổi giá trị cấu hình `DEBUG` dạng chuỗi (`"true"`, `"1"`, `"dev"`, ...) sang boolean."""
         if isinstance(v, str):
             return v.lower() in ("true", "1", "yes", "debug", "dev")
         return bool(v)
@@ -60,6 +62,7 @@ class Settings(BaseSettings):
     # ---- CORS / Host ----
     ALLOWED_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:8081"]
     ALLOWED_HOSTS: List[str] = ["*"]
+    DOCTOR_WEB_URL: str = "https://smart-elderly-care-doctor.web.app"
 
     # ---- MQTT (EMQX) ----
     MQTT_BROKER_HOST: str = "localhost"
@@ -143,9 +146,9 @@ class Settings(BaseSettings):
     AUTO_LOCK_MAX_FAILED_ATTEMPTS: int = 5  # Số lần nhập sai pass tối đa trước khi khóa tự động
 
 
-# Khởi tạo và lưu cache đối tượng cấu hình Settings duy nhất cho ứng dụng.
 @lru_cache
 def get_settings() -> Settings:
+    """Khởi tạo và cache một instance `Settings` duy nhất dùng chung toàn hệ thống."""
     return Settings()
 
 

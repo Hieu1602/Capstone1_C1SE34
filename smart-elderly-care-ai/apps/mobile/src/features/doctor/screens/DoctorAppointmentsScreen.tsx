@@ -1,5 +1,10 @@
-// DoctorAppointmentsScreen.tsx
-// Quản lý toàn bộ lịch hẹn khám, tái khám định kỳ & đồng bộ lịch phát loa nhắc nhở cho Bác sĩ gia đình
+/**
+ * TỔNG QUAN FILE: DoctorAppointmentsScreen.tsx (apps/mobile/src/features/doctor/screens/DoctorAppointmentsScreen.tsx)
+ * - Vai trò: Màn hình Quản lý Lịch hẹn Khám bệnh của Bác sĩ gia đình trên di động: xem lịch theo thanh tuần/tháng,
+ *   lọc theo trạng thái, tạo/sửa lịch khám định kỳ, đánh dấu hoàn thành, hủy lịch và đồng bộ nhắc lịch qua loa.
+ * - Nơi sử dụng: Tab Lịch Khám của phân hệ Bác sĩ trong `apps/mobile`.
+ * - Luồng dữ liệu: Đọc & đồng bộ qua `useDoctorAppointmentsStore` -> lắng nghe sự kiện `APPOINTMENT_*` trên `alertsWS` (debounce 350ms).
+ */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -43,7 +48,11 @@ import {
 
 export type { AppointmentItem };
 
-// Màn hình quản lý danh sách lịch hẹn khám bệnh của bác sĩ
+/**
+ * Màn hình Quản lý Lịch hẹn Khám bệnh và Tái khám Định kỳ dành cho Bác sĩ gia đình.
+ *
+ * @returns Giao diện quản lý lịch khám kèm thanh lịch tuần, thống kê và các modal tạo/hủy/hoàn thành.
+ */
 export default function DoctorAppointmentsScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
@@ -93,6 +102,9 @@ export default function DoctorAppointmentsScreen() {
   const isFetchingRef = useRef(false);
   const wsRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /**
+   * Tải đồng thời danh sách lịch hẹn vào store và danh sách bệnh nhân phụ trách (có khóa chống gọi chồng chéo).
+   */
   const fetchAppointments = useCallback(async () => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
@@ -139,13 +151,19 @@ export default function DoctorAppointmentsScreen() {
     }, [fetchAppointments])
   );
 
-  // Bật trạng thái kéo để làm mới và kích hoạt tải lại toàn bộ danh sách lịch hẹn khám bệnh mới nhất.
+  /**
+   * Kích hoạt thao tác kéo xuống làm mới danh sách lịch khám mới nhất.
+   */
   const onRefresh = () => {
     setRefreshing(true);
     fetchAppointments();
   };
 
-  // Lưu thông tin bệnh nhân được chọn và tự động điền địa chỉ khám tại nhà nếu hình thức khám là HOME_VISIT.
+  /**
+   * Gắn bệnh nhân vừa chọn vào form đặt lịch và tự điền sẵn địa chỉ nhà nếu hình thức khám là tại nhà (`HOME_VISIT`).
+   *
+   * @param pat Object thông tin bệnh nhân được chọn.
+   */
   const handleSelectPatient = (pat: any) => {
     setPatientId(String(pat.id));
     setPatientName(pat.name || '');

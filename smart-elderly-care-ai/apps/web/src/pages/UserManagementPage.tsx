@@ -1,7 +1,12 @@
-// src/pages/UserManagementPage.tsx
-// Phân hệ: Quản lý người dùng & Phân quyền (User Management & Role/Permission Rules)
-// Thiết kế: Chia rõ Chủ nhà (Owner) & Thành viên (Member); Bổ sung Tạo & Chỉnh sửa Rule về quyền.
-// Nghiệp vụ Admin: Tra cứu, Khóa/Mở khóa có lý do, Phiên đăng nhập & Thiết bị, Quản trị tài khoản ngủ đông.
+/**
+ * TỔNG QUAN FILE: UserManagementPage.tsx (apps/web/src/pages/UserManagementPage.tsx)
+ * - Vai trò: Trang Quản lý Người dùng & Phân quyền của Web Admin, gồm 3 tab chính:
+ *   1) Danh sách tài khoản (thêm, sửa, khóa/mở khóa có lý do, xem phiên đăng nhập, xóa an toàn).
+ *   2) Tài khoản ngủ đông & Nhà hoang (lọc >3 tháng / >6 tháng / >1 năm và xử lý hàng loạt).
+ *   3) Vai trò & Phân quyền (RBAC Policy Rules).
+ * - Nơi sử dụng: Route `/users` trên `apps/web`.
+ * - Luồng dữ liệu: Toàn bộ state và API logic được gom vào hook `useUserManagement()` (`vm`) để trang này tập trung vào hiển thị.
+ */
 
 import React from 'react';
 import {
@@ -30,7 +35,11 @@ import {
   useUserManagement,
 } from '../components/user-management';
 
-// Trang quản lý người dùng gồm tab tài khoản, ngủ đông và phân quyền
+/**
+ * Trang Quản lý Người dùng, Tài khoản ngủ đông và Quy tắc phân quyền của Cổng Quản trị.
+ *
+ * @returns Giao diện tổng hợp 3 tab quản trị tài khoản kèm các modal thao tác.
+ */
 export const UserManagementPage: React.FC = () => {
   const vm = useUserManagement();
 

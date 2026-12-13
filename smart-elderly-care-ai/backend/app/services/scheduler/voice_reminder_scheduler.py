@@ -1,12 +1,8 @@
 """
-voice_reminder_scheduler.py – Background worker phát nhắc nhở giọng nói tiếng Việt thông minh qua loa camera.
-
-Tính năng thông minh:
-- Đồng bộ đơn thuốc bác sĩ (PostgreSQL Prescription.enable_speaker_reminder) và lịch tùy chỉnh/uống nước (Redis).
-- Bỏ qua các cữ đã được đánh dấu đã uống (taken/done) trong Redis.
-- Gom nhiều thuốc cùng giờ thành 1 câu nhắc tiếng Việt tự nhiên, xưng hô theo tên/giới tính cụ.
-- Tôn trọng giờ nghỉ ngơi ban đêm (22:00 - 05:59) và chế độ riêng tư của camera.
-- Chống lặp lại (dedup Redis) + nhắc lại nhẹ 1 lần sau 15 phút nếu cụ chưa uống thuốc.
+TỔNG QUAN FILE: voice_reminder_scheduler.py (services/scheduler)
+- Vai trò: Worker chạy nền mỗi phút kiểm tra lịch uống thuốc (từ bảng `Prescription` & Redis) và lịch uống nước để phát nhắc nhở giọng nói tiếng Việt qua loa camera và gửi nhắc về điện thoại.
+- Ai gọi / Nơi sử dụng: Khởi chạy (`start()`) và dừng (`stop()`) trong `app/main.py` lifespan.
+- Luồng dữ liệu: Đọc đơn thuốc `ACTIVE` + lịch Redis -> kiểm tra giờ nghỉ (22h–6h) và trạng thái đã uống trong ngày -> gom theo khung giờ -> gọi `speak_to_camera` và `_dispatch_mobile_reminder`.
 """
 
 from __future__ import annotations
@@ -62,22 +58,22 @@ def _is_quiet_hours(now_vn: datetime) -> bool:
 class VoiceReminderSchedulerService:
     """Background worker kiểm tra mỗi phút và phát nhắc nhở tiếng Việt qua loa camera."""
 
-    # Khởi tạo chu kỳ lặp, trạng thái chạy và tác vụ nhắc nhở giọng nói.
     def __init__(self, poll_interval_seconds: int = 60):
+        """Khởi tạo worker nhắc nhở giọng nói với chu kỳ kiểm tra mặc định 60 giây."""
         self.poll_interval = poll_interval_seconds
         self._running = False
         self._task: Optional[asyncio.Task] = None
 
-    # Khởi động tác vụ chạy nền lặp xử lý nhắc nhở giọng nói định kỳ.
     async def start(self) -> None:
+        """Khởi động tác vụ vòng lặp nền `voice_reminder_scheduler_worker` nếu chưa chạy."""
         if self._running:
             return
         self._running = True
         self._task = asyncio.create_task(self._run_loop(), name="voice_reminder_scheduler_worker")
         logger.info("VoiceReminderSchedulerService started (poll=%ds).", self.poll_interval)
 
-    # Dừng vòng lặp lập lịch nhắc nhở giọng nói và hủy tác vụ nền.
     async def stop(self) -> None:
+        """Dừng vòng lặp lập lịch nhắc nhở giọng nói và thu dọn tác vụ nền an toàn."""
         self._running = False
         if self._task:
             self._task.cancel()
@@ -88,8 +84,8 @@ class VoiceReminderSchedulerService:
                 pass
         logger.info("VoiceReminderSchedulerService stopped.")
 
-    # Chạy vòng lặp định kỳ xử lý các nhắc nhở giọng nói đến hạn.
     async def _run_loop(self) -> None:
+        """Vòng lặp định kỳ mỗi `poll_interval` giây gọi `process_due_voice_reminders()` và bỏ qua ngoại lệ từng vòng."""
         while self._running:
             # Thực thi chu kỳ kiểm tra nhắc nhở đến hạn, bắt và ghi log mọi ngoại lệ để vòng lặp không sập.
             try:
@@ -149,7 +145,13 @@ class VoiceReminderSchedulerService:
         return {"medications": [], "hydrations": []}
 
     async def process_due_voice_reminders(self, now_vn: Optional[datetime] = None) -> int:
-        """Kiểm tra và phát các nhắc nhở thuốc/nước đến giờ qua loa camera. Trả về số lần đã phát."""
+        """Quét toàn bộ đơn thuốc `ACTIVE` và lịch uống nước đến giờ trong ngày (trừ 22:00–05:59), phát loa camera và nhắc về ứng dụng.
+
+        Tham số:
+            now_vn: Thời điểm hiện tại theo múi giờ Việt Nam (dùng truyền giả lập khi test; mặc định lấy giờ thực tế).
+        Trả về:
+            Tổng số lượt nhắc đã phát thành công trong chu kỳ.
+        """
         now_vn = now_vn or datetime.now(VN_TZ)
         if _is_quiet_hours(now_vn):
             return 0
@@ -227,7 +229,7 @@ class VoiceReminderSchedulerService:
                         "dose": rx.dosage,
                         "instructions": rx.instructions or "",
                         "time": t,
-                        "enable_speaker_reminder": bool(getattr(rx, "enable_speaker_reminder", True)),
+                        "enable_speaker_reminder": getattr(rx, "enable_speaker_reminder", True),
                     })
 
             # Nạp thông tin ElderlyProfile cho từng patient

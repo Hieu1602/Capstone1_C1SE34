@@ -1,4 +1,9 @@
-"""Twilio Verify integration for phone OTP delivery."""
+"""
+TỔNG QUAN FILE: twilio_verify.py (services/notification)
+- Vai trò: Tích hợp Twilio Verify v2 để gửi và kiểm tra mã OTP SMS quốc tế (có hỗ trợ chế độ `mock` và cache `_RECENTLY_VERIFIED` 5 phút).
+- Ai gọi / Nơi sử dụng: `otp_service.py` khi `OTP_MODE="twilio"`.
+- Luồng dữ liệu: Kiểm tra Account SID/Auth Token/Verify SID -> gọi Twilio Verify gửi SMS (`send_otp`) -> đối chiếu mã OTP qua API hoặc cache cục bộ (`verify_otp`).
+"""
 
 import hmac
 import logging
@@ -17,13 +22,13 @@ _RECENTLY_VERIFIED: dict[str, tuple[str, float]] = {}
 _VERIFIED_TTL_SECONDS = 300.0
 
 
-# Kiểm tra chuỗi SID Twilio có độ dài 34 ký tự và đúng tiền tố.
 def _is_sid(value: str, prefix: str) -> bool:
+    """Kiểm tra chuỗi định danh SID Twilio có độ dài đúng 34 ký tự và bắt đầu bằng tiền tố `prefix` (`AC` hoặc `VA`)."""
     return bool(value) and len(value) == 34 and value.startswith(prefix)
 
 
-# Kiểm tra thông tin xác thực Twilio Account SID, Auth Token và Verify SID hợp lệ.
 def _has_twilio_credentials() -> bool:
+    """Kiểm tra bộ khóa cấu hình Twilio (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID`) đã hợp lệ chưa."""
     return (
         _is_sid(getattr(settings, "TWILIO_ACCOUNT_SID", None) or "", "AC")
         and bool(getattr(settings, "TWILIO_AUTH_TOKEN", None))
@@ -32,16 +37,16 @@ def _has_twilio_credentials() -> bool:
     )
 
 
-# Xác định hệ thống có đang bật chế độ OTP giả lập hay không.
 def _mock_otp_enabled() -> bool:
+    """Xác định hệ thống có nên chạy ở chế độ OTP giả lập (`mock` hoặc khi thiếu thông tin xác thực Twilio) hay không."""
     mode = (getattr(settings, "OTP_MODE", None) or "mock").strip().lower()
     if mode == "mock" or not _has_twilio_credentials():
         return True
     return False
 
 
-# Kiểm tra cấu hình Twilio hợp lệ và khởi tạo đối tượng Twilio Client.
 def _client() -> Client:
+    """Xác thực cấu hình SID/Auth Token và khởi tạo đối tượng Twilio REST `Client`."""
     if (
         not settings.TWILIO_ACCOUNT_SID
         or not _is_sid(settings.TWILIO_ACCOUNT_SID, "AC")
@@ -57,8 +62,8 @@ def _client() -> Client:
     return Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
 
 
-# Gửi mã OTP tới số điện thoại qua Twilio hoặc ghi log chế độ mock.
 def send_otp(phone: str) -> None:
+    """Gửi mã OTP qua Twilio Verify v2 (hoặc ghi log mã dev mặc định nếu ở chế độ `mock`)."""
     if _mock_otp_enabled():
         code = getattr(settings, "OTP_DEV_CODE", None) or "123456"
         masked_phone = f"{phone[:4]}***{phone[-2:]}" if len(phone) >= 6 else phone
@@ -80,8 +85,8 @@ def send_otp(phone: str) -> None:
         raise RuntimeError("Twilio did not accept the verification request.")
 
 
-# Xác thực mã OTP của số điện thoại ở chế độ mock hoặc Twilio.
 def verify_otp(phone: str, code: str) -> bool:
+    """Kiểm tra mã OTP `code` cho `phone` qua Twilio Verify (hoặc đối chiếu mã mock / cache đã xác thực gần đây)."""
     if _mock_otp_enabled():
         expected_code = getattr(settings, "OTP_DEV_CODE", None) or "123456"
         if code == expected_code or code == "123456":

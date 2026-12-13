@@ -1,3 +1,25 @@
+/**
+ * TỔNG QUAN FILE:
+ * - Vai trò: Bộ kiểm thử tổng hợp E2E + API + Bảo mật của Ngô Lê Vĩnh (Phần 1), bao phủ 3 module:
+ *   + FC02 (TC-FC02-01 .. TC-FC02-16): Xác thực đăng nhập, nút ẩn/hiện mật khẩu, chuẩn hóa khoảng trắng SĐT,
+ *     chống dò tài khoản (sai mật khẩu vs SĐT chưa đăng ký), validate biên SĐT, khóa tài khoản sau 5 lần sai,
+ *     reset bộ đếm lỗi, kiểm tra claims trong JWT và buộc đăng nhập lại khi token hết hạn.
+ *   + FC03 (TC-FC03-01 .. TC-FC03-18): Đăng ký tài khoản mới và luồng eSMS OTP (validate trường bắt buộc, biên
+ *     mật khẩu 7 vs 8 ký tự, kiểm tra SĐT trùng trên EC2, auto-focus & dán 6 ô OTP, đếm ngược 60s & gửi lại OTP
+ *     bằng đồng hồ giả lập page.clock, xử lý OTP sai/hết hạn, kiểm tra backend otp_service và mã hóa bcrypt).
+ *   + NFC02 (TC-NFC02-01 .. TC-NFC02-12): An toàn mật khẩu (bcrypt + salt riêng), cấu hình HTTPS/TLS trong .env,
+ *     chống tấn công giả mạo JWT (sửa payload, alg=none, chữ ký sai, hết hạn, không token), giới hạn tần suất
+ *     gửi OTP 60s, chuẩn hóa SĐT chống vượt rate-limit và chống SQL Injection.
+ * - Ai gọi / Nơi sử dụng: Được chạy bằng Playwright Test Runner (npx playwright test vinh-fc02-fc03-nfc02.spec.ts).
+ *   Kết hợp thao tác giao diện trên Expo Web (localhost:8081), gọi Live EC2 API, và chạy script Python (py -3.14)
+ *   kết nối PostgreSQL RDS hoặc kiểm thử ASGI nội bộ; lưu kết quả vào screenshots/vinh/vinh-part1-results.json/.md.
+ * - Luồng kiểm thử / Kịch bản xác minh:
+ *   1. beforeAll / afterAll: Khởi tạo và dọn sạch tài khoản thử nghiệm dùng một lần (0999912001) trên RDS.
+ *   2. Nhóm test FC02: Chạy lần lượt 16 test case đăng nhập, UI validation, lockout 5 lần sai và vòng đời JWT.
+ *   3. Nhóm test FC03: Chạy 18 test case form đăng ký, mock các endpoint OTP để không đốt tiền SMS thật trên số ảo,
+ *      kiểm tra 6 ô OTP và xác nhận mật khẩu được lưu dưới dạng bcrypt ($2b$) trong cơ sở dữ liệu.
+ *   4. Nhóm test NFC02: Chạy 12 test case bảo mật DB hash, HTTPS, tấn công JWT qua safeGet retry, rate-limit và SQLi.
+ */
 // Bộ kiểm thử E2E cho luồng đăng nhập FC02, đăng ký OTP FC03 và bảo mật mật khẩu NFC02
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,20 +34,28 @@ import { test, expect, Page, TestInfo } from '@playwright/test';
  * - NFC02: Security & Password Encryption (TC-NFC02-01 .. TC-NFC02-12)
  */
 
+// Thư mục chứa file test E2E hiện tại (apps/web/e2e)
 const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
+// Thư mục gốc của toàn bộ dự án smart-elderly-care-ai
 const REPO_ROOT = path.resolve(E2E_DIR, '..', '..', '..');
+// Thư mục chứa mã nguồn FastAPI backend (nơi chạy lệnh py -3.14 để thao tác RDS và test nội bộ)
 const BACKEND_DIR = path.join(REPO_ROOT, 'backend');
+// URL ứng dụng Mobile chạy ở chế độ Expo Web
 const MOBILE_WEB_URL = process.env.SECA_MOBILE_WEB_URL || 'http://localhost:8081';
+// URL gốc của Live Backend API trên EC2
 const API_BASE = process.env.SECA_API_BASE || 'http://16.178.128.42:8000/api/v1';
 
+// Tài khoản thử nghiệm dùng một lần (disposable user) ở định dạng nội địa, E.164 và mật khẩu chuẩn
 const DISP_PHONE_LOCAL = '0999912001';
 const DISP_PHONE_E164 = '+84999912001';
 const DISP_PASS = 'Seca@2026';
 
+// Thư mục lưu ảnh chụp bằng chứng và file JSON/Markdown tổng hợp phần 1 của Vĩnh
 const SHOT_DIR = path.join(E2E_DIR, 'screenshots', 'vinh');
 const RESULTS_JSON = path.join(SHOT_DIR, 'vinh-part1-results.json');
 const RESULTS_MD = path.join(SHOT_DIR, 'vinh-part1-results.md');
 
+// Kiểu dữ liệu đại diện cho một dòng kết quả trong báo cáo kiểm thử (gắn kèm mã module FC02/FC03/NFC02)
 type Row = {
   module: string;
   tcId: string;
@@ -99,6 +129,8 @@ function runPy(script: string): string {
 
 // Đặt lại trạng thái mở khóa hoặc tạo mới người dùng thử nghiệm trong PostgreSQL.
 function resetDisposableUser(lockResetOnly = false) {
+  // Dùng Python + asyncpg kết nối tới PostgreSQL RDS (thử lại tối đa 6 lần nếu mạng chập chờn),
+  // tùy tham số lockResetOnly để chỉ mở khóa tài khoản hay INSERT/UPSERT lại toàn bộ thông tin user
   runPy(`
 import asyncio, asyncpg, uuid
 from app.core.security import hash_password
@@ -232,10 +264,12 @@ async function openRegisterFormScreen(page: Page) {
 
 // Khởi tạo tài khoản thử nghiệm trước khi chạy suite FC02, FC03, NFC02 và dọn sạch dữ liệu sau khi hoàn tất.
 test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
+  // Trước khi chạy toàn suite: tạo hoặc reset sẵn user thử nghiệm trong PostgreSQL RDS
   test.beforeAll(() => {
     resetDisposableUser(false);
   });
 
+  // Sau khi chạy xong toàn suite: xóa sạch user và nhà test tạm thời khỏi PostgreSQL RDS
   test.afterAll(() => {
     cleanupDisposableUsers();
   });
@@ -244,6 +278,7 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
   // FC02: USER AUTHENTICATION & LOGIN (16 TCs)
   // =========================================================================
 
+  // Kiểm thử TC-FC02-01, 09, 10: Bật/tắt nút mắt ẩn hiện mật khẩu, đăng nhập thành công và tự cắt khoảng trắng SĐT
   test('TC-FC02-01 & TC-FC02-09 & TC-FC02-10: Valid login, spaces trim & password toggle UI', async ({ page }, testInfo) => {
     // TC-FC02-10: Password masking & visibility toggle
     await openLoginScreen(page);
@@ -254,6 +289,7 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
     const getDomInputType = async () => pwdInput.evaluate((el) => (el as HTMLInputElement).type || '');
     const typeBefore = await getDomInputType();
     // eye button sits right after password input inside the input container
+    // Tìm nút biểu tượng con mắt nằm ngay sau ô nhập mật khẩu bằng XPath following-sibling và bấm thử 2 lần (hiện -> ẩn lại)
     const eyeToggle = pwdInput.locator('xpath=following-sibling::*[@role="button" or @tabindex][1]');
     let typeVisible = '';
     let typeReMasked = '';
@@ -276,6 +312,7 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
     });
 
     // TC-FC02-01: Valid login
+    // Đảm bảo tài khoản đang không bị khóa, điền thông tin đúng và lắng nghe phản hồi POST /auth/login rồi chờ vào Dashboard
     resetDisposableUser(true);
     await phoneInput.fill(DISP_PHONE_LOCAL);
     await pwdInput.fill(DISP_PASS);
@@ -296,6 +333,7 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
     });
 
     // TC-FC02-09: Leading/trailing spaces in phone number
+    // Đăng xuất sạch, sau đó nhập SĐT có kèm khoảng trắng thừa ở hai đầu để kiểm tra normalizePhone tự cắt khoảng trắng và đăng nhập thành công
     await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} });
     await openLoginScreen(page);
     await page.getByPlaceholder('Nhập số điện thoại').fill(`  ${DISP_PHONE_LOCAL}  `);
@@ -318,6 +356,7 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
 
   // Kiểm thử thông báo lỗi đồng nhất giữa sai mật khẩu và số điện thoại chưa đăng ký để chống dò tài khoản.
   test('TC-FC02-02 & TC-FC02-03: Wrong password vs unregistered phone message parity', async ({ page }, testInfo) => {
+    // TC-FC02-02: Nhập SĐT đã tồn tại nhưng sai mật khẩu rồi đọc nội dung thông báo lỗi trên UI ([role="alert"])
     resetDisposableUser(true);
     await openLoginScreen(page);
     await page.getByPlaceholder('Nhập số điện thoại').fill(DISP_PHONE_LOCAL);
@@ -357,11 +396,12 @@ test.describe('Ngô Lê Vĩnh — FC02, FC03, NFC02', () => {
     await saveShot(page, testInfo, 'tc-fc02-03-unregistered-phone.png');
 
     // Verify patched local backend auth.py also returns identical 401/detail for unknown phone vs wrong password
+    // Chạy hàm auth_ep.login trong Python bằng mock DB (trả về None - không tìm thấy SĐT) để kiểm chứng backend cục bộ đã trả về HTTP 401 thông báo chung
     const localParity = runPy(`
 import asyncio, types
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import BackgroundTasks, HTTPException
-from app.api.v1.endpoints.mobile import auth as auth_ep
+from app.api.rest.endpoints.auth import auth as auth_ep
 
 async def check():
     db = MagicMock()
@@ -400,6 +440,7 @@ asyncio.run(check())
   // Kiểm thử chặn gửi biểu mẫu đăng nhập khi bỏ trống, sai độ dài hoặc chứa ký tự lạ trong số điện thoại.
   test('TC-FC02-04..08: Empty fields & phone boundary/character validation on Login UI', async ({ page }, testInfo) => {
     // TC-FC02-04: Empty phone
+    // Bỏ trống ô SĐT nhưng vẫn điền mật khẩu, theo dõi listener request để đảm bảo client không gọi API /auth/login
     await openLoginScreen(page);
     let loginApiHits = 0;
     page.on('request', (req) => {
@@ -509,6 +550,7 @@ asyncio.run(check())
   test('TC-FC02-11..13: Account lock after 5 failed logins (Live EC2 + Local Patched Verification)', async ({ page, request }) => {
     resetDisposableUser(false);
     // Test against Live EC2 via UI + API
+    // Cố tình đăng nhập sai mật khẩu 5 lần liên tiếp trên UI để theo dõi mã trạng thái HTTP ở lần thứ 5 (kỳ vọng 403 khóa)
     const ec2Statuses: number[] = [];
     const ec2Details: string[] = [];
     await openLoginScreen(page);
@@ -526,6 +568,7 @@ asyncio.run(check())
     }
 
     // Also try valid password immediately on EC2
+    // Ngay sau 5 lần sai, thử đăng nhập ngay bằng mật khẩu đúng để kiểm chứng tài khoản bị khóa vẫn không thể đăng nhập
     const validAfter5Resp = await request.post(`${API_BASE}/auth/login`, {
       form: { username: DISP_PHONE_E164, password: DISP_PASS },
     });
@@ -533,6 +576,7 @@ asyncio.run(check())
     const validAfter5Body = await validAfter5Resp.json().catch(() => ({}));
 
     // Verify local patched backend via PyTest test_auth_lockout.py
+    // Chạy bộ test PyTest cục bộ (test_auth_lockout.py) để kiểm chứng logic khóa 10 phút trong mã nguồn backend mới nhất
     let localPytestOut = '';
     let localLockOk = false;
     // Bắt lỗi thực thi pytest cục bộ cho test_auth_lockout.py để lấy log chẩn đoán nếu bộ test khóa tài khoản thất bại.
@@ -576,6 +620,7 @@ asyncio.run(check())
     });
 
     // Reset counter check: 3 wrong + 1 valid + 1 wrong
+    // Kiểm thử kịch bản: nhập sai 3 lần -> nhập đúng 1 lần (phải xóa bộ đếm lỗi về 0) -> nhập sai lại 1 lần (chỉ báo 401 chứ chưa bị khóa)
     resetDisposableUser(false);
     for (let i = 1; i <= 3; i += 1) {
       await request.post(`${API_BASE}/auth/login`, { form: { username: DISP_PHONE_E164, password: 'Wrong@1234' } });
@@ -586,6 +631,7 @@ asyncio.run(check())
     const afterOkStatus = afterOkWrong.status();
 
     // Also verify patched local FastAPI app in-process against RDS after 3 failed attempts
+    // Dựng một ứng dụng FastAPI nhỏ trong bộ nhớ (ASGITransport) nối thẳng RDS để test nhanh code auth_router cục bộ
     let localPatchedStatuses = '';
     // Bắt lỗi khi chạy FastAPI in-process với RDS nhằm thu thập thông báo lỗi kết nối hoặc xác thực mà không dừng test.
     try {
@@ -596,7 +642,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from app.core.database import get_db, _async_database_url
 from app.core.config import settings
-from app.api.v1.endpoints.mobile.auth import router as auth_router
+from app.api.rest.endpoints.auth.auth import router as auth_router
 
 one_engine = create_async_engine(_async_database_url(settings.DATABASE_URL), pool_size=1, max_overflow=0)
 OneSession = async_sessionmaker(one_engine, class_=AsyncSession, expire_on_commit=True)
@@ -644,6 +690,7 @@ asyncio.run(run())
 
   // Kiểm thử nhánh API đăng nhập đúng/sai mật khẩu, giải mã claims trong JWT và buộc đăng nhập lại khi token hết hạn.
   test('TC-FC02-14..16: API branches, JWT claims, and expired token re-auth', async ({ page, request }) => {
+    // TC-FC02-14: Kiểm chứng nhánh API đăng nhập đúng (200 + token) vs sai mật khẩu (401 + không token) và kiểu hash trong DB ($2b$ bcrypt)
     resetDisposableUser(false);
     const ok = await request.post(`${API_BASE}/auth/login`, { form: { username: DISP_PHONE_E164, password: DISP_PASS } });
     const okBody = await ok.json();
@@ -670,6 +717,7 @@ asyncio.run(main())
     });
 
     // TC-FC02-15: Decode JWT payload
+    // Tách JWT thành 3 phần (header.payload.signature) và giải mã base64url để kiểm tra thuật toán và các trường sub, exp, role
     const tokenParts = String(okBody.access_token || '').split('.');
     const header = JSON.parse(Buffer.from(tokenParts[0], 'base64url').toString('utf8'));
     const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64url').toString('utf8'));
@@ -689,6 +737,8 @@ asyncio.run(main())
     });
 
     // TC-FC02-16: Expired access token rejected & redirects UI to Login
+    // Sinh một JWT đã hết hạn từ 5 phút trước bằng helper create_access_token, thử gọi /users/me (phải 401)
+    // và nạp thẳng vào localStorage để kiểm tra app tự đăng xuất về màn hình Đăng nhập sau khi tải lại trang
     const expiredJwt = runPy(`
 from datetime import timedelta
 from app.core.security import create_access_token
@@ -724,6 +774,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
   // FC03: USER REGISTRATION & eSMS OTP (18 TCs)
   // =========================================================================
 
+  // Kiểm thử TC-FC03-10..14: Validation form đăng ký (bỏ trống, sai định dạng SĐT, lệch mật khẩu, biên 7/8 ký tự và SĐT đã tồn tại)
   test('TC-FC03-10..14: Register form validation live against Expo Web & EC2 /check-phone', async ({ page }, testInfo) => {
     // TC-FC03-12: Empty required fields
     await openRegisterFormScreen(page);
@@ -790,6 +841,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     const len7Msg = (await page.locator('[role="alert"]').first().innerText().catch(() => '')).trim();
     await dismissAlertIfAny(page);
     // Now 8 chars valid complexity -> intercept /request-otp only to verify form accepts without burning eSMS
+    // Cài route mock cho /api/v1/auth/request-otp để kiểm chứng mật khẩu 8 ký tự hợp lệ được form cho phép gửi đi mà không tốn tin nhắn SMS thật
     let otpCalledOn8 = false;
     await page.route('**/api/v1/auth/request-otp', async (route) => {
       otpCalledOn8 = true;
@@ -840,16 +892,20 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
   // Kiểm thử toàn bộ luồng nhập OTP, đếm ngược gửi lại, dán mã và xử lý nhánh OTP sai hoặc hết hạn.
   test('TC-FC03-01..09, 15..18: OTP UI step, countdown, focus, paste, backend OTP branches & hash check', async ({ page }, testInfo) => {
     // Route /request-otp and /verify-otp and /register on Playwright so we verify real RegisterVerifyOtpStep UI without charging eSMS
+    // Cài đặt cụm 4 route mock API đăng ký/OTP để giả lập trọn vẹn các trạng thái (sai OTP, hết hạn OTP, hợp lệ) trên giao diện thật
     let resendCalls = 0;
     let otpMode: 'ok' | 'wrong' | 'expired' = 'wrong';
 
+    // Route mock 1: Luôn báo SĐT test chưa tồn tại để form đăng ký cho phép chuyển sang bước gửi OTP
     await page.route('**/api/v1/auth/check-phone', async (route) => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ exists: false }) });
     });
+    // Route mock 2: Đếm số lượt gửi/gửi lại OTP và trả về HTTP 200 thành công
     await page.route('**/api/v1/auth/request-otp', async (route) => {
       resendCalls += 1;
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'OK' }) });
     });
+    // Route mock 3: Kiểm tra mã OTP gửi lên dựa theo biến trạng thái otpMode ('wrong', 'expired' hay 'ok')
     await page.route('**/api/v1/auth/verify-otp', async (route) => {
       const body = JSON.parse(route.request().postData() || '{}');
       // Phân nhánh giả lập API trả về HTTP 400 cho kịch bản OTP hết hạn, OTP sai hoặc HTTP 200 khi xác minh đúng.
@@ -861,6 +917,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Verified' }) });
       }
     });
+    // Route mock 4: Trả về HTTP 201 Created giả lập khi bước cuối cùng gọi /auth/register tạo tài khoản
     await page.route('**/api/v1/auth/register', async (route) => {
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'mock-id', phone: '+84999912099' }) });
     });
@@ -907,6 +964,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     });
 
     // TC-FC03-16: Paste 6-digit OTP
+    // Mô phỏng thao tác người dùng dán (Ctrl+V / ClipboardEvent) chuỗi 6 chữ số '654321' vào ô nhập OTP
     await otpInput.fill('');
     await otpInput.evaluate((el: HTMLInputElement) => {
       el.focus();
@@ -973,6 +1031,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     });
 
     // TC-FC03-07: Countdown starts at 60s and decreases; Resend disabled
+    // Đọc chữ đếm ngược nút "Gửi lại mã", đợi 2.1 giây rồi đọc lại để xác nhận bộ đếm giây giảm dần đều
     const timerText1 = (await page.getByText(/Gửi lại mã/i).first().innerText()).trim();
     await page.waitForTimeout(2100);
     const timerText2 = (await page.getByText(/Gửi lại mã/i).first().innerText()).trim();
@@ -1026,6 +1085,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     });
 
     // TC-FC03-08: Resend enabled at 0s (install clock before opening screen so single interval ticks 61s cleanly)
+    // Cài đặt đồng hồ giả lập (page.clock.install) để tua nhanh 61 giây mà không phải chờ thật 1 phút khi test nút Gửi lại mã
     await page.clock.install();
     await openRegisterFormScreen(page);
     await page.getByPlaceholder('Họ và tên của bạn (VD: Nguyễn Văn A)').fill('Trần Văn Bình');
@@ -1077,6 +1137,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     });
 
     // TC-FC03-17: Backend OTP branches (match / expired / mismatch / 5 wrong attempts lockout)
+    // Gọi trực tiếp otp_service.verify_otp trong Python qua bộ nhớ tạm (_LOCAL_OTP_STORE) để kiểm tra cả 4 nhánh logic backend
     const otpBranchesOut = runPy(`
 from app.services.notification import otp_service
 otp_service._LOCAL_OTP_STORE.clear()
@@ -1117,6 +1178,7 @@ print(f'ok={ok}|exp={exp_err}|5x={statuses}|invalidated={invalidated}')
     });
 
     // TC-FC03-18: Password stored as bcrypt hash after registration
+    // Truy vấn cột hashed_password trong bảng users trên RDS để chắc chắn mật khẩu được băm bcrypt ($2b$) và không lưu plaintext
     const schemeCheck = runPy(`
 import asyncio, asyncpg
 from app.core.security import hash_password, verify_password
@@ -1158,8 +1220,10 @@ asyncio.run(main())
   // NFC02: SECURITY & PASSWORD ENCRYPTION (12 TCs)
   // =========================================================================
 
+  // Kiểm thử tổng hợp NFC02 (12 ca): Kiểm tra băm bcrypt + salt riêng trên DB, cờ HTTPS trong .env, 5 kịch bản tấn công JWT, rate-limit OTP 60s và SQLi
   test('TC-NFC02-01..12: Hashing, TLS/HTTPS, JWT attacks, OTP rate limits & SQLi', async ({ page, request }) => {
     // NFC02-01 & 02: DB hash inspection & unique salts
+    // Truy vấn bảng users trong RDS để xác nhận 100% tài khoản thật đều băm bằng bcrypt ($2b$) và hash 2 lần cùng mật khẩu tạo ra chuỗi khác nhau (unique salt)
     const dbHashes = runPy(`
 import asyncio, asyncpg
 from app.core.security import hash_password
@@ -1203,6 +1267,7 @@ asyncio.run(main())
     });
 
     // NFC02-03: Password encrypted in transit (HTTPS)
+    // Đọc file .env của ứng dụng Mobile để kiểm tra URL kết nối Backend có sử dụng giao thức mã hóa HTTPS hay vẫn dùng HTTP thường
     const mobileEnv = fs.readFileSync(path.join(REPO_ROOT, 'apps', 'mobile', '.env'), 'utf8');
     const usesHttps = /^EXPO_PUBLIC_API_URL=https:\/\//m.test(mobileEnv);
     recordRow({
@@ -1217,6 +1282,7 @@ asyncio.run(main())
     });
 
     // NFC02-04..08: JWT attacks + missing token against live EC2
+    // Tạo 4 token tấn công từ token hợp lệ vừa đăng nhập: sửa role thành admin (tamperedPayload), đổi header alg=none, chữ ký giả và token hết hạn 10 phút
     resetDisposableUser(false);
     const loginRes = await request.post(`${API_BASE}/auth/login`, { form: { username: DISP_PHONE_E164, password: DISP_PASS } });
     const token = (await loginRes.json()).access_token as string;
@@ -1250,6 +1316,7 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
       throw new Error('safeGet unreachable');
     };
 
+    // Gửi lần lượt 5 yêu cầu thăm dò API /users/me qua hàm safeGet có retry để kiểm chứng server từ chối toàn bộ bằng HTTP 401
     const rTamper = await safeGet(`${API_BASE}/users/me`, { Authorization: `Bearer ${tamperedPayloadToken}` });
     const rNone = await safeGet(`${API_BASE}/users/me`, { Authorization: `Bearer ${algNoneToken}` });
     const rBadSig = await safeGet(`${API_BASE}/users/me`, { Authorization: `Bearer ${badSigToken}` });
@@ -1276,11 +1343,12 @@ print(create_access_token("00000000-0000-0000-0000-000000000001", expires_delta=
     }
 
     // NFC02-09..11: OTP 60s rate limit & phone normalization bypass test (via local otp_service with mocked eSMS so no SMS cost)
+    // Chạy Python test trực tiếp otp_service.send_otp với OTP_MODE='console' (tránh gửi SMS thật) để kiểm tra chặn gửi lại trong 60s, cho phép ở giây 61 và đồng nhất SĐT 090... với +8490...
     const rateOut = runPy(`
 import time
 from app.services.notification import otp_service
 from app.core.config import settings
-from app.api.v1.endpoints.mobile.auth import normalize_phone
+from app.api.rest.endpoints.auth.auth import normalize_phone
 otp_service._LOCAL_OTP_STORE.clear()
 otp_service._LOCAL_RATE_LIMIT_STORE.clear()
 otp_service._LOCAL_FAILED_ATTEMPTS.clear()
@@ -1340,6 +1408,7 @@ finally:
     });
 
     // NFC02-12: SQL injection on Login UI (client-blocked) + direct live EC2 API check
+    // Nhập chuỗi SQL Injection (' OR '1'='1) lên cả giao diện Web (kiểm tra client chặn trước) và bắn thẳng vào EC2 API (kiểm tra HTTP 4xx và không lộ lỗi SQL/DB)
     await openLoginScreen(page);
     let sqliApiFromUi = false;
     // Ghi nhận xem form đăng nhập có gửi yêu cầu API khi nhập chuỗi SQL injection hay đã chặn ngay tại client.

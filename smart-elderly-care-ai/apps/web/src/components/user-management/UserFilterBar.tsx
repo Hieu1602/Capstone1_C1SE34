@@ -1,17 +1,33 @@
-// Thanh công cụ tìm kiếm theo từ khóa và lọc người dùng theo vai trò, trạng thái hoạt động, mức ngủ đông.
+/**
+ * TỔNG QUAN FILE: UserFilterBar.tsx (web/components/user-management)
+ * - Vai trò: Thanh công cụ tìm kiếm theo tên/SĐT/nhà và bộ lọc đa chiều cho danh sách người dùng (vai trò, trạng thái khóa, mức độ ngủ đông).
+ * - Nơi sử dụng: Trang Quản lý người dùng Web Admin (`UserManagementPage`).
+ * - Luồng dữ liệu: Nhận các giá trị filter hiện tại và bộ đếm `stats` theo từng vai trò -> phát callback `on*Change` khi admin gõ hoặc chọn filter.
+ */
 import React from 'react';
 import { Search, Filter } from 'lucide-react';
 
+/** Props đầu vào cho thanh tìm kiếm và lọc danh sách tài khoản người dùng. */
 interface UserFilterBarProps {
+  /** Chuỗi từ khóa tìm kiếm theo họ tên, số điện thoại hoặc tên hộ gia đình. */
   searchQuery: string;
+  /** Callback cập nhật từ khóa tìm kiếm. */
   onSearchChange: (value: string) => void;
+  /** Bộ lọc vai trò đang chọn (`all`, `admin`, `doctor`, `owner`, `member`, `elderly`). */
   selectedRole: string;
+  /** Callback đổi bộ lọc vai trò. */
   onRoleChange: (value: string) => void;
+  /** Bộ lọc trạng thái khóa (`all`, `active`, `locked_auto`, `locked_admin`). */
   selectedStatus?: string;
+  /** Callback đổi bộ lọc trạng thái tài khoản. */
   onStatusChange?: (value: string) => void;
+  /** Bộ lọc mức độ ngủ đông tài khoản (`all`, `active`, `remind_3m`, `lock_6m`, `eligible_delete_1y`). */
   selectedDormancy?: string;
+  /** Callback đổi bộ lọc mức độ ngủ đông. */
   onDormancyChange?: (value: string) => void;
+  /** Tổng số tài khoản hiện có (hiển thị cạnh mục "Tất cả vai trò"). */
   totalUsers: number;
+  /** Số lượng tài khoản chia theo từng nhóm vai trò. */
   stats: {
     admins: number;
     doctors: number;
@@ -21,7 +37,9 @@ interface UserFilterBarProps {
   };
 }
 
-// Thanh tìm kiếm và lọc người dùng theo vai trò, trạng thái, ngủ đông
+/**
+ * Thanh tìm kiếm và 3 dropdown lọc danh sách tài khoản theo vai trò, trạng thái và thời gian ngủ đông.
+ */
 export const UserFilterBar: React.FC<UserFilterBarProps> = ({
   searchQuery,
   onSearchChange,

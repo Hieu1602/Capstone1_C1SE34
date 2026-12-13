@@ -1,4 +1,11 @@
-// Modal xem chi tiết đơn thuốc, lịch uống hằng ngày, tô nổi bật thay đổi từ bác sĩ và xác nhận đã xem
+/**
+ * TỔNG QUAN FILE: PrescriptionOrderDetailModal.tsx (apps/mobile/src/features/alerts/components/PrescriptionOrderDetailModal.tsx)
+ * - Vai trò: Modal hiển thị chi tiết một toa thuốc hoàn chỉnh, lịch nhắc uống theo khung giờ trong ngày,
+ *   tô nổi bật các thay đổi mới do bác sĩ vừa chỉnh sửa và hỗ trợ xác nhận đã xem / xóa toa thuốc.
+ * - Nơi sử dụng: Màn hình Danh sách Cảnh báo/Thông báo (`AlertsListScreen`) và chi tiết nhắc thuốc trên `apps/mobile`.
+ * - Luồng dữ liệu: Nhận object toa thuốc `group` (`PrescriptionGroup`) -> gom lịch uống theo buổi (`buildDailyDoseSchedule`)
+ *   -> highlight trường thay đổi (`highlightFields`) -> hiển thị nút xác nhận hoặc xóa (nếu có quyền).
+ */
 import React from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,27 +20,44 @@ import {
   type PrescriptionGroup,
 } from '../../doctor/utils/prescriptionUtils';
 
-/**
- * Modal hiển thị chi tiết đơn thuốc, lịch nhắc hằng ngày và các thay đổi mới được bác sĩ cập nhật.
- */
+/** Props đầu vào cho modal xem chi tiết toa thuốc PrescriptionOrderDetailModal. */
 interface PrescriptionOrderDetailModalProps {
+  /** Bật/tắt hiển thị modal. */
   visible: boolean;
+  /** Nhóm đơn thuốc đã gom theo toa (`null` nếu chưa chọn toa nào). */
   group: PrescriptionGroup<any> | null;
+  /** Cờ bật/tắt giao diện tối. */
   isDarkMode: boolean;
+  /** Bảng token màu từ `useTheme()`. */
   colors: any;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Cho phép hiển thị nút xóa đơn thuốc hay không (tùy quyền tài khoản). */
   canDelete?: boolean;
+  /** ID đơn thuốc đang trong tiến trình xóa để vô hiệu hóa bấm trùng. */
   deletingRxId?: string | null;
+  /** Callback xóa đơn thuốc khi người dùng bấm biểu tượng thùng rác. */
   onDelete?: (firstItem: any) => void;
+  /** ID mục thuốc cần tô nổi bật khi vừa có cập nhật từ bác sĩ. */
   highlightRxId?: string | null;
+  /** Danh sách tên trường dữ liệu cần tô màu vàng nổi bật (ví dụ `['diagnosis', 'dosage']`). */
   highlightFields?: string[];
+  /** Đoạn tóm tắt nội dung thay đổi mới nhất do bác sĩ cập nhật. */
   changeSummary?: string | null;
+  /** Cờ cho biết người nhà/bệnh nhân đã bấm xác nhận xem thay đổi đơn thuốc chưa. */
   isAcknowledged?: boolean;
+  /** Cờ loading khi đang gửi API xác nhận đã xem. */
   isConfirming?: boolean;
+  /** Callback gửi xác nhận đã xem thông báo cập nhật đơn thuốc. */
   onConfirmAcknowledge?: () => void;
 }
 
-// Modal hiển thị chi tiết nhóm đơn thuốc và hỗ trợ xóa đơn
+/**
+ * Modal hiển thị chi tiết toa thuốc, lịch nhắc uống theo khung giờ và thông tin cập nhật từ bác sĩ.
+ *
+ * @param props Dữ liệu toa thuốc, thông tin highlight thay đổi và các callback thao tác.
+ * @returns Giao diện Modal chi tiết đơn thuốc.
+ */
 export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModalProps> = ({
   visible,
   group,
@@ -66,6 +90,7 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
         <View style={[localStyles.card, { backgroundColor: bgCard, borderColor: borderCol }]}>
           {group &&
             (() => {
+              // Chuẩn bị dải ngày hiệu lực, mã đơn, trạng thái đang dùng và lịch uống gom theo khung giờ
               const dateRangeText = formatRxDateRange(group.startDate, group.endDate, group.createdAt);
               const rxCode = formatPrescriptionCode(group.items[0]?.id);
               const isActive = isPrescriptionActive(group.items[0]?.status, group.endDate);
@@ -141,6 +166,7 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                       </View>
                     ) : null}
 
+                    {/* Huy hiệu trạng thái toa thuốc (Đang dùng / Đã hoàn thành) và tên bác sĩ kê đơn */}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                       <View
                         style={{
@@ -216,6 +242,7 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                       Danh sách thuốc ({group.items.length} loại)
                     </LocalizedText>
 
+                    {/* Danh sách chi tiết từng thuốc: tô viền/nền vàng những trường bác sĩ vừa thay đổi */}
                     {group.items.map((rx: any, idx: number) => {
                       const sessionCount = rx.schedule_times?.length || 1;
                       const isMedHighlighted = Boolean(highlightRxId) && String(rx.id) === String(highlightRxId);
@@ -371,6 +398,7 @@ export const PrescriptionOrderDetailModal: React.FC<PrescriptionOrderDetailModal
                     )}
                   </ScrollView>
 
+                  {/* Thanh nút chân modal: Đóng và nút Xác nhận đã xem thay đổi từ bác sĩ (nếu chưa ack) */}
                   <View style={[localStyles.footerRow, { borderTopColor: borderCol }]}>
                     <TouchableOpacity
                       style={[

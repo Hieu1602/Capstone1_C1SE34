@@ -1,12 +1,8 @@
 """
-face_reid.py
-Lightweight Face Recognition & Re-Identification Engine for Elderly Care.
-Allows registering elderly faces directly from their Profile and matching them on the Edge Hub.
-
-Key Advantages:
-- Uses the 5 head keypoints (nose, 2 eyes, 2 ears) from YOLO-Pose to crop face in 0 ms.
-- Computes 128-D normalized feature embedding for fast cosine similarity comparison.
-- Operates in real-time (< 3ms) on Orange Pi 5 / RK3588 without extra heavy models.
+TỔNG QUAN FILE: face_reid.py (edge/src/ai/vision)
+- Vai trò: Bộ nhận diện & tái định danh khuôn mặt siêu nhẹ (< 3ms) trên Edge Hub, hỗ trợ đăng ký từ ảnh chân dung hồ sơ và đối chiếu trực tiếp từ 5 keypoint đầu YOLO-Pose.
+- Ai gọi / Nơi sử dụng: `pose_detector.py`, `EdgeApp` và API đồng bộ vector khuôn mặt người cao tuổi.
+- Luồng dữ liệu: Cắt vùng mặt (`detect_face_in_portrait` / `extract_face_roi`) -> trích xuất vector đặc trưng 128 chiều chuẩn hóa -> so khớp cosine với hồ sơ người cao tuổi đã lưu.
 """
 
 import json
@@ -23,8 +19,8 @@ logger = logging.getLogger(__name__)
 _FACE_CASCADE = None
 
 
-# Tải và cache bộ phân loại Haar Cascade phát hiện khuôn mặt của OpenCV.
 def _get_face_cascade():
+    """Tải và lưu cache bộ phân loại Haar Cascade phát hiện khuôn mặt của OpenCV (trả `None` nếu thiếu)."""
     global _FACE_CASCADE
     if _FACE_CASCADE is None:
         import cv2  # type: ignore

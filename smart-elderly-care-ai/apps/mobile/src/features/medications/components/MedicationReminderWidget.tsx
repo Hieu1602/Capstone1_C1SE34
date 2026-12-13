@@ -1,13 +1,23 @@
-// ==============================================================================
-// TỆP: MedicationReminderWidget.tsx
-// PHÂN HỆ: Widget Nhắc lịch Uống thuốc & Sinh hoạt tiếp theo trên Trang chủ
-// TÁC GIẢ: Phan Nguyễn Giáng My
-// MÔ TẢ CHỨC NĂNG:
-//   - Hiển thị cữ thuốc gần nhất trong ngày của người cao tuổi.
-//   - Tích hợp nút phát lại giọng nói nhắc nhở qua Loa Edge Hub.
-//   - Nút "Xác nhận đã uống" mở modal xác nhận ngắn gọn và đổi trạng thái thành "Đã hoàn thành".
-//   - Đồng bộ trạng thái 2 chiều với Màn hình Thông báo và Quản lý lịch uống thuốc.
-// ==============================================================================
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: MedicationReminderWidget.tsx (apps/mobile/src/features/medications/components/MedicationReminderWidget.tsx)
+ * ============================================================================
+ * - TÁC GIẢ: Phan Nguyễn Giáng My
+ * - Vai trò: Widget tóm tắt cữ uống thuốc kế tiếp trong ngày ngay trên màn hình Trang chủ,
+ *   tích hợp nút phát lại lời nhắc giọng nói qua Loa Edge Hub và hộp thoại xác nhận đã uống nhanh.
+ * - Ai gọi / Nơi sử dụng:
+ *   Được render bên trong `HomeScreen.tsx` khi có `nextMedication?.name`; đồng bộ trạng thái
+ *   hoàn thành cữ thuốc 2 chiều với `usePatientStore`, màn hình Thông báo và `MedicationReminderScreen`.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. Nếu `nextMedication` rỗng hoặc thiếu `name` thì trả về `null` (ẩn widget).
+ *   2. Chạm toàn bộ thẻ sẽ điều hướng sang màn hình chi tiết `MedicationReminder`.
+ *   3. Bấm nút `Phát lại` gọi `e?.stopPropagation?.()` để không nhảy trang, sau đó bật trạng thái
+ *      đang phát và thông báo lời nhắc mẫu từ Loa Hub.
+ *   4. Bấm `Xác nhận đã uống`: nếu đã uống (`isMedDone`) thì hiện thông báo giờ đã ghi nhận;
+ *      nếu chưa uống thì mở Modal xác nhận nội bộ (`confirmModalVisible`), khi xác nhận sẽ ghi lại
+ *      giờ hiện tại (`HH:MM`), cập nhật UI qua `setNextMedTaken` và gọi `onConfirmTaken`.
+ * ============================================================================
+ */
 
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Modal } from 'react-native';
@@ -15,7 +25,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedAlert as Alert, LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors } from '../../../theme/colors';
 
+/**
+ * Props đầu vào cho component `MedicationReminderWidget`.
+ */
 interface MedicationReminderWidgetProps {
+  /** Thông tin cữ thuốc gần nhất cần nhắc trong ngày (giờ, tên thuốc, liều lượng, giờ đã uống...). */
   nextMedication: {
     id?: string;
     time: string;
@@ -26,15 +40,26 @@ interface MedicationReminderWidgetProps {
     takenAt?: string;
     [key: string]: any;
   };
+  /** Cờ cho biết cữ thuốc tiếp theo này đã được xác nhận uống xong hay chưa. */
   isMedDone: boolean;
+  /** Callback tùy chọn cập nhật nhanh state cục bộ ở Trang chủ ngay khi xác nhận xong. */
   setNextMedTaken?: (val: boolean) => void;
+  /** Callback báo lên component cha để lưu trạng thái đã uống vào store/backend kèm mã thuốc và giờ uống. */
   onConfirmTaken?: (medId: string, timeStr: string) => void;
+  /** Cờ giao diện nền tối (`true`) hoặc nền sáng (`false`). */
   isDarkMode: boolean;
+  /** Bảng màu theme truyền từ `HomeScreen`. */
   colors: any;
+  /** Đối tượng điều hướng React Navigation dùng để mở màn hình `MedicationReminder`. */
   navigation: any;
 }
 
-// Widget nhắc nhở liều thuốc tiếp theo kèm hộp thoại xác nhận đã uống.
+/**
+ * Widget nhắc nhở liều thuốc tiếp theo trên Trang chủ, kèm nút phát lại loa Hub và Modal xác nhận đã uống.
+ *
+ * @param props - Thông tin cữ thuốc tiếp theo, trạng thái hoàn thành, hàm callback xác nhận và navigation.
+ * @returns Thẻ widget nhắc thuốc kèm Modal xác nhận, hoặc `null` nếu chưa có tên thuốc.
+ */
 export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> = ({
   nextMedication,
   isMedDone,
@@ -44,7 +69,9 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
   colors,
   navigation,
 }) => {
+  // Trạng thái đóng/mở Modal xác nhận đã uống thuốc nhanh
   const [confirmModalVisible, setConfirmModalVisible] = useState(false);
+  // Trạng thái đang phát lời nhắc giọng nói trên Loa Hub (tạm thời 400ms để đổi màu nút phản hồi)
   const [isPlayingSpeaker, setIsPlayingSpeaker] = useState(false);
 
   // Ẩn widget nhắc thuốc khi không có dữ liệu cữ thuốc kế tiếp hoặc thiếu tên thuốc
@@ -52,13 +79,19 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
     return null;
   }
 
-  // Lấy thời gian hiện tại định dạng HH:MM
+  /**
+   * Lấy thời gian hiện tại của thiết bị theo định dạng `HH:MM` (có đệm số 0 ở đầu).
+   * @returns Chuỗi giờ:phút hiện tại, ví dụ `"08:05"`.
+   */
   const getCurrentTimeHM = () => {
     const now = new Date();
     return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   };
 
-  // 1. Xử lý nút "Phát lại nhắc nhở" qua Loa Hub
+  /**
+   * 1. Xử lý bấm nút "Phát lại" để phát lời nhắc uống thuốc qua Loa Hub.
+   * Gọi `stopPropagation()` nhằm ngăn chạm lan sang thẻ cha (vốn điều hướng sang màn `MedicationReminder`).
+   */
   const handleReplaySpeaker = (e?: any) => {
     e?.stopPropagation?.();
     setIsPlayingSpeaker(true);
@@ -71,7 +104,11 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
     }, 400);
   };
 
-  // 2. Mở dialog xác nhận khi bấm nút "Xác nhận đã uống"
+  /**
+   * 2. Xử lý bấm nút hành động bên phải:
+   * - Nếu đã hoàn thành (`isMedDone`): hiện thông báo thời điểm đã uống.
+   * - Nếu chưa hoàn thành: mở Modal xác nhận ngắn gọn để tránh bấm nhầm.
+   */
   const handlePressActionButton = (e?: any) => {
     e?.stopPropagation?.();
     // Hiển thị thông báo giờ đã uống nếu cữ thuốc hoàn thành, ngược lại mở modal xác nhận
@@ -85,7 +122,10 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
     }
   };
 
-  // 3. Xác nhận trong dialog
+  /**
+   * 3. Xác nhận đã uống thuốc từ trong Modal:
+   * Ghi nhận giờ hiện tại, đóng Modal, cập nhật UI và đồng bộ với store qua `onConfirmTaken`.
+   */
   const handleConfirmTaken = () => {
     const timeStr = getCurrentTimeHM();
     setConfirmModalVisible(false);
@@ -98,6 +138,7 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
   };
 
   return (
+    /* Thẻ Widget tổng: chạm vào thẻ sẽ mở màn hình đầy đủ MedicationReminder */
     <TouchableOpacity
       style={[
         styles.reminderWidgetCard,
@@ -107,7 +148,7 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
       activeOpacity={0.85}
       onPress={() => navigation.navigate('MedicationReminder')}
     >
-      {/* Hàng trên: Tiêu đề đầy đủ + Nút Phát lại */}
+      {/* Hàng trên: Tiêu đề widget bên trái + nút "Phát lại" loa và mũi tên điều hướng bên phải */}
       <View style={styles.reminderWidgetHeader}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
           <View
@@ -147,7 +188,7 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
         </View>
       </View>
 
-      {/* Hàng dưới: Giờ + Tên thuốc bên trái, Nút trạng thái bên phải */}
+      {/* Hàng dưới: Khối giờ + Tên thuốc bên trái, Nút "Xác nhận đã uống" / "Đã hoàn thành" (hoặc "+ Thêm lịch") bên phải */}
       <View style={styles.reminderBottomRow}>
         {nextMedication?.name ? (
           <View style={styles.reminderContentRow}>
@@ -217,7 +258,7 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
         )}
       </View>
 
-      {/* Modal xác nhận đã uống thuốc ngắn gọn */}
+      {/* Modal hộp thoại xác nhận đã uống thuốc ngắn gọn: hiển thị tên thuốc, liều lượng và giờ ghi nhận */}
       <Modal
         visible={confirmModalVisible}
         transparent
@@ -238,6 +279,7 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
               Bạn có chắc chắn muốn xác nhận cụ đã uống cữ thuốc này?
             </Text>
 
+            {/* Khung tóm tắt tên thuốc, liều lượng (nếu có) và mốc giờ ghi nhận thực tế */}
             <View style={[styles.medInfoBox, isDarkMode && { backgroundColor: '#1E293B', borderColor: '#334155' }]}>
               <View style={styles.medInfoRow}>
                 <Ionicons name="medical" size={16} color="#FF6B00" style={{ marginRight: 6 }} />
@@ -258,6 +300,7 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
               </View>
             </View>
 
+            {/* Hàng 2 nút Hủy / Xác nhận trong Modal */}
             <View style={styles.modalActionRow}>
               <TouchableOpacity
                 style={[styles.modalCancelBtn, isDarkMode && { borderColor: colors.border }]}
@@ -283,7 +326,9 @@ export const MedicationReminderWidget: React.FC<MedicationReminderWidgetProps> =
   );
 };
 
+// Bảng style cho thẻ widget nhắc thuốc trên Trang chủ và Modal xác nhận
 const styles = StyleSheet.create({
+  // --- Nhóm style Thẻ Widget ---
   reminderWidgetCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -405,7 +450,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // Styles Modal xác nhận
+  // --- Nhóm style Modal xác nhận đã uống thuốc ---
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.55)',

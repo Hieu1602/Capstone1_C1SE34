@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: VitalCard.tsx (apps/mobile/src/features/health/components)
+ * ============================================================================
+ * - Vai trò: Thẻ hiển thị một chỉ số sinh hiệu đơn lẻ (Nhịp tim, SpO2, Nhiệt độ, Huyết áp...)
+ *   kèm thanh màu đánh giá mức độ an toàn y tế (`normal` / `warning` / `critical` / `unknown`).
+ * - Ai gọi / Nơi sử dụng: Các màn hình/lưới hiển thị thẻ sinh hiệu nhanh trong phân hệ sức khỏe.
+ * - Cách hoạt động: `getStatus` so sánh `value` với `normalRange` (lệch > 10% -> `critical`,
+ *   lệch nhẹ -> `warning`, nằm trong dải -> `normal`, thiếu số đo -> `unknown`) rồi ánh xạ sang `STATUS_COLORS`.
+ */
 // ============================================================================
 // THẺ CHỈ SỐ SINH HIỆU THỜI GIAN THỰC (VITAL CARD)
 // Hệ thống: Smart Elderly Care AI (SECA)
@@ -66,7 +76,9 @@ const STATUS_COLORS: Record<StatusLevel, string> = {
   unknown: '#64748B',  // Xám - Đang chờ tín hiệu cảm biến
 };
 
-// Thẻ hiển thị một chỉ số sinh hiệu và đánh giá trạng thái theo ngưỡng.
+/**
+ * Thẻ hiển thị một chỉ số sinh hiệu kèm đơn vị đo và thanh màu cảnh báo tự động theo ngưỡng tham chiếu.
+ */
 export default function VitalCard({
   icon,
   label,

@@ -1,5 +1,10 @@
-// src/components/clinical/VitalsTrendChart.tsx
-// Biểu đồ xu hướng sinh hiệu chuỗi thời gian (Recharts) cho Bác sĩ
+/**
+ * TỔNG QUAN FILE: VitalsTrendChart.tsx (apps/doctor-web/src/components/clinical/patients/VitalsTrendChart.tsx)
+ * - Vai trò: Vẽ biểu đồ đường xu hướng sinh hiệu theo thời gian (Nhịp tim, SpO2, Huyết áp, Thân nhiệt) bằng Recharts,
+ *   kèm Tooltip đánh giá mức độ an toàn lâm sàng (`Ổn định`, `Cần theo dõi`, `Nguy hiểm`).
+ * - Nơi sử dụng: Tab Sinh hiệu trong ngăn kéo chi tiết bệnh nhân (`PatientDrawerTabs.tsx`) trên cổng Bác sĩ.
+ * - Luồng dữ liệu: Nhận `data` (`TrendItem[]`), chế độ xem (`DAY`/`WEEK`/`MONTH`) và bộ lọc chỉ số `selectedMetric` -> render LineChart hoặc Empty State.
+ */
 
 import React from 'react';
 import {
@@ -23,17 +28,28 @@ import {
   parseYMD,
 } from '../../../utils/dateFilter';
 
+/** Bộ lọc loại chỉ số hiển thị trên biểu đồ: tất cả hoặc từng chỉ số riêng lẻ. */
 export type VitalMetricKey = 'ALL' | 'HR' | 'SPO2' | 'BP' | 'TEMP';
 
+/** Props đầu vào cho biểu đồ xu hướng sinh hiệu VitalsTrendChart. */
 interface VitalsTrendChartProps {
+  /** Danh sách điểm dữ liệu xu hướng sinh hiệu trả về từ API analytics. */
   data: TrendItem[];
+  /** Số ngày thống kê mặc định khi không truyền `mode` (mặc định 7 ngày). */
   days?: number;
+  /** Tiêu đề tùy chỉnh ghi đè lên tiêu đề mặc định của biểu đồ. */
   titleOverride?: string;
+  /** Cờ báo chế độ xem dữ liệu chi tiết trong 1 ngày. */
   isSingleDay?: boolean;
+  /** Chế độ khung thời gian (`DAY`, `WEEK`, `MONTH`). */
   mode?: VitalRangeMode;
+  /** Chỉ số sinh hiệu đang được chọn lọc hiển thị. */
   selectedMetric?: VitalMetricKey;
+  /** Ngày đang xem (định dạng `YYYY-MM-DD`). */
   selectedDate?: string;
+  /** Ngày bắt đầu khoảng lọc (định dạng `YYYY-MM-DD`). */
   startDate?: string;
+  /** Ngày kết thúc khoảng lọc (định dạng `YYYY-MM-DD`). */
   endDate?: string;
 }
 
@@ -47,7 +63,13 @@ interface ChartPoint {
   temp: number | null;
 }
 
-// Hàm đánh giá mức độ an toàn của nhịp tim, SpO2, huyết áp và nhiệt độ.
+/**
+ * Đánh giá mức độ an toàn lâm sàng (`Ổn định`, `Cần theo dõi`, `Nguy hiểm`) cho từng chỉ số sinh hiệu.
+ *
+ * @param key Tên trường sinh hiệu (`heartRate`, `spo2`, `bpSys`, `temp`).
+ * @param val Giá trị số đo thực tế.
+ * @returns Nhãn đánh giá tiếng Việt và class màu chữ tương ứng.
+ */
 function getMetricSafety(key: string, val: number): { label: string; cls: string } {
   if (key === 'heartRate') {
     if (val < 50 || val > 120) return { label: 'Nguy hiểm', cls: 'text-rose-400' };
@@ -72,7 +94,9 @@ function getMetricSafety(key: string, val: number): { label: string; cls: string
   return { label: 'Bình thường', cls: 'text-slate-300' };
 }
 
-// Tooltip tùy chỉnh hiển thị thời gian, giá trị sinh hiệu và mức độ an toàn trên biểu đồ.
+/**
+ * Tooltip tùy chỉnh hiển thị mốc thời gian, giá trị sinh hiệu kèm đơn vị và đánh giá an toàn khi rê chuột.
+ */
 const CustomVitalTooltip: React.FC<{ active?: boolean; payload?: any[] }> = ({
   active,
   payload,
@@ -126,7 +150,12 @@ const CustomVitalTooltip: React.FC<{ active?: boolean; payload?: any[] }> = ({
   );
 };
 
-// Biểu đồ xu hướng chỉ số sinh hiệu theo ngày hoặc khoảng thời gian được chọn.
+/**
+ * Biểu đồ xu hướng sinh hiệu theo giờ hoặc theo ngày hỗ trợ chuyển đổi chế độ xem Ngày/Tuần/Tháng.
+ *
+ * @param props Dữ liệu xu hướng, chế độ khung thời gian và loại chỉ số cần vẽ.
+ * @returns Biểu đồ đường Recharts hoặc hộp thông báo trạng thái trống kèm gợi ý tra cứu.
+ */
 export const VitalsTrendChart: React.FC<VitalsTrendChartProps> = ({
   data,
   days = 7,
@@ -188,12 +217,14 @@ export const VitalsTrendChart: React.FC<VitalsTrendChartProps> = ({
     };
   };
 
+  // Xác định năm tham chiếu từ bộ lọc ngày đang chọn để phân giải chuỗi ngày ngắn (dd/mm)
   const referenceYear = (() => {
     const src = startDate || selectedDate;
     const m = src?.match(/^(\d{4})-/);
     return m ? Number(m[1]) : new Date().getFullYear();
   })();
 
+  // Chuyển đổi dữ liệu sinh hiệu thô theo từng giờ trong ngày hoặc gộp theo tuần/tháng cho biểu đồ Recharts
   const chartData: ChartPoint[] = (() => {
     if (isHourlyView && data[0]?.hourly_records && data[0].hourly_records.length > 0) {
       const dayDMY = selectedDate
@@ -262,6 +293,7 @@ export const VitalsTrendChart: React.FC<VitalsTrendChartProps> = ({
   const showBP = selectedMetric === 'BP';
   const showTemp = selectedMetric === 'TEMP';
 
+  // Tính toán khoảng trục Y động cho nhịp tim và SpO2 dựa trên giá trị đo thực tế
   const hrValues = chartData.map((p) => p.heartRate).filter((v): v is number => v !== null);
   const spo2Values = chartData.map((p) => p.spo2).filter((v): v is number => v !== null);
   const hrMin = hrValues.length && Math.min(...hrValues) < 50 ? Math.max(20, Math.floor(Math.min(...hrValues) / 10) * 10) : 50;
@@ -271,6 +303,7 @@ export const VitalsTrendChart: React.FC<VitalsTrendChartProps> = ({
   const spo2Min = spo2Values.length && Math.min(...spo2Values) < 80 ? Math.max(0, Math.floor(Math.min(...spo2Values) / 5) * 5) : 80;
   const spo2Ticks = spo2Min === 80 ? [80, 85, 90, 95, 100] : undefined;
 
+  // Chặn hiển thị biểu đồ rỗng khi lọc riêng Huyết áp hoặc Nhiệt độ nhưng chưa có điểm đo nào
   const hasBPPoints = chartData.some((p) => p.bpSys !== null);
   const hasTempPoints = chartData.some((p) => p.temp !== null);
 

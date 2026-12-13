@@ -1,5 +1,11 @@
-// src/components/layout/AdminMarqueeBanner.tsx
-// Thanh thông báo chữ chạy từ trái sang phải (Marquee Ticker) đồng bộ chuẩn như Mobile App
+/**
+ * TỔNG QUAN FILE: AdminMarqueeBanner.tsx (apps/doctor-web/src/components/layout/AdminMarqueeBanner.tsx)
+ * - Vai trò: Thanh thông báo chạy chữ ngang (Marquee Ticker) ở đầu cổng Bác sĩ để hiển thị các thông báo khẩn cấp,
+ *   bảo trì hoặc chỉ dẫn mới nhất do Admin phát hành, đồng bộ trực tiếp qua WebSocket.
+ * - Nơi sử dụng: Bên trong `DoctorLayout.tsx` (`apps/doctor-web`).
+ * - Luồng dữ liệu: Tải danh sách broadcast cho nhóm `'doctors'` -> lắng nghe `SYSTEM_NOTIFICATION`/`ADMIN_BROADCAST`
+ *   trên `doctorWebSocket` -> bấm vào banner sẽ mở `NotificationDetailModal`.
+ */
 import React, { useState, useEffect, useCallback } from 'react';
 import { Megaphone, X, ChevronRight } from 'lucide-react';
 import { systemNotificationsApi } from '../../services/api';
@@ -7,13 +13,20 @@ import { doctorWebSocket } from '../../services/websocket';
 import type { SystemNotification } from '../../types';
 import { NotificationDetailModal, UnifiedNotification } from '../clinical/notifications/NotificationDetailModal';
 
-// Banner chạy chữ hiển thị thông báo phát sóng từ quản trị viên cho bác sĩ.
+/**
+ * Banner chạy chữ hiển thị các thông báo toàn hệ thống từ Quản trị viên dành cho bác sĩ.
+ *
+ * @returns Thanh thông báo chạy chữ (tự ẩn khi không có thông báo hoặc người dùng bấm đóng).
+ */
 export const AdminMarqueeBanner: React.FC = () => {
   const [announcements, setAnnouncements] = useState<SystemNotification[]>([]);
   const [dismissed, setDismissed] = useState(false);
   const [selectedNotif, setSelectedNotif] = useState<UnifiedNotification | null>(null);
   const [showModal, setShowModal] = useState(false);
 
+  /**
+   * Gọi API tải các thông báo hệ thống đang phát hành dành riêng cho đối tượng `'doctors'`.
+   */
   const fetchBroadcasts = useCallback(async () => {
     // Gọi API lấy thông báo quản trị cho bác sĩ và fallback về mảng rỗng khi mất mạng
     try {
@@ -44,7 +57,12 @@ export const AdminMarqueeBanner: React.FC = () => {
 
   const primary = announcements[0];
 
-  // Ánh xạ mã loại thông báo hệ thống sang nhãn tiếng Việt hiển thị trên banner
+  /**
+   * Quy đổi mã loại thông báo backend thành nhãn phân loại tiếng Việt viết hoa trên thanh chạy chữ.
+   *
+   * @param type Mã loại (`system_maintenance`, `emergency`, `health_tip`, `feature_update`,...).
+   * @returns Nhãn tiếng Việt tương ứng.
+   */
   const getTypeText = (type: string) => {
     switch (type) {
       case 'system_maintenance':
@@ -64,7 +82,11 @@ export const AdminMarqueeBanner: React.FC = () => {
     .map((item) => `[${getTypeText(item.type)}] ${item.title}: ${item.body}`)
     .join('      ✦      ');
 
-  // Chuyển dữ liệu thông báo đang chọn sang dạng UnifiedNotification để mở modal xem chi tiết
+  /**
+   * Chuẩn hóa bản ghi thông báo Admin sang `UnifiedNotification` và mở hộp thoại chi tiết.
+   *
+   * @param item Bản ghi thông báo hệ thống vừa được bác sĩ bấm xem.
+   */
   const handleClick = (item: SystemNotification) => {
     const typeLabel = getTypeText(item.type);
     setSelectedNotif({

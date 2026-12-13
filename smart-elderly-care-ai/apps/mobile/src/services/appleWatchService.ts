@@ -1,4 +1,15 @@
 /**
+ * TỔNG QUAN FILE: Dịch vụ đọc và đồng bộ sinh hiệu từ Apple Watch (iOS) qua Apple HealthKit.
+ * - Vai trò: Xin quyền HealthKit, đọc nhịp tim (HR) và nồng độ oxy trong máu (SpO2),
+ *   sau đó cập nhật trực tiếp lên store giao diện và đẩy định kỳ về Backend FastAPI.
+ * - Ai gọi / Nơi sử dụng: Màn hình kết nối/đồng bộ thiết bị đeo tay và luồng chọn nguồn sức khỏe trên iOS.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. Kiểm tra `Platform.OS === 'ios'` rồi nạp động native module `react-native-health` (hoặc fallback
+ *      sang dữ liệu mô phỏng khi chạy trong Expo Go / Simulator chưa biên dịch native module).
+ *   2. `getLatestVitals()` đọc mẫu HR và SpO2 mới nhất; `startSync()` lặp gọi `syncOnce()` theo chu kỳ.
+ *   3. `syncOnce()` đồng thời cập nhật `useHealthStore` và gọi `vitalsApi.createVital` lưu về PostgreSQL.
+ */
+/**
  * appleWatchService.ts
  * Dịch vụ kết nối và đồng bộ sinh hiệu từ Apple Watch Series 6 qua Apple HealthKit.
  * Hỗ trợ lấy Nhịp tim (HR), Nồng độ Oxy trong máu (SpO2) và Cảnh báo té ngã (Fall Detection).
@@ -8,6 +19,7 @@ import { Platform } from 'react-native';
 import { vitalsApi } from './api';
 import { useHealthStore } from '../store/useHealthStore';
 
+/** Cấu trúc gói dữ liệu sinh hiệu đọc từ Apple Watch tại một thời điểm đo. */
 export interface AppleWatchVitals {
   heartRate: number;
   spo2: number;
@@ -16,10 +28,13 @@ export interface AppleWatchVitals {
   timestamp: number;
 }
 
-// Lớp quản lý kết nối và đồng bộ dữ liệu sức khỏe từ Apple Watch.
+// Lớp quản lý kết nối, vòng lặp đồng bộ và đẩy dữ liệu sức khỏe từ Apple Watch.
 class AppleWatchService {
+  // Bộ đếm timer của vòng lặp đồng bộ tự động (null khi đã dừng)
   private syncInterval: any = null;
+  // Cờ đánh dấu đã xin quyền/kết nối HealthKit thành công hay chưa
   private isConnected: boolean = false;
+  // Định danh thiết bị mặc định gửi kèm payload lên bảng sinh hiệu backend
   private deviceIdentifier: string = 'APPLE_WATCH_S6';
 
   /**
@@ -101,10 +116,12 @@ class AppleWatchService {
           HealthKitModule.default.getHeartRateSamples(
             { limit: 1 },
             (err: any, hrResults: any[]) => {
+              // Làm tròn nhịp tim gần nhất nếu có mẫu hợp lệ, ngược lại dùng giá trị nghỉ an toàn 76 bpm
               const hr = hrResults && hrResults.length > 0 ? Math.round(hrResults[0].value) : 76;
               HealthKitModule.default.getOxygenSaturationSamples(
                 { limit: 1 },
                 (err2: any, spo2Results: any[]) => {
+                  // HealthKit trả SpO2 dạng tỉ lệ thập phân 0..1 nên nhân 100 để đổi sang phần trăm (%)
                   const spo2 = spo2Results && spo2Results.length > 0 ? Math.round(spo2Results[0].value * 100) : 98;
                   resolve({
                     heartRate: hr,
@@ -120,7 +137,7 @@ class AppleWatchService {
         });
       }
 
-      // Mô phỏng số liệu cảm biến quang học của Apple Watch Series 6
+      // Mô phỏng số liệu cảm biến quang học của Apple Watch Series 6 khi chưa gắn native module HealthKit
       const baseHr = 74 + Math.floor(Math.random() * 6);
       const baseSpo2 = 97 + Math.floor(Math.random() * 3);
       return {
@@ -146,6 +163,7 @@ class AppleWatchService {
    * Bắt đầu vòng lặp đồng bộ sinh hiệu từ Apple Watch về Backend và Dashboard.
    */
   startSync(intervalSeconds: number = 15): void {
+    // Xóa timer cũ trước khi tạo chu kỳ mới để tránh chạy song song nhiều vòng lặp đồng bộ
     if (this.syncInterval) {
       clearInterval(this.syncInterval);
     }
@@ -198,6 +216,7 @@ class AppleWatchService {
    * Dừng đồng bộ.
    */
   stopSync(): void {
+    // Chỉ clear timer nếu vòng lặp đồng bộ đang hoạt động
     if (this.syncInterval) {
       clearInterval(this.syncInterval);
       this.syncInterval = null;
@@ -213,5 +232,6 @@ class AppleWatchService {
   }
 }
 
+// Singleton service dùng chung cho toàn bộ ứng dụng Mobile trên iOS
 export const appleWatchService = new AppleWatchService();
 

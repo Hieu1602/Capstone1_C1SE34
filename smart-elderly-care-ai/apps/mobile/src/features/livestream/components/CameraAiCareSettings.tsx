@@ -1,5 +1,14 @@
 /**
- * Giao diện cài đặt và quản trị tính năng Chăm sóc AI / Phát hiện té ngã (YOLOv8-Pose).
+ * TỔNG QUAN FILE: CameraAiCareSettings.tsx
+ * - Vai trò: Giao diện cài đặt và theo dõi các tính năng Chăm sóc AI trên camera, bao gồm:
+ *   1. Nhận diện té ngã bằng mô hình tư thế YOLOv8-Pose.
+ *   2. Nhận diện âm thanh bất thường (va đập, tiếng kêu cứu) bằng mô hình YAMNet.
+ *   3. Bật/tắt lớp phủ khung xương AI (Skeleton Overlay) trực tiếp trên luồng video.
+ *   4. Thống kê số sự cố đã phát hiện, thời điểm gần nhất, clip ghi lại và lối tắt xem danh sách video sự cố.
+ * - Ai gọi / Nơi sử dụng: Được render trong màn hình chi tiết camera / livestream (khi người dùng mở tab hoặc modal Chăm sóc AI).
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Nhận toàn bộ trạng thái (`enabled`, `stats`, `audioEnabled`, `audioStats`, `connected`, `overlay`) và callback điều khiển (`onToggle`, `onToggleAudio`, `onToggleOverlay`, `onViewIncidents`) từ component cha.
+ *   + Sử dụng state cục bộ `loading` và `audioLoading` để vô hiệu hóa nút bấm và hiển thị spinner trong lúc chờ API xử lý xong, tránh thao tác trùng lặp.
  */
 import React, { useState } from "react";
 import {
@@ -13,20 +22,36 @@ import { LocalizedText as Text } from "../../../i18n/LocalizedComponents";
 import { useTheme } from "../../../store/useThemeStore";
 import type { AudioDetectionStatus, FallDetectionStatus } from "../../../services/camera";
 
+/**
+ * Props đầu vào cho component `CameraAiCareSettings`.
+ */
 interface Props {
+    /** Trạng thái bật/tắt nhận diện té ngã AI (`null` khi đang tải) */
     enabled: boolean | null;
+    /** Số liệu thống kê té ngã (tổng số lần, thời gian gần nhất, clip mới nhất) */
     stats: FallDetectionStatus | null;
+    /** Trạng thái bật/tắt nhận diện âm thanh YAMNet (`null` khi đang tải) */
     audioEnabled?: boolean | null;
+    /** Thống kê sự kiện âm thanh bất thường từ camera */
     audioStats?: AudioDetectionStatus | null;
+    /** Cờ báo hiệu camera vật lý hiện có đang kết nối hay không */
     connected: boolean;
+    /** Cờ bật/tắt hiển thị khung xương AI đè lên luồng video trực tiếp */
     overlay?: boolean;
+    /** Callback bất đồng bộ bật/tắt tính năng nhận diện té ngã */
     onToggle: () => Promise<void>;
+    /** Callback bất đồng bộ bật/tắt tính năng nhận diện âm thanh (tùy chọn) */
     onToggleAudio?: () => Promise<void>;
+    /** Callback chuyển trạng thái hiển thị khung xương AI */
     onToggleOverlay?: () => void;
+    /** Callback điều hướng sang danh sách video sự cố AI */
     onViewIncidents?: () => void;
 }
 
-// Giao diện cài đặt tính năng AI phát hiện té ngã và âm thanh cho camera.
+/**
+ * Component hiển thị bảng điều khiển cài đặt AI phát hiện té ngã, nhận diện âm thanh YAMNet,
+ * lớp phủ khung xương trực tiếp và bảng thống kê sự cố của camera.
+ */
 export default function CameraAiCareSettings({
     enabled,
     stats,
@@ -39,8 +64,11 @@ export default function CameraAiCareSettings({
     onToggleOverlay,
     onViewIncidents,
 }: Props) {
+    // Lấy bảng màu và cờ Dark Mode từ theme store dùng chung
     const { colors, isDarkMode } = useTheme();
+    // Trạng thái đang gọi API bật/tắt nhận diện té ngã để khóa bấm đúp
     const [loading, setLoading] = useState(false);
+    // Trạng thái đang gọi API bật/tắt nhận diện âm thanh YAMNet
     const [audioLoading, setAudioLoading] = useState(false);
 
     // Khóa thao tác trùng lặp khi đang gửi yêu cầu bật tắt chế độ AI Care cho camera.
@@ -67,13 +95,17 @@ export default function CameraAiCareSettings({
         }
     };
 
+    // Chuẩn hóa cờ boolean từ prop có thể null và chọn màu nhấn cho thẻ té ngã
     const isAudioEnabled = audioEnabled === true;
 
     const isEnabled = enabled === true;
     const accentColor = isEnabled ? "#10B981" : "#64748B";
     const textStyle = { color: colors.textPrimary };
 
-    // Định dạng mốc thời gian Unix sang chuỗi giờ ngày tiếng Việt hoặc trả thông báo chưa có sự cố.
+    /**
+     * Định dạng mốc thời gian Unix (tính bằng giây) sang chuỗi `HH:mm dd/MM` theo chuẩn tiếng Việt.
+     * Trả về `"Chưa có sự cố"` nếu chưa ghi nhận timestamp nào.
+     */
     const formatTimestamp = (ts: number | null) => {
         if (!ts) return "Chưa có sự cố";
         const date = new Date(ts * 1000);
@@ -87,7 +119,7 @@ export default function CameraAiCareSettings({
 
     return (
         <View style={styles.container}>
-            {/* 1. Thẻ trạng thái nhận diện té ngã */}
+            {/* 1. Thẻ trạng thái nhận diện té ngã (YOLOv8-Pose) và nút bật/tắt */}
             <View
                 style={[
                     styles.card,
@@ -97,6 +129,7 @@ export default function CameraAiCareSettings({
                     },
                 ]}
             >
+                {/* Tiêu đề thẻ kèm chấm trạng thái ĐANG TẢI / ĐANG BẬT / ĐÃ TẮT */}
                 <View style={styles.cardHeader}>
                     <View
                         style={[
@@ -194,7 +227,7 @@ export default function CameraAiCareSettings({
                 </TouchableOpacity>
             </View>
 
-            {/* 1b. Thẻ Phân tích Âm thanh AI (YAMNet - Va đập & Kêu cứu) */}
+            {/* 1b. Thẻ Phân tích Âm thanh AI (YAMNet - Va đập & Kêu cứu), chỉ hiển thị khi màn hình cha hỗ trợ callback onToggleAudio */}
             {onToggleAudio && (
                 <View
                     style={[
@@ -205,6 +238,7 @@ export default function CameraAiCareSettings({
                         },
                     ]}
                 >
+                    {/* Tiêu đề và huy hiệu trạng thái nhận diện âm thanh */}
                     <View style={styles.cardHeader}>
                         <View
                             style={[
@@ -257,6 +291,7 @@ export default function CameraAiCareSettings({
                         cảnh báo khẩn cấp tức thì.
                     </Text>
 
+                    {/* Thống kê số lần phát hiện âm thanh bất thường và phân loại mới nhất */}
                     <View style={[styles.statRow, { borderBottomColor: colors.border }]}>
                         <Text style={{ color: colors.textSecondary }}>Âm thanh bất thường:</Text>
                         <Text style={[styles.statValue, textStyle]}>
@@ -272,6 +307,7 @@ export default function CameraAiCareSettings({
                         </Text>
                     </View>
 
+                    {/* Nút bật/tắt nhận diện âm thanh YAMNet */}
                     <TouchableOpacity
                         accessibilityRole="button"
                         activeOpacity={0.8}
@@ -434,7 +470,7 @@ export default function CameraAiCareSettings({
                 </View>
             )}
 
-            {/* 4. Thống kê giám sát AI */}
+            {/* 4. Thẻ Thống kê giám sát AI và nút mở danh sách video sự cố */}
             <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Text style={[styles.sectionTitle, textStyle]}>Thống kê giám sát</Text>
 
@@ -462,6 +498,7 @@ export default function CameraAiCareSettings({
                     </Text>
                 </View>
 
+                {/* Hiển thị nút xem danh sách video sự cố nếu màn hình cha truyền callback onViewIncidents */}
                 {onViewIncidents && (
                     <TouchableOpacity
                         accessibilityRole="button"
@@ -483,6 +520,7 @@ export default function CameraAiCareSettings({
     );
 }
 
+// StyleSheet định nghĩa bố cục các thẻ cấu hình AI, huy hiệu trạng thái và nút bật/tắt.
 const styles = StyleSheet.create({
     container: {
         gap: 16,

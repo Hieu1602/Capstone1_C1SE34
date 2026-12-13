@@ -1,3 +1,14 @@
+/**
+ * TỔNG QUAN FILE: Bộ điều hướng trung tâm (Root Stack & Caregiver 5-Tab Navigator) của ứng dụng Mobile.
+ * - Vai trò: Định nghĩa luồng điều hướng khi chưa đăng nhập (Auth Stack) và sau đăng nhập (Role DOCTOR
+ *   vào DoctorTabNavigator; Caregiver/Elder vào MainTabNavigator 5 tab), kèm toàn bộ màn hình chi tiết và modal.
+ * - Ai gọi / Nơi sử dụng: Được render trực tiếp bởi apps/mobile/App.tsx làm NavigationContainer root.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. AppNavigator chờ store Auth hydrate (tối đa 300ms để tránh kẹt màn hình chờ).
+ *   2. Nếu chưa có accessToken -> hiển thị Welcome, Login, Register, ForgotPassword.
+ *   3. Nếu đã đăng nhập -> phân nhánh DOCTOR sang DoctorTabNavigator, ngược lại vào MainTabNavigator
+ *      kèm badge đếm tổng số sự cố chưa xác nhận và lịch uống thuốc đang chờ.
+ */
 // AppNavigator.tsx
 // React Navigation – 5 Tabs chuẩn phong cách Imou / SmartCare AI & Stack Screens
 
@@ -52,16 +63,21 @@ import { useTheme } from '../store/useThemeStore';
 import { useAlertStore } from '../store/useAlertStore';
 import { usePatientStore } from '../store/usePatientStore';
 
+// Stack Navigator gốc cho các màn hình toàn màn hình và Tab Navigator 5 tab dưới đáy cho người thân/bệnh nhân
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-// ---- 5-Tab Navigator (Trang chủ, Thiết bị, Bot AI, Cảnh báo, Tôi) ----
+/**
+ * Navigator 5 tab chính cho người chăm sóc và người cao tuổi (Home, Devices, AIAssistant, Alerts, Profile).
+ * Tính tổng cảnh báo chưa xử lý để hiển thị chấm/số đỏ trên tab Alerts và xóa param điều hướng `from` cũ khi bấm trực tiếp tab.
+ */
 function MainTabNavigator() {
   const insets = useSafeAreaInsets();
   const { isDarkMode, colors } = useTheme();
   const incidents = useAlertStore((state) => state.incidents);
   const todayReminders = usePatientStore((state) => state.todayReminders);
 
+  // Đếm sự cố chưa xác nhận và liều thuốc hôm nay chưa uống để hiển thị badge nhắc nhở ở tab Alerts
   const unreadIncidentsCount = (incidents || []).filter((item) => !item.is_acknowledged).length;
   const pendingMedCount = (todayReminders?.medications || []).filter((m) => !m.taken).length;
   const unreadCount = unreadIncidentsCount + pendingMedCount;
@@ -137,7 +153,10 @@ function MainTabNavigator() {
   );
 }
 
-// ---- Root Stack Navigator ----
+/**
+ * Root Stack Navigator của toàn bộ ứng dụng Mobile.
+ * Điều phối giữa Auth Stack (khi chưa có accessToken) và Main Stack theo vai trò tài khoản sau khi hydrate store.
+ */
 export default function AppNavigator() {
   const { accessToken, viewRole, isHydrated } = useAuthStore();
   const isAuthenticated = Boolean(accessToken);
@@ -213,6 +232,7 @@ export default function AppNavigator() {
             <Stack.Screen name="MedicationReminder" component={MedicationReminderScreen} />
             <Stack.Screen name="PatientsList" component={PatientsListScreen} />
             <Stack.Screen name="PatientMedicalRecord" component={PatientMedicalRecordScreen} />
+            {/* Các màn hình chi tiết nghiệp vụ (Camera, Sức khỏe, Thuốc, Lịch khám, Thiết bị...) */}
             <Stack.Screen name="CameraDetail" component={CameraDetailScreen} />
             <Stack.Screen name="MultiView" component={MultiViewScreen} />
             <Stack.Screen name="HouseDetail" component={HouseDetailScreen} />
@@ -232,6 +252,7 @@ export default function AppNavigator() {
               component={EmergencySOSScreen}
               options={{ headerShown: false }}
             />
+            {/* Nhóm route chi tiết sự cố / biến cố khẩn cấp mở từ danh sách cảnh báo hoặc modal push */}
             <Stack.Screen
               name="IncidentDetail"
               component={IncidentDetailScreen}

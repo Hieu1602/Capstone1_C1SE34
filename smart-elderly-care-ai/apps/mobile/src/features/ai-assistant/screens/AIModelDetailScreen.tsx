@@ -1,16 +1,22 @@
-// AIModelDetailScreen.tsx
-// Chi tiết các mô hình AI trên Hub Orange Pi 5 (Rockchip RK3588S NPU)
-// Hiện thực hóa FR03 (YOLO-Pose), FR04 (AMG8833 Thermal), FR05 (YAMNet Audio), FR06 (Sensor Fusion)
+/**
+ * TỔNG QUAN FILE: AIModelDetailScreen.tsx (features/ai-assistant/screens)
+ * - Vai trò: Màn hình giới thiệu chi tiết các mô hình AI chạy tại biên trên Edge Hub Orange Pi 5 (YOLO-Pose, AMG8833 Thermal, YAMNet Audio và Sensor Fusion).
+ * - Nơi sử dụng: Luồng điều hướng từ màn hình Trợ lý AI / Thông tin hệ thống trên ứng dụng Mobile.
+ * - Luồng dữ liệu: Màn hình tĩnh thuần UI trình bày thông số kỹ thuật, ngưỡng kích hoạt cảnh báo và cách phối hợp đa cảm biến cho người dùng cuối.
+ */
 
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Shadows } from '../../../theme/colors';
-import { LocalizedAlert, LocalizedText } from '../../../i18n/LocalizedComponents';
+import { LocalizedText } from '../../../i18n/LocalizedComponents';
 
 
-// Màn hình giới thiệu chi tiết các mô hình AI chạy trên Edge Hub.
+/**
+ * Màn hình thông tin mô tả 4 lớp mô hình AI chạy cục bộ tại biên (Edge Hub Orange Pi 5) gồm YOLO-Pose, AMG8833, YAMNet và Sensor Fusion.
+ * @param props Props chứa `navigation` để quay lại màn hình trước.
+ */
 export default function AIModelDetailScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>

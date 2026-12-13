@@ -1,11 +1,17 @@
-// src/components/layout/DoctorSidebar.tsx
-// Menu bên trái dành riêng cho Bác sĩ gia đình (4 mục chuẩn: Trang chủ, Lịch khám và tái khám, Danh sách bệnh nhân, Cài đặt)
+/**
+ * TỔNG QUAN FILE: DoctorSidebar.tsx (doctor-web/components/layout)
+ * - Vai trò: Thanh menu điều hướng cố định bên trái của cổng Web Bác sĩ gồm Trang chủ, Lịch khám, Danh sách bệnh nhân, Thông báo và Cài đặt.
+ * - Nơi sử dụng: Bố cục khung chính (`DoctorLayout` / `App.tsx`) trên cổng Doctor Web.
+ * - Luồng dữ liệu: Khai báo danh sách route `NavLink` -> tự động làm nổi bật mục đang truy cập bằng `isActive` của React Router.
+ */
 
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { Home, CalendarDays, Users, Bell, Settings } from 'lucide-react';
 
-// Thanh menu bên trái điều hướng giữa các trang chức năng của cổng bác sĩ.
+/**
+ * Thanh sidebar bên trái điều hướng giữa các phân hệ lâm sàng và cài đặt tài khoản trên Web Bác sĩ.
+ */
 export const DoctorSidebar: React.FC = () => {
   const settingsItem = {
     to: '/settings',
@@ -41,7 +47,10 @@ export const DoctorSidebar: React.FC = () => {
     },
   ];
 
-  // Render từng mục điều hướng sidebar kèm icon và trạng thái active theo đường dẫn hiện tại
+  /**
+   * Render một liên kết điều hướng `NavLink` trên sidebar kèm icon và mô tả ngắn.
+   * @param item Phần tử cấu hình route gồm `to`, `label`, `icon` và `description`.
+   */
   const renderNavItem = (item: (typeof navItems)[number]) => {
     const Icon = item.icon;
     return (

@@ -1,3 +1,8 @@
+/**
+ * TỔNG QUAN FILE:
+ * Tập hợp các component giao diện cho màn hình Hồ Sơ Bác Sĩ (`DoctorCertificateModal`,
+ * `DoctorProfileCard` và các modal chỉnh sửa/cài đặt tái xuất từ thư mục con `profile/`).
+ */
 // DoctorProfileComponents.tsx
 // Tập hợp các component cho màn hình Hồ Sơ Bác Sĩ (Profile & Settings)
 

@@ -1,6 +1,9 @@
-// ==============================================================================
-// MenuSearchModal – Modal tìm kiếm nhanh tính năng & cài đặt trong màn Menu
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: MenuSearchModal.tsx (apps/mobile/src/features/auth/components/profile)
+ * - Vai trò: Modal tìm kiếm nhanh mọi tính năng & cài đặt trong màn hình Menu theo từ khóa không dấu tiếng Việt và bộ lọc danh mục.
+ * - Ai gọi / Nơi sử dụng: Màn hình Menu / Cá nhân trong `mobile`.
+ * - Luồng dữ liệu: Nhận mảng `SearchableMenuItem[]` -> bỏ dấu từ khóa (`removeVietnameseTones`), lọc theo category và gọi `item.onPress()` khi người dùng chọn kết quả.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React, { useState, useMemo } from 'react';

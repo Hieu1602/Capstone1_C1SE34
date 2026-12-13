@@ -1,5 +1,9 @@
-// src/components/clinical/MedicalRecordModal.tsx
-// Modal Cập nhật Hồ sơ Bệnh án, Thể trạng, Dị ứng & Dặn dò y khoa
+/**
+ * TỔNG QUAN FILE: MedicalRecordModal.tsx (doctor-web/components/clinical/patients)
+ * - Vai trò: Hộp thoại cho phép bác sĩ cập nhật thông số hồ sơ bệnh án của bệnh nhân (nhóm máu, BMI, huyết áp nền, dị ứng thuốc/thức ăn, chế độ ăn và ghi chú bác sĩ).
+ * - Nơi sử dụng: Mở từ ngăn kéo chi tiết bệnh nhân (`PatientDetailDrawer`) trên Web Bác sĩ.
+ * - Luồng dữ liệu: Nạp giá trị khởi tạo từ `patient` -> bác sĩ sửa form và submit `handleSubmit` -> gọi `doctorApi.updateMedicalRecord(...)` -> gọi `onRefresh()` và đóng modal.
+ */
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -8,15 +12,21 @@ import { doctorApi } from '../../../services/api';
 import { FileText, X, AlertCircle, Loader2, Save } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 
+/** Props đầu vào cho hộp thoại cập nhật hồ sơ bệnh án bệnh nhân. */
 interface MedicalRecordModalProps {
+  /** Thông tin hồ sơ bệnh án hiện tại của bệnh nhân cần chỉnh sửa. */
   patient: DoctorPatientDetail;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback tải lại dữ liệu hồ sơ sau khi lưu thành công. */
   onRefresh: () => void;
 }
 
 const inputCls = 'w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-hidden bg-white dark:border-slate-700/60 dark:bg-[#0F172A] dark:text-slate-100 dark:placeholder-slate-500';
 
-// Hộp thoại chỉnh sửa nhóm máu, BMI, huyết áp, dị ứng và ghi chú dinh dưỡng bệnh nhân.
+/**
+ * Hộp thoại chỉnh sửa nhóm máu, chỉ số BMI, huyết áp nền, tiền sử dị ứng và lời dặn y khoa của bác sĩ.
+ */
 export const MedicalRecordModal: React.FC<MedicalRecordModalProps> = ({ patient, onClose, onRefresh }) => {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -29,7 +39,7 @@ export const MedicalRecordModal: React.FC<MedicalRecordModalProps> = ({ patient,
   const [dietaryNotes, setDietaryNotes] = useState(patient.dietary_notes || 'Ăn giảm muối, hạn chế đường tinh luyện');
   const [doctorNotes, setDoctorNotes] = useState(patient.doctor_notes || '');
 
-  // Ngăn tải lại trang khi gửi form, bật trạng thái đang lưu và gửi dữ liệu cập nhật hồ sơ bệnh án.
+  /** Gửi biểu mẫu cập nhật hồ sơ bệnh án lên backend qua `doctorApi.updateMedicalRecord`, kèm kiểm soát trạng thái `saving` và lỗi. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);

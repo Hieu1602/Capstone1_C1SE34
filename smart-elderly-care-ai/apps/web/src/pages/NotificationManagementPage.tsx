@@ -1,6 +1,10 @@
-// src/pages/NotificationManagementPage.tsx
-// Phân hệ 5: Quản lý thông báo toàn hệ thống (System Notification & Announcement Management)
-// Theme: Sky Blue & White · Full Dual Light/Dark Support
+/**
+ * TỔNG QUAN FILE: NotificationManagementPage.tsx (apps/web/src/pages/NotificationManagementPage.tsx)
+ * - Vai trò: Trang Quản lý Thông báo Toàn hệ thống trên Web Admin (`apps/web`): tạo nháp, lên lịch, phát hành ngay,
+ *   xem trước (preview), thu hồi hoặc phát hành bản đính chính tới người dùng, gia đình và bác sĩ.
+ * - Nơi sử dụng: Route `/notifications` trên `apps/web`.
+ * - Luồng dữ liệu: Gọi `notificationsApi` -> lọc danh sách theo từ khóa/trạng thái/loại/đối tượng -> mở các modal thao tác.
+ */
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -27,7 +31,11 @@ import {
   NotificationPreviewModal,
 } from '../components/notification-management';
 
-// Trang quản lý, tìm kiếm, lọc và điều phối thông báo hệ thống
+/**
+ * Trang Quản lý Thông báo Toàn hệ thống hỗ trợ soạn thảo, lên lịch, phát hành, xem trước và thu hồi thông báo.
+ *
+ * @returns Giao diện quản trị thông báo trên Web Admin.
+ */
 export const NotificationManagementPage: React.FC = () => {
   const [notifications, setNotifications] = useState<SystemNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -60,7 +68,9 @@ export const NotificationManagementPage: React.FC = () => {
     showToast('Đã gửi thông báo thử nghiệm mẫu tới thiết bị của Quản trị viên!');
   };
 
-  // Điền sẵn tiêu đề và nội dung mẫu đính chính từ thông báo đang thu hồi để tạo bản phát hành mới.
+  /**
+   * Tạo sẵn nội dung thông báo `[ĐÍNH CHÍNH]` dựa trên thông báo đang thu hồi và mở modal tạo bản phát hành mới.
+   */
   const handleStartCorrection = () => {
     if (!revokingNotification) return;
     const target = revokingNotification;
@@ -74,7 +84,11 @@ export const NotificationManagementPage: React.FC = () => {
     setIsCreateModalOpen(true);
   };
 
-  // Tính mốc thời gian hết hạn tương ứng với gói chọn nhanh để điền vào trường thời điểm hết hạn thông báo.
+  /**
+   * Tính nhanh mốc thời gian hết hạn tương ứng với gói chọn (`never`, `1h`, `24h`, `3d`, `7d`, `custom`) cho ô nhập liệu.
+   *
+   * @param type Mã gói thời hạn muốn áp dụng.
+   */
   const handleSelectExpiryPreset = (type: 'never' | 'preset_1h' | 'preset_24h' | 'preset_3d' | 'preset_7d' | 'custom') => {
     setFormExpiryType(type);
     const now = new Date();
@@ -107,7 +121,9 @@ export const NotificationManagementPage: React.FC = () => {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Tải danh sách thông báo hệ thống từ API, đồng bộ state và tắt trạng thái loading khi hoàn tất.
+  /**
+   * Tải danh sách thông báo toàn hệ thống mới nhất từ `notificationsApi.list()`.
+   */
   const fetchNotifications = async () => {
     setIsLoading(true);
     // Bắt lỗi gọi API tải danh sách thông báo để hiển thị toast cảnh báo và luôn tắt trạng thái loading.

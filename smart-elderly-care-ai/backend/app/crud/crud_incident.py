@@ -1,5 +1,8 @@
 """
-crud_incident.py – CRUD / Repository cho Incident model.
+TỔNG QUAN FILE: crud_incident.py (crud)
+- Vai trò: Tầng truy xuất dữ liệu (CRUD Repository) cho bảng `incidents` (sự cố té ngã, vượt ngưỡng sinh hiệu, âm thanh kêu cứu, lời mời nhà/lịch hẹn).
+- Ai gọi / Nơi sử dụng: REST endpoints `incidents.py`, MQTT subscriber khi nhận cảnh báo từ Edge Hub, và `ChatbotContextBuilder`.
+- Luồng dữ liệu: Tạo mới từ Edge/API (gắn sẵn link clip/snapshot nếu Edge đã upload trước) -> lọc/phân quyền theo vai trò User hoặc Bác sĩ -> cập nhật trạng thái xác nhận (`acknowledge`) hoặc mở lại (`reopen`).
 """
 
 from datetime import datetime, timedelta, timezone
@@ -15,11 +18,18 @@ from sqlalchemy.orm import selectinload
 from app.models.incident import Incident
 
 
-# Lớp CRUD quản lý sự cố cảnh báo từ thiết bị biên và người dùng
 class CRUDIncident:
+    """Lớp CRUD quản lý vòng đời bản ghi sự cố cảnh báo từ thiết bị biên và người dùng."""
 
-    # Tạo sự cố mới từ dữ liệu thiết bị biên và tránh trùng lặp theo ID
     async def create_from_edge(self, db: AsyncSession, data: dict) -> Incident:
+        """Tạo sự cố mới từ bản tin Edge Hub (tránh trùng lặp theo UUID và tự liên kết video/ảnh archive nếu có).
+
+        Tham số:
+            db: Phiên kết nối CSDL `AsyncSession`.
+            data: Payload sự cố nhận từ MQTT hoặc Edge API.
+        Trả về:
+            Bản ghi `Incident` đã tồn tại hoặc vừa tạo mới.
+        """
         event_id = UUID(data["id"]) if data.get("id") else None
         if event_id:
             existing = await self.get(db, event_id)
@@ -47,8 +57,8 @@ class CRUDIncident:
                     payload[field] = f"/api/v1/camera/archive/{rec_id}/playback"
         return await self.create(db, payload)
 
-    # Truy vấn chi tiết sự cố theo ID kèm thông tin người đã xác nhận
     async def get(self, db: AsyncSession, incident_id: UUID) -> Optional[Incident]:
+        """Truy vấn chi tiết một sự cố theo `incident_id` kèm thông tin tài khoản đã xác nhận."""
         result = await db.execute(
             select(Incident).options(selectinload(Incident.acknowledged_user)).where(Incident.id == incident_id)
         )
@@ -76,7 +86,6 @@ class CRUDIncident:
         except Exception:
             pass
 
-    # Lấy danh sách sự cố có lọc theo thiết bị, mức độ, vai trò và phân trang
     async def list(
         self,
         db: AsyncSession,
@@ -88,6 +97,20 @@ class CRUDIncident:
         target_role: Optional[str] = None,
         alert_types: Optional[List[str]] = None,
     ) -> List[Incident]:
+        """Lấy danh sách sự cố có phân quyền theo vai trò (`DOCTOR`/gia đình), lọc theo thiết bị/mức độ và gắn thêm ngữ cảnh bệnh nhân.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            device_id: Lọc theo UUID thiết bị cụ thể (tùy chọn).
+            alert_level: Lọc theo mức độ (`CRITICAL`, `WARNING`, `INFO`).
+            limit: Số bản ghi tối đa trả về.
+            offset: Vị trí bắt đầu phân trang.
+            current_user_id: UUID người dùng đang xem để lọc đúng phạm vi hộ gia đình/bệnh nhân phụ trách.
+            target_role: Vai trò ngữ cảnh giao diện (ví dụ `"DOCTOR"` hoặc `"DOCTOR_CHART"`).
+            alert_types: Danh sách loại cảnh báo cần lọc cụ thể.
+        Trả về:
+            Danh sách `Incident` đã gắn thông tin chủ thiết bị và ngữ cảnh lâm sàng.
+        """
         query = select(Incident).options(selectinload(Incident.acknowledged_user)).order_by(Incident.created_at.desc())
         if device_id:
             query = query.where(Incident.device_id == device_id)
@@ -515,8 +538,8 @@ class CRUDIncident:
         except Exception:
             pass
 
-    # Lưu bản ghi sự cố mới vào cơ sở dữ liệu và xóa cache liên quan
     async def create(self, db: AsyncSession, data: dict) -> Incident:
+        """Lưu bản ghi sự cố mới vào cơ sở dữ liệu và xóa cache sự cố trên Redis."""
         obj = Incident(**data)
         db.add(obj)
         await db.flush()
@@ -528,7 +551,6 @@ class CRUDIncident:
             pass
         return obj
 
-    # Đánh dấu xác nhận sự cố theo ID kèm ghi chú và người xử lý
     async def acknowledge(
         self,
         db: AsyncSession,
@@ -536,6 +558,16 @@ class CRUDIncident:
         notes: Optional[str] = None,
         acknowledged_by: Optional[UUID] = None,
     ) -> Optional[Incident]:
+        """Đánh dấu một sự cố là đã xác nhận xử lý, bảo toàn các thẻ metadata (`USER:`, `APT:`, `PATIENT:`) trong `notes`.
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            incident_id: UUID sự cố cần xác nhận.
+            notes: Ghi chú xử lý mới từ người thân hoặc bác sĩ.
+            acknowledged_by: UUID tài khoản thực hiện xác nhận.
+        Trả về:
+            Bản ghi `Incident` đã cập nhật hoặc `None` nếu không tìm thấy.
+        """
         incident = await self.get(db, incident_id)
         if not incident:
             return None
@@ -566,13 +598,13 @@ class CRUDIncident:
         await db.commit()
         return await self.get(db, incident_id)
 
-    # Mở lại trạng thái chưa xác nhận cho sự cố khi cần tiếp tục hỗ trợ
     async def reopen(
         self,
         db: AsyncSession,
         incident_id: UUID,
         notes: Optional[str] = "Chưa an toàn - Cần tiếp tục hỗ trợ",
     ) -> Optional[Incident]:
+        """Mở lại trạng thái chưa xác nhận (`is_acknowledged=False`) cho sự cố khi bệnh nhân vẫn cần tiếp tục theo dõi."""
         incident = await self.get(db, incident_id)
         if not incident:
             return None
@@ -584,13 +616,21 @@ class CRUDIncident:
         await db.commit()
         return await self.get(db, incident_id)
 
-    # Xác nhận hàng loạt sự cố của người dùng hiện tại theo mức độ lọc
     async def acknowledge_all(
         self,
         db: AsyncSession,
         current_user_id: Optional[UUID] = None,
         exclude_levels: Optional[tuple] = None,
     ) -> int:
+        """Đánh dấu đã xác nhận hàng loạt các sự cố thuộc phạm vi của `current_user_id` (trừ lời mời nhà và mức loại trừ).
+
+        Tham số:
+            db: Phiên CSDL `AsyncSession`.
+            current_user_id: UUID người gọi (bắt buộc để không tắt nhầm cảnh báo hộ gia đình khác).
+            exclude_levels: Tuple các `alert_level` được giữ nguyên chưa xác nhận.
+        Trả về:
+            Số lượng bản ghi sự cố vừa được cập nhật.
+        """
         from datetime import datetime, timezone
         from sqlalchemy import update
         # Không biết người gọi là ai thì tuyệt đối không xác nhận hàng loạt (tránh tắt cảnh báo của mọi gia đình)

@@ -1,5 +1,9 @@
-// src/components/dashboard/DayAppointmentsModal.tsx
-// Pop-up modal hiển thị danh sách lịch khám chi tiết của một ngày được chọn từ Mini Calendar
+/**
+ * TỔNG QUAN FILE: DayAppointmentsModal.tsx (doctor-web/components/dashboard)
+ * - Vai trò: Pop-up hiển thị danh sách lịch khám chi tiết của một ngày cụ thể khi bác sĩ bấm chọn trên Mini Calendar ở Dashboard.
+ * - Nơi sử dụng: Trang chủ Dashboard Web Bác sĩ (`DoctorDashboardPage`).
+ * - Luồng dữ liệu: Nhận `dateStr` (`YYYY-MM-DD`) và danh sách `appointments` trong ngày -> lắng nghe phím Escape để đóng -> cho phép xem hồ sơ bệnh nhân, tạo lịch mới hoặc chuyển sang trang Lịch khám.
+ */
 
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -20,17 +24,27 @@ import type { AppointmentItem } from '../../types';
 import { getAppointmentConfirmationBadge, isAppointmentOverdue, parseAppointmentNotes } from '../../utils/appointmentHelpers';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
+/** Props đầu vào cho pop-up danh sách lịch khám trong một ngày trên Dashboard Bác sĩ. */
 interface DayAppointmentsModalProps {
+  /** Cờ bật/tắt hiển thị pop-up modal qua portal. */
   isOpen: boolean;
-  dateStr: string; // YYYY-MM-DD
+  /** Chuỗi ngày được chọn theo định dạng `YYYY-MM-DD`. */
+  dateStr: string;
+  /** Danh sách lịch hẹn khám thuộc ngày `dateStr`. */
   appointments: AppointmentItem[];
+  /** Callback đóng pop-up. */
   onClose: () => void;
+  /** Callback mở modal tạo mới lịch hẹn cho đúng ngày `dateStr`. */
   onOpenCreate: (dateStr: string) => void;
+  /** Callback điều hướng tới trang Lịch khám đầy đủ với ngày `dateStr`. */
   onNavigateAppointments: (dateStr: string) => void;
+  /** Callback tùy chọn mở ngăn kéo chi tiết bệnh nhân khi bấm vào ca khám. */
   onSelectPatient?: (patientId: string) => void;
 }
 
-// Modal hiển thị danh sách lịch khám chi tiết của một ngày được chọn.
+/**
+ * Pop-up portal hiển thị toàn bộ ca khám trong ngày được chọn kèm nút tạo lịch nhanh và mở hồ sơ bệnh nhân.
+ */
 export const DayAppointmentsModal: React.FC<DayAppointmentsModalProps> = ({
   isOpen,
   dateStr,

@@ -1,4 +1,14 @@
-// Modal xem thông tin thành viên hoặc xác nhận xóa thành viên khỏi nhà kèm các công tắc phân quyền chi tiết.
+/**
+ * TỔNG QUAN FILE: HousePermissionModal.tsx
+ * - Vai trò: Component Modal hiển thị thông tin Chủ hộ (Owner) hoặc hộp thoại xác nhận xóa một thành viên khỏi căn nhà.
+ * - Ai gọi / Nơi sử dụng: Được render bởi màn hình HouseDetailScreen.tsx khi Chủ hộ bấm vào một thành viên trong danh sách để xem thông tin hoặc xóa thành viên.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Nhận dữ liệu thành viên (`member`), các cờ trạng thái (`visible`, `isConfirmingDelete`, `isDeletingMember`) và callback xử lý từ component cha qua props.
+ *   + Dựa vào `isOwner` để rẽ nhánh giao diện:
+ *     1. Nếu là Chủ sở hữu (`OWNER`): hiển thị thông báo quyền quản trị tối cao, không cho phép xóa.
+ *     2. Nếu là thành viên thường/bác sĩ: hiển thị giao diện xác nhận xóa thành viên kèm tên, số điện thoại đã che một phần (`maskPhoneNumber`) và nút Hủy bỏ / Xóa thành viên.
+ *   + Lưu ý: Interface props hiện có giữ sẵn các prop phân quyền RBAC chi tiết (`editRoleInHouse`, `editCanViewHealth`, ...) để đồng bộ chữ ký với màn hình cha `HouseDetailScreen`.
+ */
 import { maskPhoneNumber } from '../../../auth/utils/phoneValidation';
 import React from 'react';
 import {
@@ -13,30 +23,54 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+/**
+ * Props đầu vào của modal `HousePermissionModal`.
+ * Tập hợp đầy đủ trạng thái hiển thị, dữ liệu thành viên, các trường phân quyền chi tiết,
+ * hàm callback thao tác với API và bảng màu theo chế độ sáng/tối.
+ */
 interface HousePermissionModalProps {
+  /** Bật/tắt hiển thị Modal */
   visible: boolean;
+  /** Đối tượng thông tin thành viên đang được chọn */
   member: any;
+  /** Cờ xác định modal đang ở trạng thái xác nhận xóa thành viên */
   isConfirmingDelete: boolean;
+  /** Hàm cập nhật cờ xác nhận xóa */
   setIsConfirmingDelete: (val: boolean) => void;
+  /** Trạng thái đang gọi API xóa thành viên (dùng để khóa nút và hiện spinner) */
   isDeletingMember: boolean;
+  /** Trạng thái đang gọi API lưu phân quyền */
   isSavingPermissions: boolean;
+  /** Vai trò trong nhà đang chỉnh sửa (ví dụ: MEMBER, ADMIN, DOCTOR) */
   editRoleInHouse: string;
+  /** Hàm cập nhật vai trò đang chỉnh sửa */
   setEditRoleInHouse: (role: string) => void;
+  /** Quyền xem chỉ số sức khỏe */
   editCanViewHealth: boolean;
   setEditCanViewHealth: (val: boolean) => void;
+  /** Quyền xem luồng camera trực tiếp */
   editCanViewCamera: boolean;
   setEditCanViewCamera: (val: boolean) => void;
+  /** Quyền xử lý cảnh báo khẩn cấp */
   editCanHandleEmergency: boolean;
   setEditCanHandleEmergency: (val: boolean) => void;
+  /** Quyền quản lý thiết bị trong nhà */
   editCanManageDevices: boolean;
   setEditCanManageDevices: (val: boolean) => void;
+  /** Quyền quản lý hồ sơ y tế/sức khỏe */
   editCanManageRecords: boolean;
   setEditCanManageRecords: (val: boolean) => void;
+  /** Callback thực thi gọi API xóa thành viên khỏi nhà */
   onExecuteDelete: (member: any) => void;
+  /** Callback chuyển sang bước xác nhận xóa thành viên */
   onRemoveMember: (member: any) => void;
+  /** Callback lưu cấu hình phân quyền */
   onSavePermissions: () => void;
+  /** Callback đóng modal */
   onClose: () => void;
+  /** Cờ chế độ giao diện tối (Dark Mode) */
   isDarkMode: boolean;
+  /** Bộ màu theme truyền từ màn hình cha */
   colors: {
     bgCard: string;
     borderCol: string;
@@ -45,7 +79,10 @@ interface HousePermissionModalProps {
   };
 }
 
-// Modal xem, chỉnh sửa vai trò quyền hạn hoặc xóa thành viên khỏi nhà.
+/**
+ * Component Modal xem thông tin Chủ hộ hoặc xác nhận xóa thành viên khỏi căn nhà.
+ * Nhận các props điều khiển từ màn hình quản lý nhà và render dạng Bottom Sheet trượt từ dưới lên.
+ */
 export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
   visible,
   member,
@@ -72,13 +109,15 @@ export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
   isDarkMode,
   colors: { bgCard, borderCol, textTitle, textSub },
 }) => {
+  // Kiểm tra tài khoản được chọn có phải Chủ hộ (Owner) để ẩn thao tác xóa
   const isOwner = Boolean(member?.is_owner || member?.role_in_house === 'OWNER');
 
   return (
     <Modal visible={visible} transparent animationType="slide">
+      {/* Lớp phủ mờ toàn màn hình, căn nội dung modal xuống cạnh dưới (bottom sheet) */}
       <View style={styles.modalOverlay}>
         <View style={[styles.modalCard, { backgroundColor: bgCard, borderColor: borderCol }]}>
-          {/* Modal Header */}
+          {/* Phần đầu Modal: hiển thị tiêu đề theo vai trò, tên + SĐT đã che và nút đóng */}
           <View style={styles.modalHeaderRow}>
             <View>
               <Text style={[styles.modalTitle, { color: textTitle }]}>
@@ -88,6 +127,7 @@ export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
                 {member?.full_name} ({maskPhoneNumber(member?.phone_number, '--')})
               </Text>
             </View>
+            {/* Nút X đóng modal: reset trạng thái xác nhận xóa và vô hiệu hóa khi đang chạy API xóa */}
             <TouchableOpacity
               onPress={() => {
                 setIsConfirmingDelete(false);
@@ -100,8 +140,9 @@ export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
             </TouchableOpacity>
           </View>
 
+          {/* Rẽ nhánh nội dung chính dựa trên vai trò: Chủ sở hữu chỉ xem thông báo, thành viên khác hiện xác nhận xóa */}
           {isOwner ? (
-            /* Trường hợp là Chủ sở hữu */
+            /* Trường hợp là Chủ sở hữu: chỉ hiển thị thẻ giải thích toàn quyền quản trị */
             <View style={styles.ownerNoticeBox}>
               <Ionicons name="ribbon" size={28} color="#F59E0B" />
               <Text style={styles.ownerNoticeTitle}>Chủ sở hữu hệ thống (Owner)</Text>
@@ -110,8 +151,9 @@ export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
               </Text>
             </View>
           ) : (
-            /* GIAO DIỆN XÁC NHẬN XÓA THÀNH VIÊN */
+            /* Giao diện xác nhận xóa thành viên khỏi căn nhà */
             <View style={styles.confirmDeleteContent}>
+              {/* Vòng tròn biểu tượng thùng rác cảnh báo thao tác không thể hoàn tác */}
               <View style={styles.confirmDeleteIconCircle}>
                 <Ionicons name="trash-outline" size={36} color="#EF4444" />
               </View>
@@ -122,7 +164,9 @@ export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
                 Tài khoản <Text style={{ fontWeight: '700', color: textTitle }}>{member?.full_name}</Text> ({maskPhoneNumber(member?.phone_number, '--')}) sẽ bị xóa khỏi căn nhà và mất quyền truy cập dữ liệu căn nhà này.
               </Text>
 
+              {/* Danh sách nút hủy hoặc xác nhận xóa thành viên khỏi căn nhà */}
               <View style={styles.confirmActionButtons}>
+                {/* Nút Hủy bỏ: đóng modal mà không thực hiện xóa */}
                 <TouchableOpacity
                   style={[
                     styles.cancelBtn,
@@ -135,6 +179,7 @@ export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
                   <Text style={[styles.cancelBtnText, { color: textSub }]}>Hủy bỏ</Text>
                 </TouchableOpacity>
 
+                {/* Nút Xác nhận xóa: hiện spinner khi đang gọi API, khóa bấm trùng lặp */}
                 <TouchableOpacity
                   style={[styles.confirmExecuteDeleteBtn, isDeletingMember && { opacity: 0.7 }]}
                   onPress={() => onExecuteDelete(member)}
@@ -159,6 +204,7 @@ export const HousePermissionModal: React.FC<HousePermissionModalProps> = ({
   );
 };
 
+// StyleSheet định nghĩa bố cục bottom-sheet, thẻ thông báo chủ hộ và hộp xác nhận xóa thành viên.
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,

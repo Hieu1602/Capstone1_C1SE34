@@ -1,4 +1,14 @@
-// src/components/layout/MainLayout.tsx
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: MainLayout.tsx (apps/web/src/components/layout/)
+ * ============================================================================
+ * - Vai trò: Khung giao diện tổng bao bọc mọi trang của Web Admin Portal.
+ * - Cấu trúc gồm: Sidebar bên trái + Navbar phía trên + vùng nội dung `<Outlet />` ở giữa.
+ * - Nhiệm vụ đặc biệt: Mở kết nối WebSocket toàn cục (`adminWebSocket`) để bắt sự cố
+ *   hạ tầng/bảo mật theo thời gian thực và hiện banner cảnh báo màu vàng trên đầu trang
+ *   (tự lọc bỏ các cảnh báo y tế/uống thuốc vốn chỉ dành cho Bác sĩ & Người nhà).
+ * ============================================================================
+ */
 // Dual Theme Support: Light Mode (Enterprise Source of Truth) · Dark Mode (Black Metallic + Orange)
 
 import React, { useEffect, useState } from 'react';
@@ -8,10 +18,16 @@ import { Navbar } from './Navbar';
 import { adminWebSocket } from '../../services/websocket';
 import { AlertTriangle, X } from 'lucide-react';
 
+// Biểu thức chính quy lọc loại trừ cảnh báo lâm sàng của người thân/bác sĩ khỏi banner hệ thống Admin
 const NON_ADMIN_ALERT_RE = /MEDICATION|PRESCRIPTION|APPOINTMENT|REMINDER|VITAL|HEART_RATE|SPO2|FALL|SOS/i;
 const NON_ADMIN_MSG_RE = /uống thuốc|đơn thuốc|tái khám|lịch hẹn|nhắc lại|nhịp tim|spo2|té ngã/i;
 const ADMIN_SYSTEM_ALERT_RE = /SYSTEM|ERROR|FAIL|OFFLINE|DISCONNECT|SECURITY|LOCK|ANOMALY|SERVICE|DB_|REDIS|MQTT|CRASH|TIMEOUT/i;
 
+/**
+ * Hàm isAdminSystemAlert: Phân loại sự kiện WebSocket xem có phải lỗi hệ thống dành cho Admin hay không.
+ * - Tham số `event`: payload JSON nhận từ WebSocket.
+ * - Trả về `true` nếu là lỗi hạ tầng/bảo mật/hệ thống; `false` nếu là nhắc thuốc/sinh hiệu/té ngã gia đình.
+ */
 function isAdminSystemAlert(event: any): boolean {
   const payloadData = event?.data || {};
   const alertType = String(payloadData.alert_type || event?.alert_type || event?.type || '');
@@ -27,7 +43,10 @@ function isAdminSystemAlert(event: any): boolean {
   return level === 'CRITICAL' || level === 'ERROR';
 }
 
-// Bố cục chính trang quản trị kết nối WebSocket nhận và hiển thị cảnh báo tức thì.
+/**
+ * Component MainLayout: Khung trang chính của Web Admin Portal.
+ * - Không nhận props; tự render trang con hiện tại qua `<Outlet />` của React Router.
+ */
 export const MainLayout: React.FC = () => {
   const [latestAlert, setLatestAlert] = useState<{
     id?: string;

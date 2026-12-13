@@ -1,4 +1,9 @@
-// Định nghĩa kiểu cấu hình hiệu chuẩn thiết bị, giá trị mặc định và metadata icon hiển thị theo từng loại phần cứng.
+/**
+ * TỔNG QUAN FILE: deviceMeta.ts (apps/web/src/utils)
+ * - Vai trò: Khai báo kiểu cấu hình hiệu chuẩn thiết bị (`DeviceFormConfig`), giá trị ngưỡng mặc định (`DEFAULT_CONFIG`) và metadata hiển thị theo loại phần cứng (`DEVICE_TYPE_META`).
+ * - Ai gọi / Nơi sử dụng: Các màn hình & modal quản lý/cấu hình thiết bị trong `apps/web`.
+ * - Luồng dữ liệu: Cung cấp dữ liệu khởi tạo form ngưỡng sinh hiệu/RTSP và ánh xạ loại thiết bị (`CAMERA`, `SMARTBAND`, `EDGE_HUB`, `SENSOR`) ra nhãn + icon + style badge.
+ */
 import React from 'react';
 import { Video, Activity, Cpu, Zap } from 'lucide-react';
 

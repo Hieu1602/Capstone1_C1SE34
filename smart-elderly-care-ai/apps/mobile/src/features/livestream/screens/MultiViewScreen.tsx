@@ -1,5 +1,22 @@
 /**
- * Liệt kê camera dạng lưới/danh sách, xem luồng được backend hỗ trợ và mở chi tiết.
+ * ============================================================================
+ * TỔNG QUAN FILE: MultiViewScreen.tsx (apps/mobile/src/features/livestream/screens/MultiViewScreen.tsx)
+ * ============================================================================
+ * - Vai trò: Màn hình giám sát nhiều camera cùng lúc (Multi-View), cho phép xem danh sách
+ *   toàn bộ camera IoT trong căn nhà theo chế độ lưới 2 cột (`GRID`) hoặc danh sách dọc (`LIST`).
+ * - Ai gọi / Nơi sử dụng:
+ *   Đăng ký thành route `"MultiView"` trong `AppNavigator.tsx`, được mở từ màn hình Trang chủ,
+ *   màn hình Thiết bị hoặc nút quay lại/chuyển chế độ xem nhiều camera.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   1. Kiểm tra quyền xem camera từ `useAuthStore` (`isOwnerOrAdmin` và `permissions?.can_view_camera`):
+ *      nếu bị chủ hộ tắt quyền thì khóa màn hình và hiển thị thông báo bị khóa.
+ *   2. Gọi `fetchDevicesFromBackend()` trong `useEffect` khi mở màn hình để cập nhật danh sách thiết bị từ `useDeviceStore`.
+ *   3. Lọc các thiết bị có `type === "camera"` thành danh sách `cameraFeeds` (gồm tên, phòng, trạng thái online).
+ *   4. Đối chiếu từng `feed.id` với `useCameraConnection()`: camera nào khớp luồng đang kết nối từ backend
+ *      sẽ gắn trực tiếp `CameraLiveView`, các ô còn lại hiển thị khung chờ (placeholder).
+ *   5. Chạm vào ô camera bất kỳ sẽ điều hướng sang `CameraDetailScreen` để xem toàn màn hình/điều khiển PTZ/đàm thoại.
+ *   6. Thanh dưới cùng cung cấp nút quay nhanh về Trang chủ và nút kích hoạt gọi cấp cứu `SOS 115`.
+ * ============================================================================
  */
 import React, { useState, useEffect } from "react";
 import { View, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
@@ -17,14 +34,24 @@ import {
 } from "../../../i18n/LocalizedComponents";
 import { launchEmergencyCall } from "../../../services/emergency";
 import { handleHeaderBack } from "../../../navigation/navigationHelpers";
-// Cấu trúc dữ liệu cho một kênh truyền phát Camera trong chế độ Multi-View
+/**
+ * Cấu trúc dữ liệu đại diện cho một kênh phát Camera hiển thị trong chế độ Multi-View.
+ */
 interface CameraFeed {
+    /** Mã định danh duy nhất của thiết bị camera (dùng làm key và đối chiếu luồng backend). */
     id: string;
+    /** Tên hiển thị của camera (ví dụ: "Camera Phòng khách"). */
     name: string;
+    /** Vị trí / phòng lắp đặt camera (mặc định "Phòng giám sát" nếu chưa gán phòng). */
     room: string;
+    /** Trạng thái kết nối trực tuyến hiện tại (`true` = Online, `false` = Offline). */
     isOnline: boolean;
 }
+/**
+ * Props đầu vào được React Navigation truyền cho màn hình `MultiViewScreen`.
+ */
 interface Props {
+    /** Đối tượng điều hướng dùng để quay lại hoặc chuyển sang `Main` / `CameraDetail`. */
     navigation: {
         goBack: () => void;
         canGoBack: () => boolean;
@@ -40,6 +67,7 @@ interface Props {
             },
         ) => void;
     };
+    /** Thông tin route chứa tham số `from` để `handleHeaderBack` biết quay về tab phù hợp. */
     route?: {
         params?: {
             from?: string;
@@ -47,15 +75,18 @@ interface Props {
     };
 }
 /**
- * Dựng danh sách thiết bị camera và gắn live vào ID khớp backend.
- * @param props - Điều hướng của màn hình giám sát.
- * @param props.navigation - Mở camera chi tiết, Trang chủ hoặc Thiết bị.
- * @returns Cây giao diện React theo props và theme hiện tại.
- * @remarks Tải trạng thái nguồn mặc định để xem trước; mở Camera Detail để chọn nhiều nguồn.
+ * Màn hình `MultiViewScreen`: Dựng lưới/danh sách các camera giám sát trong nhà và gắn luồng phát trực tiếp khớp ID backend.
+ *
+ * @param props - Điều hướng (`navigation`) và thông tin route (`route`) của màn hình giám sát.
+ * @returns Cây giao diện React gồm Header chọn bố cục, danh sách camera (hoặc màn khóa/trống) và thanh SOS ở đáy.
+ * @remarks Tác động: Gọi API đồng bộ thiết bị khi mount; mở `CameraDetail` khi chọn camera; có thể kích hoạt gọi 115.
  */
 export default function MultiViewScreen({ navigation, route }: Props) {
+    // Lấy trạng thái giao diện Sáng/Tối hiện tại từ store theme
     const { isDarkMode } = useTheme();
+    // Lấy vai trò và bảng phân quyền chi tiết của tài khoản đang đăng nhập
     const { permissions, userRole, role } = useAuthStore();
+    // Quản trị viên hoặc Chủ hộ luôn có toàn quyền xem camera, không bị ảnh hưởng bởi cờ hạn chế thành viên
     const isOwnerOrAdmin =
         userRole === 'admin' ||
         role === 'admin' ||
@@ -63,21 +94,25 @@ export default function MultiViewScreen({ navigation, route }: Props) {
         role === 'owner' ||
         permissions?.is_owner === true ||
         permissions?.role_in_house === 'OWNER';
+    // Chỉ khóa màn hình xem camera khi người dùng là thành viên thường và bị Chủ hộ tắt quyền `can_view_camera`
     const isCameraExplicitlyBlocked = !isOwnerOrAdmin && permissions?.can_view_camera === false;
 
+    // Lấy thông tin căn nhà hiện tại, danh sách thiết bị IoT và hàm tải lại từ backend
     const { house, iotDevices, fetchDevicesFromBackend } = useDeviceStore();
 
     // Gọi tải danh sách thiết bị IoT từ backend một lần ngay khi mở màn hình xem nhiều camera
     useEffect(() => {
         fetchDevicesFromBackend?.();
     }, []);
+    // Kết nối trạng thái luồng camera trực tiếp dùng chung
     const connection = useCameraConnection();
-    // Bố cục danh sách camera: lưới hoặc danh sách dọc.
+    // Bố cục hiển thị danh sách camera: `"GRID"` (lưới 2 cột) hoặc `"LIST"` (danh sách dọc từng thẻ lớn)
     const [layoutMode, setLayoutMode] = useState<"GRID" | "LIST">("GRID");
     // Lọc danh sách các thiết bị thuộc nhóm Camera từ danh sách thiết bị IoT thực tế
     const configuredCameras = (iotDevices || []).filter(
         (d) => d.type.toLowerCase() === "camera",
     );
+    // Chuẩn hóa danh sách camera IoT sang mảng `CameraFeed` để hiển thị trên thẻ lưới/danh sách
     const cameraFeeds: CameraFeed[] = configuredCameras.map((dev) => ({
         id: dev.id,
         name: dev.name,
@@ -85,10 +120,11 @@ export default function MultiViewScreen({ navigation, route }: Props) {
         isOnline: dev.isOnline,
     }));
     /**
-     * Mở Camera Detail với camera được chọn từ danh sách.
-     * @param feed - ID, tên và phòng của camera được chạm.
+     * Mở màn hình `CameraDetail` với thông tin camera được người dùng chạm từ lưới hoặc danh sách.
+     *
+     * @param feed - Thông tin ID, tên và phòng của camera được chọn.
      * @returns Không có giá trị trả về.
-     * @remarks Tác động: Điều hướng sang màn hình CameraDetail.
+     * @remarks Tác động: Điều hướng sang màn hình `CameraDetail` kèm params camera để xem chi tiết.
      */
     const handleOpenDetail = (feed: CameraFeed) => {
         navigation.navigate("CameraDetail", {
@@ -97,7 +133,9 @@ export default function MultiViewScreen({ navigation, route }: Props) {
             room: feed.room,
         });
     };
+    // Cờ kiểm tra đang ở chế độ lưới 2 cột hay danh sách dọc
     const isGrid = layoutMode === "GRID";
+    // Bảng màu thích ứng theo chế độ Tối (Dark Mode) / Sáng (Light Mode)
     const bgMain = isDarkMode ? "#0F172A" : "#F1F5F9";
     const bgCard = isDarkMode ? "#1E293B" : "#FFFFFF";
     const borderCol = isDarkMode ? "#334155" : "#E2E8F0";
@@ -108,7 +146,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
             style={[styles.safeArea, { backgroundColor: bgMain }]}
             edges={["top", "bottom"]}
         >
-            {/* 1. Header */}
+            {/* 1. Thanh tiêu đề (Header): Nút quay lại, tên màn hình + số lượng kênh, và nút chuyển bố cục GRID/LIST */}
             <View
                 style={[
                     styles.headerRow,
@@ -118,6 +156,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                     },
                 ]}
             >
+                {/* Cụm bên trái: Nút Back thông minh và tiêu đề màn hình */}
                 <View style={styles.headerLeftGroup}>
                     <TouchableOpacity
                         style={[
@@ -156,6 +195,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                     </View>
                 </View>
 
+                {/* Cụm bên phải: 2 nút chuyển đổi bố cục Lưới 2 cột (GRID) và Danh sách dọc (LIST) */}
                 <View style={styles.headerRightActions}>
                     <TouchableOpacity
                         style={[
@@ -206,7 +246,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                 </View>
             </View>
 
-            {/* 2. Container */}
+            {/* 2. Vùng cuộn chính hiển thị một trong ba trạng thái: Bị khóa quyền / Chưa có camera / Danh sách ô camera */}
             <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={
@@ -220,6 +260,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                             { backgroundColor: bgCard, borderColor: borderCol },
                         ]}
                     >
+                        {/* Nhánh 1: Tài khoản thành viên bị Chủ hộ tắt quyền giám sát camera */}
                         <View style={[styles.emptyIconCircle, { backgroundColor: isDarkMode ? '#450A0A' : '#FEE2E2' }]}>
                             <Ionicons
                                 name="videocam-off"
@@ -245,6 +286,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                             { backgroundColor: bgCard, borderColor: borderCol },
                         ]}
                     >
+                        {/* Nhánh 2: Nhà hiện chưa có thiết bị camera nào được cấu hình, gợi ý sang tab Thiết bị để thêm */}
                         <View style={styles.emptyIconCircle}>
                             <Ionicons
                                 name="videocam-outline"
@@ -281,7 +323,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                     </View>
                 ) : (
                     cameraFeeds.map((feed) => {
-                        // Backend hiện chỉ cung cấp một camera, đối chiếu ID trước khi phát.
+                        // Backend hiện chỉ cung cấp một luồng kết nối chính; đối chiếu ID trước khi gắn CameraLiveView vào ô.
                         const matchesConnection = [
                             connection.status?.id,
                             connection.status?.device_id,
@@ -299,6 +341,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                                 activeOpacity={0.9}
                                 onPress={() => handleOpenDetail(feed)}
                             >
+                                {/* Khung video tỷ lệ 4:3 (ở GRID) hoặc cao 190px (ở LIST) */}
                                 <View
                                     style={[
                                         styles.videoBox,
@@ -329,7 +372,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                                         </View>
                                     )}
 
-                                    {/* Top Overlay */}
+                                    {/* Lớp phủ góc trên hiển thị chấm trạng thái Online/Offline và tên phòng */}
                                     <View
                                         style={[
                                             styles.feedTopOverlay,
@@ -365,7 +408,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                                     </View>
                                 </View>
 
-                                {/* Footer for List Mode */}
+                                {/* Chân thẻ chứa tên đầy đủ & phòng (chỉ hiện khi đang ở chế độ LIST) */}
                                 {!isGrid && (
                                     <View
                                         style={[
@@ -400,7 +443,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                     })
                 )}
 
-                {/* Info Banner */}
+                {/* Banner hướng dẫn thao tác (chỉ hiện khi nhà có ít nhất 1 camera) */}
                 {cameraFeeds.length > 0 && (
                     <View
                         style={[
@@ -434,7 +477,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                 )}
             </ScrollView>
 
-            {/* 3. Bottom Bar */}
+            {/* 3. Thanh điều hướng đáy (Bottom Bar): Nút quay về Trang chủ và nút kích hoạt khẩn cấp SOS 115 */}
             <View
                 style={[
                     styles.bottomBar,
@@ -444,6 +487,7 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                     },
                 ]}
             >
+                {/* Nút quay nhanh về tab Trang chủ */}
                 <TouchableOpacity
                     style={[
                         styles.backHomeBtn,
@@ -462,9 +506,11 @@ export default function MultiViewScreen({ navigation, route }: Props) {
                     </LocalizedText>
                 </TouchableOpacity>
 
+                {/* Nút SOS 115: Hỏi xác nhận trước khi gọi trình quay số khẩn cấp để tránh bấm nhầm */}
                 <TouchableOpacity
                     style={styles.sosActionBtn}
                     onPress={() => {
+                        // Hiển thị hộp thoại xác nhận trước khi gọi hàm quay số khẩn cấp 115
                         LocalizedAlert.alert(
                             "🚨 KÍCH HOẠT SOS 115",
                             "Thông báo người thân và gọi cấp cứu 115 ngay bây giờ?",
@@ -503,8 +549,10 @@ export default function MultiViewScreen({ navigation, route }: Props) {
         </SafeAreaView>
     );
 }
+// Bảng style cho MultiViewScreen: chia theo nhóm Header, Lưới/Danh sách Camera, Trạng thái trống và Thanh đáy
 const styles = StyleSheet.create({
     safeArea: { flex: 1 },
+    // --- Nhóm style Thanh tiêu đề (Header) ---
     headerRow: {
         flexDirection: "row",
         alignItems: "center",
@@ -542,6 +590,7 @@ const styles = StyleSheet.create({
         borderColor: "#ff7a00",
         ...Shadows.soft,
     },
+    // --- Nhóm style Lưới 2 cột (GRID) và Danh sách dọc (LIST) ---
     gridContainer: {
         flexDirection: "row",
         flexWrap: "wrap",
@@ -611,6 +660,7 @@ const styles = StyleSheet.create({
     listCardFooter: { padding: 12 },
     listCardTitle: { fontSize: 15, fontWeight: "800" },
     listCardSub: { fontSize: 11, marginTop: 2 },
+    // --- Nhóm style Banner gợi ý & Trạng thái trống / bị khóa ---
     noticeBox: {
         width: "100%",
         flexDirection: "row",
@@ -662,6 +712,7 @@ const styles = StyleSheet.create({
         gap: 6,
     },
     addDeviceBtnText: { color: "#FFF", fontSize: 13, fontWeight: "700" },
+    // --- Nhóm style Thanh điều hướng đáy & Nút SOS 115 ---
     bottomBar: {
         flexDirection: "row",
         alignItems: "center",

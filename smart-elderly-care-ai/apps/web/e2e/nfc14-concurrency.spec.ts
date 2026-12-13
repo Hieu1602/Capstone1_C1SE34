@@ -1,3 +1,24 @@
+/**
+ * TỔNG QUAN FILE:
+ * - Vai trò: Bộ kiểm thử Playwright E2E cho module NFC14 (TC-NFC14-01 đến TC-NFC14-07), kiểm chứng khả năng chịu tải
+ *   đồng thời (Concurrency) và Stress Capacity của hệ thống Backend FastAPI kết hợp các container Docker (Redis,
+ *   TimescaleDB, EMQX).
+ * - Ai gọi / Nơi sử dụng: Được thực thi qua Playwright Test Runner (npx playwright test nfc14-concurrency.spec.ts).
+ *   File này khởi chạy suite pytest tại backend/tests/test_nfc14_laptop.py bằng Python venv của backend để mở từ
+ *   100 đến 600 kết nối WebSocket asyncio thật đồng thời và thu thập thông số Docker container, sau đó xác minh từng
+ *   ngưỡng trong Playwright và xuất báo cáo HTML/PNG vào thư mục screenshots/nfc14/.
+ * - Luồng kiểm thử / Kịch bản xác minh:
+ *   1. beforeAll: Chạy pytest backend/tests/test_nfc14_laptop.py với thời gian giữ tải và nghỉ hồi phục, nạp kết quả
+ *      từ nfc14-raw-metrics.json.
+ *   2. TC-NFC14-01: Giữ đồng thời 500 kết nối WebSocket, đảm bảo tỷ lệ lỗi < 0.1% và độ trễ tối đa < 1800 ms.
+ *   3. TC-NFC14-02: Tăng tải từng bước qua 5 mức (100 -> 200 -> 300 -> 400 -> 500), mỗi bước đều phải đạt SLA lỗi và độ trễ.
+ *   4. TC-NFC14-03: Kiểm thử giá trị biên (BVA) ngưỡng lỗi nghiêm ngặt < 0.1%: 0.09% đạt; 0.10% và 0.11% phải trượt.
+ *   5. TC-NFC14-04: Gây tải đột biến (Spike) 500 kết nối trong dưới 10 giây và xác nhận hệ thống không vượt ngưỡng lỗi/độ trễ.
+ *   6. TC-NFC14-05: Kiểm tra các container Docker cục bộ không bị khởi động lại (0 restarts) và không bị OOM killed.
+ *   7. TC-NFC14-06: Đẩy quá tải lên 600 kết nối đồng thời, xác nhận hệ thống vẫn phục vụ >= 500 kết nối và API health vẫn HTTP 200.
+ *   8. TC-NFC14-07: Kiểm tra phục hồi sau khi giảm tải, API /chatbot/health trả HTTP 200 dưới 1000 ms và 10 lượt WS probe lỗi 0%.
+ *   9. afterAll: Dựng bảng HTML tổng hợp 7 test case và chụp ảnh tc-nfc14-summary-table.png.
+ */
 // Bộ kiểm thử Playwright NFC14 điều phối bài stress test 100 đến 600 kết nối WebSocket đồng thời và lập báo cáo
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,15 +34,24 @@ import { test, expect, Page, TestInfo } from '@playwright/test';
  * saves evidence screenshots under `screenshots/nfc14/`, and attaches results to Playwright HTML report.
  */
 
+// Thư mục chứa file test E2E hiện tại (apps/web/e2e)
 const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
+// Thư mục gốc của toàn bộ dự án smart-elderly-care-ai
 const REPO_ROOT = path.resolve(E2E_DIR, '..', '..', '..');
+// Thư mục chứa mã nguồn FastAPI backend và các bộ test chịu tải
 const BACKEND_DIR = path.join(REPO_ROOT, 'backend');
+// Đường dẫn tới trình thông dịch Python nằm trong môi trường ảo (.venv) của backend để có đủ thư viện asyncio/websockets/pytest
 const BACKEND_PYTHON = path.join(BACKEND_DIR, '.venv', 'Scripts', 'python.exe');
+// Thư mục lưu toàn bộ ảnh bằng chứng và báo cáo của module NFC14
 const SHOT_DIR = path.join(E2E_DIR, 'screenshots', 'nfc14');
+// File JSON trung gian lưu chỉ số đo thực tế do Python xuất ra
 const RAW_METRICS_JSON = path.join(SHOT_DIR, 'nfc14-raw-metrics.json');
+// File JSON tổng hợp từng dòng kết quả cho bảng báo cáo
 const RESULTS_JSON = path.join(SHOT_DIR, 'nfc14-results.json');
+// File Markdown tổng hợp kết quả kiểm thử chịu tải NFC14
 const RESULTS_MD = path.join(SHOT_DIR, 'nfc14-results-table.md');
 
+// Kiểu dữ liệu biểu diễn một hàng trong bảng tóm tắt kết quả NFC14
 type SummarySheetRow = {
   tcId: string;
   description: string;
@@ -32,6 +62,7 @@ type SummarySheetRow = {
   comments: string;
 };
 
+// Biến toàn cục giữ dữ liệu thô các chỉ số đo được sau khi pytest chạy xong trong beforeAll
 let rawMetrics: Record<string, any> = {};
 
 // Mã hóa các ký tự đặc biệt HTML thành chuỗi thực thể an toàn.
@@ -90,6 +121,7 @@ async function renderCaseShot(
   filename: string
 ) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
+  // Tạo các dòng bảng HTML hiển thị mọi chỉ số đo được (số kết nối, % lỗi, độ trễ avg/p95/max, Docker stats...)
   const metricRows = Object.entries(metricsObj)
     .map(
       ([k, v]) => `<tr>
@@ -127,6 +159,7 @@ async function renderCaseShot(
     </html>
   `);
 
+  // Chụp toàn bộ trang báo cáo và đính kèm cả ảnh PNG lẫn file JSON chi tiết vào Playwright Report
   const png = await page.screenshot({ path: path.join(SHOT_DIR, filename), fullPage: true });
   await testInfo.attach(filename, { body: png, contentType: 'image/png' });
   await testInfo.attach(`${filename}.json`, {
@@ -135,8 +168,11 @@ async function renderCaseShot(
   });
 }
 
+// Chạy tuần tự (.serial) để pytest thực thi một lần trong beforeAll, sau đó từng test case kiểm tra kết quả và afterAll vẽ bảng tổng hợp
 test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local Backend + Docker)', () => {
+  // Hook beforeAll: chạy bài stress test WebSocket thực tế bằng Python và đọc kết quả thô vào rawMetrics
   test.beforeAll(async () => {
+    // Đặt timeout 240s vì quá trình ramp-up, giữ 500-600 kết nối và nghỉ hồi phục tốn nhiều thời gian
     test.setTimeout(240_000);
     fs.mkdirSync(SHOT_DIR, { recursive: true });
 
@@ -147,6 +183,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
         ['-m', 'pytest', 'tests/test_nfc14_laptop.py', '-v', '--tb=short'],
         {
           cwd: BACKEND_DIR,
+          // Cấu hình biến môi trường: nơi xuất metric, thời gian giữ tải (mặc định 15s) và thời gian nghỉ hồi phục (mặc định 5s)
           env: {
             ...process.env,
             PYTHONPATH: '.',
@@ -155,6 +192,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
             NFC14_RECOVERY_SEC: process.env.NFC14_RECOVERY_SEC || '5',
           },
           encoding: 'utf8',
+          // Tăng maxBuffer lên 10 MB để tránh lỗi tràn bộ đệm stdout khi pytest in log chi tiết của 500-600 kết nối
           maxBuffer: 10 * 1024 * 1024,
           timeout: 220_000,
         }
@@ -163,12 +201,14 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
       throw new Error(`pytest failed:\n${err?.stdout || ''}\n${err?.stderr || err?.message}`);
     }
 
+    // Đọc file JSON chỉ số vừa được pytest ghi xuống để phục vụ 7 bài kiểm chứng bên dưới
     rawMetrics = JSON.parse(fs.readFileSync(RAW_METRICS_JSON, 'utf8'));
   });
 
   // Kiểm thử duy trì 500 kết nối WebSocket đồng thời với tỷ lệ lỗi dưới 0.1% và độ trễ tối đa dưới 1800ms
   test('TC-NFC14-01: 500 concurrent WebSocket connections hold', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC14-01'];
+    // Khẳng định tỷ lệ lỗi kết nối/tin nhắn < 0.1% và độ trễ tối đa < 1800 ms (1.8 giây)
     expect(m).toBeTruthy();
     expect(m.error_rate_pct).toBeLessThan(0.1);
     expect(m.max_ms).toBeLessThan(1800);
@@ -189,6 +229,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
   // Kiểm thử tăng tải từng bước từ 100 đến 500 người dùng qua 5 mức đều đạt ngưỡng lỗi và độ trễ
   test('TC-NFC14-02: Ramp-up from 100 to 500 concurrent users', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC14-02'];
+    // Phải có đủ 5 nấc tải (100, 200, 300, 400, 500) và mức cao nhất trong các nấc vẫn đạt lỗi < 0.1%, trễ < 1800 ms
     expect(m?.steps?.length).toBe(5);
     const maxStepMs = Math.max(...m.steps.map((s: any) => s.max_ms));
     const maxErr = Math.max(...m.steps.map((s: any) => s.error_rate_pct));
@@ -214,6 +255,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
   // Kiểm thử giá trị biên tỷ lệ lỗi nghiêm ngặt dưới 0.1%: 0.09% đạt còn 0.10% và 0.11% đều trượt
   test('TC-NFC14-03: Error rate strict boundary (0.09 / 0.10 / 0.11 %)', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC14-03'];
+    // Kiểm chứng phép so sánh nhỏ hơn nghiêm ngặt (< 0.1%): 0.09% pass, còn đúng biên 0.10% và 0.11% fail
     expect(m['0.09%']).toBe(true);
     expect(m['0.10%']).toBe(false);
     expect(m['0.11%']).toBe(false);
@@ -234,6 +276,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
   // Kiểm thử tải đột biến 500 kết nối trong dưới 10 giây vẫn giữ tỷ lệ lỗi dưới 0.1% và trễ dưới 1800ms
   test('TC-NFC14-04: Sudden spike of 500 connections within 10s', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC14-04'];
+    // Kiểm tra tổng thời gian mở đồng loạt 500 kết nối < 10 giây, tỷ lệ lỗi < 0.1% và độ trễ max < 1800 ms
     expect(m.connect_wall_sec).toBeLessThan(10.0);
     expect(m.error_rate_pct).toBeLessThan(0.1);
     expect(m.max_ms).toBeLessThan(1800);
@@ -255,6 +298,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
   test('TC-NFC14-05: Local Docker containers stay stable (0 restarts, 0 OOM)', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC14-05'];
     expect(m).toBeTruthy();
+    // Xác minh tất cả container (Redis, EMQX, TimescaleDB) có số lần khởi động lại tăng thêm = 0 và cờ oom_killed = false
     const restarts = Object.values(m.restarts_delta || {}).every((v) => v === 0);
     const noOom = Object.values(m.oom_killed || {}).every((v) => v === false);
     expect(restarts).toBe(true);
@@ -279,6 +323,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
   // Kiểm thử quá tải 600 kết nối vẫn phục vụ ít nhất 500 phiên và API health trả HTTP 200
   test('TC-NFC14-06: Behavior above 500 users (600 concurrent connections)', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC14-06'];
+    // Ngay cả khi vượt ngưỡng thiết kế (600 kết nối), backend không được sập (health HTTP 200) và vẫn giữ >= 500 kết nối
     expect(m.post_600_health_http).toBe(200);
     expect(m.connected).toBeGreaterThanOrEqual(500);
 
@@ -298,6 +343,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
   // Kiểm thử phục hồi sau kiểm tải với HTTP health 200 dưới 1000ms và kết nối WebSocket thăm dò không lỗi
   test('TC-NFC14-07: Recovery after the load test', async ({ page }, testInfo) => {
     const m = rawMetrics['TC-NFC14-07'];
+    // Sau thời gian nghỉ (cooldown), endpoint sức khỏe phải phản hồi HTTP 200 < 1 giây và 10 kết nối WS thăm dò không có lỗi
     expect(m.http_health_status).toBe(200);
     expect(m.http_health_ms).toBeLessThan(1000);
     expect(m.ws_probe.error_rate_pct).toBe(0);
@@ -315,6 +361,7 @@ test.describe.serial('SECA NFC14 — System Concurrency & Stress Capacity (Local
     await renderCaseShot(page, testInfo, row, m, 'tc-nfc14-07.png');
   });
 
+  // Hook afterAll: nạp toàn bộ các dòng kết quả từ JSON và chụp ảnh bảng tổng kết cuối cùng của module NFC14
   test.afterAll(async ({ browser }) => {
     if (!fs.existsSync(RESULTS_JSON)) return;
     const list: SummarySheetRow[] = JSON.parse(fs.readFileSync(RESULTS_JSON, 'utf8'));

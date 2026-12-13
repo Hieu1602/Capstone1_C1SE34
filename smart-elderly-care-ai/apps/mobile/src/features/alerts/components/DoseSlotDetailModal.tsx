@@ -1,4 +1,9 @@
-// Modal hiển thị danh sách chi tiết từng loại thuốc trong một cữ uống kèm hướng dẫn sử dụng từ đơn thuốc
+/**
+ * TỔNG QUAN FILE: DoseSlotDetailModal.tsx (features/alerts/components)
+ * - Vai trò: Modal hiển thị danh sách chi tiết từng thuốc cần uống trong một cữ (Sáng/Trưa/Chiều/Tối), đối chiếu hướng dẫn từ đơn thuốc và xác nhận đã uống.
+ * - Nơi sử dụng: Màn hình Cảnh báo & Nhắc nhở (`AlertsListScreen`) khi người dùng chạm vào một thẻ `MedicationAlertCard`.
+ * - Luồng dữ liệu: Nhận slot `DoseSlotGroup` + `doctorPrescriptions` -> tra hướng dẫn dùng thuốc qua `findInstructions` -> gọi `onConfirmTaken(slot)` khi bấm xác nhận.
+ */
 import React from 'react';
 import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,20 +11,27 @@ import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors } from '../../../theme/colors';
 import type { DoseSlotGroup } from '../../doctor/utils/prescriptionUtils';
 
-/**
- * Modal hiển thị chi tiết các thuốc trong một cữ uống và cho phép xác nhận đã uống.
- */
+/** Props đầu vào cho modal xem chi tiết một cữ uống thuốc. */
 interface DoseSlotDetailModalProps {
+  /** Cờ bật/tắt hiển thị modal. */
   visible: boolean;
+  /** Nhóm thuốc theo khung giờ uống cần hiển thị chi tiết (`null` nếu chưa chọn). */
   slot: DoseSlotGroup<any> | null;
+  /** Danh sách đơn thuốc bác sĩ kê dùng tra bổ sung hướng dẫn sử dụng nếu thuốc thiếu ghi chú. */
   doctorPrescriptions?: any[];
+  /** Cờ bật/tắt bảng màu giao diện tối. */
   isDarkMode?: boolean;
+  /** Tập token màu theo theme hiện hành. */
   colors?: any;
+  /** Callback đóng modal. */
   onClose: () => void;
+  /** Callback tùy chọn xác nhận đã uống toàn bộ thuốc trong cữ `slot`. */
   onConfirmTaken?: (slot: DoseSlotGroup<any>) => void;
 }
 
-// Modal xem chi tiết cữ uống thuốc và xác nhận đã uống
+/**
+ * Modal hiển thị chi tiết từng thuốc trong cữ uống kèm liều dùng, hướng dẫn và nút xác nhận đã uống.
+ */
 export const DoseSlotDetailModal: React.FC<DoseSlotDetailModalProps> = ({
   visible,
   slot,
@@ -32,7 +44,7 @@ export const DoseSlotDetailModal: React.FC<DoseSlotDetailModalProps> = ({
   // Trả về null khi chưa chọn cữ uống thuốc để tránh render modal trống hoặc lỗi đọc thuộc tính rỗng
   if (!slot) return null;
 
-  // Tìm hướng dẫn sử dụng từ bản ghi thuốc hoặc đối chiếu đơn thuốc bác sĩ kê
+  /** Tra hướng dẫn sử dụng từ bản ghi thuốc hiện tại, fallback sang đơn thuốc bác sĩ khớp tên thuốc. */
   const findInstructions = (med: any): string | null => {
     if (med?.instructions && String(med.instructions).trim()) {
       return String(med.instructions).trim();

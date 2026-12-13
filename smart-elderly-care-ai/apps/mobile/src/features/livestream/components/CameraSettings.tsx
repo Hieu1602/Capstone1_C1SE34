@@ -1,5 +1,11 @@
 /**
- * Hiển thị trạng thái camera và các thao tác riêng tư, kết nối lại, theo dõi người.
+ * TỔNG QUAN FILE: CameraSettings.tsx
+ * - Vai trò: Hiển thị thông tin tổng quan trạng thái camera (tên, phòng, kết nối) và danh sách các tùy chọn cài đặt thiết bị: bật/tắt theo dõi chuyển động theo người, chế độ riêng tư, kết nối lại, cấu hình nguồn RTSP và gỡ bỏ camera.
+ * - Ai gọi / Nơi sử dụng: Được render trong giao diện cài đặt của màn hình xem camera trực tiếp.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Nhận trạng thái kết nối (`connected`), chế độ riêng tư (`privacy`), theo dõi chuyển động (`motion`) và các callback xử lý qua props.
+ *   + Dùng state cục bộ `motionLoading` để khóa công tắc Switch khi đang chờ API cập nhật tính năng theo dõi chuyển động, tránh gửi nhiều yêu cầu liên tiếp.
+ *   + Nhóm cấu hình nâng cao (nguồn RTSP và gỡ bỏ camera) chỉ được hiển thị khi màn hình cha truyền vào `onConfigureSource` hoặc `onDeleteDevice` (tùy quyền người dùng).
  */
 import React, { useState } from "react";
 import { ActivityIndicator, StyleSheet, Switch, TouchableOpacity, View } from "react-native";
@@ -7,34 +13,49 @@ import { Ionicons } from "@expo/vector-icons";
 import { LocalizedText as Text } from "../../../i18n/LocalizedComponents";
 import { useTheme } from "../../../store/useThemeStore";
 
+/**
+ * Props đầu vào cho component `CameraSettings`.
+ */
 interface Props {
+    /** Tên hiển thị của camera */
     name: string;
+    /** Tên phòng hoặc vị trí lắp đặt (tùy chọn) */
     room?: string;
+    /** Trạng thái kết nối hiện tại của camera */
     connected: boolean;
+    /** Trạng thái chế độ riêng tư (`null` khi chưa xác định) */
     privacy: boolean | null;
+    /** Trạng thái tự động xoay theo dõi người (`null` khi chưa xác định) */
     motion: boolean | null;
+    /** Callback bật/tắt chế độ riêng tư */
     onPrivacy: () => void;
+    /** Callback làm mới / kết nối lại luồng camera */
     onReconnect: () => void;
+    /** Callback bật/tắt theo dõi chuyển động theo người (có thể trả về Promise) */
     onMotion: () => void | Promise<unknown>;
+    /** Callback mở màn hình/modal cấu hình đường dẫn RTSP (tùy chọn, thường cho quản trị) */
     onConfigureSource?: () => void;
+    /** Callback gỡ bỏ camera khỏi căn nhà (tùy chọn, thường cho quản trị) */
     onDeleteDevice?: () => void;
 }
 
 /**
- * Đổi trạng thái tùy chọn sang nhãn hiển thị.
- * @param value - Trạng thái đọc từ camera; null khi chưa xác định.
- * @returns Bật, Tắt hoặc Chưa xác định.
+ * Đổi trạng thái tùy chọn boolean (có thể `null`) sang nhãn chữ tiếng Việt dễ hiểu.
+ * @param value - Trạng thái đọc từ camera; `null` khi chưa xác định.
+ * @returns `"Bật"`, `"Tắt"` hoặc `"Chưa rõ"`.
  */
 const stateLabel = (value: boolean | null) =>
     value === null ? "Chưa rõ" : value ? "Bật" : "Tắt";
 
 /**
- * Dựng nội dung cài đặt từ trạng thái và callback của màn hình.
+ * Dựng giao diện bảng cài đặt camera từ trạng thái và callback truyền từ màn hình cha.
  * @param props - Tên/phòng camera, trạng thái kết nối và callback cài đặt.
  * @returns Cây giao diện React theo props và theme hiện tại.
  */
 export default function CameraSettings(props: Props) {
+    // Lấy bảng màu hiện tại từ theme store
     const { colors } = useTheme();
+    // Cờ loading khóa công tắc Switch khi đang chờ xử lý bật/tắt theo dõi chuyển động
     const [motionLoading, setMotionLoading] = useState(false);
     const textStyle = { color: colors.textPrimary };
     const subStyle = { color: colors.textSecondary };
@@ -54,6 +75,7 @@ export default function CameraSettings(props: Props) {
 
     return (
         <View style={styles.container}>
+            {/* 1. Thẻ thông tin tổng quan camera: tên thiết bị, vị trí phòng và huy hiệu Đã kết nối / Chưa kết nối */}
             <View style={[styles.headerCard, { borderColor: dividerColor }]}>
                 <View style={styles.headerTop}>
                     <View style={styles.headerTitleWrap}>
@@ -89,7 +111,9 @@ export default function CameraSettings(props: Props) {
                 </Text>
             </View>
 
+            {/* 2. Nhóm cài đặt vận hành chính: Theo dõi chuyển động, Chế độ riêng tư, Kết nối lại */}
             <View style={[styles.section, { borderColor: dividerColor }]}>
+                {/* Hàng 1: Công tắc bật/tắt tự động xoay bám theo người */}
                 <View style={[styles.row, { borderBottomColor: dividerColor }]}>
                     <Ionicons name="walk-outline" size={20} color="#0284C7" />
                     <View style={styles.rowBody}>
@@ -116,6 +140,7 @@ export default function CameraSettings(props: Props) {
                     />
                 </View>
 
+                {/* Hàng 2: Nút chuyển đổi chế độ riêng tư (che ống kính / tạm ngưng ghi hình) */}
                 <TouchableOpacity
                     accessibilityRole="button"
                     style={[styles.row, { borderBottomColor: dividerColor }]}
@@ -130,6 +155,7 @@ export default function CameraSettings(props: Props) {
                     </View>
                 </TouchableOpacity>
 
+                {/* Hàng 3: Nút yêu cầu kết nối lại luồng camera */}
                 <TouchableOpacity
                     accessibilityRole="button"
                     style={[styles.row, { borderBottomWidth: 0 }]}
@@ -141,8 +167,10 @@ export default function CameraSettings(props: Props) {
                 </TouchableOpacity>
             </View>
 
+            {/* 3. Nhóm cài đặt nâng cao / quản trị: Cấu hình nguồn RTSP và Gỡ bỏ thiết bị (chỉ hiện khi có callback) */}
             {(props.onConfigureSource || props.onDeleteDevice) && (
                 <View style={[styles.section, { borderColor: dividerColor }]}>
+                    {/* Tùy chọn cấu hình đường dẫn luồng nguồn RTSP */}
                     {props.onConfigureSource && (
                         <TouchableOpacity
                             accessibilityRole="button"
@@ -162,6 +190,7 @@ export default function CameraSettings(props: Props) {
                             <Ionicons name="chevron-forward" size={16} color="#0284C7" />
                         </TouchableOpacity>
                     )}
+                    {/* Tùy chọn xóa/gỡ bỏ camera khỏi hệ thống */}
                     {props.onDeleteDevice && (
                         <TouchableOpacity
                             accessibilityRole="button"
@@ -181,6 +210,7 @@ export default function CameraSettings(props: Props) {
     );
 }
 
+// StyleSheet định nghĩa thẻ thông tin camera, huy hiệu trạng thái Online/Offline và các hàng tùy chọn cài đặt.
 const styles = StyleSheet.create({
     container: { gap: 12, paddingTop: 4 },
     headerCard: {

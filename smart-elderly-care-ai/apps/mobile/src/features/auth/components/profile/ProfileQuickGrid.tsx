@@ -1,6 +1,9 @@
-// ==============================================================================
-// ProfileQuickGrid – Lưới lối tắt chức năng (2 cột) trong tab Menu / Hồ sơ
-// ==============================================================================
+/**
+ * TỔNG QUAN FILE: ProfileQuickGrid.tsx (features/auth/components/profile)
+ * - Vai trò: Lưới 2 cột các thẻ lối tắt tính năng chính (Bệnh án, Nhà của tôi, Thiết bị, Báo cáo sức khỏe, Đơn thuốc, Camera Multi-View, Trợ lý AI...) kèm nút Xem thêm / Ẩn bớt.
+ * - Nơi sử dụng: Màn hình Menu / Hồ sơ người dùng (`ProfileScreen`).
+ * - Luồng dữ liệu: Nhận trạng thái nhà (`houseName`, `membersCount`, `hasHouse`) và `showMore` -> render lưới thẻ điều hướng qua callback `onNavigate`.
+ */
 
 import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';

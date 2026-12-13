@@ -1,6 +1,25 @@
 #!/usr/bin/env python3
 """
-virtual_smartwatch.py - Đồng hồ thông minh ảo SECA (bản 2).
+================================================================================
+TỔNG QUAN FILE: virtual_smartwatch.py (backend/database/scripts/)
+================================================================================
+- Vai trò: Công cụ giả lập đồng hồ thông minh ảo SECA (phiên bản 2), hỗ trợ 2 chế độ:
+    1. Tương tác trực tiếp (Interactive): người dùng bấm phím tắt trên bàn phím
+       để chuyển trạng thái sinh lý theo thời gian thực (bình thường, tập thể dục,
+       tim nhanh, tim chậm, tụt SpO2, sốt, té ngã, tháo vòng, tụt pin, mất BLE...).
+    2. Chạy kịch bản kiểm thử tự động (`--scenario <tên|all>`): phát chuỗi dữ liệu
+       theo timeline định sẵn, gọi lại API `/api/v1/incidents` của Backend để đối
+       chiếu và in kết quả PASS/FAIL.
+- Ai gọi / Nơi sử dụng:
+    - Chạy thủ công từ terminal bởi lập trình viên / QA để test bộ lọc nhiễu, phát
+      hiện loạn nhịp tái diễn, phát hiện té ngã, cảnh báo pin yếu và luồng leo thang
+      khẩn cấp (Escalation) của Backend mà không cần phần cứng thật.
+- Luồng dữ liệu:
+    `generate()` (sinh đầy đủ chỉ số theo chế độ) -> `apply_profile()` (cắt bớt
+    cảm biến theo hồ sơ phần cứng `my_watch`/`full`) -> `build_payload()` ->
+    HTTP POST `{host}/api/v1/vitals` -> Backend phân tích AI/Rules -> (nếu chạy
+    `--scenario`) chờ `settle` giây -> HTTP GET `{host}/api/v1/incidents` ->
+    `evaluate()` / `evaluate_multi()` chấm điểm PASS/FAIL.
 
 Khác bản cũ:
   1. Hồ sơ thiết bị (--profile): "my_watch" = HR + SpO2 + gia tốc kế (đúng đồng hồ thật của nhóm,
@@ -26,6 +45,7 @@ GIẢ ĐỊNH CẦN KIỂM TRA (sửa bằng tham số nếu khác):
   * Backend hiện lọc theo thời gian thực của server (dedup/cooldown dùng datetime.now()).
     --send-ts + --speed chỉ cho kết quả đúng khi backend dùng "time" của mẫu để tính cửa sổ.
   * Khi chạy kịch bản, hãy xóa/ACK incident cũ trước (chống trùng 5-15 phút làm sai kết quả).
+================================================================================
 """
 
 import argparse
@@ -43,7 +63,8 @@ from urllib import error, request
 # 1. SINH DỮ LIỆU THEO CHẾ ĐỘ
 # ----------------------------------------------------------------------------
 
-# mode: (hr_base, hr_wave, spo2_base, spo2_delta_choices, temp_base, bp_sys, bp_dia, activity, motion)
+# Bảng tra các chế độ sinh lý ổn định theo công thức chung.
+# Cấu trúc tuple: (hr_base, hr_wave, spo2_base, spo2_delta_choices, temp_base, bp_sys, bp_dia, activity, motion)
 STEADY = {
     "tachy":            (126, 4, 96, (0, 1),     36.9, 134, 86, "Ngồi nghỉ (Nhịp nhanh lúc nghỉ)", 0.03),
     "tachy_critical":   (146, 4, 94, (-1, 0, 1), 37.3, 162, 98, "Nằm nghỉ (Cơn nhịp nhanh kịch phát)", 0.02),
@@ -55,19 +76,34 @@ STEADY = {
     "brady_hypoxia":    (44,  2, 87, (-1, 0),    36.0, 84,  52, "Nằm (Nhịp chậm + Tụt SpO2 / Trụy tim)", 0.02),
 }
 
+# Danh sách đầy đủ các chế độ hợp lệ cho tham số `--mode`.
 MODES = ["normal", "exercise", *STEADY.keys(), "motion_noise", "fall", "lying",
          "off_wrist", "drain"]
 
 
 def generate(step: int, mode: str, battery: int) -> dict:
-    """Trả về một mẫu 'đầy đủ' (đủ mọi cảm biến). apply_profile() sẽ cắt bớt theo thiết bị."""
+    """
+    Sinh một mẫu sinh hiệu đầy đủ mọi cảm biến tại bước thời gian `step` theo `mode`.
+    Lưu ý: hàm luôn tạo đủ nhiệt độ và huyết áp; sau đó `apply_profile()` sẽ cắt bớt nếu chạy hồ sơ `my_watch`.
+
+    Tham số:
+        step: Số thứ tự mẫu trong phân đoạn hiện tại (dùng tạo sóng sin tự nhiên và độ dốc tăng dần khi tập).
+        mode: Tên chế độ mô phỏng (thuộc `MODES`).
+        battery: Phần trăm pin hiện tại của đồng hồ trước khi phát mẫu này.
+    Trả về:
+        Dict nội bộ chứa các chỉ số (`hr`, `spo2`, `temp`, `bp_sys`, `bp_dia`, `fall`, `battery`, `activity`, `is_worn`, `motion`, `exercising`).
+    """
+    # Dao động hình sin nhẹ theo bước đo để chỉ số trông giống tín hiệu sinh học thực, không bị phẳng lì.
     w = math.sin(step * 0.2)
     ri = random.randint
+    # Khởi tạo khung dữ liệu mẫu mặc định cho một lần đọc cảm biến.
     s = dict(hr=0, spo2=0, temp=None, bp_sys=None, bp_dia=None, fall=False,
              battery=battery, activity="", is_worn=True, motion=0.05, exercising=False)
+    # Hao pin chậm: giảm 1% sau mỗi 15 mẫu gửi đi.
     slow_bat = max(0, battery - (1 if step % 15 == 0 else 0))
 
     if mode == "normal":
+        # Trạng thái nghỉ ngơi/sinh hoạt bình thường: HR ~74, SpO2 98-99%, thân nhiệt ~36.6°C, HA 120/80.
         s.update(hr=int(74 + w * 2 + ri(-1, 1)), spo2=int(98 + random.choice([0, 1])),
                  temp=round(36.6 + w * 0.08 + random.uniform(-0.03, 0.03), 1),
                  bp_sys=int(120 + w * 2), bp_dia=int(80 + w),
@@ -75,6 +111,7 @@ def generate(step: int, mode: str, battery: int) -> dict:
                  battery=slow_bat)
 
     elif mode == "exercise":
+        # Trạng thái vận động thể dục: HR tăng dần theo `step` (trần 122 bpm), gia tốc 0.35-0.65g và cờ `exercising=True`.
         s.update(hr=min(122, int(82 + min(step * 3.5, 36.0) + w * 2 + ri(-1, 1))),
                  spo2=max(95, min(99, int(98 - min(step * 0.25, 2.0) + w * 0.5))),
                  temp=round(min(37.4, 36.6 + min(step * 0.08, 0.7) + w * 0.08), 1),
@@ -83,6 +120,7 @@ def generate(step: int, mode: str, battery: int) -> dict:
                  motion=round(random.uniform(0.35, 0.65), 2), exercising=True, battery=slow_bat)
 
     elif mode in STEADY:
+        # Các chế độ bệnh lý ổn định lấy thông số nền từ bảng `STEADY` cộng thêm nhiễu/sóng sin nhỏ.
         hb, hw, sb, sd, tb, bs, bd, act, mot = STEADY[mode]
         s.update(hr=int(hb + w * hw + ri(-2, 2)), spo2=int(sb + random.choice(sd)),
                  temp=round(tb + w * 0.08, 1), bp_sys=int(bs + w * 3), bp_dia=int(bd + w * 2),
@@ -106,10 +144,12 @@ def generate(step: int, mode: str, battery: int) -> dict:
                  activity="Nằm yên sau ngã", motion=0.01, battery=slow_bat)
 
     elif mode == "off_wrist":
+        # Tháo vòng khỏi tay: cảm biến PPG không đo được nên HR=0, SpO2=0, is_worn=False.
         s.update(hr=0, spo2=0, temp=26.0, bp_sys=None, bp_dia=None, activity="Tháo vòng tay / Cắm sạc",
                  is_worn=False, motion=0.0, battery=100)
 
     elif mode == "drain":
+        # Xả pin nhanh: giảm 3% mỗi bước để test cảnh báo LOW_BATTERY và DEVICE_BATTERY_DEAD.
         s.update(hr=int(74 + w * 2), spo2=98, temp=36.5, bp_sys=120, bp_dia=80,
                  activity="Sinh hoạt bình thường", motion=0.06, battery=max(0, battery - 3))
     else:
@@ -118,8 +158,17 @@ def generate(step: int, mode: str, battery: int) -> dict:
 
 
 def apply_profile(s: dict, profile: str, exercise_flag: str) -> dict:
-    """Cắt bớt cảm biến mà thiết bị không có. Thiếu = None (không phải giá trị mặc định)."""
+    """
+    Cắt bớt các cảm biến mà hồ sơ phần cứng thực tế không có.
+    Thiếu dữ liệu được gán `None` (tuyệt đối không gán giá trị giả như 0 hay 36.5).
+
+    Tham số:
+        s: Dict mẫu đầy đủ từ `generate()`.
+        profile: `'my_watch'` (chỉ HR + SpO2 + gia tốc) hoặc `'full'` (đủ mọi chỉ số).
+        exercise_flag: `'unknown'` (ẩn cờ `is_exercising` -> `None`) hoặc `'known'` (giữ True/False).
+    """
     s = dict(s)
+    # Hồ sơ `my_watch` phản ánh đồng hồ thật không có cảm biến nhiệt độ da và đo huyết áp.
     if profile == "my_watch":
         s["temp"] = None
         s["bp_sys"] = None
@@ -129,8 +178,17 @@ def apply_profile(s: dict, profile: str, exercise_flag: str) -> dict:
     return s
 
 
-# Tạo dictionary payload JSON chứa các chỉ số sinh hiệu và pin đồng hồ.
 def build_payload(device: str, s: dict, sim_dt, send_ts: bool, nulls: bool) -> dict:
+    """
+    Chuyển đổi dict mẫu nội bộ `s` thành JSON payload đúng schema endpoint `POST /api/v1/vitals`.
+
+    Tham số:
+        device: Mã serial / device_id của vòng tay.
+        s: Dict mẫu sau khi qua `apply_profile()`.
+        sim_dt: Thời điểm đo mô phỏng (`datetime` UTC).
+        send_ts: Nếu True sẽ đính kèm trường `"time"` dạng ISO-8601 (cần cho kiểm thử đồng bộ trễ hoặc tua tốc độ).
+        nulls: Nếu False sẽ loại bỏ các key có giá trị `None`; nếu True sẽ giữ tường minh `null` trong JSON.
+    """
     p = {
         "device_id": device,
         "heart_rate": s["hr"],
@@ -158,6 +216,14 @@ def build_payload(device: str, s: dict, sim_dt, send_ts: bool, nulls: bool) -> d
 # ----------------------------------------------------------------------------
 
 def post_json(url: str, payload: dict, token: str = "", timeout: float = 10):
+    """
+    Gửi một HTTP POST JSON tới `url` chỉ bằng thư viện chuẩn `urllib.request` (không cần `requests`).
+
+    Trả về tuple `(ok, status_code, error_detail)`:
+        - `ok`: True nếu HTTP status là 200 hoặc 201.
+        - `status_code`: Mã lỗi HTTP (hoặc 0 nếu lỗi kết nối/mạng).
+        - `error_detail`: Tối đa 200 ký tự thông báo lỗi để in log gọn gàng.
+    """
     headers = {"Content-Type": "application/json"}
     # Gắn header Bearer token xác thực vào yêu cầu HTTP gửi mẫu sinh hiệu khi người dùng cung cấp token.
     if token:
@@ -178,8 +244,11 @@ def post_json(url: str, payload: dict, token: str = "", timeout: float = 10):
         return False, 0, str(e)[:200]
 
 
-# Phân tích chuỗi thời gian ISO thành đối tượng datetime múi giờ UTC.
 def parse_dt(v):
+    """
+    Phân tích chuỗi thời gian chuẩn ISO-8601 (kể cả hậu tố `'Z'`) thành đối tượng `datetime` có múi giờ UTC.
+    Trả về `None` nếu giá trị rỗng hoặc sai định dạng.
+    """
     if not v:
         return None
     # Chuyển chuỗi thời gian ISO sang datetime UTC, trả None nếu chuỗi sai định dạng tránh văng lỗi ValueError.
@@ -190,16 +259,21 @@ def parse_dt(v):
         return None
 
 
-# Gọi API lấy danh sách sự cố và trích xuất các mục trả về.
 def fetch_incidents(url: str, token: str, since: datetime):
+    """
+    Gọi GET tới API incidents để lấy danh sách cảnh báo phát sinh kể từ mốc thời gian `since`.
+    Hỗ trợ linh hoạt cả payload dạng list trần lẫn dạng object bọc trong key `items`/`data`/`incidents`/`results`.
+    """
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     with request.urlopen(request.Request(url, headers=headers), timeout=10) as r:
         body = json.loads(r.read().decode("utf-8"))
+    # Chuẩn hóa cấu trúc phản hồi (list hoặc dict có trường danh sách).
     if isinstance(body, list):
         items = body
     else:
         items = next((body[k] for k in ("items", "data", "incidents", "results")
                       if isinstance(body.get(k), list)), [])
+    # Chỉ giữ lại các incident được tạo từ thời điểm bắt đầu chạy kịch bản (`since`) trở về sau.
     out = []
     for it in items:
         ts = parse_dt(it.get("created_at"))
@@ -212,9 +286,14 @@ def fetch_incidents(url: str, token: str, since: datetime):
 # 3. KỊCH BẢN KIỂM THỬ (timeline: (số giây, chế độ); "silence" = mất kết nối BLE)
 # ----------------------------------------------------------------------------
 
+# Các mã cảnh báo thuộc nhóm nghi ngờ rối loạn nhịp tim / tái diễn.
 SUSPECT = ["ARRHYTHMIA_SUSPECT", "ARRHYTHMIA_RECURRENT"]
+# Tập tất cả mã cảnh báo liên quan đến nhịp tim dùng để kiểm tra không báo giả khi vận động hoặc cách ly thiết bị.
 HR_RULES = ["HIGH_HEART_RATE", "SUDDEN_HR_SPIKE", "LOW_HEART_RATE", "SUDDEN_HR_DROP"] + SUSPECT
 
+# Bảng định nghĩa các kịch bản kiểm thử tự động (`--scenario`).
+# Mỗi kịch bản gồm mô tả (`desc`), chuỗi đoạn thời gian (`timeline`) và tiêu chí chấm PASS/FAIL
+# (`expect_any`, `forbid_any`, `max_total`, `max_of`, `expect_escalated`, `multi`...).
 SCENARIOS = {
     "recurrent_episode": dict(
         desc="Cơn tim nhanh 40s, lặp lại sau ~10 và ~15 phút khi ngồi yên (bài toán gốc). Dài khoảng 42 phút.",
@@ -297,23 +376,33 @@ SCENARIOS = {
 }
 
 
-# Đánh giá danh sách sự cố thu được theo điều kiện kỳ vọng kịch bản.
 def evaluate(spec: dict, incidents: list) -> list:
+    """
+    Đối chiếu danh sách `incidents` thực tế trả về từ Backend với các điều kiện kỳ vọng trong `spec`.
+
+    Trả về:
+        List các cặp `(passed: bool, explanation: str)` cho từng điều kiện kiểm tra.
+    """
     types = [str(i.get("alert_type", "")) for i in incidents]
     res = []
+    # Điều kiện 1: Phải xuất hiện ít nhất 1 loại cảnh báo nằm trong `expect_any`.
     if "expect_any" in spec:
         ok = any(t in types for t in spec["expect_any"])
         res.append((ok, f"phải có một trong {spec['expect_any']}"))
+    # Điều kiện 2: Không được xuất hiện bất kỳ cảnh báo nào nằm trong danh sách cấm `forbid_any`.
     if "forbid_any" in spec:
         bad = [t for t in types if t in spec["forbid_any"]]
         res.append((not bad, f"không được có {spec['forbid_any']}" + (f" (thấy: {sorted(set(bad))})" if bad else "")))
+    # Điều kiện 3: Tổng số cảnh báo tạo ra không vượt quá `max_total` (ví dụ `0` cho ca nhiễu).
     if "max_total" in spec:
         res.append((len(types) <= spec["max_total"],
                     f"tổng cảnh báo <= {spec['max_total']} (thấy {len(types)}: {sorted(set(types))})"))
+    # Điều kiện 4: Giới hạn số lần tối đa của một loại cảnh báo cụ thể (ví dụ `FALL_DETECTED <= 1`).
     if "max_of" in spec:
         t, n = spec["max_of"]
         c = types.count(t)
         res.append((c <= n, f"{t} <= {n} lần (thấy {c})"))
+    # Điều kiện 5: Kiểm tra trạng thái leo thang khẩn cấp (Escalation) trong `notes` hoặc `escalation_status`.
     if "expect_escalated" in spec:
         req = spec["expect_escalated"]
         ESCALATED_STATUSES = {
@@ -339,8 +428,8 @@ def evaluate(spec: dict, incidents: list) -> list:
 class KeyReader:
     """Đọc 1 phím không chặn, chạy trên Windows và Linux/macOS. Không có TTY -> không có phím."""
 
-    # Khởi tạo chế độ đọc phím không chặn trên Windows hoặc POSIX.
     def __enter__(self):
+        """Khởi tạo cơ chế đọc phím không chặn theo hệ điều hành (`msvcrt` trên Windows, `cbreak` trên POSIX)."""
         self.mode = None
         if os.name == "nt":
             import msvcrt
@@ -352,13 +441,14 @@ class KeyReader:
             import tty
             self.select, self.termios = select, termios
             self.fd = sys.stdin.fileno()
+            # Lưu lại cấu hình terminal gốc để khôi phục trong `__exit__`, sau đó bật chế độ `cbreak` (đọc từng phím không cần Enter).
             self.old = termios.tcgetattr(self.fd)
             tty.setcbreak(self.fd)
             self.mode = "posix"
         return self
 
-    # Đọc một ký tự phím vừa nhấn từ bàn phím nếu có sẵn.
     def get(self):
+        """Trả về 1 ký tự phím vừa bấm nếu có trong bộ đệm, hoặc `None` nếu người dùng chưa bấm gì."""
         if self.mode == "nt":
             if self.ms.kbhit():
                 return self.ms.getch().decode("utf-8", errors="ignore")
@@ -367,16 +457,20 @@ class KeyReader:
                 return sys.stdin.read(1)
         return None
 
-    # Khôi phục cấu hình terminal ban đầu trên POSIX khi thoát ngữ cảnh.
     def __exit__(self, *exc):
+        """Khôi phục cấu hình terminal ban đầu trên POSIX khi thoát khối `with`."""
         if self.mode == "posix":
             self.termios.tcsetattr(self.fd, self.termios.TCSADRAIN, self.old)
 
 
-# Lớp mô phỏng đồng hồ thông minh theo dõi pin và gửi sinh hiệu.
 class Watch:
-    # Khởi tạo đồng hồ ảo với pin, cờ vận động, thời gian và bộ đếm.
+    """
+    Đại diện cho một chiếc đồng hồ thông minh ảo: giữ trạng thái pin, đồng hồ mô phỏng `sim_now`,
+    đếm số mẫu thành công/lỗi và thực hiện phát từng mẫu hoặc đoạn mất kết nối BLE.
+    """
+
     def __init__(self, args, battery: int, exercise_flag: str, tag: str = ""):
+        """Khởi tạo đồng hồ ảo với tham số CLI, mức pin đầu, cờ vận động và nhãn phân biệt (ví dụ `'A'`/`'B'`)."""
         self.a = args
         self.tag = f"[{tag}] " if tag else ""
         self.battery = battery
@@ -385,8 +479,11 @@ class Watch:
         self.sent = 0
         self.failed = 0
 
-    # Sinh mẫu dữ liệu sinh hiệu theo chế độ và gửi lên API.
     def emit(self, mode: str, step: int):
+        """
+        Sinh 1 mẫu sinh hiệu theo `mode` và `step`, áp dụng profile phần cứng, gửi lên Backend
+        (hoặc chỉ in nếu bật `--dry-run`), tăng đồng hồ `sim_now` và in dòng log tóm tắt ra màn hình.
+        """
         s = apply_profile(generate(step, mode, self.battery), self.a.profile, self.exercise_flag)
         self.battery = s["battery"]
         payload = build_payload(self.a.device, s, self.sim_now, self.a.send_ts, self.a.nulls)
@@ -399,8 +496,10 @@ class Watch:
             ok, status, detail = post_json(f"{self.a.host.rstrip('/')}/api/v1/vitals", payload, self.a.token)
         self.sent += 1
         self.failed += 0 if ok else 1
+        # Tiến đồng hồ mô phỏng lên đúng `interval` giây cho mẫu tiếp theo.
         self.sim_now += timedelta(seconds=self.a.interval)
 
+        # Định dạng gọn các chỉ số tùy chọn (nhiệt độ, huyết áp) thành `--` nếu hồ sơ phần cứng không có.
         f = lambda v, fmt: "--" if v is None else fmt.format(v)
         bat = "HẾT PIN" if s["battery"] <= 0 else (f"PIN YẾU {s['battery']}%" if s["battery"] <= 20 else f"pin {s['battery']}%")
         ex = {True: "ex=Y", False: "ex=N", None: "ex=?"}[s["exercising"]]
@@ -411,18 +510,24 @@ class Watch:
               f"acc {s['motion']:.2f}g | {ex} | {bat} | {s['activity']}"
               f"{' | NGÃ' if s['fall'] else ''}{'' if s['is_worn'] else ' | THÁO'}{err}")
 
-    # Mô phỏng trạng thái mất kết nối BLE bằng cách tua giờ và ngủ.
     def silence(self, seconds: float):
+        """Mô phỏng mất kết nối Bluetooth (BLE) trong `seconds` giây: không gửi mẫu, chỉ tua đồng hồ và ngủ theo `--speed`."""
         print(f"[{time.strftime('%H:%M:%S')}] --- MẤT KẾT NỐI BLE {seconds:.0f}s (không gửi mẫu) ---")
         self.sim_now += timedelta(seconds=seconds)
         time.sleep(seconds / self.a.speed)
 
-    # Chạy một phân đoạn mô phỏng theo thời lượng, chế độ và tùy chọn.
     def segment(self, seconds: float, mode: str, opts: dict = None):
+        """
+        Phát một phân đoạn kịch bản kéo dài `seconds` giây ở chế độ `mode`.
+        Hỗ trợ tùy chọn `opts`:
+            - `age_min`: lùi thời điểm đo về quá khứ `age_min` phút (giả lập đồng bộ lô dữ liệu cũ `stale_batch`).
+            - `burst`: đẩy nhanh hàng loạt cách nhau 20ms thay vì chờ theo chu kỳ `interval`.
+        """
         opts = opts or {}
         if mode == "silence":
             self.silence(seconds)
             return
+        # Tính số lượng mẫu cần phát dựa trên thời lượng đoạn chia cho chu kỳ gửi `interval`.
         n = max(1, round(seconds / self.a.interval))
         saved = self.sim_now
         if opts.get("age_min"):                      # mẫu cũ: giờ đo lùi về quá khứ
@@ -430,6 +535,7 @@ class Watch:
         for step in range(1, n + 1):
             self.emit(mode, step)
             time.sleep(0.02 if opts.get("burst") else self.a.interval / self.a.speed)
+        # Khôi phục mốc thời gian mô phỏng hiện tại sau khi phát xong lô dữ liệu quá khứ.
         if opts.get("age_min"):
             self.sim_now = saved
 
@@ -439,11 +545,12 @@ class Watch:
 # ----------------------------------------------------------------------------
 
 def _timeline_total(tl):
+    """Tính tổng thời gian mô phỏng (tính bằng giây) của một timeline, bỏ qua các đoạn `burst` đồng bộ quá khứ."""
     return sum(seg[0] for seg in tl if not (len(seg) > 2 and seg[2].get("burst")))
 
 
-# Phát tuần tự từng phân đoạn trong timeline kịch bản trên đồng hồ ảo.
 def _play(watch, timeline):
+    """Phát lần lượt từng phân đoạn `(seconds, mode[, opts])` trong `timeline` trên đối tượng `watch`."""
     for seg in timeline:
         sec, mode = seg[0], seg[1]
         opts = seg[2] if len(seg) > 2 else {}
@@ -452,7 +559,7 @@ def _play(watch, timeline):
 
 
 def fetch_devices(url: str, token: str) -> dict:
-    """serial (device_id) -> UUID (id)."""
+    """Ánh xạ `serial (device_id) -> UUID (id)` bằng cách truy vấn API danh sách thiết bị của Backend."""
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     with request.urlopen(request.Request(url, headers=headers), timeout=10) as r:
         body = json.loads(r.read().decode("utf-8"))
@@ -464,8 +571,11 @@ def fetch_devices(url: str, token: str) -> dict:
     return {str(d["device_id"]): str(d["id"]) for d in items if d.get("device_id") and d.get("id")}
 
 
-# Kiểm tra kết quả sự cố độc lập giữa hai thiết bị A và B.
 def evaluate_multi(spec, incidents, dev_a, dev_b, ua, ub):
+    """
+    Đánh giá kịch bản cô lập 2 thiết bị (`two_devices_isolated`):
+    kiểm tra A và B có UUID tách biệt trong hệ thống, A có cảnh báo kỳ vọng còn B hoàn toàn không bị ảnh hưởng.
+    """
     res = [
         (ua is not None, f"thiết bị A '{dev_a}' có bản ghi riêng trong hệ thống"),
         (ub is not None, f"thiết bị B '{dev_b}' có bản ghi riêng trong hệ thống"),
@@ -480,8 +590,11 @@ def evaluate_multi(spec, incidents, dev_a, dev_b, ua, ub):
     return res
 
 
-# Thiết lập cờ thời gian mẫu và chạy kịch bản kiểm thử đã chọn.
 def run_scenario(args, name: str) -> bool:
+    """
+    Bọc quanh `_run_scenario`: nếu kịch bản yêu cầu `needs_ts` (ví dụ `stale_batch`) sẽ tạm bật `--send-ts`,
+    sau khi chạy xong luôn khôi phục cờ `args.send_ts` ban đầu trong khối `finally`.
+    """
     spec = SCENARIOS[name]
     restore_ts = args.send_ts
     if spec.get("needs_ts") and not args.send_ts:
@@ -494,17 +607,22 @@ def run_scenario(args, name: str) -> bool:
         args.send_ts = restore_ts
 
 
-# Thực thi kịch bản mô phỏng đơn hoặc đa thiết bị rồi đánh giá.
 def _run_scenario(args, name: str, spec: dict) -> bool:
+    """
+    Thực thi chi tiết một kịch bản kiểm thử (đơn hoặc đa thiết bị song song bằng `threading.Thread`),
+    chờ Backend xử lý hết hàng đợi (`settle_sec`), truy vấn `/api/v1/incidents` và chấm PASS/FAIL.
+    """
     multi = bool(spec.get("multi"))
     total = _timeline_total(spec["timeline"])
     print("=" * 78)
     print(f"KỊCH BẢN: {name}\n  {spec['desc']}\n  Thời lượng mô phỏng ~{total / 60:.1f} phút, tốc độ x{args.speed:g}")
     print("=" * 78)
     flag = spec.get("exercise_flag", args.exercise_flag)
+    # Lùi mốc `start` 2 giây để tránh lệch đồng hồ nhỏ giữa máy chạy script và server Backend khi lọc `created_at`.
     start = datetime.now(timezone.utc) - timedelta(seconds=2)
 
     if multi:
+        # Kịch bản đa thiết bị: tạo bản sao args cho đồng hồ B và chạy 2 luồng phát đồng thời.
         args_b = argparse.Namespace(**vars(args))
         args_b.device = args.device_b
         watches = [Watch(args, 85, flag, "A"), Watch(args_b, 85, flag, "B")]
@@ -520,6 +638,7 @@ def _run_scenario(args, name: str, spec: dict) -> bool:
 
     sent = sum(w.sent for w in watches)
     failed = sum(w.failed for w in watches)
+    # Ưu tiên `settle_override` nếu kịch bản cần chờ bộ đếm leo thang (vd: 65s cho timeout 45s của escalation).
     settle_sec = spec.get("settle_override", args.settle)
     print(f"\nĐã gửi {sent} mẫu ({failed} lỗi). Chờ backend xử lý {settle_sec:g}s...")
     time.sleep(settle_sec if not args.dry_run else 0)
@@ -559,6 +678,7 @@ def _run_scenario(args, name: str, spec: dict) -> bool:
     return verdict
 
 
+# Ánh xạ phím tắt bàn phím (chữ thường) sang tên chế độ mô phỏng trong chế độ tương tác.
 KEY_MODE_MAP = {
     "1": "normal", "2": "exercise", "3": "off_wrist", "4": "tachy", "5": "tachy_critical",
     "6": "brady", "7": "hypoxia", "8": "exertion_hypoxia", "9": "fever", "0": "critical_triad",
@@ -566,8 +686,8 @@ KEY_MODE_MAP = {
 }
 
 
-# In menu phím tắt điều khiển các chế độ mô phỏng đồng hồ ảo.
 def print_menu(args):
+    """In bảng hướng dẫn các phím tắt điều khiển chế độ đồng hồ ảo ra terminal."""
     print("-" * 78)
     print(f"Hồ sơ: {args.profile} | cờ vận động: {args.exercise_flag} | gửi ts: {args.send_ts}")
     print("[1] Bình thường  [2] Thể dục  [3] Tháo vòng  [4] Tim cao lúc nghỉ  [5] Tim vọt")
@@ -577,8 +697,12 @@ def print_menu(args):
     print("-" * 78)
 
 
-# Chạy vòng lặp tương tác đổi chế độ đồng hồ qua phím tắt.
 def run_interactive(args):
+    """
+    Chạy vòng lặp phát dữ liệu tương tác vô hạn (hoặc đủ `--count` mẫu):
+    mỗi chu kỳ `interval / speed` sẽ phát 1 mẫu (trừ khi bật cờ mất BLE `gap`),
+    đồng thời quét phím bấm mỗi 50ms để đổi chế độ hoặc kích hoạt té ngã tức thì.
+    """
     battery = args.battery if args.battery is not None else (21 if args.mode == "drain" else 85)
     watch = Watch(args, battery, args.exercise_flag)
     mode, step, gap = args.mode, 0, False
@@ -594,14 +718,17 @@ def run_interactive(args):
             while True:
                 step += 1
                 if gap:
+                    # Đang ở trạng thái giả lập mất Bluetooth: không gọi `watch.emit`, chỉ tua đồng hồ.
                     print(f"[{time.strftime('%H:%M:%S')}] --- đang MẤT KẾT NỐI BLE (bấm G để nối lại) ---")
                     watch.sim_now += timedelta(seconds=args.interval)
                 else:
                     watch.emit(mode, step)
+                    # Mặc định cú ngã chỉ phát đúng 1 mẫu `fall_detected=True` rồi tự chuyển sang nằm yên sau ngã.
                     if mode == "fall" and not args.fall_repeat:
                         mode, step = "lying", 0          # ngã chỉ là một sự kiện
                 if args.count and step >= args.count:
                     break
+                # Vòng chờ chia nhỏ 50ms/lần để phản hồi phím bấm ngay lập tức mà không chờ hết chu kỳ `interval`.
                 end = time.time() + args.interval / args.speed
                 while time.time() < end:
                     ch = keys.get()
@@ -616,6 +743,7 @@ def run_interactive(args):
                             print(f"\n>>> {'MẤT' if gap else 'NỐI LẠI'} kết nối BLE\n")
                         elif k in KEY_MODE_MAP and KEY_MODE_MAP[k] != mode:
                             mode, step = KEY_MODE_MAP[k], 0
+                            # Nếu chuyển sang chế độ xả pin thì đặt pin về 21% để thấy ngưỡng cảnh báo ngay; nếu cạn pin thì nạp lại 85%.
                             if mode == "drain":
                                 watch.battery = 21
                             elif watch.battery <= 0:
@@ -629,8 +757,12 @@ def run_interactive(args):
             print("\nĐã dừng đồng hồ ảo.")
 
 
-# Phân tích tham số dòng lệnh và khởi chạy công cụ đồng hồ ảo.
 def main():
+    """
+    Điểm vào CLI của công cụ Đồng hồ thông minh ảo:
+    phân tích tham số dòng lệnh, kiểm tra tính hợp lệ (`--speed` đi kèm `--send-ts` hoặc `--dry-run`),
+    và điều phối sang `--list`, `--scenario` hoặc chế độ tương tác `run_interactive()`.
+    """
     ap = argparse.ArgumentParser(description="SECA Virtual Smartwatch v2")
     ap.add_argument("--host", default="http://127.0.0.1:8000")
     ap.add_argument("--device", default="BLE_BAND_001")
@@ -659,16 +791,20 @@ def main():
     ap.add_argument("--pause", type=float, default=0.0, help="Nghỉ giữa các kịch bản khi chạy 'all'")
     args = ap.parse_args()
 
+    # Cố định seed ngẫu nhiên nếu cần tái lập chính xác cùng một chuỗi dữ liệu kiểm thử.
     if args.seed is not None:
         random.seed(args.seed)
+    # Ràng buộc an toàn: tua tốc độ mà không gửi timestamp mẫu sẽ làm lệch cửa sổ thời gian thực trên server.
     if args.speed != 1.0 and not (args.send_ts or args.dry_run):
         ap.error("--speed khác 1 cần --send-ts (backend dùng giờ mẫu) hoặc --dry-run")
 
+    # Nhánh 1: Chỉ liệt kê danh sách các kịch bản có sẵn và thoát.
     if args.list:
         for n, sp in SCENARIOS.items():
             print(f"{n:22s} {sp['desc']}")
         return
 
+    # Nhánh 2: Chạy một kịch bản cụ thể hoặc toàn bộ kịch bản (`all`), trả mã thoát 0 nếu tất cả PASS.
     if args.scenario:
         names = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
         for n in names:
@@ -687,6 +823,7 @@ def main():
             print(f"  {'PASS' if ok else 'FAIL'}  {n}")
         sys.exit(0 if all(results.values()) else 1)
 
+    # Nhánh 3 (mặc định): Chạy chế độ tương tác qua bàn phím.
     run_interactive(args)
 
 

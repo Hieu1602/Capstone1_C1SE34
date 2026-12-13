@@ -1,9 +1,16 @@
-// Tab hiển thị bảng ma trận phân quyền kiểm soát truy cập theo vai trò (RBAC)
+/**
+ * TỔNG QUAN FILE: RbacMatrixTab.tsx (web/components/security)
+ * - Vai trò: Hiển thị bảng ma trận phân quyền kiểm soát truy cập theo vai trò (RBAC) giữa Admin, Bác sĩ, Người chăm sóc và Chủ nhà.
+ * - Nơi sử dụng: Tab Ma trận phân quyền trong trang An ninh & Bảo mật Web Admin.
+ * - Luồng dữ liệu: Đọc cấu hình tĩnh `RBAC_ROWS` và `ROLE_COLORS` từ `securityConfig.ts` -> render bảng đối chiếu quyền hạn chỉ đọc.
+ */
 import React from 'react';
 import { Check } from 'lucide-react';
 import { RBAC_ROWS, ROLE_COLORS } from '../../utils/securityConfig';
 
-/** Hiển thị bảng đối chiếu quyền hạn giữa Admin, Bác sĩ, Người chăm sóc và Chủ nhà */
+/**
+ * Hiển thị bảng ma trận đối chiếu quyền hạn (xem, sửa, điều khiển IoT, quản trị) giữa các vai trò trong hệ thống.
+ */
 export const RbacMatrixTab: React.FC = () => {
   return (
     <div className="glass-card overflow-hidden">

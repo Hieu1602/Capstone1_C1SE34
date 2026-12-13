@@ -1,5 +1,9 @@
-// src/pages/LoginPage.tsx
-// Trang đăng nhập dành riêng cho Bác Sĩ Gia Đình (Doctor Portal) - Bố cục Split-Screen 50/50
+/**
+ * TỔNG QUAN FILE: LoginPage.tsx (apps/doctor-web/src/pages)
+ * - Vai trò: Trang đăng nhập dành cho Bác sĩ gia đình kèm component khung bố cục Split-Screen 50/50 `DoctorAuthSplitShell`.
+ * - Ai gọi / Nơi sử dụng: Router công khai (`/login`) và chia sẻ layout với `ForgotPasswordPage` trong `doctor-web`.
+ * - Luồng dữ liệu: Gọi `authApi.login`, kiểm tra vai trò `'doctor'` và lưu phiên vào `useDoctorAuthStore` trước khi chuyển vào Dashboard.
+ */
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -17,7 +21,7 @@ import {
   BellRing,
 } from 'lucide-react';
 
-// Khung bố cục Split-Screen 50/50 dùng chung cho Đăng nhập & Khôi phục mật khẩu Bác sĩ
+/** Khung bố cục chia đôi 50/50 dùng chung cho màn hình Đăng nhập và Quên mật khẩu Bác sĩ. */
 export const DoctorAuthSplitShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex min-h-screen w-full flex-col lg:h-screen lg:flex-row lg:overflow-hidden bg-[#F0F6FF] font-sans text-[#0F172A]">
     {/* CỘT TRÁI (50%): Khu vực Form */}
@@ -116,13 +120,13 @@ export const DoctorAuthSplitShell: React.FC<{ children: React.ReactNode }> = ({ 
   </div>
 );
 
-// Trang đăng nhập cổng bác sĩ bằng số điện thoại và mật khẩu.
+/** Trang đăng nhập cổng Bác sĩ gia đình bằng số điện thoại và mật khẩu. */
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useDoctorAuthStore();
 
-  const [phone, setPhone] = useState('0905111222');
-  const [password, setPassword] = useState('12345678');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -205,7 +209,7 @@ export const LoginPage: React.FC = () => {
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="0905111222"
+              placeholder="Tài Khoản"
               className="h-12 w-full rounded-xl border border-[#DBEAFE] bg-white pl-10 pr-4 text-sm font-medium text-[#0F172A] placeholder:text-slate-400 shadow-xs transition-all focus:border-[#2563EB] focus:outline-none focus:ring-3 focus:ring-blue-500/20"
             />
           </div>

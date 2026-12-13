@@ -1,5 +1,9 @@
-// src/App.tsx
-// Cấu hình Routing & Bảo vệ phân quyền cho Doctor Web Portal
+/**
+ * TỔNG QUAN FILE: App.tsx (apps/doctor-web/src)
+ * - Vai trò: Thành phần gốc cấu hình định tuyến (`BrowserRouter`) và bảo vệ route cho cổng Bác sĩ gia đình (`DoctorProtectedRoute`).
+ * - Ai gọi / Nơi sử dụng: Được mount từ `apps/doctor-web/src/main.tsx`.
+ * - Luồng dữ liệu: Kiểm tra trạng thái đăng nhập & vai trò `'doctor'` từ `useDoctorAuthStore` trước khi cho phép truy cập `DoctorLayout` và 5 trang nghiệp vụ.
+ */
 
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
@@ -13,7 +17,7 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useDoctorAuthStore } from './store/useDoctorAuthStore';
 
-// Protected Route Component: Chỉ cho phép tài khoản vai trò Bác Sĩ truy cập
+/** Guard chặn truy cập trái phép: chỉ cho phép tài khoản đã đăng nhập với vai trò `'doctor'` đi tiếp, ngược lại chuyển về `/login`. */
 const DoctorProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, user } = useDoctorAuthStore();
 
@@ -24,7 +28,7 @@ const DoctorProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ childre
   return <>{children}</>;
 };
 
-// Thành phần định tuyến chính cho cổng bác sĩ gồm route công khai và được bảo vệ.
+/** Thành phần định tuyến chính của Cổng Bác sĩ gồm các route công khai (`/login`, `/forgot-password`) và khu vực nghiệp vụ được bảo vệ. */
 export const App: React.FC = () => {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>

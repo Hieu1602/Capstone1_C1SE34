@@ -1,9 +1,14 @@
-// src/components/clinical/prescriptionHelpers.ts
-// Constants, types, and pure helpers for PrescriptionModal & PrescriptionForm
+/**
+ * TỔNG QUAN FILE: prescriptionHelpers.ts (apps/doctor-web/src/components/clinical/prescriptions)
+ * - Vai trò: Tập hợp hằng số cấu hình, kiểu dữ liệu nháp (`MedicationDraft`, `PrescriptionGroup`) và hàm thuần túy xử lý đơn thuốc cho Bác sĩ gia đình.
+ * - Ai gọi / Nơi sử dụng: `PrescriptionModal`, `PrescriptionForm` và giao diện kê/hiển thị đơn thuốc trên `doctor-web`.
+ * - Luồng dữ liệu: Chuẩn hóa giờ uống (`parseCustomTime`), gom đơn theo chẩn đoán/ngày (`groupPrescriptionsByOrder`) và dựng lịch liều theo ngày (`buildDailyDoseSchedule`).
+ */
 
 import { Sun, CloudSun, Sunset, Moon } from 'lucide-react';
 import { parseYMD, formatYMD } from '../../../utils/dateFilter';
 
+/** Dữ liệu một thuốc đang nhập trong biểu mẫu kê đơn hoặc chỉnh sửa đơn. */
 export interface MedicationDraft {
   id: string;
   medication_name: string;
@@ -65,7 +70,11 @@ export const FREQUENCY_OPTIONS = [
 export const INPUT_CLS =
   'w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-hidden bg-white dark:border-slate-700/60 dark:bg-[#0F172A] dark:text-slate-100 dark:placeholder-slate-500';
 
-// Hàm khởi tạo một bản nháp thuốc mới với liều lượng, tần suất và giờ uống mặc định.
+/**
+ * Khởi tạo một bản nháp mục thuốc mới với liều lượng, tần suất và khung giờ uống mặc định.
+ *
+ * @returns Đối tượng `MedicationDraft` với ID ngẫu nhiên tạm thời.
+ */
 export const createEmptyMed = (): MedicationDraft => ({
   id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   medication_name: '',
@@ -76,7 +85,12 @@ export const createEmptyMed = (): MedicationDraft => ({
   instructions: 'Uống sau ăn 15 phút',
 });
 
-// Hàm cộng thêm số ngày vào chuỗi ngày YYYY-MM-DD và trả về định dạng tương ứng.
+/**
+ * Cộng thêm `days` ngày vào chuỗi ngày `YYYY-MM-DD` và trả về chuỗi ngày mới (fallback về ngày hiện tại nếu lỗi).
+ *
+ * @param baseDateStr - Chuỗi ngày gốc dạng `YYYY-MM-DD`.
+ * @param days - Số ngày cần cộng thêm.
+ */
 export const addDays = (baseDateStr: string, days: number): string => {
   // Cộng thêm số ngày từ chuỗi ngày gốc và dự phòng tính từ ngày hiện tại nếu parse chuỗi ngày bị lỗi.
   try {
@@ -90,7 +104,11 @@ export const addDays = (baseDateStr: string, days: number): string => {
   }
 };
 
-// Hàm kiểm tra và chuẩn hóa chuỗi giờ uống thuốc theo định dạng HH:mm hợp lệ.
+/**
+ * Kiểm tra tính hợp lệ của giờ uống thuốc người dùng nhập và chuẩn hóa về dạng `HH:mm`.
+ *
+ * @param raw - Chuỗi giờ thô do bác sĩ nhập (VD: `"9:30"` -> `"09:30"`).
+ */
 export const parseCustomTime = (
   raw: string
 ): { formatted: string; error?: undefined } | { formatted?: undefined; error: string } => {
@@ -105,6 +123,7 @@ export const parseCustomTime = (
   return { formatted: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` };
 };
 
+/** Nhóm các mục thuốc cùng một đợt kê đơn để hiển thị theo từng toa. */
 export interface PrescriptionGroup<T> {
   key: string;
   title: string;
@@ -117,7 +136,7 @@ export interface PrescriptionGroup<T> {
   items: T[];
 }
 
-// Chuyển đổi chuỗi ngày thành định dạng DD/MM/YYYY hoặc rỗng khi không hợp lệ.
+/** Chuyển đổi chuỗi ISO/ngày thành định dạng `DD/MM/YYYY` (trả về rỗng nếu không hợp lệ). */
 export function formatShortDate(dateStr?: string | null): string {
   if (!dateStr) return '';
   const d = new Date(dateStr);
@@ -125,7 +144,7 @@ export function formatShortDate(dateStr?: string | null): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
-// Định dạng khoảng thời gian hiệu lực đơn thuốc từ ngày bắt đầu đến kết thúc.
+/** Định dạng khoảng thời gian hiệu lực đơn thuốc (`DD/MM/YYYY → DD/MM/YYYY` hoặc `Bắt đầu: ...`). */
 export function formatRxDateRange(
   startDate?: string | null,
   endDate?: string | null,
@@ -138,14 +157,14 @@ export function formatRxDateRange(
   return '';
 }
 
-// Tạo mã đơn thuốc dạng RX-XXXXXX viết hoa từ ID mục thuốc đầu tiên.
+/** Tạo mã đơn thuốc rút gọn dạng `RX-XXXXXX` viết hoa từ ID mục thuốc đầu tiên. */
 export function formatPrescriptionCode(firstItemId?: string | null): string {
   const clean = String(firstItemId || '').replace(/[^a-zA-Z0-9]/g, '');
   if (!clean) return 'RX-000001';
   return `RX-${clean.slice(0, 6).toUpperCase()}`;
 }
 
-// Xác định tên buổi uống thuốc Sáng, Trưa, Chiều hoặc Tối theo giờ HH:mm.
+/** Xác định tên buổi uống thuốc (`Sáng`, `Trưa`, `Chiều`, `Tối`) dựa trên giờ `HH:mm`. */
 export function getSessionName(hhmm: string): string {
   const hour = parseInt((hhmm || '08:00').split(':')[0], 10);
   if (hour < 11) return 'Sáng';
@@ -154,12 +173,12 @@ export function getSessionName(hhmm: string): string {
   return 'Tối';
 }
 
-// Ghép tên buổi trong ngày với giờ uống thuốc dạng HH:mm.
+/** Ghép tên buổi trong ngày với mốc giờ uống thuốc (VD: `"Sáng 08:00"`). */
 export function formatSessionTimeLabel(hhmm: string): string {
   return `${getSessionName(hhmm)} ${hhmm}`;
 }
 
-// Kiểm tra đơn thuốc còn hiệu lực dựa trên trạng thái ACTIVE và ngày kết thúc.
+/** Kiểm tra đơn thuốc còn hiệu lực dựa trên trạng thái `'ACTIVE'` và hạn `endDate`. */
 export function isPrescriptionActive(status?: string | null, endDate?: string | null): boolean {
   // Loại ngay đơn thuốc không còn trạng thái ACTIVE trước khi kiểm tra tiếp hạn ngày kết thúc điều trị.
   if (status && status.toUpperCase() !== 'ACTIVE') return false;
@@ -174,7 +193,7 @@ export function isPrescriptionActive(status?: string | null, endDate?: string | 
   return true;
 }
 
-// Gom nhóm các mục thuốc thành từng đơn thuốc theo chẩn đoán, bác sĩ và thời điểm.
+/** Gom danh sách thuốc rời thành từng nhóm đơn thuốc theo chẩn đoán, tên bác sĩ và thời điểm kê. */
 export function groupPrescriptionsByOrder<
   T extends {
     id: string;
@@ -216,12 +235,13 @@ export function groupPrescriptionsByOrder<
   return Array.from(groups.values());
 }
 
+/** Tổng hợp lịch uống thuốc hằng ngày của một khung giờ. */
 export interface DailyDoseGroup {
   time: string;
   summary: string;
 }
 
-// Tổng hợp lịch uống thuốc hằng ngày gom theo từng khung giờ tăng dần.
+/** Gom các mục thuốc đang dùng thành lịch uống thuốc theo từng khung giờ tăng dần trong ngày. */
 export function buildDailyDoseSchedule<
   T extends {
     medication_name: string;

@@ -1,8 +1,25 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: AlertDetailModal.styles.ts (apps/mobile/src/features/alerts/components)
+ * ============================================================================
+ * - Vai trò: Định nghĩa bộ `StyleSheet` bố cục và giao diện cho modal xem nhanh
+ *   chi tiết lâm sàng của một cảnh báo/sự cố sức khỏe hoặc camera.
+ * - Ai gọi / Nơi sử dụng:
+ *   + `AlertDetailModal.tsx` (import `{ styles }`) — hiển thị khi người dùng
+ *     chạm vào một thẻ sự cố trong màn hình Danh sách Cảnh báo (`AlertsListScreen`).
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + Xuất object `styles` tĩnh thiết kế mặc định theo nền sáng (`#FFFFFF`, `#F8FAFC`)
+ *     kết hợp token `Colors.primary` từ `../../../theme/colors`.
+ *   + Khi bật Dark Mode, `AlertDetailModal.tsx` ghép mảng style `[styles.xxx, isDarkMode && { ... }]`
+ *     bằng bảng màu `colors` từ `useTheme()` để ghi đè nền và màu chữ phù hợp.
+ * ============================================================================
+ */
 // AlertDetailModal.styles.ts
 import { StyleSheet } from 'react-native';
 import { Colors } from '../../../theme/colors';
 
 export const styles = StyleSheet.create({
+  // ---- 1. Lớp phủ nền mờ & khung thẻ Modal chính ----
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -10,6 +27,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
   },
+  // Thẻ hộp thoại căn giữa màn hình, giới hạn chiều rộng tối đa 420px cho màn lớn/tablet
   alertDetailModalCard: {
     width: '100%',
     maxWidth: 420,
@@ -24,11 +42,14 @@ export const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 8,
   },
+
+  // ---- 2. Phần đầu Modal: Icon cảnh báo, tiêu đề, badge mức độ & nút đóng ----
   alertDetailHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     marginBottom: 12,
   },
+  // Vòng tròn chứa biểu tượng loại cảnh báo (té ngã, nhịp tim, SpO2...)
   alertDetailIconCircle: {
     width: 44,
     height: 44,
@@ -43,6 +64,7 @@ export const styles = StyleSheet.create({
     color: '#0F172A',
     lineHeight: 20,
   },
+  // Nhãn phân loại mức độ nghiêm trọng (Khẩn cấp / Cảnh báo / Thông tin)
   alertDetailSeverityBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -53,6 +75,7 @@ export const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
+  // Nút tròn đóng modal góc trên bên phải
   alertDetailCloseBtn: {
     width: 28,
     height: 28,
@@ -61,6 +84,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#F1F5F9',
   },
+
+  // ---- 3. Khối mô tả diễn biến cảnh báo & tiêu đề từng phần ----
   alertDetailSection: {
     backgroundColor: '#F8FAFC',
     borderRadius: 12,
@@ -78,6 +103,7 @@ export const styles = StyleSheet.create({
     color: '#334155',
     lineHeight: 18,
   },
+  // Nhãn phụ chữ nhỏ in hoa nhẹ phân tách các khối thông tin
   alertDetailSectionSub: {
     fontSize: 10.5,
     fontWeight: '700',
@@ -85,11 +111,14 @@ export const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 6,
   },
+
+  // ---- 4. Lưới các ô chỉ số sinh hiệu tức thì tại thời điểm xảy ra cảnh báo ----
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
+  // Mỗi ô chỉ số (Nhịp tim, SpO2, Huyết áp...) tự co giãn tối thiểu 90px
   metricGridItem: {
     flex: 1,
     minWidth: 90,
@@ -114,6 +143,8 @@ export const styles = StyleSheet.create({
     marginTop: 2,
     textAlign: 'center',
   },
+
+  // ---- 5. Khung khuyến nghị lâm sàng do AI phân tích ----
   aiAdviceBox: {
     marginTop: 10,
     backgroundColor: '#FFF7ED',
@@ -132,6 +163,8 @@ export const styles = StyleSheet.create({
     color: '#9A3412',
     lineHeight: 17,
   },
+
+  // ---- 6. Hàng metadata thiết bị phát hiện & thời gian ghi nhận ----
   deviceMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -143,10 +176,13 @@ export const styles = StyleSheet.create({
     fontSize: 11,
     color: '#94A3B8',
   },
+
+  // ---- 7. Chân Modal: trạng thái đã xử lý, nút xác nhận, nút phụ & badge người cao tuổi ----
   alertDetailFooter: {
     marginTop: 14,
     gap: 8,
   },
+  // Hộp xanh lá hiển thị thông tin người đã xác nhận xử lý sự cố
   handledStatusBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -164,6 +200,7 @@ export const styles = StyleSheet.create({
     color: '#15803D',
     flex: 1,
   },
+  // Nút hành động chính đánh dấu "Tôi đã xác nhận & xử lý"
   confirmHandledBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -184,6 +221,7 @@ export const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
   },
+  // Nút liên kết phụ chuyển sang màn hình chi tiết sự cố đầy đủ
   secondaryDetailBtn: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -194,6 +232,7 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.primary,
   },
+  // Nhãn xanh ngọc hiển thị tên người cao tuổi liên quan đến cảnh báo
   patientBadge: {
     flexDirection: 'row',
     alignItems: 'center',

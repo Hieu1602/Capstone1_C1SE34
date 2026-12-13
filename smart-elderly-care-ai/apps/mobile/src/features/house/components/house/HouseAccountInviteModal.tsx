@@ -1,3 +1,15 @@
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: HouseAccountInviteModal.tsx (apps/mobile/src/features/house/components/house)
+ * ============================================================================
+ * - Vai trò: Modal nhập số điện thoại để mời Thành viên gia đình hoặc Bác sĩ gia đình vào căn nhà.
+ * - Ai gọi / Nơi sử dụng: `HouseDetailScreen` / `HouseInviteFlowModal`.
+ * - Cách hoạt động:
+ *   1. Cho phép chọn 1 trong 2 vai trò (`Thành viên gia đình` hoặc `Bác sĩ gia đình`), dùng state nội bộ
+ *      nếu parent không truyền `inviteRoleType`.
+ *   2. Hiển thị ô nhập SĐT (`phone-pad`), khung giải thích quy trình phê duyệt lời mời và nút gửi có spinner.
+ *   3. Hỗ trợ hiển thị lớp toast nổi ngay trên modal (`toastInfo`) khi mời thành công hoặc báo lỗi.
+ */
 // Modal mời thành viên gia đình hoặc bác sĩ qua số điện thoại kèm cấu hình phân quyền chi tiết ban đầu.
 import React, { useState } from 'react';
 import {
@@ -15,6 +27,7 @@ import { LocalizedText as Text, LocalizedTextInput as TextInput } from '../../..
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+/** Props cấu hình form nhập số điện thoại, chọn vai trò mời và phân quyền ban đầu cho thành viên. */
 interface HouseAccountInviteModalProps {
   visible: boolean;
   selectedInviteRole?: 'MEMBER' | 'ADMIN';
@@ -45,7 +58,9 @@ interface HouseAccountInviteModalProps {
   toastInfo?: { message: string; type?: 'success' | 'error' } | null;
 }
 
-// Modal mời thành viên hoặc bác sĩ bằng tài khoản kèm phân quyền chi tiết.
+/**
+ * Modal mời thành viên hoặc bác sĩ bằng số điện thoại tài khoản, kèm chọn vai trò và thông báo toast nổi.
+ */
 export const HouseAccountInviteModal: React.FC<HouseAccountInviteModalProps> = ({
   visible,
   selectedInviteRole,
@@ -71,6 +86,7 @@ export const HouseAccountInviteModal: React.FC<HouseAccountInviteModalProps> = (
   toastInfo,
 }) => {
   const insets = useSafeAreaInsets();
+  // Cho phép dùng state nội bộ nếu component cha chưa truyền prop kiểm soát loại vai trò mời
   const [internalRoleType, setInternalRoleType] = useState<'MEMBER' | 'DOCTOR'>('MEMBER');
   const roleType = inviteRoleType || internalRoleType;
   const updateRoleType = setInviteRoleType || setInternalRoleType;
@@ -78,6 +94,7 @@ export const HouseAccountInviteModal: React.FC<HouseAccountInviteModalProps> = (
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {/* Lớp thông báo toast nổi phía trên cùng của modal khi mời thành công hoặc lỗi */}
       {toastInfo && (
         <View style={styles.modalToastContainer} pointerEvents="none">
           <View
@@ -177,6 +194,7 @@ export const HouseAccountInviteModal: React.FC<HouseAccountInviteModalProps> = (
               : 'Nhập số điện thoại để mời tài khoản vào căn nhà.'}
           </Text>
 
+          {/* Ô nhập số điện thoại tài khoản được mời kèm bàn phím số */}
           <TextInput
             style={[
               styles.addressInput,
@@ -221,6 +239,7 @@ export const HouseAccountInviteModal: React.FC<HouseAccountInviteModalProps> = (
             </Text>
           </View>
 
+          {/* Hàng nút hủy bỏ hoặc gửi lời mời (khóa nút khi đang gọi API) */}
           <View style={styles.modalActionButtons}>
             <TouchableOpacity
               style={[

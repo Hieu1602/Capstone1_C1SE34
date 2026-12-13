@@ -1,9 +1,10 @@
-// src/pages/SystemMonitoringPage.tsx
-// Phân hệ 3: Giám sát hoạt động hệ thống
-// - Theo dõi tình trạng hoạt động của máy chủ và các dịch vụ backend
-// - Theo dõi hiệu năng hệ thống, dung lượng bộ nhớ và cơ sở dữ liệu
-// - Phát hiện lỗi ứng dụng, lỗi kết nối dịch vụ và sự cố vận hành
-// - Theo dõi thiết bị IoT, cảm biến sinh hiệu và luồng cảnh báo real-time
+/**
+ * TỔNG QUAN FILE: SystemMonitoringPage.tsx (apps/web/src/pages/SystemMonitoringPage.tsx)
+ * - Vai trò: Trang Giám sát Hoạt động Hệ thống trên Web Admin (`apps/web`): theo dõi sức khỏe các máy chủ/vi dịch vụ,
+ *   biểu đồ hiệu năng CPU/RAM/Latency thời gian thực, trạng thái thiết bị IoT và danh sách sự cố vận hành.
+ * - Nơi sử dụng: Route `/monitoring` trên `apps/web`.
+ * - Luồng dữ liệu: Tải 4 API qua `Promise.all` -> tự động polling mỗi 10 giây không bật spinner -> cập nhật chuỗi `performanceHistory`.
+ */
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -65,7 +66,11 @@ interface SystemIncident {
   resolved: boolean;
 }
 
-// Trang giám sát máy chủ, thiết bị, sự cố và biểu đồ hiệu năng
+/**
+ * Trang Giám sát Hệ thống theo dõi sức khỏe vi dịch vụ, biểu đồ hiệu năng phần cứng, thiết bị IoT và sự cố vận hành.
+ *
+ * @returns Giao diện giám sát hệ thống gồm 3 tab Máy chủ, Thiết bị và Sự cố.
+ */
 export const SystemMonitoringPage: React.FC = () => {
   const { isDark } = useThemeStore();
   const [activeTab, setActiveTab] = useState<'servers' | 'devices' | 'incidents'>('servers');
@@ -78,7 +83,11 @@ export const SystemMonitoringPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Tải song song thiết bị, trạng thái dịch vụ, sự cố và chỉ số hệ thống, bỏ qua spinner khi polling.
+  /**
+   * Tải đồng thời danh sách thiết bị, trạng thái dịch vụ, sự cố vận hành và chỉ số phần cứng (CPU/RAM).
+   *
+   * @param isPoll Đặt `true` trong các lần tự động cập nhật nền mỗi 10s để không hiện spinner che màn hình.
+   */
   const fetchMonitoringData = async (isPoll = false) => {
     if (!isPoll) setLoading(true);
     // Gom dữ liệu giám sát từ bốn API với fallback an toàn từng nhánh để tránh sập toàn trang khi một API lỗi.

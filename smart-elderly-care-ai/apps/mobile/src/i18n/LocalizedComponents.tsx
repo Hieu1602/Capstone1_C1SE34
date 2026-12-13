@@ -1,4 +1,25 @@
-// Cung cấp các component Text, TextInput, Alert tự động dịch đa ngôn ngữ và co giãn cỡ chữ theo thiết lập giao diện.
+/**
+ * ============================================================================
+ * TỔNG QUAN FILE: LocalizedComponents.tsx (apps/mobile/src/i18n/LocalizedComponents.tsx)
+ * ============================================================================
+ * - Vai trò: Cung cấp bộ component bọc chuẩn (`LocalizedText`, `LocalizedTextInput`, `LocalizedAlert`)
+ *   thay thế cho `Text`, `TextInput` và `Alert` mặc định của React Native nhằm:
+ *   1) Tự động dịch toàn bộ văn bản hiển thị, placeholder, accessibilityLabel và thông báo
+ *      từ tiếng Việt gốc sang tiếng Anh (khi người dùng chuyển ngôn ngữ sang `en`).
+ *   2) Tự động co giãn cỡ chữ & chiều cao dòng theo thiết lập `fontScale` (hỗ trợ người cao tuổi).
+ *   3) Điều hướng mọi hộp thoại `Alert` về In-App Alert Modal thống nhất trên cả Mobile và Web.
+ * - Ai gọi / Nơi sử dụng:
+ *   Được import rộng rãi tại hầu hết các màn hình & component trong `apps/mobile/src`
+ *   (thường alias thành `Text`, `TextInput`, `Alert`) và tại `App.tsx` để ghi đè `NativeAlert.alert` trên Web.
+ * - Luồng dữ liệu / Cách hoạt động:
+ *   + `scaleTextStyle()` làm phẳng mảng style, nhân `fontSize`/`lineHeight` theo `fontScale` từ `useThemeStore`
+ *     và bổ sung font web hỗ trợ đầy đủ dấu tiếng Việt.
+ *   + `localizeString()` kiểm tra `i18n.language`: nếu là `'vi'` sẽ trả thẳng chuỗi gốc không qua regex;
+ *     nếu là `'en'` sẽ tra từ điển `t()`, nếu chưa khớp trực tiếp thì xử lý dấu `:` cuối câu hoặc
+ *     ráp mẫu câu động (chứa số lượng, tên thiết bị, ngày tháng, chỉ số BMI/SpO2, mã mời...) qua RegExp.
+ *   + `localizeChildren()` duyệt đệ quy qua chuỗi và mảng React children để dịch từng đoạn chữ tĩnh.
+ * ============================================================================
+ */
 import React from 'react';
 import {
   Alert as NativeAlert,
@@ -12,8 +33,16 @@ import { useTranslation } from 'react-i18next';
 import i18n from './config';
 import { useThemeStore } from '../store/useThemeStore';
 
-// Điều chỉnh kích thước chữ, chiều cao dòng theo tỷ lệ và font mặc định web.
+/**
+ * Điều chỉnh kích thước chữ (`fontSize`), chiều cao dòng (`lineHeight`) theo tỷ lệ `fontScale`
+ * và gán `fontFamily` mặc định hỗ trợ tiếng Việt khi chạy trên trình duyệt Web.
+ *
+ * @param style - Style gốc truyền vào component (có thể là object, mảng lồng nhau hoặc undefined).
+ * @param fontScale - Hệ số phóng đại cỡ chữ lấy từ `useThemeStore` (mặc định là `1`).
+ * @returns Style đã làm phẳng và tính toán lại kích thước chữ/dòng, hoặc giữ nguyên nếu không cần đổi.
+ */
 function scaleTextStyle(style: TextProps['style'], fontScale: number) {
+  // Nếu component không truyền style riêng: chỉ gán font chuẩn trên Web, trên Mobile giữ nguyên
   if (!style) {
     if (Platform.OS === 'web') {
       return { fontFamily: "'Inter', 'Be Vietnam Pro', 'Plus Jakarta Sans', -apple-system, sans-serif" };
@@ -21,15 +50,18 @@ function scaleTextStyle(style: TextProps['style'], fontScale: number) {
     return style;
   }
 
+  // Gộp mảng style (vd: [styles.title, isDark && { color }]) thành 1 object phẳng để đọc được fontSize/lineHeight
   const flattened = StyleSheet.flatten(style);
   if (!flattened || typeof flattened !== 'object') return style;
 
   const nextItem = { ...flattened } as Record<string, any>;
 
+  // Chỉ co giãn khi style có khai báo fontSize dạng số
   if (typeof nextItem.fontSize === 'number') {
     if (fontScale !== 1) {
       nextItem.fontSize = Math.round(nextItem.fontSize * fontScale);
     }
+    // Đồng bộ lại lineHeight và đảm bảo tối thiểu 1.35x fontSize để không bị cắt mất dấu mũ/dấu nặng tiếng Việt
     if (typeof nextItem.lineHeight === 'number') {
       if (fontScale !== 1) {
         nextItem.lineHeight = Math.round(nextItem.lineHeight * fontScale);
@@ -40,6 +72,7 @@ function scaleTextStyle(style: TextProps['style'], fontScale: number) {
     }
   }
 
+  // Trên Web, bổ sung font sans-serif hiện đại nếu style chưa chỉ định fontFamily riêng
   if (Platform.OS === 'web' && !nextItem.fontFamily) {
     nextItem.fontFamily = "'Inter', 'Be Vietnam Pro', 'Plus Jakarta Sans', -apple-system, sans-serif";
   }
@@ -47,7 +80,14 @@ function scaleTextStyle(style: TextProps['style'], fontScale: number) {
   return nextItem;
 }
 
-// Dịch chuỗi văn bản sang ngôn ngữ đang chọn hoặc giữ nguyên nếu là tiếng Việt.
+/**
+ * Dịch một chuỗi văn bản tiếng Việt sang ngôn ngữ đang chọn (`en`), bảo toàn khoảng trắng đầu/cuối.
+ * Nếu đang dùng tiếng Việt (`vi`) thì trả về nguyên văn lập tức.
+ *
+ * @param value - Chuỗi văn bản cần dịch (có thể là chuỗi tĩnh hoặc chuỗi đã ghép biến động).
+ * @param translate - Hàm dịch `t(key, options)` của `i18next`.
+ * @returns Chuỗi đã được dịch sang tiếng Anh (nếu khớp từ điển hoặc mẫu RegExp động) hoặc nguyên bản tiếng Việt.
+ */
 function localizeString(value: string, translate: (key: string, options?: any) => string): string {
   const trimmed = value.trim();
   if (!trimmed) return value;
@@ -58,15 +98,16 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value;
   }
 
+  // Gộp nhiều khoảng trắng liên tiếp thành 1 dấu cách để tăng tỷ lệ khớp key trong từ điển english.ts
   const normalized = trimmed.replace(/\s+/g, ' ');
   const translated = translate(normalized, { defaultValue: normalized });
 
-  // Direct hit
+  // 1. Khớp trực tiếp 1-1 với một key trong từ điển i18n -> thay thế phần nội dung (giữ khoảng trắng hai đầu)
   if (translated !== normalized) {
     return value.replace(trimmed, translated);
   }
 
-  // Trailing colon handling (e.g. "Loại Nguồn:", "Kiểu kết nối:", "Chi tiết:")
+  // 2. Xử lý chuỗi kết thúc bằng dấu hai chấm ":" (ví dụ: "Loại Nguồn:", "Kiểu kết nối:", "Chi tiết:")
   if (normalized.endsWith(':')) {
     const withoutColon = normalized.slice(0, -1).trim();
     const trWithoutColon = translate(withoutColon, { defaultValue: withoutColon });
@@ -75,7 +116,8 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     }
   }
 
-  // Dynamic prefix: "Người đeo: <tên>"
+  // 3. Các mẫu câu động ở Trang chủ, Thiết bị, Lời mời và Cảnh báo
+  // Mẫu tiền tố động: "Người đeo: <tên>"
   const wearerMatch = normalized.match(/^Người đeo:\s*(.+)$/i);
   if (wearerMatch) {
     const wearerLabel = translate('Người đeo', { defaultValue: 'Wearer' });
@@ -85,7 +127,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `${wearerLabel}: ${wearerVal}`);
   }
 
-  // Dynamic invitation confirm: "<name> đã xác nhận đồng ý tham gia căn nhà \"<house>\"!"
+  // Mẫu thông báo xác nhận lời mời vào nhà: "<tên> đã xác nhận đồng ý tham gia căn nhà \"<tên nhà>\"!"
   const inviteMatch = normalized.match(/^(.+?)\s+đã xác nhận đồng ý tham gia căn nhà\s*"(.*?)"!?$/i);
   if (inviteMatch) {
     return value.replace(
@@ -94,7 +136,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     );
   }
 
-  // Dynamic filter pill: "💊 Uống thuốc" or "💊 Uống thuốc (<count>)"
+  // Mẫu thẻ lọc có emoji: "💊 Uống thuốc" hoặc "💊 Uống thuốc (<số lượng>)"
   const medMatch = normalized.match(/^💊\s*Uống thuốc(?:\s*\((.+)\))?$/i);
   if (medMatch) {
     const medText = translate('Uống thuốc', { defaultValue: 'Medication' });
@@ -105,23 +147,23 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `💊 ${medText}`);
   }
 
-  // Emoji pill: "🚨 Nguy kịch"
+  // Mẫu thẻ lọc emoji: "🚨 Nguy kịch"
   if (/^🚨\s*Nguy kịch$/i.test(normalized)) {
     return value.replace(trimmed, `🚨 ${translate('Nguy kịch', { defaultValue: 'Critical' })}`);
   }
 
-  // Emoji pill: "🗓️ Lịch khám"
+  // Mẫu thẻ lọc emoji: "🗓️ Lịch khám"
   if (/^🗓️\s*Lịch khám$/i.test(normalized)) {
     return value.replace(trimmed, `🗓️ ${translate('Lịch khám', { defaultValue: 'Appointments' })}`);
   }
 
-  // Dynamic prefix: "Thiết bị: <id>"
+  // Mẫu tiền tố động: "Thiết bị: <id>"
   const devMatch = normalized.match(/^Thiết bị:\s*(.+)$/i);
   if (devMatch) {
     return value.replace(trimmed, `${translate('Thiết bị', { defaultValue: 'Device' })}: ${devMatch[1]}`);
   }
 
-  // Dynamic prefix: "CẢNH BÁO: <msg>"
+  // Mẫu tiền tố cảnh báo: "CẢNH BÁO: <nội dung>" (đệ quy dịch tiếp phần nội dung bên trong)
   const alertMatch = normalized.match(/^CẢNH BÁO:\s*(.+)$/i);
   if (alertMatch) {
     const warningLabel = translate('CẢNH BÁO', { defaultValue: 'WARNING' });
@@ -130,7 +172,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `${warningLabel}: ${translatedInner}`);
   }
 
-  // Security center dynamic patterns
+  // 4. Các mẫu câu động trong Trung tâm Bảo mật (Security Center)
   const improveMatch = normalized.match(/^Cải thiện ngay\s*\((.+)\)$/i);
   if (improveMatch) {
     return value.replace(trimmed, `Improve now (${improveMatch[1]})`);
@@ -160,7 +202,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, 'Android · Current');
   }
 
-  // App info / guides patterns
+  // 5. Các mẫu thông tin ứng dụng, hotline hỗ trợ, buổi uống thuốc và từng bước hướng dẫn
   const versionMatch = normalized.match(/^(.+?)\s*[•·]\s*Phiên bản\s*(.+)$/i);
   if (versionMatch) {
     return value.replace(trimmed, `${versionMatch[1]} • Version ${versionMatch[2]}`);
@@ -205,7 +247,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `Step ${stepMatch[1]}: ${trStep}`);
   }
 
-  // Medical record dynamic patterns
+  // 6. Các mẫu câu động trong Hồ sơ Bệnh án & Dòng thời gian Sinh hiệu (Vitals)
   const birthGenderMatch = normalized.match(/^Năm sinh:\s*(\d+)\s*\((.+?)\)\s*[•·]\s*Giới tính:\s*(.+)$/i);
   if (birthGenderMatch) {
     const gender = translate(birthGenderMatch[3].trim(), { defaultValue: birthGenderMatch[3].trim() });
@@ -257,14 +299,14 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `${pointsCountMatch[1]} recorded reading(s)`);
   }
 
-  // House & Invite dynamic patterns
+  // 7. Các mẫu quản lý Căn nhà & Lời mời thành viên
   const membersRoomMatch = normalized.match(/^Thành viên:\s*(\d+)\s*[•·]\s*Quản lý phòng(?:\s*&\s*sơ đồ)?$/i);
   if (membersRoomMatch) {
     const suffix = normalized.includes('sơ đồ') ? 'Room & layout management' : 'Room management';
     return value.replace(trimmed, `Members: ${membersRoomMatch[1]} • ${suffix}`);
   }
 
-  // Vitals summary card dynamic patterns
+  // 8. Các mẫu thẻ tóm tắt Sinh hiệu, biểu đồ nhịp tim và thông báo không có dữ liệu theo ngày
   const vitalsTitleMatch = normalized.match(/^Sinh hiệu\s*[•·]\s*(.+)$/i);
   if (vitalsTitleMatch) {
     return value.replace(trimmed, `Vitals • ${vitalsTitleMatch[1]}`);
@@ -315,6 +357,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `Heart rate fluctuation on ${hrFluctuationDateMatch[1]}`);
   }
 
+  // 9. Các mẫu số kênh Camera và thiết bị vòng tay Smartband
   const camChannelsMatch = normalized.match(/^(.+?)\s*[•·]\s*(\d+)\s+Kênh Camera$/i);
   if (camChannelsMatch) {
     return value.replace(trimmed, `${camChannelsMatch[1]} • ${camChannelsMatch[2]} Camera Channels`);
@@ -335,7 +378,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `${noBandMatch[1] || ''}No band assigned`);
   }
 
-  // Dynamic fall / high HR backend alert messages
+  // 10. Các mẫu thông báo cảnh báo té ngã / nhịp tim cao từ backend và mẫu chia sẻ mã mời
   const fallCamMatch = normalized.match(/^Phát hiện sự cố té ngã khẩn cấp tại (.+?)!$/i);
   if (fallCamMatch) {
     return value.replace(trimmed, `Emergency fall detected at ${fallCamMatch[1]}!`);
@@ -377,7 +420,7 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `${membersCountMatch[1]} members`);
   }
 
-  // Unicode subscript ₂ replacement
+  // 11. Chuẩn hóa ký tự chỉ số dưới Unicode `SpO₂` -> `SpO2` để khớp key trong từ điển tiếng Anh
   if (normalized.includes('SpO₂')) {
     const asciiSpO2 = normalized.replace(/SpO₂/g, 'SpO2');
     const trAscii = translate(asciiSpO2, { defaultValue: asciiSpO2 });
@@ -386,10 +429,16 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     }
   }
 
+  // Không khớp key/regex nào -> giữ nguyên chuỗi ban đầu
   return value;
 }
 
-// Đệ quy dịch các phần tử con dạng chuỗi hoặc mảng trong component React.
+/**
+ * Duyệt đệ quy qua cây `children` của React:
+ * - Nếu là chuỗi (`string`): gọi `localizeString` để dịch.
+ * - Nếu là mảng hỗn hợp (ví dụ: chữ xen kẽ biến số/JSX): map đệ quy từng phần tử.
+ * - Các kiểu khác (số, ReactElement lồng bên trong...): trả về nguyên vẹn.
+ */
 function localizeChildren(
   children: React.ReactNode,
   translate: (key: string, options?: any) => string,
@@ -399,11 +448,17 @@ function localizeChildren(
   return children;
 }
 
+/**
+ * Component `LocalizedText`: Thay thế cho `<Text>` của React Native.
+ * Tự động dịch nội dung `children` và `accessibilityLabel`, đồng thời phóng đại cỡ chữ theo `fontScale`.
+ */
 export const LocalizedText = React.forwardRef<any, TextProps>(function LocalizedText(
   { children, accessibilityLabel, style, ...props },
   ref,
 ) {
+  // Đăng ký hook useTranslation để component tự re-render ngay khi đổi ngôn ngữ trong i18n
   const { t } = useTranslation();
+  // Đọc tỷ lệ cỡ chữ người dùng đã cấu hình (Chữ chuẩn / Lớn / Rất lớn)
   const fontScale = useThemeStore((state) => state.fontScale);
 
   return (
@@ -418,6 +473,10 @@ export const LocalizedText = React.forwardRef<any, TextProps>(function Localized
   );
 });
 
+/**
+ * Component `LocalizedTextInput`: Thay thế cho `<TextInput>` của React Native.
+ * Tự động dịch `placeholder` và `accessibilityLabel`, đồng thời áp dụng `fontScale` cho chữ nhập vào.
+ */
 export const LocalizedTextInput = React.forwardRef<any, TextInputProps>(function LocalizedTextInput(
   { placeholder, accessibilityLabel, style, ...props },
   ref,
@@ -438,22 +497,38 @@ export const LocalizedTextInput = React.forwardRef<any, TextInputProps>(function
 
 import { useInAppAlertStore, AlertButton } from '../store/useInAppAlertStore';
 
+/**
+ * Đối tượng `LocalizedAlert`: Cung cấp API `.alert(title, message, buttons)` tương tự `Alert.alert` của React Native,
+ * nhưng tự động dịch tiêu đề, nội dung, nhãn nút bấm và mở Modal thông báo đồng bộ trong App (`useInAppAlertStore`).
+ */
 export const LocalizedAlert = {
+  /**
+   * Hiển thị hộp thoại thông báo trong ứng dụng đã được bản địa hóa theo ngôn ngữ hiện tại.
+   *
+   * @param args - Tham số chuẩn của `Alert.alert(title, message?, buttons?)`.
+   */
   alert: (...args: Parameters<typeof NativeAlert.alert>) => {
-    const [title, message, buttons] = args;
-    const localizedTitle = typeof title === 'string' ? localizeString(title, i18n.t.bind(i18n)) : (title || '');
-    const localizedMessage = typeof message === 'string' ? localizeString(message, i18n.t.bind(i18n)) : (message || '');
-    const localizedButtons: AlertButton[] = (buttons || [{ text: 'Đồng ý' }]).map((button) => ({
-      text: typeof button.text === 'string' ? localizeString(button.text, i18n.t.bind(i18n)) : button.text,
-      onPress: button.onPress,
-      style: (button.style as any) || 'default',
-    }));
+    const [title, message, buttons, options] = args;
+    // Dùng i18n.t trực tiếp vì LocalizedAlert có thể được gọi ngoài vòng đời React component (trong callback/service)
+    const translate = i18n.t.bind(i18n);
+    const localizedTitle = typeof title === 'string' ? localizeString(title, translate) : (title || '');
+    const localizedMessage = typeof message === 'string' ? localizeString(message, translate) : (message || '');
+    const defaultBtnText = localizeString('Đồng ý', translate);
+    const localizedButtons: AlertButton[] = (buttons && buttons.length > 0 ? buttons : [{ text: defaultBtnText }]).map(
+      (button) => ({
+        text: typeof button.text === 'string' ? localizeString(button.text, translate) : (button.text ?? defaultBtnText),
+        onPress: button.onPress,
+        style: (button.style as any) || 'default',
+      }),
+    );
 
     // Luôn ưu tiên hiển thị Modal trong App chuẩn Mobile (kể cả trên Web và Mobile)
     useInAppAlertStore.getState().showAlert(
       String(localizedTitle),
       String(localizedMessage),
       localizedButtons,
+      undefined,
+      { cancelable: options?.cancelable },
     );
   },
 };
