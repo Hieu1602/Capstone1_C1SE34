@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from .face_reid import FaceReIDManager, extract_face_roi
+from .face_reid import FaceReIDManager, extract_face_roi, extract_head_bbox_roi
 from .kinematics import (
     ADLStatistics,
     FrameKeypointSnapshot,
@@ -304,10 +304,24 @@ class PersonTracker:
         track.last_seen_time = now
         track.missed_frames = 0
 
-        # Nhận diện khuôn mặt người cao tuổi từ 5 keypoints đầu (cho phép cập nhật nếu thấy góc mặt rõ hơn)
+        # Nếu hồ sơ đã bị xóa khỏi danh sách đăng ký hoặc hết khớp, đặt lại trạng thái track.
+        if track.is_elderly and track.elderly_id not in self.face_manager.enrolled_elderly:
+            track.is_elderly = False
+            track.elderly_id = None
+            track.person_name = "Khách / Người nhà"
+            track.face_similarity = 0.0
+
+        # Nhận diện khuôn mặt người cao tuổi từ 5 keypoints đầu (hoặc vùng đầu bbox với SFace).
         # SFace tốn ~10-30ms/lần: thử tối đa 2 lần/giây/người, dừng khi đã khớp chắc chắn (>= 0.6).
-        if raw_frame is not None and now - track.face_checked_at >= 0.5 and (not track.is_elderly or track.face_similarity < 0.6):
+        if (
+            raw_frame is not None
+            and self.face_manager.enrolled_elderly
+            and now - track.face_checked_at >= 0.5
+            and (not track.is_elderly or track.face_similarity < 0.6)
+        ):
             face_crop = extract_face_roi(raw_frame, float_kps)
+            if face_crop is None and self.face_manager.model == "sface":
+                face_crop = extract_head_bbox_roi(raw_frame, bbox)
             if face_crop is not None:
                 track.face_checked_at = now
                 e_id, name, score = self.face_manager.identify_face(face_crop)

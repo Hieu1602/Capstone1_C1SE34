@@ -88,14 +88,14 @@ def extract_face_roi(
         return None
 
     h_img, w_img = frame.shape[:2]
-    # Chỉ nhận diện khi thấy rõ mặt chính diện: mũi + 2 mắt đều có confidence > 0.50.
+    # Chỉ nhận diện khi thấy rõ mặt: mũi >= 0.35, ít nhất 1 mắt >= 0.35 và mắt kia >= 0.25.
     nose_c = keypoints[0][2] if len(keypoints[0]) > 2 else 1.0
     leye_c = keypoints[1][2] if len(keypoints[1]) > 2 else 1.0
     reye_c = keypoints[2][2] if len(keypoints[2]) > 2 else 1.0
-    if nose_c < 0.50 or leye_c < 0.50 or reye_c < 0.50:
+    if nose_c < 0.35 or max(leye_c, reye_c) < 0.35 or min(leye_c, reye_c) < 0.25:
         return None
     eye_dist = math.hypot(keypoints[1][0] - keypoints[2][0], keypoints[1][1] - keypoints[2][1])
-    if eye_dist < 12.0:
+    if eye_dist < 7.0:
         return None
 
     head_pts = []
@@ -129,7 +129,7 @@ def extract_face_roi(
     x2 = min(w_img, int(center_x + half_w))
     y2 = min(h_img, int(center_y + half_h * 1.15)) # cằm và hàm dưới
 
-    if x2 <= x1 + 36 or y2 <= y1 + 36:
+    if x2 <= x1 + 24 or y2 <= y1 + 24:
         return None
 
     crop = frame[y1:y2, x1:x2]
@@ -151,6 +151,26 @@ def extract_face_roi(
                 crop = cv2.warpAffine(crop, mat, (cw, ch), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
     return crop
+
+
+def extract_head_bbox_roi(
+    frame: np.ndarray,
+    bbox: Tuple[float, float, float, float],
+) -> Optional[np.ndarray]:
+    """Cắt vùng đầu từ bounding box người khi keypoints mặt bị che hoặc mờ."""
+    if frame is None or frame.size == 0:
+        return None
+    h_img, w_img = frame.shape[:2]
+    x1 = max(0, int(bbox[0]))
+    y1 = max(0, int(bbox[1]))
+    x2 = min(w_img, int(bbox[2]))
+    y2 = min(h_img, int(bbox[3]))
+    w, h = x2 - x1, y2 - y1
+    if w < 24 or h < 24:
+        return None
+    if h >= w:
+        y2 = min(y2, y1 + max(24, int(h * 0.45)))
+    return frame[y1:y2, x1:x2] if (y2 - y1) >= 24 else None
 
 
 def compute_face_embedding(face_bgr: np.ndarray, target_dim: int = 128) -> np.ndarray:
@@ -229,9 +249,21 @@ def sface_embedding(image_bgr: np.ndarray, min_face_px: int = 20) -> Optional[np
         return None
     import cv2  # type: ignore
     det, rec = models
+    # Thu nhỏ ảnh chân dung quá lớn trước khi đệm viền để YuNet chạy nhanh (~20ms) thay vì treo trên ảnh 3000px+.
+    h, w = image_bgr.shape[:2]
+    max_side = max(h, w)
+    if max_side > 480:
+        scale = 480.0 / max_side
+        resized = cv2.resize(
+            image_bgr,
+            (max(1, int(w * scale)), max(1, int(h * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+    else:
+        resized = image_bgr
     # Ảnh cắt sát mặt từ keypoints: thêm viền để YuNet (huấn luyện trên ảnh có ngữ cảnh) bắt được mặt.
-    pad = max(8, int(0.3 * max(image_bgr.shape[:2])))
-    img = cv2.copyMakeBorder(image_bgr, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
+    pad = max(8, int(0.25 * max(resized.shape[:2])))
+    img = cv2.copyMakeBorder(resized, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
     with _sface_lock:  # setInputSize/detect không an toàn đa luồng
         det.setInputSize((img.shape[1], img.shape[0]))
         _, faces = det.detect(img)

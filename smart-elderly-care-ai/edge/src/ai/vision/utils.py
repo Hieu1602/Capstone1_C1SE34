@@ -204,14 +204,34 @@ def draw_pose(
     color_immobile = (0, 140, 255)   # Orange (Cảnh báo đột quỵ/bất động)
     color_kp       = (255, 200, 0)   # Cyan/Yellow
 
-    # Map track theo index nếu có
-    track_dict = {}
-    if tracks:
-        for t in tracks:
-            track_dict[t.track_id] = t
+    def _box_iou(a: Tuple[float, float, float, float], b: Tuple[float, float, float, float]) -> float:
+        ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+        ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+        inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+        if inter <= 0.0:
+            return 0.0
+        area_a = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])
+        area_b = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+        return inter / (area_a + area_b - inter + 1e-6)
+
+    # Khớp track với bbox theo IoU (1-1 greedy) vì thứ tự tracks và bboxes có thể khác nhau.
+    used_tracks: set[int] = set()
 
     for i, (x1, y1, x2, y2) in enumerate(bboxes):
-        current_track = tracks[i] if (tracks and i < len(tracks)) else None
+        current_track = None
+        if tracks:
+            best_idx = -1
+            best_iou = 0.3
+            for idx, tr in enumerate(tracks):
+                if idx in used_tracks or not getattr(tr, "bbox", None):
+                    continue
+                iou = _box_iou((x1, y1, x2, y2), tr.bbox)
+                if iou > best_iou:
+                    best_iou = iou
+                    best_idx = idx
+            if best_idx >= 0:
+                used_tracks.add(best_idx)
+                current_track = tracks[best_idx]
 
         # Xác định màu sắc và nhãn
         color = color_normal

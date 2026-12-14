@@ -149,6 +149,15 @@ class CameraFallDetector:
                         if response.status == 200:
                             data = json.loads(response.read().decode("utf-8"))
                             base_url = url.rsplit("/api/v1/", 1)[0]
+                            img_origins = [base_url]
+                            for env_key in ("CLOUD_BACKEND_URL", "EXPO_PUBLIC_API_URL"):
+                                env_val = os.getenv(env_key, "").strip()
+                                if env_val:
+                                    parsed = urlparse(env_val)
+                                    if parsed.scheme and parsed.netloc:
+                                        origin = f"{parsed.scheme}://{parsed.netloc}"
+                                        if origin not in img_origins:
+                                            img_origins.append(origin)
                             active_ids = {str(item.get("elderly_id")) for item in data if item.get("elderly_id")} if isinstance(data, list) else set()
                             if isinstance(data, list):
                                 stale_ids = [k for k in list(self.face_manager.enrolled_elderly.keys()) if k not in active_ids]
@@ -163,42 +172,58 @@ class CameraFallDetector:
                                 name = item.get("full_name")
                                 emb = item.get("face_embedding")
                                 avatar = item.get("avatar_url")
+                                face_image = item.get("face_image")
                                 if not (eid and name):
                                     continue
                                 known = self.face_manager.enrolled_elderly.get(eid)
-                                if known and known["name"] == name and known["avatar_url"] == (avatar or ""):
+                                cache_key = avatar or ""
+                                if known and known["name"] == name and known["avatar_url"] == cache_key:
                                     count += 1  # Ảnh hồ sơ không đổi: giữ embedding, không tải/tính lại mỗi 60s
                                     continue
                                 enrolled_from_img = False
-                                if avatar:
-                                    # Bắt lỗi giải mã base64 hoặc tải ảnh đại diện bệnh nhân từ URL để chuyển sang dùng embedding HOG dự phòng.
+                                img_bytes = None
+                                img_source = face_image or avatar
+                                if isinstance(img_source, str) and img_source.startswith("data:image") and "," in img_source:
                                     try:
                                         import base64
-                                        import numpy as np
-                                        img_bytes = None
-                                        if avatar.startswith("data:image") and "," in avatar:
-                                            img_bytes = base64.b64decode(avatar.split(",", 1)[1])
-                                        else:
-                                            img_url = avatar if avatar.startswith("http") else f"{base_url}{avatar if avatar.startswith('/') else '/' + avatar}"
+                                        img_bytes = base64.b64decode(img_source.split(",", 1)[1])
+                                    except Exception as err:
+                                        LOG.warning("[FaceReID] Không giải mã được ảnh base64 của %s: %s", name, err)
+                                if img_bytes is None and isinstance(avatar, str) and avatar and not avatar.startswith("data:image"):
+                                    candidate_urls = (
+                                        [avatar]
+                                        if avatar.startswith("http")
+                                        else [f"{orig}{avatar if avatar.startswith('/') else '/' + avatar}" for orig in img_origins]
+                                    )
+                                    for img_url in candidate_urls:
+                                        # Thử tải ảnh đại diện bệnh nhân qua từng backend origin (local trước, cloud dự phòng).
+                                        try:
                                             img_req = urllib.request.Request(img_url, headers={"User-Agent": "TapoCameraFaceReID/1.0"})
-                                            with urllib.request.urlopen(img_req, timeout=4) as img_resp:
+                                            with urllib.request.urlopen(img_req, timeout=10) as img_resp:
                                                 if img_resp.status == 200:
                                                     img_bytes = img_resp.read()
-                                        if img_bytes:
-                                            arr = np.frombuffer(img_bytes, dtype=np.uint8)
-                                            img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-                                            if img is not None:
-                                                enrolled_from_img = self.face_manager.enroll_from_image(eid, name, img, avatar)
-                                    except Exception:
-                                        pass
+                                                    break
+                                        except Exception as err:
+                                            LOG.warning("[FaceReID] Không tải được ảnh hồ sơ %s (%s): %s", name, img_url, err)
+                                if img_bytes:
+                                    try:
+                                        import numpy as np
+                                        arr = np.frombuffer(img_bytes, dtype=np.uint8)
+                                        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                                        if img is not None:
+                                            enrolled_from_img = self.face_manager.enroll_from_image(eid, name, img, cache_key)
+                                    except Exception as err:
+                                        LOG.warning("[FaceReID] Lỗi trích xuất khuôn mặt hồ sơ %s: %s", name, err)
                                 # Embedding từ backend là HOG; không trộn vào không gian SFace.
                                 if not enrolled_from_img and emb and self.face_manager.model == "hog":
-                                    self.face_manager.enroll_elderly(eid, name, emb, avatar)
+                                    self.face_manager.enroll_elderly(eid, name, emb, cache_key)
                                     enrolled_from_img = True
                                 if enrolled_from_img:
                                     count += 1
                             if count > 0:
                                 LOG.info("[FaceReID] Đã đồng bộ %d khuôn mặt từ hồ sơ bệnh án (%s).", count, url)
+                            elif isinstance(data, list) and len(data) > 0:
+                                LOG.warning("[FaceReID] Nhận %d hồ sơ từ %s nhưng không đăng ký được khuôn mặt nào.", len(data), url)
                             return
                 except Exception:
                     continue
@@ -321,9 +346,9 @@ class CameraFallDetector:
         # Ưu tiên bám người cao tuổi đã nhận diện; nếu không có thì bám người có khung lớn nhất.
         target_box = None
         tracks = getattr(res, "tracks", None) or []
-        for idx, tr in enumerate(tracks):
-            if getattr(tr, "is_elderly", False) and idx < len(bboxes):
-                target_box = bboxes[idx]
+        for tr in tracks:
+            if getattr(tr, "is_elderly", False) and getattr(tr, "bbox", None):
+                target_box = tr.bbox
                 break
         if target_box is None:
             target_box = max(bboxes, key=lambda b: max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1]))
@@ -372,25 +397,36 @@ class CameraFallDetector:
         is_elderly = getattr(fallen_track, "is_elderly", False) if fallen_track else False
 
         # Thử nhận diện khuôn mặt trực tiếp từ frame hiện tại nếu track chưa nhận diện được
-        if not is_elderly and self.face_manager and current_frame is not None and hasattr(res, "keypoints") and res.keypoints:
+        if not is_elderly and self.face_manager and current_frame is not None:
             # Bắt lỗi cắt khuôn mặt từ keypoints và nhận diện Face Re-ID trực tiếp để fallback an toàn sang cảnh báo chưa rõ danh tính.
             try:
-                from src.ai.vision.face_reid import extract_face_roi
-                for kps in res.keypoints:
-                    kps_tuples = [
-                        (float(p.x), float(p.y), float(p.confidence)) if hasattr(p, "confidence")
-                        else (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 1.0)
-                        for p in kps
-                    ]
-                    face_roi = extract_face_roi(current_frame, kps_tuples)
-                    if face_roi is not None:
-                        e_id, name, score = self.face_manager.identify_face(face_roi)
-                        if e_id and score >= self.face_manager.similarity_threshold:
-                            patient_id = e_id
-                            patient_name = name
-                            face_sim = score
-                            is_elderly = True
-                            break
+                from src.ai.vision.face_reid import extract_face_roi, extract_head_bbox_roi
+                candidates = []
+                if fallen_track is not None:
+                    kps_t = getattr(fallen_track, "keypoints", None) or []
+                    roi = extract_face_roi(current_frame, kps_t) if kps_t else None
+                    if roi is None and self.face_manager.model == "sface" and getattr(fallen_track, "bbox", None):
+                        roi = extract_head_bbox_roi(current_frame, fallen_track.bbox)
+                    if roi is not None:
+                        candidates.append(roi)
+                elif hasattr(res, "keypoints") and res.keypoints:
+                    for kps in res.keypoints:
+                        kps_tuples = [
+                            (float(p.x), float(p.y), float(p.confidence)) if hasattr(p, "confidence")
+                            else (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 1.0)
+                            for p in kps
+                        ]
+                        roi = extract_face_roi(current_frame, kps_tuples)
+                        if roi is not None:
+                            candidates.append(roi)
+                for face_roi in candidates:
+                    e_id, name, score = self.face_manager.identify_face(face_roi)
+                    if e_id and score >= self.face_manager.similarity_threshold:
+                        patient_id = e_id
+                        patient_name = name
+                        face_sim = score
+                        is_elderly = True
+                        break
             except Exception as e:
                 LOG.debug("[FaceReID] Lỗi trích xuất khuôn mặt trực tiếp: %s", e)
 

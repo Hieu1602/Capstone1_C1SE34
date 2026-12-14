@@ -638,6 +638,7 @@ async def get_enrolled_faces(
             "elderly_id": str(p.id),
             "full_name": p.full_name,
             "avatar_url": p.avatar_url,
+            "face_image": getattr(p, "face_image_b64", None),
             "face_embedding": json.loads(p.face_embedding) if p.face_embedding else [],
         }
         for p in profiles
