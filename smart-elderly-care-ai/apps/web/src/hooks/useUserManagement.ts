@@ -189,15 +189,11 @@ export const useUserManagement = () => {
     setIsModalOpen(true);
   };
 
-  // Kiểm tra độ dài mật khẩu tối thiểu 8 ký tự, định dạng số điện thoại rồi gửi API tạo hoặc sửa user.
+  // Kiểm tra mật khẩu khởi tạo khi tạo mới, định dạng số điện thoại rồi gửi API tạo hoặc sửa thông tin user.
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser && (!formPassword || formPassword.length < 8)) {
       showNotice('error', 'Mật khẩu khởi tạo phải có tối thiểu 8 ký tự theo chính sách an ninh.');
-      return;
-    }
-    if (editingUser && formPassword && formPassword.length < 8) {
-      showNotice('error', 'Mật khẩu mới phải có tối thiểu 8 ký tự.');
       return;
     }
     const cleanPhone = formPhone.trim();
@@ -215,15 +211,9 @@ export const useUserManagement = () => {
           role: formRole,
           assigned_house: formHouse.trim(),
         };
-        if (formPassword && formPassword.trim()) {
-          updatePayload.password = formPassword.trim();
-        }
         const updated = await usersApi.update(editingUser.id, updatePayload);
         setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-        showNotice(
-          'success',
-          `Đã cập nhật thông tin tài khoản [${formName}]${formPassword ? ' (kèm đổi mật khẩu thành công)' : ''}`
-        );
+        showNotice('success', `Đã cập nhật thông tin tài khoản [${formName}]`);
       } else {
         const created = await usersApi.create({
           full_name: formName.trim(),
