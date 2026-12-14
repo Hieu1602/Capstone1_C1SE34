@@ -28,6 +28,7 @@ import { HomeCameraSection } from '../components/home/HomeCameraSection';
 import { HomeVitalsSection } from '../components/home/HomeVitalsSection';
 import { HomeEmptyState } from '../components/home/HomeEmptyState';
 import { usePatientStore } from '../../../store/usePatientStore';
+import { countUnreadValidIncidents } from '../../alerts/screens/AlertsListScreen.helpers';
 import AdminMarqueeBanner from '../../../components/AdminMarqueeBanner';
 import { styles } from './HomeScreen.styles';
 import { HomeModeToast, HomeTopHeader, HomeSecurityModesRow } from './HomeScreenHeader';
@@ -59,7 +60,7 @@ export default function HomeScreen({ navigation }: any) {
   } = useVitalStore();
 
   const {
-    userRole, role, permissions, fetchMyPermissions,
+    userId, user_id, userRole, role, permissions, fetchMyPermissions,
     has_house, assigned_house, household_id, has_devices, device_count,
   } = useAuthStore();
 
@@ -115,9 +116,16 @@ export default function HomeScreen({ navigation }: any) {
     }
   };
 
-  const unreadIncidentsCount = (incidents || []).filter((item) => !item.is_acknowledged).length;
-  const pendingMedCount = (todayReminders?.medications || []).filter((m) => !m.taken).length;
-  const unreadCount = unreadIncidentsCount + pendingMedCount;
+  const unreadCount = countUnreadValidIncidents(incidents, {
+    userId,
+    user_id,
+    userRole,
+    role,
+    permissions,
+    house,
+    iotDevices,
+    patientsList,
+  });
 
   const [familyAppointmentsModalVisible, setFamilyAppointmentsModalVisible] = useState(false);
   const [isMicSpeaking] = useState(false);

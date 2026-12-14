@@ -283,10 +283,6 @@ export default function RegisterScreen({ route, navigation }: any) {
             await authApi.requestOtp(formattedPhone);
             setStep("verify");
             startResendCountdown();
-            Alert.alert(
-                "Đã gửi mã OTP",
-                `Mã xác minh đã được gửi tới số điện thoại ${formattedPhone}.`,
-            );
         } catch (error: any) {
             const status = error?.response?.status;
             let errorMsg =
@@ -341,14 +337,10 @@ export default function RegisterScreen({ route, navigation }: any) {
         // Gửi lại mã OTP đăng ký qua API, kích hoạt đếm ngược 60 giây và báo lỗi nếu kết nối SMS hỏng
         try {
             await authApi.requestOtp(formattedPhone);
+            setErrorMessage(null);
             startResendCountdown();
-            Alert.alert(
-                "Đã gửi lại mã",
-                "Mã xác minh mới đã được gửi. Vui lòng kiểm tra tin nhắn.",
-            );
         } catch (error: any) {
-            Alert.alert(
-                "Không gửi được mã",
+            setErrorMessage(
                 error.response?.data?.detail ||
                     "Không thể kết nối đến máy chủ SMS.",
             );
@@ -364,12 +356,7 @@ export default function RegisterScreen({ route, navigation }: any) {
 
         // Chặn hoàn tất đăng ký khi mã OTP nhập vào chưa đủ đúng 6 chữ số quy định
         if (otp.length !== 6) {
-            const msg = "Vui lòng nhập đủ 6 chữ số mã xác thực OTP.";
-            setErrorMessage(msg);
-            Alert.alert(
-                "Mã không hợp lệ",
-                msg,
-            );
+            setErrorMessage("Vui lòng nhập đủ 6 chữ số mã xác thực OTP.");
             return;
         }
 
@@ -483,7 +470,6 @@ export default function RegisterScreen({ route, navigation }: any) {
             }
 
             setErrorMessage(errorMsg);
-            Alert.alert("Đăng ký không thành công", errorMsg);
         } finally {
             setLoading(false);
         }
