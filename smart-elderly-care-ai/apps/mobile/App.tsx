@@ -218,9 +218,14 @@ export default function App() {
             return undefined;
         }
 
-        // Tự động đồng bộ FCM push token lên máy chủ khi người dùng đăng nhập
+        // Tự động đồng bộ FCM push token và vai trò bác sĩ/gia đình lên máy chủ & service nền khi đăng nhập
         fcmService.syncTokenOnLogin().catch(() => {});
         useEscalationStore.getState().loadSettings().catch(() => {});
+        getCustomServerUrl().then((url) => {
+            if (url) {
+                notificationService.startBackgroundMonitor(url);
+            }
+        }).catch(() => {});
 
         let isActive = true;
         api.get("/users/me")

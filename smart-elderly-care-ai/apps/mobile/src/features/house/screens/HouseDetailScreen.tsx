@@ -561,10 +561,22 @@ export default function HouseDetailScreen({ navigation, route }: any) {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: bgScreen }]} edges={['top']}>
       {/* 1. Thanh tiêu đề trên cùng: nút quay lại, tên nhà, địa chỉ (bấm sửa nếu là Chủ hộ) và nút nhập mã nếu chưa có nhà */}
       <View style={styles.topHeader}>
-        {/* Nút quay lại màn hình trước hoặc về Home */}
+        {/* Nút quay lại màn hình trước (ưu tiên quay lại đúng HouseInvite nếu đi từ màn Mời thành viên) hoặc về Home */}
         <TouchableOpacity
           style={[styles.backBtn, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9', borderColor: borderCol }]}
-          onPress={() => handleHeaderBack(navigation, route, 'Home', true)}
+          onPress={() => {
+            if (route?.params?.from === 'HouseInvite') {
+              const routes = navigation?.getState?.()?.routes;
+              const prevRoute = Array.isArray(routes) && routes.length >= 2 ? routes[routes.length - 2] : null;
+              if (prevRoute?.name === 'HouseInvite' && navigation?.canGoBack?.()) {
+                navigation.goBack();
+              } else {
+                navigation?.navigate?.('HouseInvite');
+              }
+              return;
+            }
+            handleHeaderBack(navigation, route, 'Home', true);
+          }}
           activeOpacity={0.7}
         >
           <Ionicons name="chevron-back" size={24} color={textTitle} />

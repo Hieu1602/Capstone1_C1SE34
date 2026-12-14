@@ -25,6 +25,8 @@
  * @param fallbackScreen Tên màn hình mặc định nếu không tìm thấy đường quay lại (mặc định `'Home'`).
  * @param isNestedMainScreen Cờ cho biết màn hình có nằm lồng trong nhánh `Main` Tab Navigator hay không.
  */
+const MAIN_TAB_SCREENS = new Set(['Home', 'Devices', 'Alerts', 'Profile']);
+
 export function handleHeaderBack(
   navigation: any,
   route?: any,
@@ -50,11 +52,13 @@ export function handleHeaderBack(
 
     // Xử lý quay lại riêng cho màn hình lồng trong Main nhằm pop stack hoặc chuyển đúng tab nguồn trước đó.
     if (isNestedMainScreen) {
-      // Quay lại màn hình trước nếu stack còn lịch sử hoặc điều hướng về tab nguồn trong Main để tránh lỗi back.
+      // Quay lại màn hình trước nếu stack còn lịch sử; chỉ bọc 'Main' khi fromScreen thực sự là một tab trong MainTabNavigator.
       if (navigation?.canGoBack?.()) {
         navigation.goBack();
-      } else {
+      } else if (MAIN_TAB_SCREENS.has(fromScreen)) {
         navigation?.navigate?.('Main', { screen: fromScreen });
+      } else {
+        navigation?.navigate?.(fromScreen);
       }
       return;
     }

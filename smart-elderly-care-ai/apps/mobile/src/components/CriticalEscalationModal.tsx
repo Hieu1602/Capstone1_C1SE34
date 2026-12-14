@@ -32,7 +32,7 @@ import { notificationService } from '../services/notificationService';
  */
 export const CriticalEscalationModal: React.FC = () => {
   const { activeEscalation, autoCallEnabled, markEscalated, clearEscalation } = useEscalationStore();
-  const [secondsLeft, setSecondsLeft] = useState<number>(30);
+  const [secondsLeft, setSecondsLeft] = useState<number>(45);
   const [hasAutoCalled, setHasAutoCalled] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [snapshotUri, setSnapshotUri] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export const CriticalEscalationModal: React.FC = () => {
       setHasAutoCalled(false);
       return;
     }
-    setSecondsLeft(activeEscalation.delaySeconds || 30);
+    setSecondsLeft(activeEscalation.delaySeconds || 45);
     setHasAutoCalled(false);
   }, [activeEscalation?.incidentId]);
 

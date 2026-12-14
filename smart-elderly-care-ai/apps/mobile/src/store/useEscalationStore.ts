@@ -88,8 +88,8 @@ interface EscalationStoreState {
 export const useEscalationStore = create<EscalationStoreState>((set, get) => ({
   /** Mặc định bật tự động gọi khẩn cấp để đảm bảo an toàn cho người cao tuổi. */
   autoCallEnabled: true,
-  /** Thời gian đếm ngược mặc định là 30 giây. */
-  autoCallDelaySec: 30,
+  /** Thời gian đếm ngược mặc định là 45 giây. */
+  autoCallDelaySec: 45,
   /** Chưa có sự cố nào đang mở Modal leo thang. */
   activeEscalation: null,
   /** Chưa đọc cấu hình từ AsyncStorage lúc khởi tạo. */
@@ -108,7 +108,7 @@ export const useEscalationStore = create<EscalationStoreState>((set, get) => ({
       ]);
       set({
         autoCallEnabled: enabledStr === null ? true : enabledStr === 'true',
-        autoCallDelaySec: delayStr ? Math.max(10, Number(delayStr) || 30) : 30,
+        autoCallDelaySec: delayStr ? Math.max(10, Number(delayStr) || 45) : 45,
         isLoaded: true,
       });
     } catch {

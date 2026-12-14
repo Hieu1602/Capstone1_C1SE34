@@ -36,7 +36,7 @@ import { useHealthStore } from '../store/useHealthStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useEscalationStore } from '../store/useEscalationStore';
 import { notificationService } from './notificationService';
-import { dialEmergencyNumber, EMERGENCY_TEST_PHONE } from './emergency';
+import { dialEmergencyNumber, EMERGENCY_TEST_PHONE, isDoctorSession } from './emergency';
 import { handleReadsWsMessage } from '../features/doctor/components/notifications/notificationReadSync';
 
 /** Tập ID sự cố đã tự động quay số gọi cấp cứu trong phiên hiện tại để tránh gọi lặp nhiều lần. */
@@ -772,7 +772,7 @@ class AlertsWebSocket {
           fall_detected: isCriticalFall,
           acoustic_status: isCriticalFall ? 'Phát hiện sự cố té ngã!' : 'Nghi ngờ té ngã (Sinh hiệu ổn)',
         });
-        if (isCriticalFall) {
+        if (isCriticalFall && !isDoctorSession()) {
           store.setSirenActive(true);
         }
 
@@ -811,20 +811,26 @@ class AlertsWebSocket {
           alertType === 'FEVER_TACHYCARDIA' ||
           Boolean(incData.escalation_seconds);
 
+        const activateSirenIfFamily = () => {
+          if (!isDoctorSession()) {
+            store.setSirenActive(true);
+          }
+        };
+
         if (alertType === 'HIGH_HEART_RATE') {
           alertTitle = '💓 CẢNH BÁO NHỊP TIM CAO BẤT THƯỜNG';
-          store.setSirenActive(true);
+          activateSirenIfFamily();
         } else if (alertType === 'LOW_HEART_RATE') {
           alertTitle = '💓 CẢNH BÁO NHỊP TIM QUÁ THẤP';
-          store.setSirenActive(true);
+          activateSirenIfFamily();
         } else if (alertType === 'SUDDEN_HR_SPIKE' || alertType === 'SUDDEN_HR_DROP') {
           alertTitle = '💓 CẢNH BÁO LOẠN NHỊP TIM ĐỘT NGỘT';
         } else if (alertType === 'LOW_SPO2') {
           alertTitle = '⚠️ CẢNH BÁO OXY MÁU (SPO2) TỤT SÂU';
-          store.setSirenActive(true);
+          activateSirenIfFamily();
         } else if (alertType === 'CRITICAL_TRIAD' || alertType === 'CARDIO_COLLAPSE') {
           alertTitle = '🚨 BÁO ĐỘNG ĐỎ: TÌNH TRẠNG NGUY KỊCH';
-          store.setSirenActive(true);
+          activateSirenIfFamily();
         } else if (alertType === 'HIGH_FEVER' || alertType === 'FEVER_TACHYCARDIA') {
           alertTitle = '🌡️ CẢNH BÁO THÂN NHIỆT SỐT CAO';
         }
@@ -837,7 +843,7 @@ class AlertsWebSocket {
             location: incData.location || incData.house_address || 'Nhà riêng đang giám sát',
             message: newIncident.message,
             thumbnailUrl: newIncident.thumbnail_url,
-            delaySeconds: incData.escalation_seconds || 30,
+            delaySeconds: incData.escalation_seconds || 45,
             createdAt: newIncident.created_at,
           });
         }
@@ -888,7 +894,7 @@ class AlertsWebSocket {
       if (incId) {
         const incKey = String(incId);
         useEscalationStore.getState().markEscalated(incId);
-        if ((event.data as any)?.alert_level === 'CRITICAL') {
+        if ((event.data as any)?.alert_level === 'CRITICAL' && !isDoctorSession()) {
           store.setSirenActive(true);
         }
         // Chống tự động quay số nhiều lần cho cùng 1 sự cố trong phiên nhờ Set _autoDialedIncidentIds

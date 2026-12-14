@@ -329,10 +329,11 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
       } catch {}
     }
 
-    // Ngắt còi báo động cũ và khởi động trình theo dõi nền theo URL server sau đăng nhập, bỏ qua lỗi khởi tạo
+    // Ngắt còi báo động cũ, đồng bộ vai trò bác sĩ/gia đình và khởi động trình theo dõi nền sau đăng nhập
     try {
       const { notificationService } = require('../services/notificationService');
       notificationService.stopEmergencyAlarm?.();
+      notificationService.setBackgroundDoctorMode?.(isDoctor);
       const { getCustomServerUrl } = require('../services/api');
       getCustomServerUrl().then((serverUrl: string) => {
         notificationService.startBackgroundMonitor(serverUrl);
@@ -367,34 +368,38 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
 
   /** Đồng bộ các trường hồ sơ thay đổi (ví dụ sau khi sửa trang cá nhân hoặc nhận WS `USER_PROFILE_UPDATED`). */
   setProfile: (profile) =>
-    set((state) => ({
-      user_id: profile.user_id !== undefined ? profile.user_id : state.user_id,
-      userId: profile.user_id !== undefined ? String(profile.user_id) : state.userId,
-      full_name: profile.full_name || state.full_name,
-      userName: profile.full_name || state.userName,
-      phone_number: profile.phone_number || state.phone_number,
-      userPhone: profile.phone_number || state.userPhone,
-      avatarUrl: profile.avatar_url !== undefined ? profile.avatar_url : state.avatarUrl,
-      avatar_url: profile.avatar_url !== undefined ? profile.avatar_url : state.avatar_url,
-      role: profile.role || state.role,
-      userRole: profile.role?.toLowerCase() === 'doctor' || profile.role?.includes('Bác sĩ')
-        ? 'doctor'
-        : profile.role?.toLowerCase() === 'admin'
-          ? 'admin'
-          : profile.role?.toLowerCase() === 'owner'
-            ? 'owner'
-            : profile.role?.toLowerCase() === 'member'
-              ? 'member'
-              : profile.role
+    set((state) => {
+      const nextIsDoctor = profile.role?.toLowerCase() === 'doctor' || profile.role?.includes('Bác sĩ');
+      const nextViewRole = nextIsDoctor ? 'DOCTOR' : profile.role ? 'CAREGIVER' : state.viewRole;
+      try {
+        const { notificationService } = require('../services/notificationService');
+        notificationService.setBackgroundDoctorMode?.(nextViewRole === 'DOCTOR');
+      } catch {}
+      return {
+        user_id: profile.user_id !== undefined ? profile.user_id : state.user_id,
+        userId: profile.user_id !== undefined ? String(profile.user_id) : state.userId,
+        full_name: profile.full_name || state.full_name,
+        userName: profile.full_name || state.userName,
+        phone_number: profile.phone_number || state.phone_number,
+        userPhone: profile.phone_number || state.userPhone,
+        avatarUrl: profile.avatar_url !== undefined ? profile.avatar_url : state.avatarUrl,
+        avatar_url: profile.avatar_url !== undefined ? profile.avatar_url : state.avatar_url,
+        role: profile.role || state.role,
+        userRole: nextIsDoctor
+          ? 'doctor'
+          : profile.role?.toLowerCase() === 'admin'
+            ? 'admin'
+            : profile.role?.toLowerCase() === 'owner'
+              ? 'owner'
+              : profile.role?.toLowerCase() === 'member'
                 ? 'member'
-                : state.userRole,
-      household_id: profile.household_id !== undefined ? profile.household_id : state.household_id,
-      viewRole: profile.role?.toLowerCase() === 'doctor' || profile.role?.includes('Bác sĩ')
-        ? 'DOCTOR'
-        : profile.role
-          ? 'CAREGIVER'
-          : state.viewRole,
-    })),
+                : profile.role
+                  ? 'member'
+                  : state.userRole,
+        household_id: profile.household_id !== undefined ? profile.household_id : state.household_id,
+        viewRole: nextViewRole,
+      };
+    }),
 
   /** Cập nhật URL ảnh đại diện vào cả hai trường `avatarUrl` và `avatar_url`. */
   setAvatar: (url: string | null) =>
@@ -410,13 +415,24 @@ const createAuthStore: StateCreator<AuthStoreState, [], [['zustand/persist', Aut
   },
 
   /** Đặt trực tiếp chế độ hiển thị `'CAREGIVER'` hoặc `'DOCTOR'`. */
-  setViewRole: (role: 'CAREGIVER' | 'DOCTOR') => set({ viewRole: role }),
+  setViewRole: (role: 'CAREGIVER' | 'DOCTOR') => {
+    set({ viewRole: role });
+    try {
+      const { notificationService } = require('../services/notificationService');
+      notificationService.setBackgroundDoctorMode?.(role === 'DOCTOR');
+    } catch {}
+  },
 
   /** Chuyển đổi qua lại giữa chế độ giao diện `'DOCTOR'` và `'CAREGIVER'`. */
   toggleViewRole: () =>
-    set((state) => ({
-      viewRole: state.viewRole === 'DOCTOR' ? 'CAREGIVER' : 'DOCTOR',
-    })),
+    set((state) => {
+      const nextRole = state.viewRole === 'DOCTOR' ? 'CAREGIVER' : 'DOCTOR';
+      try {
+        const { notificationService } = require('../services/notificationService');
+        notificationService.setBackgroundDoctorMode?.(nextRole === 'DOCTOR');
+      } catch {}
+      return { viewRole: nextRole };
+    }),
 
   /**
    * Truy vấn quyền thành viên căn nhà từ backend (`householdApi.getMyPermissions`):
