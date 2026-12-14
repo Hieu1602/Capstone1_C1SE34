@@ -51,6 +51,7 @@ class EdgeApp:
         self._shutdown_event = asyncio.Event()
         self._signals = SensorSignals()
         self._last_motion_time: float = time.time()
+        self._last_audio_alert_at: float = 0.0
 
         # ---- Drivers ----
         self.camera   = CameraDriver(config["camera"])
@@ -107,6 +108,7 @@ class EdgeApp:
             self._thermal_loop(),
             self._ble_loop(),
             self._heartbeat_loop(),
+            self.sound_classifier.start(self._on_audio_alert),
             self.speaker.run_scheduled_reminders(
                 self.config["speaker"].get("reminder_schedule", [])
             ),
@@ -116,6 +118,7 @@ class EdgeApp:
         """Tắt toàn bộ Edge Gateway sạch sẽ."""
         logger.info("=== Edge Gateway đang dừng ===")
         self._shutdown_event.set()
+        self.sound_classifier.stop()
         await asyncio.to_thread(self.camera.stop)
         self.mqtt_client.disconnect()
         self.rtsp_stream.stop()
@@ -227,8 +230,21 @@ class EdgeApp:
     # Alert Evaluation
     # ------------------------------------------------------------------
 
+    async def _on_audio_alert(self, event: AudioAlertEvent) -> None:
+        """Cập nhật tín hiệu âm thanh khẩn cấp vào SensorSignals để hợp nhất với Camera AI."""
+        self._signals.emergency_sound_detected = True
+        self._signals.audio_class = event.class_name
+        self._signals.audio_confidence = float(event.confidence)
+        self._last_audio_alert_at = time.time()
+        await self._evaluate_and_alert()
+
     async def _evaluate_and_alert(self) -> None:
         """Gọi DecisionMatrix; nếu có alert thì delegate sang AlertDispatcher."""
+        # Hết hạn tín hiệu âm thanh sau 10s để tránh dính trạng thái khẩn cấp cũ ở các chu kỳ sau
+        if self._signals.emergency_sound_detected and (time.time() - self._last_audio_alert_at) > 10.0:
+            self._signals.emergency_sound_detected = False
+            self._signals.audio_class = None
+            self._signals.audio_confidence = 0.0
         decision = self.decision_matrix.evaluate(self._signals)
         if decision is None:
             return

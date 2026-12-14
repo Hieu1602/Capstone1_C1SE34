@@ -4,6 +4,11 @@
 !.env.example
 !.env.camera.example
 data/video-spool/
+data/eval_audio/
+data/eval_audio_val/
+data/eval_slr99/
+data/eval_vi_fpt/
+edge/training/audio_test_dataset/**/*.wav
 .local/video-tls/
 **/__pycache__/
 **/.pytest_cache/
