@@ -82,6 +82,24 @@ class DecisionResult:
 # Decision Matrix Engine
 # ---------------------------------------------------------------------------
 
+# Các nhãn âm thanh thực tế từ SoundClassifier (YAMNet + Zipformer) hỗ trợ xác nhận té ngã; giữ "Thud" để tương thích test cũ.
+_FALL_CONFIRM_AUDIO_CLASSES = frozenset({
+    "Thud",
+    "Thump, thud",
+    "Smash, crash",
+    "Shatter",
+    "Breaking",
+    "Bang",
+    "Screaming",
+    "Shout",
+    "Yell",
+    "Crying, sobbing",
+    "Wail, moan",
+    "Groan",
+    "Whimper",
+})
+
+
 class DecisionMatrix:
     """
     Ma trận quyết định chống báo động giả cho hệ thống Smart Elderly Care.
@@ -136,8 +154,9 @@ class DecisionMatrix:
         fall_sources = []
         if signals.fall_detected_camera:
             fall_sources.append("camera_ai")
-        if signals.emergency_sound_detected and signals.audio_class in (
-            "Thud", "Screaming"
+        if signals.emergency_sound_detected and (
+            signals.audio_class in _FALL_CONFIRM_AUDIO_CLASSES
+            or (signals.audio_class or "").startswith("Từ khóa:")
         ):
             fall_sources.append("audio_ai")
 

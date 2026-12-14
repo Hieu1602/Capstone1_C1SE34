@@ -2,10 +2,18 @@ ai:
   audio:
     alert_classes:
     - Screaming
-    - Crying
-    - Glass shatter
-    - Thud
-    alert_confidence_threshold: 0.75
+    - Shout
+    - Yell
+    - Crying, sobbing
+    - Wail, moan
+    - Groan
+    - Whimper
+    - Thump, thud
+    - Smash, crash
+    - Shatter
+    - Breaking
+    - Bang
+    alert_confidence_threshold: 0.25
     chunk_duration_sec: 1.0
     model_path: src/ai/audio/models/yamnet.tflite
     sample_rate: 16000

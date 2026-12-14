@@ -1,0 +1,196 @@
+filename,ground_truth,scenario,notes
+impact/F1.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F10.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F11.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F12.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F13.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F14.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F15.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F2.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F3.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F4.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F5.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F6.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F7.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F8.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+impact/F9.wav,impact,fall_on_floor,source=charanya78/fall_detection_audios
+normal/D1.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D10.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D11.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D12.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D13.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D14.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D15.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D16.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D17.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D18.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D19.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D2.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D3.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D4.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D5.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D6.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D7.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D8.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+normal/D9.wav,normal,adl_non_fall,source=charanya78/fall_detection_audios
+scream/169810__missozzy__female-scream-01_0.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/169810__missozzy__female-scream-01_1.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/319258__ramston__woman-screaming-of-fear.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/343916__reitanna__screaming-and-why.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/359154__horroraudio__muffled-female-cry.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/abuse_female_scream.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/damm_0.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/damm_1.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/damm_2.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/damm_3.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/damm_4.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/damm_5.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/damm_6.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/damm_7.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-002.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-004.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-006.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-007.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-022.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-023.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-027.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-028.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-029.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-032.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-034.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-037.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/femaleScream-051.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/Scream+25.wav,scream,human_scream,source=Varun-310/SCREAM
+scream/Scream+26.wav,scream,human_scream,source=Varun-310/SCREAM
+normal_speech/clnsp0.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp10.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp100.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1000.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1001.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1002.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1003.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1004.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1005.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1006.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1007.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1008.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1009.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp101.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1010.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1012.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+normal_speech/clnsp1014.wav,normal_speech,clean_english_speech,source=Varun-310/SCREAM
+crying/1-187207-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/1-211527-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/1-211527-B-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/1-211527-C-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/1-22694-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/1-22694-B-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/1-60997-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/1-60997-B-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/2-107351-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/2-107351-B-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/2-151079-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/2-50665-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/2-50666-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/2-66637-A-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crying/2-66637-B-20.wav,crying,infant_crying,source=ESC-50 (crying_baby)
+crash/1-20133-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/1-84536-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/1-84704-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/1-84705-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/1-85168-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/1-85184-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/1-88807-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/1-977-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/2-106881-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+crash/2-112213-A-39.wav,crash,glass_crash,source=ESC-50 (glass_breaking)
+normal/1-101336-A-30.wav,normal,door_knock,source=ESC-50 (door_wood_knock)
+normal/1-103995-A-30.wav,normal,door_knock,source=ESC-50 (door_wood_knock)
+normal/1-103999-A-30.wav,normal,door_knock,source=ESC-50 (door_wood_knock)
+normal/1-26188-A-30.wav,normal,door_knock,source=ESC-50 (door_wood_knock)
+normal/1-155858-A-25.wav,normal,footsteps,source=ESC-50 (footsteps)
+normal/1-155858-B-25.wav,normal,footsteps,source=ESC-50 (footsteps)
+normal/1-155858-C-25.wav,normal,footsteps,source=ESC-50 (footsteps)
+normal/1-155858-D-25.wav,normal,footsteps,source=ESC-50 (footsteps)
+normal/1-19111-A-24.wav,normal,coughing,source=ESC-50 (coughing)
+normal/1-19118-A-24.wav,normal,coughing,source=ESC-50 (coughing)
+normal/1-30830-A-24.wav,normal,coughing,source=ESC-50 (coughing)
+normal/1-52266-A-24.wav,normal,coughing,source=ESC-50 (coughing)
+normal/1-104089-A-22.wav,normal,clapping,source=ESC-50 (clapping)
+normal/1-104089-B-22.wav,normal,clapping,source=ESC-50 (clapping)
+normal/1-105224-A-22.wav,normal,clapping,source=ESC-50 (clapping)
+normal/1-110537-A-22.wav,normal,clapping,source=ESC-50 (clapping)
+groaning/slr99_0V9J_14_2_1_26_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=0V9J)"
+groaning/slr99_1IYE_14_3_0_25_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=1IYE)"
+groaning/slr99_2Z4Z_14_9_1_17_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=2Z4Z)"
+groaning/slr99_3EFH_14_1_0_41_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=3EFH)"
+groaning/slr99_3J00_14_3_1_26_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=3J00)"
+groaning/slr99_3YAQ_14_7_0_23_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=3YAQ)"
+groaning/slr99_5QDM_14_1_0_23_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=5QDM)"
+groaning/slr99_7WFA_14_5_0_22_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=7WFA)"
+groaning/slr99_7ZZV_14_3_1_36_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=7ZZV)"
+groaning/slr99_ANLG_14_2_0_20_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=ANLG)"
+groaning/slr99_G5T1_14_10_0_30_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=G5T1)"
+groaning/slr99_G5T1_14_5_0_30_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=G5T1)"
+groaning/slr99_G89B_14_2_0_23_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=G89B)"
+groaning/slr99_HEVI_14_4_0_39_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=HEVI)"
+groaning/slr99_HH81_14_7_0_53_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=HH81)"
+groaning/slr99_IIOV_14_3_1_32_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=IIOV)"
+groaning/slr99_IPBF_14_3_0_23_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=IPBF)"
+groaning/slr99_K3CA_14_10_0_22_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=K3CA)"
+groaning/slr99_K3CA_14_6_0_22_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=K3CA)"
+groaning/slr99_KYBZ_14_4_1_27_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=KYBZ)"
+scream/slr99_2CVI_15_11_0_15_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=2CVI)"
+scream/slr99_2G2F_15_13_0_27_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=2G2F)"
+scream/slr99_2G2F_15_9_0_27_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=2G2F)"
+scream/slr99_3AES_15_8_0_15_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=3AES)"
+scream/slr99_3R4N_15_4_0_23_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=3R4N)"
+scream/slr99_5QDM_15_12_0_23_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=5QDM)"
+scream/slr99_5QDM_15_5_0_23_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=5QDM)"
+scream/slr99_77AY_15_7_0_30_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=77AY)"
+scream/slr99_7IOA_15_11_1_33_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=7IOA)"
+scream/slr99_8QBK_15_15_1_55_0_0_0.wav,scream,human_scream_slr99,"source=OpenSLR99 (screaming, spk=8QBK)"
+crying/slr99_71OW_11_8_0_22_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=71OW)"
+crying/slr99_7IOA_11_10_1_33_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=7IOA)"
+crying/slr99_7IOA_11_9_1_33_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=7IOA)"
+crying/slr99_80EY_11_10_0_48_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=80EY)"
+crying/slr99_8M8F_11_2_1_50_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=8M8F)"
+crying/slr99_8QBK_11_10_1_55_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=8QBK)"
+crying/slr99_BYGU_11_4_0_28_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=BYGU)"
+crying/slr99_F3E6_11_8_0_50_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=F3E6)"
+crying/slr99_FHER_11_1_0_29_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=FHER)"
+crying/slr99_FVVF_11_9_1_40_0_0_0.wav,crying,adult_crying_slr99,"source=OpenSLR99 (crying, spk=FVVF)"
+normal/slr99_2AV8_4_1_0_44_0_0_0.wav,normal,human_coughing_slr99,"source=OpenSLR99 (coughing, spk=2AV8)"
+normal/slr99_2AV8_4_9_0_44_0_0_0.wav,normal,human_coughing_slr99,"source=OpenSLR99 (coughing, spk=2AV8)"
+normal/slr99_5MSY_4_4_0_30_0_0_0.wav,normal,human_coughing_slr99,"source=OpenSLR99 (coughing, spk=5MSY)"
+normal/slr99_60GO_4_14_0_36_0_0_0.wav,normal,human_coughing_slr99,"source=OpenSLR99 (coughing, spk=60GO)"
+normal/slr99_2OPT_7_14_0_16_0_0_0.wav,normal,human_sighing_slr99,"source=OpenSLR99 (sighing, spk=2OPT)"
+normal/slr99_36OW_7_4_0_20_0_0_0.wav,normal,human_sighing_slr99,"source=OpenSLR99 (sighing, spk=36OW)"
+normal/slr99_39HV_7_12_1_23_0_0_0.wav,normal,human_sighing_slr99,"source=OpenSLR99 (sighing, spk=39HV)"
+normal/slr99_5RU4_7_10_0_27_0_0_0.wav,normal,human_sighing_slr99,"source=OpenSLR99 (sighing, spk=5RU4)"
+normal_speech/vi_fpt_000.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=cách để đi
+normal_speech/vi_fpt_001.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=họ đã xét nghiệm máu cho cheng nhưng mọi thứ vẫn hoàn toàn bình thường
+normal_speech/vi_fpt_002.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=anh có thể gọi tôi không
+normal_speech/vi_fpt_003.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=có rất nhiều yếu tố may rủi ở đây
+normal_speech/vi_fpt_004.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=ai là chúa nói dối
+normal_speech/vi_fpt_005.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=có cửa hàng tiện lợi ở sân bay không
+normal_speech/vi_fpt_006.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=anh đổi ngoại tệ được không
+normal_speech/vi_fpt_007.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=cô ấy mua hai mươi trái chôm chôm và ba con cá
+normal_speech/vi_fpt_008.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=đứa bé có ói òng ọc ra sữa hoặc nước và bé chưa đến mười tuần tuổi hoặc có biểu hiện mất nước không
+normal_speech/vi_fpt_009.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=tôi có thể viết tên địa chỉ số điện thoại của công ty bảo hiểm của anh được không
+normal_speech/vi_fpt_010.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=đừng lo tôi vừa mới đến rồi
+normal_speech/vi_fpt_011.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=mười phút nữa vào giờ rưỡi
+normal_speech/vi_fpt_012.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=tôi có thể hẹn cho chiều mai không
+normal_speech/vi_fpt_013.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=anh rửa hình kỹ thuật số ra được không
+normal_speech/vi_fpt_014.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=tôi cố thu xếp thôi
+normal_speech/vi_fpt_015.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=tôi không dùng ma túy
+normal_speech/vi_fpt_016.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=quân đội mỹ muốn chế tạo những máy tự động hoàn toàn vì những chiếc mà họ đang có vẫn cần được điều khiển bởi con người
+normal_speech/vi_fpt_017.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=tôi quên túi đeo vai trong xe tắc xi
+normal_speech/vi_fpt_018.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=dư luận đã phản ánh lên cơ quan địa chính của thị trấn nhưng mãi chả thấy hồi âm
+normal_speech/vi_fpt_019.wav,normal_speech,vietnamese_normal_speech,source=doof-ferb/fpt_fosd; text=giả danh làm từ thiện lừa tiền người dân
+groaning/slr99_U96F_14_7_0_32_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=U96F)"
+groaning/slr99_W7XA_14_8_1_24_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=W7XA)"
+groaning/slr99_WKON_14_8_1_26_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=WKON)"
+groaning/slr99_X2OC_14_8_0_23_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=X2OC)"
+groaning/slr99_X6SW_14_7_0_23_0_0_0.wav,groaning,human_groaning,"source=OpenSLR99 (moaning, spk=X6SW)"

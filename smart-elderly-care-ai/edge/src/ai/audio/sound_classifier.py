@@ -30,14 +30,14 @@ IMPACT_CLASSES = frozenset({
 })
 # Ngưỡng riêng: lớp dễ nhầm với sinh hoạt (nói to, TV) cần điểm cao hơn.
 CLASS_THRESHOLDS = {
-    "Screaming": 0.30, "Crying, sobbing": 0.35, "Wail, moan": 0.35, "Groan": 0.35, "Whimper": 0.40,
+    "Screaming": 0.25, "Crying, sobbing": 0.35, "Wail, moan": 0.35, "Groan": 0.35, "Whimper": 0.40,
     "Shout": 0.45, "Yell": 0.45,
-    "Thump, thud": 0.35, "Smash, crash": 0.35, "Shatter": 0.35, "Breaking": 0.40, "Bang": 0.45,
+    "Thump, thud": 0.30, "Smash, crash": 0.35, "Shatter": 0.30, "Breaking": 0.35, "Bang": 0.40,
 }
 # Âm thanh phát từ loa/TV: tiếng hét trong phim không phải người thật kêu cứu.
 MEDIA_CLASSES = frozenset({"Music", "Television", "Radio"})
 # Kêu cứu đạt điểm này báo ngay; thấp hơn phải lặp lại trong cửa sổ xác nhận.
-DISTRESS_INSTANT_SCORE = 0.60
+DISTRESS_INSTANT_SCORE = 0.50
 
 CLASS_VI_LABELS = {
     "Screaming": "Tiếng hét thất thanh",
@@ -84,6 +84,7 @@ class SoundClassifier:
         )
         self.sample_rate: int = int(config.get("sample_rate", self.YAMNET_SAMPLE_RATE))
         self.chunk_duration: float = float(config.get("chunk_duration_sec", 1.0))
+        self.chunk_hop: float = float(config.get("chunk_hop_sec", 0.5))
         self.alert_classes: List[str] = config.get(
             "alert_classes", sorted(DISTRESS_CLASSES | IMPACT_CLASSES)
         )
@@ -227,6 +228,8 @@ class SoundClassifier:
         self._on_alert = on_alert
         self._running = True
         chunk_size = int(self.sample_rate * self.chunk_duration)
+        hop_size = max(1, min(chunk_size, int(self.sample_rate * self.chunk_hop)))
+        ring_buf = np.zeros(chunk_size, dtype=np.float32)
 
         # Bắt lỗi thiếu thư viện sounddevice để ghi log cảnh báo và tắt luồng thu âm thay vì làm sập Edge Hub.
         try:
@@ -237,22 +240,32 @@ class SoundClassifier:
 
         loop = asyncio.get_event_loop()
 
-        # Nhận mẫu âm thanh từ luồng sounddevice và đẩy tác vụ phân loại bất đồng bộ vào event loop an toàn luồng.
+        # Nhận mẫu âm thanh từ luồng sounddevice và đẩy cửa sổ trượt 1.0s (bước nhảy 0.5s) vào event loop.
         def audio_callback(indata: np.ndarray, frames: int, time_info, status):
+            nonlocal ring_buf
             if status:
                 logger.warning("[SoundClassifier] Audio status: %s", status)
-            audio_data = indata[:, 0].copy()
-            loop.call_soon_threadsafe(asyncio.ensure_future, self._process_chunk(audio_data))
+            new_samples = indata[:, 0].copy()
+            if len(new_samples) >= chunk_size:
+                window = new_samples[-chunk_size:]
+            else:
+                ring_buf = np.concatenate([ring_buf[len(new_samples):], new_samples])
+                window = ring_buf.copy()
+            loop.call_soon_threadsafe(asyncio.ensure_future, self._process_chunk(window))
 
-        with sd.InputStream(
-            samplerate=self.sample_rate,
-            channels=1,
-            dtype="float32",
-            blocksize=chunk_size,
-            callback=audio_callback,
-        ):
-            while self._running:
-                await asyncio.sleep(0.1)
+        try:
+            with sd.InputStream(
+                samplerate=self.sample_rate,
+                channels=1,
+                dtype="float32",
+                blocksize=hop_size,
+                callback=audio_callback,
+            ):
+                while self._running:
+                    await asyncio.sleep(0.1)
+        except Exception as exc:  # noqa: BLE001
+            self._running = False
+            logger.warning("[SoundClassifier] Không mở được micro (%s). Audio disabled.", exc)
 
     # Phân loại đoạn âm thanh bất đồng bộ và gọi callback khi phát hiện sự cố.
     async def _process_chunk(self, audio_chunk: np.ndarray) -> None:
