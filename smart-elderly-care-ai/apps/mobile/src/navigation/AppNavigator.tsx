@@ -62,6 +62,8 @@ import DoctorAnalyticsReportScreen from '../features/doctor/screens/DoctorAnalyt
 import { useTheme } from '../store/useThemeStore';
 import { useAlertStore } from '../store/useAlertStore';
 import { usePatientStore } from '../store/usePatientStore';
+import { useDeviceStore } from '../store/useDeviceStore';
+import { countUnreadValidIncidents } from '../features/alerts/screens/AlertsListScreen.helpers';
 
 // Stack Navigator gốc cho các màn hình toàn màn hình và Tab Navigator 5 tab dưới đáy cho người thân/bệnh nhân
 const Stack = createNativeStackNavigator();
@@ -75,12 +77,26 @@ function MainTabNavigator() {
   const insets = useSafeAreaInsets();
   const { isDarkMode, colors } = useTheme();
   const incidents = useAlertStore((state) => state.incidents);
-  const todayReminders = usePatientStore((state) => state.todayReminders);
+  const patientsList = usePatientStore((state) => state.patientsList);
+  const house = useDeviceStore((state) => state.house);
+  const iotDevices = useDeviceStore((state) => state.iotDevices);
+  const userId = useAuthStore((state) => state.userId);
+  const user_id = useAuthStore((state) => state.user_id);
+  const userRole = useAuthStore((state) => state.userRole);
+  const role = useAuthStore((state) => state.role);
+  const permissions = useAuthStore((state) => state.permissions);
 
-  // Đếm sự cố chưa xác nhận và liều thuốc hôm nay chưa uống để hiển thị badge nhắc nhở ở tab Alerts
-  const unreadIncidentsCount = (incidents || []).filter((item) => !item.is_acknowledged).length;
-  const pendingMedCount = (todayReminders?.medications || []).filter((m) => !m.taken).length;
-  const unreadCount = unreadIncidentsCount + pendingMedCount;
+  // Đếm đúng số sự cố hợp lệ chưa xác nhận (khớp với AlertsListScreen, không cộng lịch uống thuốc chưa tới giờ)
+  const unreadCount = countUnreadValidIncidents(incidents, {
+    userId,
+    user_id,
+    userRole,
+    role,
+    permissions,
+    house,
+    iotDevices,
+    patientsList,
+  });
 
   return (
     <Tab.Navigator
