@@ -669,7 +669,7 @@ async def update_user_by_admin(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_admin),
 ):
-    """Admin cập nhật thông tin, vai trò hoặc mật khẩu tài khoản."""
+    """Admin cập nhật thông tin hoặc vai trò tài khoản (không cho phép sửa/đặt lại mật khẩu người dùng)."""
     from uuid import UUID
 
     # Bắt lỗi định dạng UUID của user_id trước khi cập nhật thông tin tài khoản, trả về HTTP 400.
@@ -678,48 +678,39 @@ async def update_user_by_admin(
     except ValueError:
         raise HTTPException(status_code=400, detail="User ID không hợp lệ")
 
+    # Chặn Admin chỉnh sửa hoặc đặt lại mật khẩu người dùng tại trust boundary API.
+    if "hashed_password" in update_data or bool(str(update_data.get("password") or "").strip()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Quản trị viên không được phép chỉnh sửa hoặc đặt lại mật khẩu của người dùng.",
+        )
+
+    sanitized_data = {k: v for k, v in update_data.items() if k not in {"password", "hashed_password"}}
+
     user = await crud_user.get_by_id(db, uid)
 
     if user:
-        has_password_change = "password" in update_data and update_data["password"]
         target_name = user.full_name
         target_phone = user.phone or ""
 
-        # Kiểm tra có mật khẩu mới để băm trước khi lưu DB và ghi log đặt lại mật khẩu.
-        if has_password_change:
-            update_data["hashed_password"] = hash_password(update_data.pop("password"))
-
-        updated_user = await crud_user.update(db, db_obj=user, obj_in=update_data)
+        updated_user = await crud_user.update(db, db_obj=user, obj_in=sanitized_data)
         await db.commit()
         await db.refresh(updated_user)
 
-        if has_password_change:
-            await record_audit_log(
-                db=db,
-                event="ĐẶT LẠI MẬT KHẨU",
-                user_name=f"{current_user.full_name} ({current_user.role})",
-                details=f"Admin đã đặt lại mật khẩu cho tài khoản [{target_name}] ({target_phone})",
-                severity="medium",
-                admin_id=str(current_user.id),
-                action="RESET_PASSWORD",
-                target_type="user",
-                target_id=str(user.id),
-            )
-        else:
-            await record_audit_log(
-                db=db,
-                event="CẬP NHẬT TÀI KHOẢN",
-                user_name=f"{current_user.full_name} ({current_user.role})",
-                details=f"Admin cập nhật thông tin tài khoản [{target_name}] ({target_phone})",
-                severity="low",
-                admin_id=str(current_user.id),
-                action="UPDATE_USER",
-                target_type="user",
-                target_id=str(user.id),
-            )
+        await record_audit_log(
+            db=db,
+            event="CẬP NHẬT TÀI KHOẢN",
+            user_name=f"{current_user.full_name} ({current_user.role})",
+            details=f"Admin cập nhật thông tin tài khoản [{target_name}] ({target_phone})",
+            severity="low",
+            admin_id=str(current_user.id),
+            action="UPDATE_USER",
+            target_type="user",
+            target_id=str(user.id),
+        )
 
         user_out = UserOut.model_validate(updated_user)
-        user_out.assigned_house = update_data.get("assigned_house") or "Nhà của tôi"
+        user_out.assigned_house = sanitized_data.get("assigned_house") or "Nhà của tôi"
         return user_out
 
     # Kiểm tra trong bảng elderly_profiles
@@ -727,12 +718,12 @@ async def update_user_by_admin(
     eld = eld_res.scalar_one_or_none()
 
     if eld:
-        if "full_name" in update_data and update_data["full_name"]:
-            eld.full_name = update_data["full_name"]
+        if "full_name" in sanitized_data and sanitized_data["full_name"]:
+            eld.full_name = sanitized_data["full_name"]
 
         # Kiểm tra có số điện thoại mới để đồng bộ vào trường liên hệ khẩn cấp của người cao tuổi.
-        if "phone" in update_data and update_data["phone"]:
-            eld.emergency_contact_phone = update_data["phone"]
+        if "phone" in sanitized_data and sanitized_data["phone"]:
+            eld.emergency_contact_phone = sanitized_data["phone"]
 
         await db.commit()
         await db.refresh(eld)

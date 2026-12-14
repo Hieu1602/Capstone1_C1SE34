@@ -1,6 +1,6 @@
 /**
  * TỔNG QUAN FILE: ConfirmActionModal.tsx (web/components/user-management)
- * - Vai trò: Hộp thoại xác nhận đa năng dùng chung cho các hành động: lưu thay đổi, cảnh báo thay đổi chưa lưu, xóa, đổi trạng thái hoặc đặt lại mật khẩu.
+ * - Vai trò: Hộp thoại xác nhận đa năng dùng chung cho các hành động: lưu thay đổi, cảnh báo thay đổi chưa lưu, xóa hoặc đổi trạng thái.
  * - Nơi sử dụng: Các modal và trang quản trị trong phân hệ Quản lý người dùng & vai trò (`CreateEditUserModal`, `RoleManager`...).
  * - Luồng dữ liệu: Nhận `isOpen`, `type`, `title`, `message` và callback -> đổi màu/biểu tượng theo `type` -> hiển thị thêm nút "Không lưu" (`onDiscard`) khi `type === 'unsaved'`.
  */
@@ -11,8 +11,8 @@ import { AlertTriangle, CheckCircle2, HelpCircle, Trash2, X } from 'lucide-react
 export interface ConfirmActionModalProps {
   /** Cờ bật/tắt hiển thị hộp thoại. */
   isOpen: boolean;
-  /** Ngữ cảnh hành động để tự động phối màu & icon (`'save' | 'unsaved' | 'delete' | 'status' | 'reset-pwd'`). */
-  type?: 'save' | 'unsaved' | 'delete' | 'status' | 'reset-pwd';
+  /** Ngữ cảnh hành động để tự động phối màu & icon (`'save' | 'unsaved' | 'delete' | 'status'`). */
+  type?: 'save' | 'unsaved' | 'delete' | 'status';
   /** Tiêu đề hộp thoại xác nhận. */
   title: string;
   /** Nội dung thông điệp chi tiết hỏi xác nhận. */
@@ -32,7 +32,7 @@ export interface ConfirmActionModalProps {
 }
 
 /**
- * Hộp thoại xác nhận dùng chung cho các thao tác lưu, cảnh báo chưa lưu, xóa hoặc đặt lại mật khẩu.
+ * Hộp thoại xác nhận dùng chung cho các thao tác lưu, cảnh báo chưa lưu, xóa hoặc đổi trạng thái.
  */
 export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
   isOpen,
