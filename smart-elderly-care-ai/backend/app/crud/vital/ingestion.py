@@ -744,10 +744,10 @@ class VitalIngestionMixin:
                                 select(User).where(User.id.in_(target_user_ids), User.is_active.is_(True))
                             )
                             house_users = u_res.scalars().all()
-                            fcm_tokens = [u.fcm_token for u in house_users if u.fcm_token]
+                            has_tokens = any(u.fcm_token for u in house_users)
 
-                            # Kiểm tra có FCM token hợp lệ mới ánh xạ tiêu đề tiếng Việt theo loại cảnh báo và bắn push khẩn cấp.
-                            if fcm_tokens:
+                            # Kiểm tra có FCM token hợp lệ mới ánh xạ tiêu đề tiếng Việt theo loại cảnh báo và bắn push khẩn cấp (chỉ báo động ở gia đình, bác sĩ dùng kênh thường).
+                            if has_tokens:
                                 fcm = FCMService()
                                 fcm.initialize()
 
@@ -768,8 +768,8 @@ class VitalIngestionMixin:
                                 }
                                 alert_title = alert_titles.get(alert_type, f"⚠️ CẢNH BÁO SỨC KHỎE ({alert_type})")
 
-                                fcm_res = fcm.send_alert(
-                                    fcm_tokens=fcm_tokens,
+                                fcm_res = fcm.send_alert_split_by_role(
+                                    users=house_users,
                                     title=alert_title,
                                     body=alert_msg,
                                     data={
@@ -784,10 +784,11 @@ class VitalIngestionMixin:
                                         "skin_temp_max": str(obj.skin_temp_max or ""),
                                     },
                                     priority="high",
+                                    check_critical_pref=False,
                                 )
                                 logger.info(
-                                    "[CRUDVital] Đã gửi FCM push alert '%s' tới %d thiết bị của chủ nhà/gia đình: %s",
-                                    alert_type, len(fcm_tokens), fcm_res,
+                                    "[CRUDVital] Đã gửi FCM push alert '%s' tới thành viên/chủ nhà & bác sĩ: %s",
+                                    alert_type, fcm_res,
                                 )
                     except Exception as fcm_err:
                         logger.warning("[CRUDVital] Lỗi gửi thông báo FCM cho chủ nhà: %s", fcm_err)
@@ -1029,26 +1030,27 @@ class VitalIngestionMixin:
                         # Lọc bỏ giá trị user_id rỗng của thành viên trong nhà trước khi thêm vào tập người nhận thông báo đẩy.
                         if m_uid:
                             target_user_ids.add(m_uid)
-                # Chỉ truy vấn danh sách FCM token của chủ nhà và thành viên hợp lệ khi tập người nhận không rỗng.
+                # Chỉ truy vấn danh sách người dùng có FCM token của chủ nhà và thành viên hợp lệ khi tập người nhận không rỗng.
                 if target_user_ids:
                     u_res = await db.execute(
-                        select(User.fcm_token).where(
+                        select(User).where(
                             User.id.in_(target_user_ids),
                             User.is_active.is_(True),
                             User.fcm_token.isnot(None),
                         )
                     )
-                    fcm_tokens = [t for t in u_res.scalars().all() if t]
+                    users_with_tokens = [u for u in u_res.scalars().all() if u.fcm_token]
                     # Chỉ khởi tạo dịch vụ Firebase và bắn thông báo đẩy mức cao khi tìm thấy ít nhất một FCM token.
-                    if fcm_tokens:
+                    if users_with_tokens:
                         fcm = FCMService()
                         fcm.initialize()
-                        fcm.send_alert(
-                            fcm_tokens=fcm_tokens,
+                        fcm.send_alert_split_by_role(
+                            users=users_with_tokens,
                             title=f"⚠️ Cảnh báo an toàn - Cụ {wearer}",
                             body=msg,
                             data=alert_dict,
                             priority="high",
+                            check_critical_pref=False,
                         )
             except Exception as fcm_err:
                 logger.warning("[CRUDVital] Lỗi gửi FCM OUT_OF_RANGE_NO_PHONE: %s", fcm_err)

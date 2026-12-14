@@ -28,6 +28,7 @@ class SmartCareBackgroundService : Service() {
     private var workerThread: Thread? = null
     private var isFirstPoll = true
     private var hadActiveEmergency = false
+    private var isDoctorSession = false
 
     companion object {
         const val SERVICE_CHANNEL_ID = "smartcare_service_monitor_channel"
@@ -38,7 +39,28 @@ class SmartCareBackgroundService : Service() {
         private const val PREFS_NAME = "smartcare_bg_prefs"
         private const val KEY_AUTH_TOKEN = "auth_token"
         private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_IS_DOCTOR = "is_doctor"
         private const val KEY_NOTIFIED_IDS = "notified_incident_ids"
+
+        @JvmStatic
+        fun setDoctorSession(context: Context, isDoctor: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_IS_DOCTOR, isDoctor)
+                .apply()
+            if (isDoctor) {
+                NativeNotificationModule.stopAlarm(context)
+            }
+        }
+
+        @JvmStatic
+        fun clearSessionPrefs(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_AUTH_TOKEN)
+                .remove(KEY_IS_DOCTOR)
+                .apply()
+        }
 
         private val notifiedIncidentIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         private val notifLock = Any()
@@ -130,6 +152,16 @@ class SmartCareBackgroundService : Service() {
             prefs.edit().putString(KEY_AUTH_TOKEN, token).apply()
         } else if (authToken.isNullOrBlank()) {
             authToken = prefs.getString(KEY_AUTH_TOKEN, null)
+        }
+
+        if (intent?.hasExtra("IS_DOCTOR") == true) {
+            isDoctorSession = intent.getBooleanExtra("IS_DOCTOR", false)
+            prefs.edit().putBoolean(KEY_IS_DOCTOR, isDoctorSession).apply()
+        } else {
+            isDoctorSession = prefs.getBoolean(KEY_IS_DOCTOR, false)
+        }
+        if (isDoctorSession) {
+            NativeNotificationModule.stopAlarm(this)
         }
 
         val savedIds = prefs.getStringSet(KEY_NOTIFIED_IDS, null)
@@ -324,6 +356,7 @@ class SmartCareBackgroundService : Service() {
                     "OUT_OF_RANGE_NO_PHONE"
                 )
 
+                val isDoctor = isDoctorSession || getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_IS_DOCTOR, false)
                 var hasActiveEmergency = false
 
                 if (isFirstPoll) {
@@ -345,7 +378,8 @@ class SmartCareBackgroundService : Service() {
                                 if (tryClaimIncidentNotification(this, id)) {
                                     val contactPhone = item.optString("emergency_contact_phone", "").takeIf { it.isNotBlank() }
                                         ?: NativeNotificationModule.DEFAULT_EMERGENCY_PHONE
-                                    if (isEmergency) {
+                                    // Chỉ báo động khẩn cấp (hú còi + rung liên tục + tự gọi) cho thành viên/chủ nhà, bác sĩ chỉ nhận thông báo thường
+                                    if (isEmergency && !isDoctor) {
                                         hasActiveEmergency = true
                                         triggerHighPriorityAlarm(id, alertType, alertLevel, message, contactPhone)
                                     } else {
@@ -375,7 +409,7 @@ class SmartCareBackgroundService : Service() {
                     val isEmergency = (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
                         alertType != "LOW_BATTERY" && alertType != "DEVICE_BATTERY_DEAD"
 
-                    if (!isAck && isEmergency) {
+                    if (!isAck && isEmergency && !isDoctor) {
                         hasActiveEmergency = true
                     }
 
@@ -384,7 +418,8 @@ class SmartCareBackgroundService : Service() {
                             if (tryClaimIncidentNotification(this, id)) {
                                 val contactPhone = item.optString("emergency_contact_phone", "").takeIf { it.isNotBlank() }
                                     ?: NativeNotificationModule.DEFAULT_EMERGENCY_PHONE
-                                if (isEmergency) {
+                                // Chỉ báo động khẩn cấp ở máy thành viên/chủ nhà; máy bác sĩ chỉ thông báo thường
+                                if (isEmergency && !isDoctor) {
                                     triggerHighPriorityAlarm(id, alertType, alertLevel, message, contactPhone)
                                 } else {
                                     triggerRoutineNotification(id, alertType, message)
@@ -547,6 +582,11 @@ class SmartCareBackgroundService : Service() {
             alertType == "HOUSE_JOIN_REJECTED" || alertType == "HOUSE_INVITE_REJECTED" -> "🏠 PHẢN HỒI LỜI MỜI CĂN NHÀ"
             alertType.startsWith("HOUSE_") || alertType == "MEMBER_ADDED" -> "🏠 THÔNG BÁO THÀNH VIÊN GIA ĐÌNH"
             alertType == "SYSTEM_NOTIFICATION" -> "📢 THÔNG BÁO TỪ BAN QUẢN TRỊ"
+            alertType == "FALL_DETECTED" || alertType == "AI_FALL_DETECTED" -> "⚠️ CẢNH BÁO TÉ NGÃ BỆNH NHÂN"
+            alertType == "CRITICAL_TRIAD" || alertType == "CARDIO_COLLAPSE" -> "⚠️ CẢNH BÁO SINH HIỆU NGUY KỊCH"
+            alertType == "HIGH_HEART_RATE" || alertType == "LOW_HEART_RATE" -> "💓 CẢNH BÁO NHỊP TIM BẤT THƯỜNG"
+            alertType == "LOW_SPO2" || alertType == "EXERTION_HYPOXIA" -> "🫁 CẢNH BÁO OXY MÁU (SpO₂) THẤP"
+            alertType == "SOS_EMERGENCY" || alertType == "EMERGENCY_SOS" -> "🆘 TÍN HIỆU SOS TỪ GIA ĐÌNH"
             else -> "🔔 THÔNG BÁO TỪ SMARTCARE AI"
         }
 

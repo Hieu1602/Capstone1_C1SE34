@@ -80,6 +80,7 @@ class FCMService:
         priority: str = "high",
         language: str = "vi",
         image_url: Optional[str] = None,
+        force_normal_channel: bool = False,
     ) -> dict:
         """Gửi thông báo đẩy đa thiết bị qua Firebase Cloud Messaging kèm dịch ngôn ngữ và ảnh minh họa (nếu có).
 
@@ -116,29 +117,33 @@ class FCMService:
             # Phân loại kênh thông báo: Báo động nguy hiểm (emergency_alerts_v6) vs Thông báo thường ting ting (smartcare_normal_v6)
             alert_type = str((data or {}).get("alert_type") or (data or {}).get("type") or "").upper()
             is_emergency = (
-                alert_type in (
-                    "FALL_DETECTED",
-                    "AI_FALL_DETECTED",
-                    "CRITICAL_TRIAD",
-                    "CARDIO_COLLAPSE",
-                    "HIGH_HEART_RATE",
-                    "LOW_HEART_RATE",
-                    "SUDDEN_HR_SPIKE",
-                    "SUDDEN_HR_DROP",
-                    "ARRHYTHMIA_RECURRENT",
-                    "ARRHYTHMIA_SUSPECT",
-                    "LOW_SPO2",
-                    "EXERTION_HYPOXIA",
-                    "HIGH_FEVER",
-                    "FEVER_TACHYCARDIA",
-                    "ACOUSTIC_DISTRESS",
-                    "SOS_EMERGENCY",
-                    "EMERGENCY_SOS",
-                    "OUT_OF_RANGE_NO_PHONE",
-                    "EMERGENCY",
+                not force_normal_channel
+                and (
+                    alert_type in (
+                        "FALL_DETECTED",
+                        "AI_FALL_DETECTED",
+                        "CRITICAL_TRIAD",
+                        "CARDIO_COLLAPSE",
+                        "HIGH_HEART_RATE",
+                        "LOW_HEART_RATE",
+                        "SUDDEN_HR_SPIKE",
+                        "SUDDEN_HR_DROP",
+                        "ARRHYTHMIA_RECURRENT",
+                        "ARRHYTHMIA_SUSPECT",
+                        "LOW_SPO2",
+                        "EXERTION_HYPOXIA",
+                        "HIGH_FEVER",
+                        "FEVER_TACHYCARDIA",
+                        "ACOUSTIC_DISTRESS",
+                        "SOS_EMERGENCY",
+                        "EMERGENCY_SOS",
+                        "OUT_OF_RANGE_NO_PHONE",
+                        "EMERGENCY",
+                    )
+                    or any(k in title for k in ("🚨", "💓", "KHẨN CẤP", "BÁO ĐỘNG", "NGUY CẤP", "TÉ NGÃ"))
                 )
-                or any(k in title for k in ("🚨", "💓", "KHẨN CẤP", "BÁO ĐỘNG", "NGUY CẤP", "TÉ NGÃ"))
-            ) and alert_type not in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")
+                and alert_type not in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")
+            )
 
             chosen_channel_id = "emergency_alerts_v6" if is_emergency else "smartcare_normal_v6"
 
@@ -160,12 +165,17 @@ class FCMService:
             )
 
             # APNS config cho iOS
+            apns_sound = (
+                messaging.CriticalSound(name="alert_siren.wav", critical=1, volume=1.0)
+                if is_emergency
+                else "default"
+            )
             apns_config = messaging.APNSConfig(
                 headers={"apns-priority": "10"},
                 payload=messaging.APNSPayload(
                     aps=messaging.Aps(
                         alert=messaging.ApsAlert(title=title, body=body),
-                        sound=messaging.CriticalSound(name="alert_siren.wav", critical=1, volume=1.0),
+                        sound=apns_sound,
                         badge=1,
                     )
                 ),
@@ -220,6 +230,66 @@ class FCMService:
         except Exception as exc:  # noqa: BLE001
             logger.error("[FCM] Lỗi gửi notification: %s", exc)
             return {"success_count": 0, "failure_count": len(fcm_tokens)}
+
+    def send_alert_split_by_role(
+        self,
+        users: list,
+        title: str,
+        body: str,
+        data: Optional[dict] = None,
+        priority: str = "high",
+        language: str = "vi",
+        image_url: Optional[str] = None,
+        check_critical_pref: bool = True,
+    ) -> dict:
+        """Phân tách token theo vai trò: thành viên/chủ nhà nhận kênh báo động, bác sĩ chỉ nhận kênh thông báo thường."""
+        family_tokens: list[str] = []
+        doctor_tokens: list[str] = []
+        for u in users:
+            token = getattr(u, "fcm_token", None)
+            if not token:
+                continue
+            if not getattr(u, "notifications_enabled", True):
+                continue
+            if check_critical_pref and not getattr(u, "critical_alert_enabled", True):
+                continue
+            role_val = (getattr(u, "role", None) or "").strip().lower()
+            if role_val == "doctor":
+                doctor_tokens.append(token)
+            else:
+                family_tokens.append(token)
+
+        family_unique = list(dict.fromkeys(family_tokens))
+        doctor_unique = list(dict.fromkeys(doctor_tokens))
+        total_success = 0
+        total_failure = 0
+        if family_unique:
+            res_fam = self.send_alert(
+                fcm_tokens=family_unique,
+                title=title,
+                body=body,
+                data=data,
+                priority=priority,
+                language=language,
+                image_url=image_url,
+                force_normal_channel=False,
+            )
+            total_success += res_fam.get("success_count", 0)
+            total_failure += res_fam.get("failure_count", 0)
+        if doctor_unique:
+            res_doc = self.send_alert(
+                fcm_tokens=doctor_unique,
+                title=title,
+                body=body,
+                data=data,
+                priority=priority,
+                language=language,
+                image_url=image_url,
+                force_normal_channel=True,
+            )
+            total_success += res_doc.get("success_count", 0)
+            total_failure += res_doc.get("failure_count", 0)
+        return {"success_count": total_success, "failure_count": total_failure}
 
 
 async def send_fcm_notification(

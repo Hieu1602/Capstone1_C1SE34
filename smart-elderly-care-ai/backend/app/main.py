@@ -198,7 +198,19 @@ async def localize_api_messages(request: Request, call_next):
     request.state.language = normalize_language(request.headers.get("accept-language"))
     response = await call_next(request)
     response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    response.headers.setdefault("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+    # Trang tài liệu Swagger UI / ReDoc cần nạp CSS/JS từ cdn.jsdelivr.net và inline script khởi tạo; giữ CSP nghiêm ngặt cho mọi endpoint API còn lại.
+    if request.url.path in ("/", "/docs", "/api/docs", "/redoc", "/api/redoc"):
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net; "
+            "font-src 'self' data: https://cdn.jsdelivr.net; "
+            "frame-ancestors 'none'",
+        )
+    else:
+        response.headers.setdefault("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
