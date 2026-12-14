@@ -16,7 +16,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
@@ -302,6 +302,44 @@ app.add_middleware(
 # ---- Routers ----
 app.include_router(api_router, prefix="/api/v1")
 app.include_router(ws_router, prefix="/ws")
+
+@app.get("/static/faces/{filename}", include_in_schema=False)
+async def get_face_image(filename: str):
+    """Phục vụ ảnh khuôn mặt từ ổ đĩa cục bộ hoặc khôi phục từ DB (`face_image_b64`) khi khác instance."""
+    if "/" in filename or "\\" in filename or ".." in filename or not filename.endswith(".jpg"):
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    face_path = _STATIC_DIR / "faces" / filename
+    if face_path.is_file():
+        return FileResponse(face_path, media_type="image/jpeg")
+
+    import base64
+    from uuid import UUID
+    from app.core.database import AsyncSessionFactory
+    from app.models.elderly_profile import ElderlyProfile
+
+    try:
+        profile_id = UUID(filename[:-4])
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Face image not found") from None
+
+    async with AsyncSessionFactory() as session:
+        profile = await session.get(ElderlyProfile, profile_id)
+        b64_data = getattr(profile, "face_image_b64", None) if profile else None
+        if b64_data:
+            raw_b64 = b64_data.split(",", 1)[1] if "," in b64_data else b64_data
+            try:
+                img_bytes = base64.b64decode(raw_b64)
+            except Exception:
+                img_bytes = b""
+            if img_bytes:
+                try:
+                    face_path.parent.mkdir(parents=True, exist_ok=True)
+                    face_path.write_bytes(img_bytes)
+                except Exception:
+                    pass
+                return Response(content=img_bytes, media_type="image/jpeg")
+    raise HTTPException(status_code=404, detail="Face image not found")
+
 
 # ---- Static Files (Ảnh hồ sơ khuôn mặt người cao tuổi, avatar người dùng) ----
 from fastapi.staticfiles import StaticFiles

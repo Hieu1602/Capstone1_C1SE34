@@ -4,10 +4,17 @@ Bộ kiểm thử đơn vị cho mô-đun nhận dạng khuôn mặt `FaceReIDMa
 Kiểm chứng vector đặc trưng 128 chiều, cắt chân dung, căn chỉnh khuôn mặt nghiêng 35 độ, lưu/lọc cache theo mô hình và từ chối ảnh không có mặt ở SFace.
 """
 # Bộ kiểm thử đơn vị cho FaceReID kiểm tra embedding 128 chiều, căn chỉnh mặt nghiêng và bộ nhớ đệm.
+import base64
+import io
+import json
 import math
+import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -19,7 +26,10 @@ from src.ai.vision.face_reid import (
     cosine_similarity,
     detect_face_in_portrait,
     extract_face_roi,
+    extract_head_bbox_roi,
+    sface_embedding,
 )
+from src.ai.vision.utils import draw_pose
 
 
 def _draw_synthetic_face(size: int = 160, variant: int = 0) -> np.ndarray:
@@ -131,6 +141,80 @@ class FaceReIDTests(unittest.TestCase):
             self.assertFalse(mgr.enroll_from_image("id-a", "Cu An", blank))
             mgr.enroll_elderly("id-a", "Cu An", np.ones(128, dtype=np.float32))
             self.assertEqual(mgr.identify_face(blank), (None, "Khách / Người nhà", 0.0))
+
+    @unittest.skipUnless(face_reid._load_sface(), "Thiếu model YuNet/SFace")
+    def test_sface_downscales_oversized_image_quickly(self):
+        huge = np.full((2400, 2400, 3), 128, dtype=np.uint8)
+        t0 = time.monotonic()
+        self.assertIsNone(sface_embedding(huge))
+        self.assertLess(time.monotonic() - t0, 1.5)
+
+    def test_extract_head_bbox_roi_vertical_and_horizontal(self):
+        frame = np.zeros((360, 640, 3), dtype=np.uint8)
+        vert = extract_head_bbox_roi(frame, (100.0, 40.0, 220.0, 300.0))
+        self.assertIsNotNone(vert)
+        self.assertLess(vert.shape[0], 130)  # type: ignore[union-attr]
+        horiz = extract_head_bbox_roi(frame, (100.0, 200.0, 340.0, 280.0))
+        self.assertIsNotNone(horiz)
+        self.assertEqual(horiz.shape[:2], (80, 240))  # type: ignore[union-attr]
+
+    def test_draw_pose_matches_tracks_by_iou_not_index(self):
+        frame = np.zeros((300, 400, 3), dtype=np.uint8)
+        box_a = (20.0, 30.0, 120.0, 250.0)
+        box_b = (240.0, 30.0, 340.0, 250.0)
+        tr_a = SimpleNamespace(track_id=1, bbox=box_a, posture_state="STANDING", is_elderly=True, person_name="Cu An")
+        tr_b = SimpleNamespace(track_id=2, bbox=box_b, posture_state="STANDING", is_elderly=False, person_name="Khách")
+        # Đảo thứ tự tracks so với bboxes; nhãn Cu An vẫn phải vẽ ở vùng bên trái (x < 200)
+        with patch("src.ai.vision.utils.draw_text_vi") as mock_draw:
+            draw_pose(frame, [], [box_a, box_b], tracks=[tr_b, tr_a])
+        calls = [(c.args[1], c.args[2][0]) for c in mock_draw.call_args_list]
+        self.assertIn(("[Cu An] [STANDING]", 20), calls)
+        self.assertIn(("ID:2 [Khách] [STANDING]", 240), calls)
+
+    def test_sync_enrolled_faces_uses_face_image_and_origin_fallback(self):
+        from src.services.tapo.detectors import CameraFallDetector
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = str(Path(tmp) / "faces.json")
+            det = CameraFallDetector(camera_driver=None, recorder=None)
+            det.face_manager = FaceReIDManager(cache_file=cache_path, model="hog")
+
+            face_img = _draw_synthetic_face(160, variant=0)
+            ok, encoded = cv2.imencode(".jpg", face_img)
+            self.assertTrue(ok)
+            b64_uri = "data:image/jpeg;base64," + base64.b64encode(encoded.tobytes()).decode("ascii")
+
+            payload = [
+                {"elderly_id": "e1", "full_name": "Cu A", "avatar_url": "/static/faces/e1.jpg?v=1", "face_image": b64_uri},
+                {"elderly_id": "e2", "full_name": "Cu B", "avatar_url": "/static/faces/e2.jpg?v=1"},
+            ]
+
+            class _Resp(io.BytesIO):
+                def __init__(self, data: bytes, status: int = 200):
+                    super().__init__(data)
+                    self.status = status
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    self.close()
+
+            def fake_urlopen(req, timeout=10):
+                url = req.full_url if hasattr(req, "full_url") else str(req)
+                if "/enrolled-faces" in url:
+                    return _Resp(json.dumps(payload).encode("utf-8"))
+                if url.startswith("http://cloud.example:8000/static/faces/e2.jpg"):
+                    return _Resp(encoded.tobytes())
+                raise OSError("404 on local")
+
+            with patch.dict(os.environ, {
+                "CAMERA_DEVICE_ID": "cam-1",
+                "VIDEO_INGEST_TOKEN": "t" * 32,
+                "EXPO_PUBLIC_API_URL": "http://cloud.example:8000/api/v1",
+            }), patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                det.sync_enrolled_faces()
+
+            self.assertIn("e1", det.face_manager.enrolled_elderly)
+            self.assertIn("e2", det.face_manager.enrolled_elderly)
 
 
 if __name__ == "__main__":

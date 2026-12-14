@@ -592,13 +592,17 @@ class CRUDElderly:
 
         """Đăng ký / cập nhật khuôn mặt người cao tuổi trực tiếp qua hồ sơ bệnh án."""
 
+        import base64
+
         import io
 
         import json
 
+        import time
+
         from pathlib import Path
 
-        from PIL import Image
+        from PIL import Image, ImageOps
 
         from app.schemas.patient import FaceEnrollResponse
 
@@ -644,21 +648,24 @@ class CRUDElderly:
 
 
 
-        # Decode ảnh từ buffer qua PIL (hỗ trợ JPG, PNG, WebP)
+        # Decode ảnh từ buffer qua PIL (hỗ trợ JPG, PNG, WebP) và xoay đúng hướng EXIF
 
         try:
 
-            image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            image = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert("RGB")
 
         except Exception:
 
             raise ValueError("Không thể giải mã dữ liệu ảnh. Vui lòng chọn ảnh định dạng JPG hoặc PNG hợp lệ.")
 
+        image.thumbnail((640, 640), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        image.save(buf, format="JPEG", quality=90)
+        jpeg_bytes = buf.getvalue()
 
+        # Lưu ảnh vào thư mục static/faces theo đường dẫn tuyệt đối của backend
 
-        # Lưu ảnh vào thư mục static/faces
-
-        static_dir = Path("static/faces")
+        static_dir = Path(__file__).resolve().parents[2] / "static" / "faces"
 
         static_dir.mkdir(parents=True, exist_ok=True)
 
@@ -666,7 +673,7 @@ class CRUDElderly:
 
         img_path = static_dir / img_filename
 
-        image.save(img_path, format="JPEG", quality=90)
+        img_path.write_bytes(jpeg_bytes)
 
 
 
@@ -678,11 +685,13 @@ class CRUDElderly:
 
 
 
-        avatar_url = f"/static/faces/{img_filename}"
+        avatar_url = f"/static/faces/{img_filename}?v={int(time.time())}"
 
         profile.avatar_url = avatar_url
 
         profile.face_embedding = json.dumps(emb_list)
+
+        profile.face_image_b64 = f"data:image/jpeg;base64,{base64.b64encode(jpeg_bytes).decode('ascii')}"
 
 
 
@@ -696,7 +705,7 @@ class CRUDElderly:
 
         try:
 
-            edge_cache = Path(__file__).parent.parent.parent.parent / "edge" / "config" / "enrolled_faces.json"
+            edge_cache = Path(__file__).resolve().parents[3] / "edge" / "config" / "enrolled_faces.json"
 
             edge_cache.parent.mkdir(parents=True, exist_ok=True)
 
@@ -708,19 +717,27 @@ class CRUDElderly:
 
                     cache_data = json.load(f)
 
-            cache_data[str(profile.id)] = {
+            existing = cache_data.get(str(profile.id))
 
-                "name": profile.full_name,
+            # Không ghi đè cache SFace bằng vector HOG; Edge tự đồng bộ lại từ avatar_url mới.
 
-                "avatar_url": avatar_url,
+            if not (isinstance(existing, dict) and existing.get("model") == "sface"):
 
-                "embedding": emb_list,
+                cache_data[str(profile.id)] = {
 
-            }
+                    "name": profile.full_name,
 
-            with open(edge_cache, "w", encoding="utf-8") as f:
+                    "avatar_url": avatar_url,
 
-                json.dump(cache_data, f, ensure_ascii=False, indent=2)
+                    "model": "hog",
+
+                    "embedding": emb_list,
+
+                }
+
+                with open(edge_cache, "w", encoding="utf-8") as f:
+
+                    json.dump(cache_data, f, ensure_ascii=False, indent=2)
 
         except Exception:
 

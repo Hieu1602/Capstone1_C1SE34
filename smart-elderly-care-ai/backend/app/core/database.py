@@ -103,9 +103,16 @@ async def init_db() -> None:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
 
-        # 2. Cập nhật cột mới (Idempotent schema upgrades)
+        # 2. Cập nhật cột mới (Idempotent schema upgrades) - dùng advisory lock tránh deadlock giữa nhiều uvicorn workers
+        async with engine.begin() as conn:
+            if "postgresql" in str(engine.url):
+                await conn.execute(text("SELECT pg_advisory_xact_lock(73241091);"))
+            await conn.execute(text("ALTER TABLE elderly_profiles ADD COLUMN IF NOT EXISTS face_image_b64 TEXT;"))
+
         try:
             async with engine.begin() as conn:
+                if "postgresql" in str(engine.url):
+                    await conn.execute(text("SELECT pg_advisory_xact_lock(73241091);"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS preferred_language VARCHAR(10) DEFAULT 'vi';"))
                 await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS font_size_mode VARCHAR(20) DEFAULT 'system';"))
@@ -171,6 +178,8 @@ async def init_db() -> None:
 
         # 2. Tạo các bảng hỗ trợ và quản trị
         async with engine.begin() as conn:
+            if "postgresql" in str(engine.url):
+                await conn.execute(text("SELECT pg_advisory_xact_lock(73241091);"))
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS support_tickets (
                     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
