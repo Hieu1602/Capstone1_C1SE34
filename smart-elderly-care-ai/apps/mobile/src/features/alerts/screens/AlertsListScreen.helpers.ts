@@ -104,6 +104,45 @@ export const filterValidIncidents = (
   });
 };
 
+/** Đếm số thông báo sự cố hợp lệ chưa đọc cho tài khoản hiện tại (khớp với màn hình Cảnh báo). */
+export const countUnreadValidIncidents = (
+  incidents: any[] | undefined,
+  opts: {
+    userId?: string | number | null;
+    user_id?: string | number | null;
+    userRole?: string | null;
+    role?: string | null;
+    permissions?: any;
+    house?: any;
+    iotDevices?: any[];
+    patientsList?: any[];
+  }
+): number => {
+  const { userId, user_id, userRole, role, permissions, house, iotDevices, patientsList } = opts;
+  const isOwnerOrAdmin =
+    userRole === 'admin' ||
+    role === 'admin' ||
+    userRole === 'owner' ||
+    role === 'owner' ||
+    permissions?.is_owner === true ||
+    permissions?.role_in_house === 'OWNER';
+  const hasLinkedHouse = Boolean(
+    (house?.id && house?.hasHouse !== false && house?.name && house.name.trim() !== '') ||
+      (permissions?.role_in_house &&
+        permissions?.role_in_house !== 'NEW_USER' &&
+        permissions?.role_in_house !== 'NONE')
+  );
+  const currentUid = String(userId || user_id || '').toLowerCase();
+  const myDeviceIds = collectDeviceIds(iotDevices, patientsList);
+  const validIncidents = filterValidIncidents(incidents || [], {
+    isOwnerOrAdmin,
+    isUnassignedAccount: !hasLinkedHouse,
+    currentUid,
+    myDeviceIds,
+  });
+  return validIncidents.filter((item) => !item.is_acknowledged).length;
+};
+
 /** Lọc tiếp danh sách sự cố theo tab phân loại (`CRITICAL`, `VITAL`, `MEDICATION`, `APPOINTMENT` hoặc `ALL`). */
 export const filterIncidentsByType = (validIncidents: any[], filterType: FilterType) =>
   validIncidents.filter((item) => {

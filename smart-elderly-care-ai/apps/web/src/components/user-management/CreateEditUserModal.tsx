@@ -1,19 +1,18 @@
 /**
  * TỔNG QUAN FILE: CreateEditUserModal.tsx (web/components/user-management)
- * - Vai trò: Modal tạo mới hoặc cập nhật tài khoản người dùng (họ tên, SĐT, mật khẩu, vai trò, nhà gán) kèm phát hiện thay đổi chưa lưu (`isDirty`) và hộp thoại xác nhận.
+ * - Vai trò: Modal tạo mới hoặc cập nhật thông tin tài khoản người dùng (họ tên, SĐT, vai trò, nhà gán; mật khẩu khởi tạo khi tạo mới) kèm phát hiện thay đổi chưa lưu (`isDirty`) và hộp thoại xác nhận.
  * - Nơi sử dụng: Trang Quản lý tài khoản người dùng (`UserManagementPage`).
- * - Luồng dữ liệu: Nhận `editingUser` và cặp state/setter form từ trang cha -> kiểm tra `isDirty` khi đóng -> xác nhận lưu/đặt lại mật khẩu/hủy thay đổi trước khi gọi `onSubmit`.
+ * - Luồng dữ liệu: Nhận `editingUser` và cặp state/setter form từ trang cha -> kiểm tra `isDirty` khi đóng -> xác nhận lưu/hủy thay đổi trước khi gọi `onSubmit`.
  */
 import React, { useState, useMemo } from 'react';
 import {
-  KeyRound,
+  Pencil,
   UserPlus,
   X,
   Check,
   Eye,
   EyeOff,
   Copy,
-  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { User, UserRole } from '../../types';
@@ -36,9 +35,9 @@ interface CreateEditUserModalProps {
   formPhone: string;
   /** Hàm cập nhật số điện thoại trong form. */
   setFormPhone: (v: string) => void;
-  /** Mật khẩu mới (bắt buộc khi tạo mới, tùy chọn khi cập nhật). */
+  /** Mật khẩu khởi tạo (chỉ dùng khi tạo mới tài khoản). */
   formPassword: string;
-  /** Hàm cập nhật mật khẩu trong form. */
+  /** Hàm cập nhật mật khẩu khởi tạo trong form. */
   setFormPassword: (v: string) => void;
   /** Vai trò hệ thống được chọn (`admin`, `doctor`, `caregiver`, `owner`...). */
   formRole: UserRole;
@@ -53,7 +52,7 @@ interface CreateEditUserModalProps {
 }
 
 /**
- * Modal tạo mới hoặc chỉnh sửa thông tin tài khoản người dùng, tích hợp kiểm tra thay đổi chưa lưu và xác nhận đặt lại mật khẩu.
+ * Modal tạo mới hoặc chỉnh sửa thông tin tài khoản người dùng, tích hợp kiểm tra thay đổi chưa lưu.
  */
 export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
   isOpen,
@@ -77,7 +76,6 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
   // States cho các hộp thoại xác nhận
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
-  const [showResetConfirmModal, setShowResetConfirmModal] = useState(false);
 
   // Tính trạng thái có thay đổi so với ban đầu
   const isDirty = useMemo(() => {
@@ -86,8 +84,7 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
         formName.trim() !== (editingUser.full_name || '').trim() ||
         formPhone.trim() !== (editingUser.phone || '').trim() ||
         formRole !== editingUser.role ||
-        (formHouse.trim() || '') !== (editingUser.assigned_house || '').trim() ||
-        formPassword.length > 0
+        (formHouse.trim() || '') !== (editingUser.assigned_house || '').trim()
       );
     } else {
       return (
@@ -143,18 +140,6 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
     onSubmit(dummyEvent);
   };
 
-  // Mở hộp thoại xác nhận trước khi đặt lại mật khẩu tài khoản về giá trị mặc định để tránh thao tác nhầm.
-  const handleTriggerResetPassword = () => {
-    setShowResetConfirmModal(true);
-  };
-
-  // Đặt lại mật khẩu trong form về chuỗi mặc định Seca@123456, bật hiển thị mật khẩu và đóng modal xác nhận.
-  const handleConfirmResetPassword = () => {
-    setFormPassword('Seca@123456');
-    setShowPassword(true);
-    setShowResetConfirmModal(false);
-  };
-
   // Xóa trắng ô nhập mật khẩu trên biểu mẫu khi quản trị viên muốn hủy nhập mật khẩu mới.
   const handleClearPassword = () => {
     setFormPassword('');
@@ -178,7 +163,7 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
           <div className="p-5 border-b border-[#E7E9ED] dark:border-[#454A53] bg-[#F5F6F8] dark:bg-[#202329] flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
               <div className="w-9 h-9 rounded-xl bg-[#FFF0E8] dark:bg-[#FF6B35]/15 text-[#FF6B35] border border-[#FF6B35]/20 flex items-center justify-center shadow-2xs">
-                {editingUser ? <KeyRound className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
+                {editingUser ? <Pencil className="w-4 h-4" /> : <UserPlus className="w-5 h-5" />}
               </div>
               <div>
                 <h3 className="font-heading font-bold text-[#191B20] dark:text-[#F5F6F8] text-sm">
@@ -226,86 +211,62 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
               />
             </div>
 
-            {/* KHỐI QUẢN LÝ MẬT KHẨU: XEM - SỬA - XÓA / RESET */}
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-[#E7E9ED] dark:border-[#454A53] space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-mono font-bold uppercase text-[#737780] dark:text-[#A1A7B1]">
-                  {editingUser ? (
-                    'Mật khẩu tài khoản'
-                  ) : (
-                    <>
-                      Mật khẩu khởi tạo <span className="text-rose-500">*</span>
-                    </>
-                  )}
-                </label>
+            {/* Chỉ hiển thị nhập mật khẩu khởi tạo khi tạo mới tài khoản (Admin không được phép xem/sửa/reset mật khẩu người dùng đã tồn tại) */}
+            {!editingUser && (
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-[#E7E9ED] dark:border-[#454A53] space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-mono font-bold uppercase text-[#737780] dark:text-[#A1A7B1]">
+                    Mật khẩu khởi tạo <span className="text-rose-500">*</span>
+                  </label>
+                </div>
 
-                {editingUser && (
-                  <div className="flex items-center space-x-2.5">
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={formPassword}
+                    onChange={(e) => setFormPassword(e.target.value)}
+                    placeholder="Tối thiểu 8 ký tự (chữ hoa, thường, số)"
+                    className="input-glass font-mono pr-24"
+                  />
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center space-x-1 text-[#737780]">
+                    {formPassword ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleCopyPassword}
+                          className="p-1 hover:text-[#191B20] dark:hover:text-white transition-colors cursor-pointer"
+                          title={copied ? 'Đã sao chép!' : 'Sao chép mật khẩu'}
+                        >
+                          {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleClearPassword}
+                          className="p-1 hover:text-rose-500 transition-colors cursor-pointer"
+                          title="Xóa trắng ô mật khẩu"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    ) : null}
                     <button
                       type="button"
-                      onClick={handleTriggerResetPassword}
-                      className="text-[11px] font-mono text-amber-600 dark:text-amber-400 hover:underline flex items-center space-x-1 cursor-pointer"
-                      title="Đặt lại mật khẩu về mặc định Seca@123456"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="p-1 hover:text-[#191B20] dark:hover:text-white transition-colors cursor-pointer"
+                      title={showPassword ? 'Ẩn mật khẩu' : 'Xem mật khẩu'}
                     >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Reset về mặc định (Seca@123456)</span>
+                      {showPassword ? <EyeOff className="w-4 h-4 text-[#FF6B35]" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                )}
-              </div>
-
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required={!editingUser}
-                  minLength={8}
-                  value={formPassword}
-                  onChange={(e) => setFormPassword(e.target.value)}
-                  placeholder={
-                    editingUser
-                      ? '•••••••• (Để trống nếu giữ nguyên, nhập nếu muốn sửa)'
-                      : 'Tối thiểu 8 ký tự (chữ hoa, thường, số)'
-                  }
-                  className="input-glass font-mono pr-24"
-                />
-                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center space-x-1 text-[#737780]">
-                  {formPassword ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleCopyPassword}
-                        className="p-1 hover:text-[#191B20] dark:hover:text-white transition-colors cursor-pointer"
-                        title={copied ? 'Đã sao chép!' : 'Sao chép mật khẩu'}
-                      >
-                        {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleClearPassword}
-                        className="p-1 hover:text-rose-500 transition-colors cursor-pointer"
-                        title="Xóa trắng ô mật khẩu"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="p-1 hover:text-[#191B20] dark:hover:text-white transition-colors cursor-pointer"
-                    title={showPassword ? 'Ẩn mật khẩu' : 'Xem mật khẩu'}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4 text-[#FF6B35]" /> : <Eye className="w-4 h-4" />}
-                  </button>
                 </div>
-              </div>
 
-              <p className="text-[10px] text-[#737780] dark:text-[#A1A7B1]">
-                {editingUser
-                  ? 'Mật khẩu ban đầu được hệ thống mã hóa băm 1 chiều (Bcrypt) an toàn. Bạn có thể xem khi nhập (icon mắt), sửa mật khẩu mới hoặc bấm Reset về mặc định.'
-                  : 'Yêu cầu tối thiểu 8 ký tự tuân thủ chính sách bảo mật dữ liệu y tế.'}
-              </p>
-            </div>
+                <p className="text-[10px] text-[#737780] dark:text-[#A1A7B1]">
+                  Yêu cầu tối thiểu 8 ký tự tuân thủ chính sách bảo mật dữ liệu y tế.
+                </p>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] font-mono font-bold uppercase text-[#737780] dark:text-[#A1A7B1] mb-1">
@@ -411,18 +372,6 @@ export const CreateEditUserModal: React.FC<CreateEditUserModalProps> = ({
         cancelLabel="Hủy bỏ"
         onConfirm={handleConfirmSave}
         onCancel={() => setShowSaveConfirmModal(false)}
-      />
-
-      {/* 3. Modal xác nhận trước khi reset mật khẩu về mặc định */}
-      <ConfirmActionModal
-        isOpen={showResetConfirmModal}
-        type="reset-pwd"
-        title="Xác nhận đặt lại mật khẩu"
-        message="Mật khẩu của tài khoản sẽ được thiết lập thành mặc định (Seca@123456). Bạn có chắc chắn muốn thực hiện không?"
-        confirmLabel="Đồng ý đặt lại"
-        cancelLabel="Hủy bỏ"
-        onConfirm={handleConfirmResetPassword}
-        onCancel={() => setShowResetConfirmModal(false)}
       />
     </>
   );

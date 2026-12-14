@@ -81,6 +81,7 @@ async def _get_household_recipients(
         .where(
             User.is_active.is_(True),
             User.id != current_user_id,
+            User.role != "doctor",
             User.id.in_(owner_ids.union(member_ids)),
         )
         .distinct()

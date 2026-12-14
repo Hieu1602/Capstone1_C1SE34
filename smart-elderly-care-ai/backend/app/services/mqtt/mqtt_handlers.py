@@ -301,17 +301,14 @@ def create_mqtt_handlers(
                                 )
                                 users_res = await session.execute(user_query)
                                 house_users = users_res.scalars().all()
-                                tokens = list(
-                                    dict.fromkeys(
-                                        u.fcm_token
-                                        for u in house_users
-                                        if u.fcm_token
-                                        and getattr(u, "notifications_enabled", True)
-                                        and getattr(u, "critical_alert_enabled", True)
-                                    )
+                                # Chỉ nạp chứng chỉ Firebase và gửi thông báo đẩy té ngã khi có người dùng đủ điều kiện nhận.
+                                has_eligible = any(
+                                    u.fcm_token
+                                    and getattr(u, "notifications_enabled", True)
+                                    and getattr(u, "critical_alert_enabled", True)
+                                    for u in house_users
                                 )
-                                # Chỉ nạp chứng chỉ Firebase và gửi thông báo đẩy té ngã khi tìm thấy ít nhất một FCM token.
-                                if tokens:
+                                if has_eligible:
                                     fcm = FCMService()
                                     cred_path = Path(settings.FCM_SERVICE_ACCOUNT_PATH)
                                     if not cred_path.is_absolute() and not cred_path.is_file():
@@ -323,8 +320,8 @@ def create_mqtt_handlers(
                                         if payload.get("patient_name")
                                         else "🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP"
                                     )
-                                    fcm.send_alert(
-                                        fcm_tokens=tokens,
+                                    fcm_res = fcm.send_alert_split_by_role(
+                                        users=house_users,
                                         title=fcm_title,
                                         body=incident.message or "Phát hiện sự cố té ngã tại camera!",
                                         data={
@@ -339,7 +336,7 @@ def create_mqtt_handlers(
                                         priority="high",
                                         image_url=fcm_image_url,
                                     )
-                                    logger.info("[Lifespan] Đã gửi thông báo té ngã tới %d thiết bị.", len(tokens))
+                                    logger.info("[Lifespan] Đã gửi thông báo té ngã FCM: %s", fcm_res)
                         except Exception as fcm_err:
                             logger.warning("[Lifespan] FCM push notification warning: %s", fcm_err)
             except Exception as e:

@@ -49,9 +49,9 @@ def _get_redis_client():
     """Lấy Redis connection client nếu cấu hình REDIS_URL khả dụng."""
     # Kết nối Redis timeout ngắn để lưu OTP và fallback về bộ nhớ cục bộ nếu lỗi
     try:
-        import redis
+        from redis.client import Redis  # type: ignore[import-untyped]
         if getattr(settings, "REDIS_URL", None):
-            return redis.Redis.from_url(
+            return Redis.from_url(
                 settings.REDIS_URL,
                 decode_responses=True,
                 socket_connect_timeout=0.5,

@@ -175,6 +175,7 @@ class CheckPhoneRequest(BaseModel):
     phone: str = Field(min_length=9, max_length=20)
 
 
+# Bộ nhớ đệm đếm số lần gọi /check-phone theo IP trong RAM: tối đa 10 lần/60s nhằm chống spam dò số điện thoại.
 _CHECK_PHONE_HITS: dict[str, list[float]] = {}
 _CHECK_PHONE_WINDOW_SEC = 60.0
 _CHECK_PHONE_MAX_HITS = 10
@@ -208,6 +209,7 @@ async def check_phone_endpoint(
     hits.append(now)
     _CHECK_PHONE_HITS[client_ip] = hits
 
+    # Chuẩn hóa SĐT về chuẩn +84 và kiểm tra trong bảng users xem tài khoản đã tồn tại hay chưa.
     clean = normalize_phone(payload.phone)
     existing_user = await crud_user.get_by_phone(db, phone=clean)
     if existing_user:
@@ -388,6 +390,7 @@ async def complete_password_reset(
         )
 
     from app.core.security import hash_password
+    # Băm mật khẩu mới bằng bcrypt và reset failed_login_attempts về 0 để user đăng nhập lại ngay.
     user.hashed_password = hash_password(payload.new_password)
     user.failed_login_attempts = 0
     # Lưu mật khẩu mới vào CSDL, rollback và trả 500 Internal Server Error nếu commit thất bại.
@@ -402,6 +405,7 @@ async def complete_password_reset(
             detail="Không thể cập nhật mật khẩu. Vui lòng thử lại.",
         ) from exc
 
+    # Xóa trạng thái "đã xác thực OTP" sau khi đổi mật khẩu xong để tránh tái sử dụng cho lần gọi sau.
     clear_verified_status(phone)
     logger.info("[password/reset] Đặt lại mật khẩu thành công cho %s", phone)
     return {"message": "Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập lại."}
@@ -698,6 +702,7 @@ async def _fetch_user_and_house_row(
     from app.models.device import Device
     from sqlalchemy import func, and_, or_, select, cast, String, literal
 
+    # Xây dựng điều kiện lọc: ưu tiên tìm theo UUID (bước 2FA), hoặc khớp SĐT đa biến thể / alias tài khoản admin.
     where_clause = (
         (User.id == user_id)
         if user_id is not None
@@ -708,6 +713,7 @@ async def _fetch_user_and_house_row(
         )
     )
 
+    # Truy vấn gộp 1 lần duy nhất (1 SQL roundtrip) lấy User + Nhà + Quyền thành viên ACTIVE + số thiết bị + camera mặc định.
     stmt = (
         select(
             User,
@@ -739,6 +745,7 @@ async def _fetch_user_and_house_row(
             ),
         )
         .where(where_clause)
+        # Ưu tiên chọn căn nhà mà user là Chủ hộ (owner_id == user.id) nếu tham gia nhiều nhà.
         .order_by((House.owner_id == User.id).desc().nullslast())
         .limit(1)
     )
@@ -806,6 +813,7 @@ def _build_login_success_token(
     dev_count = int(row.dev_count or 0)
 
     if h_id:
+        # Đã có căn nhà: tổng hợp quyền chi tiết (Chủ hộ mặc định có toàn quyền; Thành viên/Bác sĩ lấy theo bản ghi HouseMember).
         is_owner = (h_owner_id == user.id) or (user.role in ("admin", "owner"))
         role_in_house = "OWNER" if is_owner else (m_role or "MEMBER")
         can_cam = is_owner or (bool(m_cam) if m_cam is not None else True)
@@ -826,6 +834,7 @@ def _build_login_success_token(
             user_out.default_camera_id = str(row.cam_id)
             user_out.default_camera_name = str(row.cam_name or "Camera AI")
     else:
+        # Tài khoản mới chưa thuộc căn nhà nào: tạm bật can_manage_devices=True để user có thể khởi tạo nhà/thiết bị lần đầu.
         user_out.has_house = False
         user_out.household_id = None
         user_out.assigned_house = None
@@ -840,6 +849,7 @@ def _build_login_success_token(
         user_out.has_devices = False
         user_out.role_title = "Tài khoản mới"
 
+    # Nhúng token_version vào cả access_token và refresh_token để hỗ trợ thu hồi toàn bộ phiên cũ khi cần.
     user_token_version = getattr(user, "token_version", 1)
     return Token(
         access_token=create_access_token(subject=user_id, token_version=user_token_version),
@@ -863,6 +873,7 @@ async def login(
     trong 1 network roundtrip duy nhất. Xác định ngay là Chủ hộ, Thành viên hay Tài khoản mới.
     Hỗ trợ luồng Xác minh 2 bước (2FA): Yêu cầu OTP khi tài khoản đã bật tính năng này.
     """
+    # Sinh mọi biến thể SĐT (+84, 0, bỏ đầu, 84) để khớp cả dữ liệu cũ/mới; đồng thời nhận diện alias đăng nhập Admin.
     clean_phone = (form_data.username or "").strip()
     normalized = normalize_phone(clean_phone)
     phone_variants = [clean_phone, normalized]
@@ -879,6 +890,7 @@ async def login(
     # Truy vấn user và thông tin nhà khi đăng nhập, ghi audit log ngầm và báo 401 nếu sai tài khoản.
     try:
         row = await _fetch_user_and_house_row(db, phone_variants=phone_variants, is_admin_alias=is_admin_alias)
+        # Chống User Enumeration: SĐT chưa tồn tại vẫn trả cùng mã 401 và thông báo chung giống sai mật khẩu.
         if not row:
             asyncio.create_task(_record_failed_login_background(
                 event="ĐĂNG NHẬP THẤT BẠI: Số điện thoại không tồn tại",
@@ -928,6 +940,7 @@ async def login(
                     ),
                 )
             else:
+                # Đã hết thời gian khóa tự động 10 phút -> tự động mở khóa và reset bộ đếm sai mật khẩu trước khi xác thực tiếp.
                 user.status = "active"
                 user.is_active = True
                 user.lock_reason = None
@@ -938,6 +951,7 @@ async def login(
                 await db.commit()
                 await _safe_refresh(db, user)
 
+        # Chặn tài khoản đang bị vô hiệu hóa / Admin khóa vĩnh viễn bằng mã 403 Forbidden kèm lý do khóa.
         if not user.is_active:
             asyncio.create_task(_record_failed_login_background(
                 event="TỪ CHỐI ĐĂNG NHẬP: Tài khoản bị khóa an ninh",
@@ -1022,6 +1036,7 @@ async def login(
             except Exception as otp_err:
                 logger.warning("[login 2FA] Không thể gửi OTP SMS: %s", otp_err)
 
+            # Cấp JWT tạm thời (2fa_pre_auth, hạn 5 phút), chưa phát hành access/refresh token thật cho tới khi xác thực OTP.
             pre_auth_token = jwt.encode(
                 {
                     "sub": str(user.id),
@@ -1308,6 +1323,7 @@ async def logout(
     db: AsyncSession = Depends(get_db),
 ):
     """Ghi nhận sự kiện ĐĂNG XUẤT vào System Audit Logs."""
+    # Xác định tên hiển thị cho Audit Log (ưu tiên user đã xác thực, sau đó payload từ frontend hoặc ẩn danh).
     if current_user:
         u_name = f"{current_user.full_name} ({current_user.role})"
     elif payload and payload.user_name:
@@ -1328,6 +1344,7 @@ async def logout(
     elif client_platform == "MOBILE_APP":
         platform_desc = "Ứng dụng Di động "
 
+    # Ghi lại sự kiện đăng xuất kèm nền tảng (DOCTOR_WEB / WEB_ADMIN / MOBILE_APP) vào bảng audit_logs.
     await record_audit_log(
         db=db,
         event="ĐĂNG XUẤT",

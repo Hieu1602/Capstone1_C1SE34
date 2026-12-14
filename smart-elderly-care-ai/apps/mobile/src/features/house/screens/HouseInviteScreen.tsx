@@ -195,10 +195,14 @@ export default function HouseInviteScreen({ navigation, route }: any) {
           Mời thành viên gia đình
         </Text>
 
-        {/* Thẻ tên căn nhà: chạm vào để mở trang chi tiết thành viên (HouseDetail) */}
+        {/* Thẻ tên căn nhà: push màn hình chi tiết nhà lên trên stack để khi bấm < luôn quay lại được màn hình Mời thành viên */}
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => navigation.navigate('HouseDetail', { from: 'HouseInvite' })}
+          onPress={() =>
+            typeof navigation.push === 'function'
+              ? navigation.push('HouseDetail', { from: 'HouseInvite' })
+              : navigation.navigate('HouseDetail', { from: 'HouseInvite' })
+          }
           style={[
             styles.inviteHouseCard,
             {

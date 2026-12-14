@@ -315,7 +315,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
             from app.models.user import User
             from app.services.notification.fcm_service import FCMService
 
-            fcm_tokens: list[str] = []
+            house_users = []
             if incident.device_id:
                 dev = await session.get(Device, incident.device_id)
                 if dev and dev.house_id:
@@ -335,21 +335,18 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
                     if user_ids:
                         stmt_users = select(User).where(User.id.in_(user_ids), User.is_active.is_(True))
                         u_res = await session.execute(stmt_users)
-                        for u in u_res.scalars().all():
-                            # Chỉ thu thập FCM token của người dùng đã bật cả thông báo chung và cảnh báo khẩn cấp.
-                            if (
-                                u.fcm_token
-                                and getattr(u, "notifications_enabled", True)
-                                and getattr(u, "critical_alert_enabled", True)
-                            ):
-                                fcm_tokens.append(u.fcm_token)
+                        house_users = list(u_res.scalars().all())
 
-            unique_tokens = list(dict.fromkeys(fcm_tokens))
-            # Chỉ khởi tạo FCMService và gửi cảnh báo đỏ leo thang khi danh sách FCM token người nhận không rỗng.
-            if unique_tokens:
+            # Chỉ khởi tạo FCMService và gửi cảnh báo đỏ leo thang khi có người dùng đủ điều kiện nhận.
+            if any(
+                u.fcm_token
+                and getattr(u, "notifications_enabled", True)
+                and getattr(u, "critical_alert_enabled", True)
+                for u in house_users
+            ):
                 fcm = FCMService()
-                fcm.send_alert(
-                    fcm_tokens=unique_tokens,
+                fcm_res = fcm.send_alert_split_by_role(
+                    users=house_users,
                     title="🚨 BÁO ĐỘNG ĐỎ: TỰ ĐỘNG LEO THANG CẤP CỨU!",
                     body=f"Sự cố {incident.alert_type} chưa có người phản hồi sau 45s. Hệ thống đã tự động gọi khẩn cấp tới {ESCALATION_TARGET_PHONE}!",
                     data={
@@ -363,7 +360,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
                     },
                     priority="high",
                 )
-                logger.info("[Escalation] Đã bắn FCM push notification leo thang tới %d thiết bị", len(unique_tokens))
+                logger.info("[Escalation] Đã bắn FCM push notification leo thang: %s", fcm_res)
         except Exception as e_fcm:
             logger.warning("[Escalation] Lỗi khi gửi FCM Push leo thang khẩn cấp: %s", e_fcm)
 

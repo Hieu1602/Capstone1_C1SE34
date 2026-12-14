@@ -41,7 +41,7 @@ class NativeNotificationModule(private val reactContext: ReactApplicationContext
         const val CHANNEL_NAME = "Thông báo thường SmartCare AI (Ting ting)"
         const val EMERGENCY_CHANNEL_NAME = "Cảnh báo khẩn cấp SmartCare AI"
         const val DEFAULT_EMERGENCY_PHONE = "0898230852"
-        const val DEFAULT_AUTO_CALL_DELAY_MS = 30000L // 30s reo chuông khẩn cấp trước khi tự động quay số
+        const val DEFAULT_AUTO_CALL_DELAY_MS = 45000L // 45s reo chuông khẩn cấp trước khi tự động quay số
 
         private var activeVibrator: Vibrator? = null
         private var activeRingtone: Ringtone? = null
@@ -618,16 +618,34 @@ class NativeNotificationModule(private val reactContext: ReactApplicationContext
 
     @ReactMethod
     fun startBackgroundMonitor(serverUrl: String) {
-        startBackgroundMonitorWithToken(serverUrl, null)
+        startBackgroundMonitorInternal(serverUrl, null, null)
     }
 
     @ReactMethod
     fun startBackgroundMonitorWithToken(serverUrl: String, authToken: String?) {
+        startBackgroundMonitorInternal(serverUrl, authToken, null)
+    }
+
+    @ReactMethod
+    fun startBackgroundMonitorWithConfig(serverUrl: String, authToken: String?, isDoctor: Boolean) {
+        SmartCareBackgroundService.setDoctorSession(reactContext, isDoctor)
+        startBackgroundMonitorInternal(serverUrl, authToken, isDoctor)
+    }
+
+    @ReactMethod
+    fun setBackgroundDoctorMode(isDoctor: Boolean) {
+        SmartCareBackgroundService.setDoctorSession(reactContext, isDoctor)
+    }
+
+    private fun startBackgroundMonitorInternal(serverUrl: String, authToken: String?, isDoctor: Boolean?) {
         try {
             val intent = Intent(reactContext, SmartCareBackgroundService::class.java).apply {
                 putExtra("SERVER_URL", serverUrl)
                 if (!authToken.isNullOrBlank()) {
                     putExtra("AUTH_TOKEN", authToken)
+                }
+                if (isDoctor != null) {
+                    putExtra("IS_DOCTOR", isDoctor)
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -643,6 +661,7 @@ class NativeNotificationModule(private val reactContext: ReactApplicationContext
     @ReactMethod
     fun stopBackgroundMonitor() {
         try {
+            SmartCareBackgroundService.clearSessionPrefs(reactContext)
             val intent = Intent(reactContext, SmartCareBackgroundService::class.java)
             reactContext.stopService(intent)
         } catch (e: Exception) {

@@ -31,6 +31,7 @@
 // Hỗ trợ hiển thị trực tiếp trên thanh thông báo (Notification Drawer / Status Bar) của điện thoại Android & iOS
 
 import { Platform, NativeModules, Vibration, PermissionsAndroid, Alert, Linking } from 'react-native';
+import { isDoctorSession } from './emergency';
 
 /** Module native viết bằng Java/Kotlin (Android) để phát còi báo động, kiểm tra quyền và chạy service nền. */
 const { NativeNotificationModule } = NativeModules;
@@ -300,19 +301,35 @@ class NotificationService {
   startBackgroundMonitor(serverUrl: string): void {
     // Chỉ kích hoạt dịch vụ theo dõi chạy nền khi ứng dụng đang chạy trên Android có native module
     if (Platform.OS === 'android' && NativeNotificationModule) {
-      // Lấy access token hiện tại và khởi chạy Android Foreground Service theo dõi cảnh báo, bắt lỗi nếu thất bại
+      // Lấy access token và vai trò hiện tại để khởi chạy Android Foreground Service theo dõi cảnh báo, bắt lỗi nếu thất bại
       try {
         const { useAuthStore } = require('../store/useAuthStore');
         const token = useAuthStore.getState().accessToken || '';
-        // Ưu tiên khởi chạy service chạy nền kèm token xác thực và fallback sang hàm cũ nếu không hỗ trợ
-        if (NativeNotificationModule.startBackgroundMonitorWithToken) {
+        const isDoctor = isDoctorSession();
+        // Ưu tiên khởi chạy service kèm cấu hình vai trò bác sĩ/gia đình để chỉ báo động ở máy gia đình
+        if (NativeNotificationModule.startBackgroundMonitorWithConfig) {
+          NativeNotificationModule.startBackgroundMonitorWithConfig(serverUrl, token, isDoctor);
+        } else if (NativeNotificationModule.startBackgroundMonitorWithToken) {
           NativeNotificationModule.startBackgroundMonitorWithToken(serverUrl, token);
         } else if (NativeNotificationModule.startBackgroundMonitor) {
           NativeNotificationModule.startBackgroundMonitor(serverUrl);
         }
-        console.log('[NotificationService] Đã kích hoạt Android Foreground Service tới server:', serverUrl);
+        console.log('[NotificationService] Đã kích hoạt Android Foreground Service tới server:', serverUrl, { isDoctor });
       } catch (err) {
         console.warn('[NotificationService] Lỗi kích hoạt Background Service:', err);
+      }
+    }
+  }
+
+  /**
+   * Đồng bộ trạng thái tài khoản Bác sĩ xuống Native Android để tắt mọi báo động khẩn cấp trên máy bác sĩ.
+   */
+  setBackgroundDoctorMode(isDoctor: boolean): void {
+    if (Platform.OS === 'android' && NativeNotificationModule?.setBackgroundDoctorMode) {
+      try {
+        NativeNotificationModule.setBackgroundDoctorMode(Boolean(isDoctor));
+      } catch (err) {
+        console.warn('[NotificationService] Lỗi đồng bộ chế độ bác sĩ xuống Native:', err);
       }
     }
   }
@@ -337,6 +354,11 @@ class NotificationService {
    * Trả về false nếu là THÔNG BÁO thường (lịch khám, đơn thuốc, cập nhật bệnh án, gia đình, pin, thông báo hệ thống) -> chỉ lên thanh thông báo Android kèm tiếng "ting ting".
    */
   isCriticalAlert(payload: NotificationPayload): boolean {
+    // Tài khoản bác sĩ chỉ nhận thông báo thường (ting ting), tuyệt đối không báo động / hú còi / tự gọi thay gia đình
+    if (isDoctorSession()) {
+      return false;
+    }
+
     const { title, data } = payload;
     const alertType = String(data?.alert_type || data?.type || '').toUpperCase();
     const alertLevel = String(data?.alert_level || data?.level || '').toUpperCase();
@@ -501,10 +523,10 @@ class NotificationService {
         // Phát còi báo động khẩn cấp kèm tự động gọi sau 30 giây hoặc hiện thông báo thường qua native Android
         try {
           if (isCritical) {
-            // Báo động nguy hiểm: Hú chuông báo động, rung liên tục, tự động gọi số khẩn cấp sau 30s reo chuông nếu không ai tắt chuông
+            // Báo động nguy hiểm: Hú chuông báo động, rung liên tục, tự động gọi số khẩn cấp sau 45s reo chuông nếu không ai tắt chuông
             const phone = '0898230852';
             if (NativeNotificationModule.triggerEmergencyAlarmWithConfig) {
-              NativeNotificationModule.triggerEmergencyAlarmWithConfig(title, body, true, phone, 30);
+              NativeNotificationModule.triggerEmergencyAlarmWithConfig(title, body, true, phone, 45);
             } else {
               NativeNotificationModule.triggerEmergencyAlarm(title, body, true);
             }

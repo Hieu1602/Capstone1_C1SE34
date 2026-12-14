@@ -140,6 +140,13 @@ class VietnameseKeywordSpotterTests(unittest.TestCase):
         self.assertIsNone(spotter.match_keyword("Đi qua ngã tư đường"))
         self.assertIsNone(spotter.match_keyword("bắt đầu quá trình"))
 
+        default_spotter = VietnameseKeywordSpotter({})
+        self.assertEqual(default_spotter.match_keyword("Tôi bị ngã rồi"), "ngã rồi")
+        self.assertEqual(default_spotter.match_keyword("Tôi bị ngã"), "bị ngã")
+        self.assertEqual(default_spotter.match_keyword("Tôi không đứng dậy được"), "không đứng dậy được")
+        self.assertEqual(default_spotter.match_keyword("Có ai không giúp với"), "có ai không")
+        self.assertIsNone(default_spotter.match_keyword("Đi qua ngã tư đường"))
+
     # Kiểm tra nhận diện từ khóa khẩn cấp qua cửa sổ trượt và chặn lặp lại cảnh báo trong thời gian cooldown.
     def test_rolling_window_and_cooldown(self):
         spotter = VietnameseKeywordSpotter({"vi_keywords": ["cứu tôi"], "keyword_cooldown_sec": 4.0})
@@ -187,3 +194,117 @@ class VietnameseKeywordSpotterTests(unittest.TestCase):
         with wave.open(str(wav_path), "rb") as wf:
             samples = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
         self.assertEqual(spotter.detect(samples, now=50.0), "âm lượng")
+
+
+class DecisionMatrixAudioMappingTests(unittest.TestCase):
+    """Kiểm tra DecisionMatrix nhận đúng nhãn thực tế của SoundClassifier (YAMNet + Zipformer)."""
+
+    def test_accepts_real_yamnet_and_keyword_labels_for_fall_confirmation(self):
+        from src.fusion.decision_matrix import AlertLevel, AlertType, DecisionMatrix, SensorSignals
+
+        for label in ("Thump, thud", "Breaking", "Groan", "Từ khóa: cứu tôi"):
+            dm = DecisionMatrix({"fall_detection_min_sources": 2, "alert_debounce_sec": 0.0})
+            res = dm.evaluate(
+                SensorSignals(
+                    fall_detected_camera=True,
+                    emergency_sound_detected=True,
+                    audio_class=label,
+                    audio_confidence=0.8,
+                )
+            )
+            self.assertIsNotNone(res)
+            self.assertEqual(res.alert_type, AlertType.FALL_DETECTED)
+            self.assertEqual(res.alert_level, AlertLevel.CRITICAL)
+            self.assertIn("audio_ai", res.sources)
+
+
+class AudioSystemResilienceTests(unittest.IsolatedAsyncioTestCase):
+    """Kiểm thử vòng đời EdgeApp, lỗi micro mất kết nối, và độc lập với Camera AI."""
+
+    async def test_sound_classifier_survives_unavailable_mic_and_chunk_error(self):
+        import types
+        clf = SoundClassifier({"keyword_detection_enabled": False})
+        fake_sd = types.SimpleNamespace(
+            InputStream=MagicMock(side_effect=RuntimeError("PortAudioError: No microphone"))
+        )
+        orig_import = __import__
+
+        def _mock_import(name, *args, **kwargs):
+            if name == "sounddevice":
+                return fake_sd
+            return orig_import(name, *args, **kwargs)
+
+        with unittest.mock.patch("builtins.__import__", side_effect=_mock_import):
+            await clf.start(lambda ev: None)
+        self.assertFalse(clf._running)
+
+        # Lỗi khi xử lý 1 chunk (vd: buffer hỏng) không làm sập vòng lặp
+        clf.classify_emergency = MagicMock(side_effect=ValueError("corrupt chunk"))
+        await clf._process_chunk(LOUD)
+
+    async def test_edge_app_start_stop_and_camera_works_without_audio(self):
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+        from src.ai.audio.sound_classifier import AudioAlertEvent
+        from src.app import EdgeApp
+        from src.fusion.decision_matrix import AlertType
+
+        cfg = {
+            "camera": {"fps": 10, "resolution": {"width": 320, "height": 240}},
+            "thermal": {"poll_interval_sec": 1.0},
+            "ble": {"enabled": False},
+            "ai": {"vision": {}, "audio": {"keyword_detection_enabled": False}},
+            "fusion": {"fall_detection_min_sources": 1, "alert_debounce_sec": 0.0, "ring_buffer_duration_sec": 2},
+            "thresholds": {},
+            "mqtt": {},
+            "speaker": {"reminder_schedule": []},
+            "streaming": {"enabled": False},
+        }
+        with (
+            patch("src.app.CameraDriver") as mock_cam,
+            patch("src.app.ThermalAMG8833Driver"),
+            patch("src.app.BLEBandDriver") as mock_ble,
+            patch("src.app.PoseDetector"),
+            patch("src.app.SoundClassifier") as mock_sc_cls,
+            patch("src.app.MQTTClient"),
+            patch("src.app.LocalSpeaker") as mock_spk,
+            patch("src.app.RTSPStreamer"),
+            patch("src.app.AlertDispatcher") as mock_disp,
+        ):
+            mock_cam.return_value.get_latest_frame.return_value = None
+            mock_ble.return_value.disconnect = AsyncMock(return_value=None)
+            mock_spk.return_value.run_scheduled_reminders = AsyncMock(return_value=None)
+            mock_disp.return_value.dispatch = AsyncMock(return_value=None)
+
+            sc_inst = mock_sc_cls.return_value
+            async def _fake_sc_start(cb):
+                while not app._shutdown_event.is_set():
+                    await asyncio.sleep(0.02)
+            sc_inst.start = AsyncMock(side_effect=_fake_sc_start)
+
+            app = EdgeApp(cfg)
+            app._thermal_loop = AsyncMock(return_value=None)
+            app._heartbeat_loop = AsyncMock(return_value=None)
+
+            task = asyncio.create_task(app.start())
+            await asyncio.sleep(0.06)
+            sc_inst.start.assert_called_once()
+
+            # Camera vẫn phát hiện té ngã khi Audio AI không có tín hiệu
+            app._signals.fall_detected_camera = True
+            app._signals.emergency_sound_detected = False
+            await app._evaluate_and_alert()
+            dispatched = mock_disp.return_value.dispatch.call_args[0][0]
+            self.assertEqual(dispatched.alert_type, AlertType.FALL_DETECTED)
+
+            # Audio AI báo động -> cập nhật Signal và hết hạn sau >10s
+            await app._on_audio_alert(AudioAlertEvent(1.0, "Screaming", 0.85, "DISTRESS"))
+            self.assertTrue(app._signals.emergency_sound_detected)
+            app._last_audio_alert_at = 0.0
+            app._signals.fall_detected_camera = False
+            await app._evaluate_and_alert()
+            self.assertFalse(app._signals.emergency_sound_detected)
+
+            await app.stop()
+            await asyncio.wait_for(task, timeout=2.0)
+            sc_inst.stop.assert_called_once()
