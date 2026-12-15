@@ -204,9 +204,16 @@ export const devicesApi = {
     }>
   ) => api.put<DeviceBackend>(`/devices/${idOrDeviceId}`, data),
 
-  /** Gỡ bỏ thiết bị khỏi căn nhà hiện tại. */
+  /** Kích hoạt cả bộ thiết bị bằng mã vạch; người quét thành chủ nếu bộ chưa có chủ. */
+  claimKit: (code: string) =>
+    api.post<{ kit_name: string; house_id: string; devices: { id: string; name: string; device_type: string }[] }>(
+      '/devices/claim',
+      { code },
+    ),
+
+  /** Gỡ thiết bị khỏi căn nhà hiện tại; thiết bị thuộc bộ thì cả bộ được gỡ (`removed_ids`). */
   deleteDevice: (idOrDeviceId: string) =>
-    api.delete<{ message: string }>(`/devices/${idOrDeviceId}`),
+    api.delete<{ message: string; removed_ids?: string[] }>(`/devices/${idOrDeviceId}`),
 
   /** Đọc cấu hình kỹ thuật và ngưỡng sinh hiệu hiện tại của thiết bị. */
   getDeviceConfig: (idOrDeviceId: string) =>

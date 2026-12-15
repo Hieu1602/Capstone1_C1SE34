@@ -157,7 +157,7 @@ class CameraFallDetector:
         self.backend_url = os.getenv("BACKEND_URL") or "http://backend:8000"
 
     def _sync_relatives(self, base_url: str, query: str, token: str) -> None:
-        """Đồng bộ ảnh đại diện người thân đã đồng ý; lỗi ở đây không được ảnh hưởng hồ sơ người cao tuổi."""
+        """Đồng bộ ảnh đại diện người thân; lỗi ở đây không được ảnh hưởng hồ sơ người cao tuổi."""
         import urllib.request
         try:
             req = urllib.request.Request(

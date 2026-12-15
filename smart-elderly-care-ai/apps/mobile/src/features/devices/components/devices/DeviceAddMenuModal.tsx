@@ -92,10 +92,10 @@ export const DeviceAddMenuModal: React.FC<DeviceAddMenuModalProps> = ({
               </View>
               <View style={styles.menuItemContent}>
                 <LocalizedText style={[styles.menuItemTitle, isDarkMode && { color: colors.textPrimary }]}>
-                  Quét mã vạch camera
+                  Quét mã vạch bộ thiết bị
                 </LocalizedText>
                 <LocalizedText style={[styles.menuItemDesc, isDarkMode && { color: colors.textSecondary }]}>
-                  Mã vạch S/N ở đáy camera
+                  Nhận camera, đồng hồ và E-Hub cùng lúc
                 </LocalizedText>
               </View>
               <Ionicons name="chevron-forward" size={16} color={isDarkMode ? '#64748B' : '#CBD5E1'} />

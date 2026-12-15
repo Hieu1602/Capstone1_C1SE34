@@ -62,6 +62,9 @@ export const DeleteDeviceConfirmModal: React.FC<DeleteDeviceConfirmModalProps> =
                 {'\n'}
                 ({device.sub}) khỏi hệ thống không?
               </LocalizedText>
+              <LocalizedText style={[styles.confirmModalDesc, isDarkMode && { color: colors.textSecondary }]}>
+                Nếu thiết bị thuộc một bộ, cả bộ (camera, đồng hồ, E-Hub) sẽ được gỡ và mã vạch dùng lại được. Dữ liệu cũ được cất riêng, người dùng sau không xem được.
+              </LocalizedText>
 
               <View style={styles.confirmModalActions}>
                 <TouchableOpacity

@@ -245,6 +245,14 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(self.recorder.error)
         self.assertEqual(list(Path(self.temp.name).iterdir()), [])
         self.assertEqual((await self.client.get("/recordings/not-a-recording.mp4", auth=self.auth)).status, 404)
+        # Video quay trước mốc `since` (thời chủ cũ) không được liệt kê và không tải được.
+        for name in ("SD_c_1000_60s.mp4", "SD_c_5000_60s.mp4"):
+            (self.recorder.directory / name).write_bytes(b"mp4")
+        files = (await (await self.client.get("/recordings?since=3000", auth=self.auth)).json())["files"]
+        self.assertIn("SD_c_5000_60s.mp4", files)
+        self.assertNotIn("SD_c_1000_60s.mp4", files)
+        self.assertEqual((await self.client.get("/recordings/SD_c_1000_60s.mp4?since=3000", auth=self.auth)).status, 404)
+        self.assertEqual((await self.client.get("/recordings/SD_c_5000_60s.mp4?since=3000", auth=self.auth)).status, 200)
         snap = Path(self.temp.name) / "fall_snap.jpg"
         snap.write_bytes(b"\xff\xd8\xff\xe0")
         resp = await self.client.get("/recordings/fall_snap.jpg", auth=self.auth)

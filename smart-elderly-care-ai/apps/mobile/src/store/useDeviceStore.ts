@@ -225,8 +225,8 @@ interface DeviceState {
   setCameraDefault: (cameraData: Partial<CameraDevice>) => void;
   /** Thêm thiết bị IoT mới (Optimistic + gọi API đăng ký; tự hoàn tác nếu server trả lỗi 400/403/409). */
   addIoTDevice: (device: IoTDeviceItem) => Promise<string | undefined>;
-  /** Xóa thiết bị khỏi danh sách (nếu là camera hiện tại thì tự chuyển sang camera còn lại) và gọi API xóa. */
-  removeIoTDevice: (deviceId: string) => void;
+  /** Gỡ thiết bị (cả bộ nếu thuộc bộ) trên máy chủ rồi mới bỏ khỏi danh sách; ném lỗi nếu máy chủ từ chối. */
+  removeIoTDevice: (deviceId: string) => Promise<void>;
   /** Tạo nhóm/phòng mới (hoặc gán thiết bị vào nhóm đã có) và đồng bộ lại từ backend. */
   addDeviceGroup: (groupName: string, deviceIds?: string[]) => Promise<void>;
   /** Đổi tên nhóm và/hoặc cập nhật danh sách thiết bị thuộc nhóm lên backend. */
@@ -463,16 +463,24 @@ export const useDeviceStore = create<DeviceState>()(
       /**
        * Xóa thiết bị theo `deviceId` (so khớp cả `id` và `deviceId`):
        * - Nếu thiết bị bị xóa chính là camera đang chọn -> tự chuyển sang camera khác còn lại (hoặc reset rỗng).
-       * - Đồng thời gọi `devicesApi.deleteDevice(deviceId)` xuống backend.
+       * - Chỉ cập nhật sau khi `devicesApi.deleteDevice(deviceId)` thành công.
        */
-      removeIoTDevice: (deviceId) => {
+      removeIoTDevice: async (deviceId) => {
+        const removed = [deviceId];
+        try {
+          const res = await devicesApi.deleteDevice(deviceId);
+          removed.push(...(res?.data?.removed_ids || []));
+        } catch (err: any) {
+          // 404: thiết bị không còn trên máy chủ, chỉ cần dọn khỏi danh sách trong máy.
+          if (err?.response?.status !== 404) throw err;
+        }
         set((state) => {
           const nextIot = state.iotDevices.filter(
-            (d) => d.id !== deviceId && (d as any).deviceId !== deviceId,
+            (d) => !removed.includes(d.id) && !removed.includes((d as any).deviceId),
           );
           const isCurrentCam =
-            state.camera?.id === deviceId ||
-            (state.camera as any)?.deviceId === deviceId;
+            removed.includes(state.camera?.id) ||
+            removed.includes((state.camera as any)?.deviceId);
           const remainingCam = nextIot.find((d) => d.type === "camera");
           return {
             iotDevices: nextIot,
@@ -501,11 +509,6 @@ export const useDeviceStore = create<DeviceState>()(
               : state.camera,
           };
         });
-        devicesApi
-          .deleteDevice(deviceId)
-          .catch((err) =>
-            console.log("[DeviceStore] Xóa thiết bị backend failed:", err),
-          );
       },
       /**
        * Tạo nhóm/phòng thiết bị mới (hoặc gán danh sách thiết bị có UUID hợp lệ vào nhóm đã tồn tại)

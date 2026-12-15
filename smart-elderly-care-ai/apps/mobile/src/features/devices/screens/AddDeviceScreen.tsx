@@ -35,6 +35,7 @@ import {
 import { DeviceQrScannerModal } from '../components/devices/DeviceQrScannerModal';
 import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 import { ScannedDevice } from '../utils/deviceQr';
+import { claimKitByCode } from '../utils/deviceKit';
 
 /**
  * Màn hình hướng dẫn từng bước thêm Camera AI, Vòng đeo tay BLE hoặc Cảm biến IoT vào hộ gia đình.
@@ -93,8 +94,12 @@ export default function AddDeviceScreen({ navigation, route }: any) {
    * @param deviceId Mã định danh thiết bị từ QR.
    * @param metadata Thông tin điền sẵn từ QR (tùy chọn).
    */
-  const handleScannerResult = (type: 'camera' | 'watch', deviceId: string, metadata?: ScannedDevice) => {
+  const handleScannerResult = async (type: 'camera' | 'watch', deviceId: string, metadata?: ScannedDevice) => {
     setShowScanModal(false);
+    // Mã của bộ thiết bị: kích hoạt cả bộ rồi về danh sách thiết bị, không cần cấu hình từng cái.
+    const kit = await claimKitByCode(deviceId);
+    if (kit === 'claimed') navigation.navigate('Main', { screen: 'Devices' });
+    if (kit !== 'not_kit') return;
     if (type === 'camera') {
       const data = metadata || {
         deviceId,

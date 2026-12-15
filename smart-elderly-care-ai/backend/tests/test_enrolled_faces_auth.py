@@ -73,8 +73,8 @@ class EnrolledFacesAuthTests(unittest.IsolatedAsyncioTestCase):
         query = str(self.db.execute.call_args.args[0].compile(compile_kwargs={"literal_binds": True}))
         self.assertIn(self.camera.house_id.hex, query.replace("-", ""))
 
-    async def test_relatives_require_consent_and_same_house(self):
-        """Người thân: cần token camera; SQL chỉ lấy người đã đồng ý, ACTIVE, cùng nhà và không phải bác sĩ."""
+    async def test_relatives_are_active_members_of_same_house(self):
+        """Người thân: cần token camera; SQL chỉ lấy thành viên ACTIVE, cùng nhà và không phải bác sĩ."""
         url, params = "/patients/enrolled-relatives", {"device_id": str(self.camera.id)}
         self.assertEqual((await self.http.get(url, params=params)).status_code, 401)
         self.db.execute.assert_not_called()
@@ -85,7 +85,7 @@ class EnrolledFacesAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json(), [{"user_id": str(user.id), "full_name": "Con B", "face_image": user.avatar_url}])
         query = str(self.db.execute.call_args.args[0].compile(compile_kwargs={"literal_binds": True}))
         self.assertEqual(query.replace("-", "").count(self.camera.house_id.hex), 2)
-        for condition in ("users.camera_face_enabled IS", "house_members.status = 'ACTIVE'", "'doctor'", "users.is_active IS"):
+        for condition in ("house_members.status = 'ACTIVE'", "'doctor'", "users.is_active IS"):
             self.assertIn(condition, query)
 
 

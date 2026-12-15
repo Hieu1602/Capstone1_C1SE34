@@ -36,6 +36,7 @@ from typing import Optional, Union, List, Any
 from app.api.deps import get_current_admin, get_current_user
 from app.core.config import settings
 from app.core.audit import record_audit_log
+from app.services import device_kits
 from app.core.database import get_db
 
 from app.core.security import hash_password, verify_password
@@ -401,11 +402,9 @@ async def dissolve_or_transfer_house(
                 )
                 db.add(notif)
 
-        for dev in house.devices:
-            dev.house_id = None
-            dev.group_id = None
-            dev.is_online = False
-            db.add(dev)
+        # Cất riêng dữ liệu và giải phóng mã vạch, rồi nạp lại nhà để không còn tham chiếu thiết bị đã xóa.
+        await device_kits.archive_house(db, house, "HOUSE_DISSOLVED")
+        await db.refresh(house, ["devices"])
 
         for m in list(house.members):
             await db.delete(m)

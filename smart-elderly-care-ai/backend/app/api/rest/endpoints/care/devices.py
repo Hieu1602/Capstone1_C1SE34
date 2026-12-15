@@ -14,11 +14,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_admin, get_current_user
+from app.core.audit import record_audit_log
 from app.core.database import get_db
 from app.crud.crud_device import crud_device
 from app.crud.crud_house import crud_house
 from app.models.device import Device, DeviceType
+from app.models.house import House
 from app.models.user import User
 from app.schemas.device import (
     DeviceConfigBase,
@@ -28,8 +30,12 @@ from app.schemas.device import (
     DeviceOut,
     DeviceStatus,
     DeviceUpdate,
+    KitClaim,
+    KitCreate,
 )
 from app.schemas.house import HouseCreate
+from app.services import device_kits
+from app.services.redis import redis_service
 
 router = APIRouter()
 
@@ -67,7 +73,7 @@ async def list_devices(
     - device_type, group_id, is_online: Bộ lọc tùy chọn theo loại thiết bị, nhóm phòng và trạng thái online.
     Trả về: Danh sách `DeviceOut`.
     """
-    return await crud_device.get_by_user(
+    devices = await crud_device.get_by_user(
         db,
         user_id=current_user.id,
         is_admin=current_user.role == "admin",
@@ -75,6 +81,13 @@ async def list_devices(
         group_id=group_id,
         is_online=is_online,
     )
+    # E-Hub không tự báo trạng thái: camera và đồng hồ đều đi qua nó, nên một cái trực tuyến là hub đang chạy.
+    online_houses = {d.house_id for d in devices if d.is_online and d.device_type != DeviceType.EDGE_HUB}
+    result = [DeviceOut.model_validate(d) for d in devices]
+    for item in result:
+        if item.device_type == DeviceType.EDGE_HUB and item.house_id in online_houses:
+            item.is_online, item.status_text = True, "Trực tuyến"
+    return result
 
 
 @router.post("", response_model=DeviceOut, status_code=status.HTTP_201_CREATED)
@@ -115,6 +128,14 @@ async def register_device(
     permissions = await crud_house.get_user_permissions(db, house=house, user=current_user) if not is_house_owner else {}
     can_manage = is_house_owner or bool(permissions.get("can_manage_devices", False))
 
+    # Thiết bị thuộc một bộ chưa có chủ chỉ được nhận bằng cách quét mã vạch của bộ.
+    kit = await device_kits.find_kit(db, device_in.device_id)
+    if kit and kit.house_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Thiết bị này thuộc một bộ. Hãy quét mã vạch để kích hoạt cả bộ.",
+        )
+
     existing = await crud_device.get_by_device_id_or_mac(
         db, device_id=device_in.device_id, mac_address=device_in.mac_address
     )
@@ -131,8 +152,8 @@ async def register_device(
         old_house = await crud_house.get_by_id(db, id=existing.house_id) if existing.house_id else None
         old_house_name = old_house.name if old_house else "căn nhà khác"
 
-        # 2a. Nếu chính người dùng hiện tại sở hữu thiết bị ở nhà cũ, cho phép chuyển sang nhà mới
-        if existing.owner_id == current_user.id:
+        # 2a. Nếu chính người dùng hiện tại sở hữu thiết bị ở nhà cũ, cho phép chuyển sang nhà mới (trừ thiết bị theo bộ)
+        if existing.owner_id == current_user.id and not kit:
             existing.house_id = house.id
             if device_in.name:
                 existing.name = device_in.name
@@ -190,6 +211,52 @@ async def register_device(
         )
 
     return await crud_device.create(db, owner_id=house.owner_id, obj_in=device_in)
+
+
+@router.post("/claim", status_code=status.HTTP_201_CREATED)
+async def claim_kit(
+    body: KitClaim,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Quét mã vạch để nhận cả bộ thiết bị. 404: không phải mã của bộ; 409: đã có chủ; 429: thử quá nhiều lần."""
+    attempts = await redis_service.count_attempt(f"kit_claim:{current_user.id}", window_sec=600)
+    if attempts > 20:
+        raise HTTPException(status_code=429, detail="Bạn đã thử quá nhiều lần. Vui lòng đợi 10 phút.")
+    try:
+        kit, house = await device_kits.claim(db, body.code, current_user)
+    except device_kits.KitError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    result = {"kit_name": kit.name, "house_id": str(house.id), "house_name": house.name,
+              "devices": [{"id": m["id"], "name": m["name"], "device_type": m["device_type"]} for m in kit.members]}
+    cache_keys = [key for m in kit.members for key in (m["id"], m["device_id"])]
+    # Commit trước khi ghi nhật ký: nhật ký lỗi không được làm mất việc kích hoạt.
+    await db.commit()
+    # Xóa lần nữa phòng khi dữ liệu của chủ cũ được ghi vào cache đúng lúc đang gỡ.
+    await device_kits.forget_cached_vitals(*cache_keys)
+    await record_audit_log(
+        db=db, event="KÍCH HOẠT BỘ THIẾT BỊ", user_name=f"{current_user.full_name} ({current_user.role})",
+        details=f"Kích hoạt bộ '{result['kit_name']}' vào nhà '{result['house_name']}'", severity="medium",
+        target_type="device_kit", target_id=result["house_id"],
+    )
+    return result
+
+
+@router.post("/kits", status_code=status.HTTP_201_CREATED)
+async def create_kit(
+    body: KitCreate,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Quản trị viên khai báo một bộ thiết bị dùng chung mã vạch."""
+    try:
+        kit = await device_kits.create_kit(db, body.code, body.name, [m.model_dump() for m in body.members])
+    except device_kits.KitError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    await db.commit()
+    return {"id": str(kit.id), "code": kit.code, "name": kit.name, "claimed": kit.house_id is not None}
 
 
 @router.get("/{device_id}", response_model=DeviceOut)
@@ -420,12 +487,18 @@ async def delete_device(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Gỡ bỏ thiết bị khỏi hệ thống."""
+    """Gỡ thiết bị (cả bộ nếu thuộc một bộ); dữ liệu cũ được cất riêng và mã vạch dùng lại được."""
     device = await _get_device_or_404(db, device_id)
-    if device.owner_id != current_user.id and current_user.role != "admin":
+    kit = await device_kits.find_kit(db, str(device.id))
+    # Gỡ cả bộ đồng nghĩa bỏ quyền sở hữu nên chỉ chủ nhà (hoặc quản trị hệ thống) được làm.
+    if kit:
+        kit_house = await db.get(House, device.house_id) if device.house_id else None
+        owner_id = kit_house.owner_id if kit_house else device.owner_id
+        if owner_id != current_user.id and current_user.role != "admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Chỉ chủ nhà mới được gỡ bộ thiết bị.")
+    elif device.owner_id != current_user.id and current_user.role != "admin":
         can_delete = False
         if device.house_id:
-            from app.models.house import House
             house = await db.get(House, device.house_id)
             # Truy vấn quyền thành viên trong căn nhà để xác định người dùng có được phép xóa thiết bị không.
             if house:
@@ -437,5 +510,12 @@ async def delete_device(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Bạn không có quyền xóa thiết bị này.",
             )
-    await crud_device.delete(db, db_obj=device)
-    return {"message": f"Đã xóa thiết bị '{device.name}' thành công"}
+    name = kit.name if kit else device.name
+    removed = await device_kits.release(db, device)
+    actor = f"{current_user.full_name} ({current_user.role})"
+    await db.commit()
+    await record_audit_log(
+        db=db, event="GỠ THIẾT BỊ", user_name=actor, severity="medium", target_type="device", target_id=device_id,
+        details=f"Gỡ {'bộ thiết bị' if kit else 'thiết bị'} '{name}'; dữ liệu cũ đã cất riêng",
+    )
+    return {"message": f"Đã gỡ '{name}' thành công", "removed_ids": [str(i) for i in removed]}

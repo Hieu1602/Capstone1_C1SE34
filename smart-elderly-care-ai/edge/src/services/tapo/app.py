@@ -40,6 +40,23 @@ from src.services.tapo.recorder import Recorder
 from src.services.tapo.templates import PAGE
 
 
+def recorded_at(path: Path) -> float:
+    """Thời điểm quay (epoch) theo tên tệp SD, hoặc giờ sửa tệp; dùng để ẩn video có từ thời chủ cũ của camera."""
+    chunk = re.match(r"SD_c_(\d+)_", path.name)
+    if chunk:
+        return float(chunk.group(1))
+    dated = re.match(r"SD_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_", path.name)
+    if dated:
+        try:
+            return datetime.strptime(dated.group(1), "%Y-%m-%d_%H-%M-%S").timestamp()
+        except ValueError:
+            pass
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> web.Application:
     """Lắp middleware, endpoint và vòng đời dịch vụ camera.
 
@@ -681,8 +698,9 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         except Exception:
             pass
 
+        since = float(request.query.get("since") or 0)
         files = sorted(
-            [p.name for p in recorder.directory.glob("*.mp4") if not p.name.startswith(".")],
+            [p.name for p in recorder.directory.glob("*.mp4") if not p.name.startswith(".") and recorded_at(p) >= since],
             reverse=True,
         )
         return web.json_response({"active": recorder.active, "error": recorder.error, "files": files})
@@ -707,7 +725,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             raise web.HTTPNotFound()
         path = recorder.directory / name
         # Kiểm tra tệp bản ghi có tồn tại thực tế trên đĩa trước khi phục vụ tải xuống, trả HTTP 404 nếu không thấy.
-        if not path.is_file():
+        if not path.is_file() or recorded_at(path) < float(request.query.get("since") or 0):
             raise web.HTTPNotFound()
         headers = {"Content-Disposition": f'inline; filename="{name}"', "Accept-Ranges": "bytes"}
         resp = web.FileResponse(path, headers=headers)

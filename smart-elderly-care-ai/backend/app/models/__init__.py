@@ -9,6 +9,7 @@ from app.models.elderly_profile import ElderlyProfile
 from app.models.device_group import DeviceGroup
 from app.models.device import Device, DeviceType
 from app.models.device_config import DeviceConfig
+from app.models.device_kit import DeviceArchive, DeviceArchiveRow, DeviceKit
 from app.models.vital_sign import VitalSign
 from app.models.incident import Incident
 from app.models.camera_recording import CameraRecording
@@ -30,6 +31,9 @@ __all__ = [
     "Device",
     "DeviceType",
     "DeviceConfig",
+    "DeviceArchive",
+    "DeviceArchiveRow",
+    "DeviceKit",
     "VitalSign",
     "Incident",
     "CameraRecording",

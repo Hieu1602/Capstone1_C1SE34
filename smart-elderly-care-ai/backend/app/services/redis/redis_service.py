@@ -506,6 +506,18 @@ class RedisService:
         except Exception:
             return None
 
+    async def count_attempt(self, name: str, window_sec: int) -> int:
+        """Đếm số lần thử trong cửa sổ thời gian; trả 0 nếu Redis lỗi để không khóa nhầm người dùng."""
+        try:
+            r = await self._client()
+            key = f"attempts:{name}"
+            count = int(await r.incr(key))
+            if count == 1:
+                await r.expire(key, window_sec)
+            return count
+        except Exception:
+            return 0
+
     async def delete_key(self, key: str) -> None:
         """Xóa nhanh một key Redis sau khi đã ghép fusion thành công."""
         try:
