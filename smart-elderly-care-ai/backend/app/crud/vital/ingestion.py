@@ -7,8 +7,9 @@ TỔNG QUAN FILE: ingestion.py (crud/vital)
 
 import json
 import logging
+import re
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 from uuid import UUID
 
 from sqlalchemy import func, or_, select, text, update
@@ -19,6 +20,50 @@ from app.models.vital_sign import VitalSign
 from app.schemas.vital import VitalStats
 
 logger = logging.getLogger(__name__)
+
+_HR_GROUP_TYPES = frozenset({
+    "HIGH_HEART_RATE",
+    "LOW_HEART_RATE",
+    "SUDDEN_HR_SPIKE",
+    "SUDDEN_HR_DROP",
+    "ARRHYTHMIA_RECURRENT",
+    "ARRHYTHMIA_SUSPECT",
+})
+_HIGH_HR_TYPES = frozenset({"HIGH_HEART_RATE", "SUDDEN_HR_SPIKE"})
+_LOW_HR_TYPES = frozenset({"LOW_HEART_RATE", "SUDDEN_HR_DROP"})
+
+
+def _extract_alerted_hr(message: Optional[str]) -> Optional[int]:
+    """Trích xuất giá trị nhịp tim (bpm) trong thông điệp cảnh báo trước đó."""
+    if not message:
+        return None
+    m = re.search(r"(\d+)\s*bpm", message, flags=re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+def _should_break_hr_cooldown(
+    prev_inc: Any,
+    alert_type: str,
+    alert_level: str,
+    hr: Optional[int],
+    spo2: Optional[int],
+    spo2_low_limit: int,
+    fall_detected: bool,
+) -> bool:
+    """Cho phép vượt qua cooldown 15p (kể cả khi đã xác nhận) nếu tình trạng xấu đi rõ rệt."""
+    prev_level = getattr(prev_inc, "alert_level", None)
+    if prev_level != "CRITICAL" and alert_level == "CRITICAL":
+        return True
+    if (spo2 is not None and 0 < spo2 < spo2_low_limit) or bool(fall_detected):
+        return True
+    if hr is not None and hr > 0:
+        prev_hr = _extract_alerted_hr(getattr(prev_inc, "message", None))
+        if prev_hr is not None:
+            if alert_type in _HIGH_HR_TYPES and (hr - prev_hr) >= 15:
+                return True
+            if alert_type in _LOW_HR_TYPES and (prev_hr - hr) >= 15:
+                return True
+    return False
 
 
 class VitalIngestionMixin:
@@ -378,28 +423,27 @@ class VitalIngestionMixin:
                         except Exception as e_prev:
                             logger.warning(f"[CRUDVital] Lỗi truy vấn mẫu sinh hiệu trước: {e_prev}")
 
-                        # A. Nhịp tim bất thường:
+                        # A. Nhịp tim bất thường (phân tầng theo ngưỡng bác sĩ đặt [hr_low_limit, hr_high_limit]):
+                        # - Vùng nguy hiểm trên: > min(hr_high_limit + 20, 140) hoặc >= 140 -> CRITICAL ngay (kể cả lúc tập) + leo thang 15s
+                        # - Vùng rủi ro trên: (hr_high_limit .. hr_critical_high] -> nghỉ duy trì >= 45s báo HIGH (không leo thang 15s); đang tập (SpO2 >= 92%) bỏ qua
+                        # - Vùng rủi ro dưới: [hr_critical_low .. hr_low_limit) -> HIGH (không leo thang 15s)
+                        # - Vùng nguy hiểm dưới: < max(40, min(45, hr_low_limit - 5)) -> CRITICAL ngay + leo thang 15s
+                        hr_critical_high = min(hr_high_limit + 20, 140)
+                        hr_critical_low = max(40, min(45, hr_low_limit - 5))
                         if hr and hr > 0:
-                            if hr >= 140:
+                            if hr >= 140 or hr > hr_critical_high:
                                 alerts_to_create.append((
                                     "HIGH_HEART_RATE",
                                     "CRITICAL",
-                                    f"Khẩn cấp: Nhịp tim đo được từ {dev_name} tăng vọt nguy hiểm ({hr} bpm)! Nguy cơ nhịp nhanh kịch phát.",
+                                    f"Cảnh báo khẩn cấp: Nhịp tim đo được từ {dev_name} tăng rất cao ({hr} bpm)! Vượt ngưỡng nguy hiểm ({hr_critical_high} bpm).",
                                     5
                                 ))
                             elif hr > hr_high_limit:
-                                # LỌC TẦNG 3: Vận động thể lực sinh lý (Tập thể dục, đi bộ, dưỡng sinh)
-                                if is_exercising and (spo2 is None or spo2 >= 92) and hr <= 130:
-                                    logger.info(f"[CRUDVital] Nhịp tim {hr} bpm trong lúc vận động thể dục sinh lý (SpO2: {spo2}%) -> Bỏ qua báo động giả.")
-                                elif hr >= 125:
-                                    alerts_to_create.append((
-                                        "HIGH_HEART_RATE",
-                                        "CRITICAL",
-                                        f"Cảnh báo khẩn cấp: Nhịp tim đo được từ {dev_name} tăng rất cao ({hr} bpm)! Vượt ngưỡng an toàn ({hr_high_limit} bpm).",
-                                        5
-                                    ))
+                                # Vùng rủi ro trên: khi đang vận động thể lực (SpO2 >= 92%) thì bỏ qua thông báo đẩy
+                                if is_exercising and (spo2 is None or spo2 >= 92):
+                                    logger.info(f"[CRUDVital] Nhịp tim {hr} bpm trong vùng đệm vận động (<= {hr_critical_high} bpm, SpO2: {spo2}%) -> Bỏ qua báo động giả.")
                                 else:
-                                    # Mức HIGH nhẹ (< 125 bpm): yêu cầu duy trì >= 3 mẫu liên tiếp vượt ngưỡng trong ít nhất 45 giây (chống nhiễu ăn đồ nóng, thay đổi tư thế)
+                                    # Lúc nghỉ: yêu cầu duy trì >= 3 mẫu liên tiếp vượt ngưỡng trong ít nhất 45 giây
                                     t_now = obj.time if (obj.time and obj.time.tzinfo) else (obj.time.replace(tzinfo=timezone.utc) if obj.time else datetime.now(timezone.utc))
                                     window_start = t_now - timedelta(seconds=75)
                                     win_res = await db.execute(
@@ -435,12 +479,19 @@ class VitalIngestionMixin:
                                         ))
                                     else:
                                         logger.info(f"[CRUDVital] Nhịp tim {hr} bpm vượt {hr_high_limit} nhưng chưa duy trì liên tục >= 45s ({int(sustained_duration)}s) -> Chưa bắn thông báo.")
+                            elif hr < hr_critical_low:
+                                alerts_to_create.append((
+                                    "LOW_HEART_RATE",
+                                    "CRITICAL",
+                                    f"Cảnh báo khẩn cấp: Nhịp tim đo được từ {dev_name} quá thấp ({hr} bpm)! Dưới ngưỡng nguy hiểm ({hr_critical_low} bpm).",
+                                    5
+                                ))
                             elif hr < hr_low_limit:
                                 alerts_to_create.append((
                                     "LOW_HEART_RATE",
-                                    "CRITICAL" if hr < 45 else "HIGH",
-                                    f"Cảnh báo: Nhịp tim đo được từ {dev_name} quá thấp ({hr} bpm)! Dưới ngưỡng an toàn ({hr_low_limit} bpm).",
-                                    5
+                                    "HIGH",
+                                    f"Cảnh báo: Nhịp tim đo được từ {dev_name} thấp ({hr} bpm)! Dưới ngưỡng an toàn ({hr_low_limit} bpm).",
+                                    15
                                 ))
 
                             # D. Kiểm tra biến thiên đột ngột (Sudden HR Delta / Loạn nhịp kịch phát)
@@ -546,7 +597,8 @@ class VitalIngestionMixin:
                         if spike_alert and "➔" in spike_alert[2]:
                             merged_msg = spike_alert[2].replace("Cảnh báo loạn nhịp:", "Cảnh báo khẩn cấp:") + f" Vượt ngưỡng an toàn ({hr_high_limit} bpm)."
                         alerts_to_create = [a for a in alerts_to_create if a[0] not in ("HIGH_HEART_RATE", "SUDDEN_HR_SPIKE")]
-                        alerts_to_create.insert(0, ("HIGH_HEART_RATE", "CRITICAL" if hr_val >= 120 else "HIGH", merged_msg, 5))
+                        is_crit_high = hr_val >= 140 or hr_val > hr_critical_high
+                        alerts_to_create.insert(0, ("HIGH_HEART_RATE", "CRITICAL" if is_crit_high else "HIGH", merged_msg, 5 if is_crit_high else 15))
 
                     if "LOW_HEART_RATE" in types_in_alerts and "SUDDEN_HR_DROP" in types_in_alerts:
                         drop_alert = next((a for a in alerts_to_create if a[0] == "SUDDEN_HR_DROP"), None)
@@ -554,7 +606,8 @@ class VitalIngestionMixin:
                         if drop_alert and "➔" in drop_alert[2]:
                             merged_msg = drop_alert[2].replace("Cảnh báo loạn nhịp:", "Cảnh báo khẩn cấp:") + f" Dưới ngưỡng an toàn ({hr_low_limit} bpm)."
                         alerts_to_create = [a for a in alerts_to_create if a[0] not in ("LOW_HEART_RATE", "SUDDEN_HR_DROP")]
-                        alerts_to_create.insert(0, ("LOW_HEART_RATE", "CRITICAL" if hr_val < 45 else "HIGH", merged_msg, 5))
+                        is_crit_low = hr_val < hr_critical_low
+                        alerts_to_create.insert(0, ("LOW_HEART_RATE", "CRITICAL" if is_crit_low else "HIGH", merged_msg, 5 if is_crit_low else 15))
 
                     # Ưu tiên sự cố khẩn cấp (té ngã và hội chứng đa chỉ số luôn được ưu tiên cao nhất)
                     ALERT_PRIORITY = {
@@ -700,23 +753,36 @@ class VitalIngestionMixin:
                     else:
                         recent_limit = datetime.now(timezone.utc) - timedelta(minutes=dedup_mins)
 
-                        # Lọc chống spam thông báo nhịp tim cùng loại trong khoảng thời gian dedup_mins
-                        hr_group = {"HIGH_HEART_RATE", "LOW_HEART_RATE", "SUDDEN_HR_SPIKE", "SUDDEN_HR_DROP", "ARRHYTHMIA_RECURRENT", "ARRHYTHMIA_SUSPECT"}
-                        if alert_type in hr_group:
-                            dup_filter = Incident.alert_type.in_(hr_group)
+                        # Giữ cooldown kể cả sau khi người nhà đã bấm Đã xử lý; chỉ phá cooldown nếu nặng hơn rõ rệt
+                        if alert_type in _HR_GROUP_TYPES:
+                            dup_filter = Incident.alert_type.in_(_HR_GROUP_TYPES)
                         else:
                             dup_filter = (Incident.alert_type == alert_type)
 
                         dup_res = await db.execute(
-                            select(Incident.id).where(
+                            select(Incident).where(
                                 Incident.device_id == uuid_val,
                                 dup_filter,
-                                Incident.is_acknowledged == False,
                                 Incident.created_at >= recent_limit,
-                            ).limit(1)
+                            )
+                            .order_by(Incident.created_at.desc())
+                            .limit(1)
                         )
-                        if dup_res.scalar_one_or_none():
-                            continue
+                        prev_inc = dup_res.scalar_one_or_none()
+                        if prev_inc is not None:
+                            if alert_type in _HR_GROUP_TYPES:
+                                if not _should_break_hr_cooldown(
+                                    prev_inc,
+                                    alert_type=alert_type,
+                                    alert_level=alert_level,
+                                    hr=hr,
+                                    spo2=spo2,
+                                    spo2_low_limit=spo2_low_limit,
+                                    fall_detected=bool(obj.fall_detected),
+                                ):
+                                    continue
+                            elif not (getattr(prev_inc, "alert_level", None) != "CRITICAL" and alert_level == "CRITICAL"):
+                                continue
 
                     inc = await crud_incident.create(db, data={
                         "device_id": uuid_val,
@@ -738,8 +804,8 @@ class VitalIngestionMixin:
                         "created_at": datetime.now(timezone.utc).isoformat(),
                     }
 
-                    # Kích hoạt bộ đếm ngược Leo thang Khẩn cấp Tự động (15s) cho sự cố té ngã / nguy kịch
-                    if alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE", "HIGH_HEART_RATE", "LOW_HEART_RATE") or alert_level == "CRITICAL":
+                    # Chỉ kích hoạt đếm ngược Leo thang Khẩn cấp Tự động (15s) cho sự cố té ngã hoặc mức CRITICAL
+                    if alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE") or alert_level == "CRITICAL":
                         # Kích hoạt bộ đếm leo thang gọi khẩn cấp tự động cho sự cố nguy kịch, gọi ngay nếu tái phát trong 5 phút.
                         try:
                             from app.services.escalation_service import schedule_auto_escalation, check_recent_stood_down, DEFAULT_ESCALATION_DELAY_SECONDS

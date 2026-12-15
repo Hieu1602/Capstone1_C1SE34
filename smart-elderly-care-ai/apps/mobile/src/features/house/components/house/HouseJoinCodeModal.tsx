@@ -26,6 +26,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Colors } from '../../../../theme/colors';
+import { KeyboardSafeView } from '../../../../components/KeyboardSafeView';
 
 /** Props cấu hình callback `onJoin` và trạng thái mở/đóng cho modal nhập mã tham gia nhà. */
 interface HouseJoinCodeModalProps {
@@ -108,13 +109,11 @@ export const HouseJoinCodeModal: React.FC<HouseJoinCodeModalProps> = ({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="fade"
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.overlay}
-      >
+      <KeyboardSafeView mode="modal" style={styles.overlay}>
         <TouchableOpacity
           style={styles.backdrop}
           activeOpacity={1}
@@ -221,7 +220,7 @@ export const HouseJoinCodeModal: React.FC<HouseJoinCodeModalProps> = ({
             </TouchableOpacity>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardSafeView>
     </Modal>
   );
 };

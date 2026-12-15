@@ -7,6 +7,7 @@ TỔNG QUAN FILE: llm_client.py (services/chatbot)
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -27,7 +28,9 @@ def get_shared_http_client() -> httpx.AsyncClient:
     global _shared_http_client
     if _shared_http_client is None or _shared_http_client.is_closed:
         limits = httpx.Limits(max_keepalive_connections=20, max_connections=50, keepalive_expiry=120.0)
-        _shared_http_client = httpx.AsyncClient(limits=limits, timeout=15.0)
+        # Đặt read timeout 7s mỗi model để kịp xoay vòng sang model dự phòng khi một model bị nghẽn.
+        timeout = httpx.Timeout(connect=4.0, read=7.0, write=5.0, pool=3.0)
+        _shared_http_client = httpx.AsyncClient(limits=limits, timeout=timeout)
     return _shared_http_client
 
 
@@ -49,7 +52,7 @@ class MultiModelLLMClient:
         # 1. Cấu hình mô hình chính / Google Gemini
         self.api_key = (getattr(settings, "LLM_API_KEY", "") or os.getenv("LLM_API_KEY", "")).strip()
         self.base_url = (getattr(settings, "LLM_BASE_URL", "") or os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")).rstrip("/")
-        self.model = (getattr(settings, "LLM_MODEL", "") or os.getenv("LLM_MODEL", "gemini-2.0-flash")).strip()
+        self.model = (getattr(settings, "LLM_MODEL", "") or os.getenv("LLM_MODEL", "gemini-3.1-flash-lite")).strip()
 
         # 2. Cấu hình riêng cho OpenAI ChatGPT
         self.openai_api_key = (getattr(settings, "OPENAI_API_KEY", "") or os.getenv("OPENAI_API_KEY", "")).strip()
@@ -112,6 +115,60 @@ class MultiModelLLMClient:
 
         return clean
 
+    async def _post_model_once(
+        self,
+        client: httpx.AsyncClient,
+        endpoint: str,
+        headers: Dict[str, str],
+        model_name: str,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        max_tokens: int,
+    ) -> Tuple[Optional[Tuple[str, str]], str]:
+        """Gọi một model cụ thể và trả về `(kết_quả, trạng_thái)` (`ok`, `auth_error`, `quota`, `transient`, `error`)."""
+        payload: Dict[str, Any] = {
+            "model": model_name,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        try:
+            resp = await client.post(endpoint, headers=headers, json=payload)
+            if resp.status_code == 200:
+                choices = resp.json().get("choices", [])
+                if choices:
+                    sanitized = self._sanitize_response(choices[0].get("message", {}).get("content") or "")
+                    if sanitized:
+                        return (sanitized, model_name), "ok"
+                    logger.warning("Phản hồi từ model %s không vượt qua kiểm định làm sạch.", model_name)
+                return None, "error"
+            if resp.status_code in [401, 403]:
+                logger.warning("LLM API xác thực thất bại (status %d): API key không hợp lệ hoặc hết hạn.", resp.status_code)
+                return None, "auth_error"
+            if resp.status_code == 429:
+                logger.warning("Mô hình %s chạm giới hạn tần suất (Rate limit 429)...", model_name)
+                if "insufficient_quota" in resp.text or "quota" in resp.text.lower():
+                    logger.warning("Tài khoản hết hạn mức Quota (429 Insufficient Quota), chuyển ngay sang Gemini.")
+                    return None, "quota"
+                return None, "transient"
+            logger.warning(
+                "Mô hình %s trả về mã lỗi %d: %s. Đang thử model tiếp theo...",
+                model_name,
+                resp.status_code,
+                resp.text[:120],
+            )
+            return None, "transient" if resp.status_code == 503 else "error"
+        except httpx.TimeoutException:
+            logger.warning("Hết thời gian chờ (Timeout) khi gọi model %s.", model_name)
+            return None, "transient"
+        except Exception as e:
+            logger.warning("Lỗi ngoại lệ khi gọi LLM model %s: %s", model_name, e)
+            return None, "error"
+
     async def generate_response(
         self,
         system_prompt: str,
@@ -171,54 +228,30 @@ class MultiModelLLMClient:
             models_to_try = list(candidate_models)
 
         client = get_shared_http_client()
+        transient_models: List[str] = []
         for current_model in models_to_try:
-            payload: Dict[str, Any] = {
-                "model": current_model,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-            }
+            res, status_tag = await self._post_model_once(
+                client, endpoint, headers, current_model, system_prompt, user_prompt, temperature, max_tokens
+            )
+            if res:
+                return res
+            if status_tag == "auth_error":
+                break
+            if status_tag == "quota":
+                if "openai.com" in active_base:
+                    self._openai_quota_exhausted = True
+                break
+            if status_tag == "transient" and current_model not in transient_models:
+                transient_models.append(current_model)
 
-            # Bọc lời gọi HTTP tới LLM để bắt timeout và ngoại lệ mạng rồi tự động xoay vòng model dự phòng.
-            try:
-                resp = await client.post(endpoint, headers=headers, json=payload)
-                # Chỉ chấp nhận phản hồi LLM mã HTTP 200 khi mảng choices có nội dung và vượt qua kiểm định sạch.
-                if resp.status_code == 200:
-                    data = resp.json()
-                    choices = data.get("choices", [])
-                    if choices:
-                        raw_content = choices[0].get("message", {}).get("content") or ""
-                        sanitized = self._sanitize_response(raw_content)
-                        # Trả về ngay câu trả lời đã làm sạch hoặc ghi log cảnh báo nếu đầu ra bị cụt hay bẩn.
-                        if sanitized:
-                            return sanitized, current_model
-                        logger.warning("Phản hồi từ model %s không vượt qua kiểm định làm sạch.", current_model)
-                elif resp.status_code in [401, 403]:
-                    logger.warning("LLM API xác thực thất bại (status %d): API key không hợp lệ hoặc hết hạn.", resp.status_code)
-                    break
-                elif resp.status_code == 429:
-                    logger.warning("Mô hình %s chạm giới hạn tần suất (Rate limit 429)...", current_model)
-                    # Phát hiện lỗi 429 hết quota để đánh dấu cạn hạn mức OpenAI và chuyển luồng dự phòng sang Gemini.
-                    if "insufficient_quota" in resp.text or "quota" in resp.text.lower():
-                        logger.warning("Tài khoản hết hạn mức Quota (429 Insufficient Quota), chuyển ngay sang Gemini.")
-                        if "openai.com" in active_base:
-                            self._openai_quota_exhausted = True
-                        break
-                    continue
-                else:
-                    logger.warning(
-                        "Mô hình %s trả về mã lỗi %d: %s. Đang thử model tiếp theo...",
-                        current_model,
-                        resp.status_code,
-                        resp.text[:120],
-                    )
-            except httpx.TimeoutException:
-                logger.warning("Hết thời gian chờ (Timeout) khi gọi model %s.", current_model)
-            except Exception as e:
-                logger.warning("Lỗi ngoại lệ khi gọi LLM model %s: %s", current_model, e)
+        # Thử lại nhanh 1 lần khi gặp 503/Timeout tạm thời trên model ưu tiên
+        if transient_models and not api_key:
+            await asyncio.sleep(0.35)
+            res, _ = await self._post_model_once(
+                client, endpoint, headers, transient_models[0], system_prompt, user_prompt, temperature, max_tokens
+            )
+            if res:
+                return res
 
         # Nếu mô hình chính (Gemini) thất bại toàn bộ và có cấu hình OpenAI, thử fallback chéo sang OpenAI
         if not api_key and self.is_openai_configured() and "openai.com" not in active_base:

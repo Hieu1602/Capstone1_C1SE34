@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { getDoctorInitial } from '../../utils/text';
 import { ThemeProps } from './doctorProfile.styles';
+import { KeyboardSafeView } from '../../../../components/KeyboardSafeView';
 
 /** Props đầu vào cho modal chỉnh sửa hồ sơ bác sĩ DoctorEditProfileModal. */
 export interface DoctorEditProfileModalProps extends ThemeProps {
@@ -169,8 +170,8 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={localStyles.overlay}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+      <KeyboardSafeView mode="modal" style={localStyles.overlay}>
         <View style={[localStyles.sheet, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF', borderColor: isDarkMode ? '#334155' : '#E2E8F0' }]}>
           <View style={[localStyles.dragHandle, { backgroundColor: isDarkMode ? '#475569' : '#CBD5E1' }]} />
 
@@ -189,7 +190,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={localStyles.scrollContent}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={localStyles.scrollContent}>
             {/* 1. Khu Vực Ảnh Đại Diện */}
             <View style={[localStyles.avatarCard, { backgroundColor: isDarkMode ? '#0F172A' : '#EFF6FF', borderColor: isDarkMode ? '#334155' : '#DBEAFE' }]}>
               <View style={{ position: 'relative' }}>
@@ -339,8 +340,9 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
               ))}
 
               {/* Modal chọn giá trị từ danh sách gợi ý hoặc nhập tay mục "Khác" */}
-              <Modal visible={Boolean(activeField)} transparent animationType="fade" onRequestClose={() => setActiveSelectKey(null)}>
-                <TouchableOpacity style={localStyles.pickerOverlay} activeOpacity={1} onPress={() => setActiveSelectKey(null)}>
+              <Modal visible={Boolean(activeField)} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setActiveSelectKey(null)}>
+                <KeyboardSafeView mode="modal" style={localStyles.pickerOverlay}>
+                  <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setActiveSelectKey(null)} />
                   <View style={[localStyles.pickerSheet, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]} onStartShouldSetResponder={() => true}>
                     <View style={localStyles.pickerHeader}>
                       <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>Chọn {activeField?.label}</Text>
@@ -349,7 +351,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
                       </TouchableOpacity>
                     </View>
 
-                    <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 320 }}>
+                    <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexShrink: 1, maxHeight: 320 }}>
                       {activeField?.options.map((opt) => {
                         const selected = activeField.val === opt;
                         return (
@@ -412,7 +414,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
                       )}
                     </ScrollView>
                   </View>
-                </TouchableOpacity>
+                </KeyboardSafeView>
               </Modal>
             </View>
           </ScrollView>
@@ -438,7 +440,7 @@ export const DoctorEditProfileModal: React.FC<DoctorEditProfileModalProps> = ({
             </TouchableOpacity>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardSafeView>
     </Modal>
   );
 };

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import AsyncSessionFactory
+from app.crud.crud_appointment import crud_appointment
 from app.models.appointment import Appointment, AppointmentReminder
 from app.models.elderly_profile import ElderlyProfile
 from app.models.house import HouseMember
@@ -66,10 +67,11 @@ class AppointmentSchedulerService:
         logger.info("AppointmentSchedulerService stopped gracefully.")
 
     async def _run_loop(self):
-        """Vòng lặp vô hạn định kỳ gọi `process_due_reminders()` rồi ngủ `poll_interval` giây."""
+        """Vòng lặp vô hạn định kỳ dọn lịch quá hạn xác nhận 24h và gọi `process_due_reminders()`."""
         while self._running:
-            # Bắt mọi ngoại lệ khi xử lý các mốc nhắc lịch đến hạn trong chu kỳ hiện tại để vòng lặp nền không bị chết.
+            # Bắt mọi ngoại lệ trong chu kỳ hiện tại để vòng lặp nền không bị chết.
             try:
+                await self.expire_unconfirmed_appointments()
                 await self.process_due_reminders()
             except Exception as e:
                 logger.error(f"Error in AppointmentSchedulerService worker loop: {e}", exc_info=True)
@@ -79,6 +81,29 @@ class AppointmentSchedulerService:
                 await asyncio.sleep(self.poll_interval)
             except asyncio.CancelledError:
                 break
+
+    async def expire_unconfirmed_appointments(self) -> int:
+        """Tự động hủy các lịch bác sĩ đặt quá 24 giờ chưa được người nhà xác nhận và phát WebSocket."""
+        async with AsyncSessionFactory() as db:
+            cancelled = await crud_appointment.expire_unconfirmed_doctor_appointments(db)
+            if not cancelled:
+                return 0
+            logger.info("Auto-cancelled %d unconfirmed doctor appointment(s) past 24h.", len(cancelled))
+            for apt in cancelled:
+                try:
+                    await broadcast_alert_ws(
+                        {
+                            "type": "APPOINTMENT_CANCELLED",
+                            "appointment_id": str(apt.id),
+                            "patient_id": str(apt.patient_id),
+                            "house_id": str(apt.house_id) if apt.house_id else None,
+                            "doctor_id": str(apt.doctor_id) if apt.doctor_id else None,
+                            "cancellation_reason": apt.cancellation_reason,
+                        }
+                    )
+                except Exception as ws_err:
+                    logger.warning("Failed to broadcast APPOINTMENT_CANCELLED for %s: %s", apt.id, ws_err)
+            return len(cancelled)
 
     async def process_due_reminders(self):
         """Truy vấn tối đa 50 bản ghi `AppointmentReminder` trạng thái `PENDING` đã đến hạn và điều phối gửi thông báo."""

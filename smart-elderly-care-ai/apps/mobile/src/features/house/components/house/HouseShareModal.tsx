@@ -7,7 +7,7 @@
  *   + Chạy bộ đếm `setInterval` mỗi 5 giây để cập nhật số phút hiệu lực còn lại hiển thị trên giao diện.
  *   + Ghép chuỗi tin nhắn mời (`inviteMsg`) từ tên nhà, vai trò được mời và mã mời, hỗ trợ người dùng sao chép hoặc mở thẳng app SMS/Zalo/Native Share.
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -58,6 +58,54 @@ export function generateHouseInviteCode10m(householdId?: string | number | null)
 /** Alias giữ tương thích ngược cho các màn hình cũ vẫn gọi tên `generateHouseInviteCode30m`. */
 export const generateHouseInviteCode30m = generateHouseInviteCode10m;
 
+const INVITE_CODE_TTL_MS = 10 * 60 * 1000;
+const inviteCodeCache = new Map<string, { code: string; expiresAt: number }>();
+
+/**
+ * Đọc mã mời đang còn hiệu lực (10 phút) từ cache RAM hoặc gọi API backend.
+ * Đảm bảo đóng/mở lại modal nhiều lần trong 10 phút vẫn giữ nguyên một mã duy nhất.
+ */
+export async function getOrFetchHouseInviteCode(
+  householdId?: string | number | null
+): Promise<{ code: string; expiresAt: number; remainingMinutes: number }> {
+  const cacheKey = String(householdId || 'current');
+  const cached = inviteCodeCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now() + 2000) {
+    const remainingMinutes = Math.max(1, Math.ceil((cached.expiresAt - Date.now()) / 60000));
+    return { code: cached.code, expiresAt: cached.expiresAt, remainingMinutes };
+  }
+
+  try {
+    const res: any = await apiClient.get(`/houses/${cacheKey}/invite-code`);
+    if (res?.data?.code) {
+      const code = String(res.data.code);
+      const expiresInSec = Number(res.data.expires_in_seconds || 600);
+      const expiresAt = Date.now() + expiresInSec * 1000;
+      const entry = { code, expiresAt };
+      inviteCodeCache.set(cacheKey, entry);
+      if (res?.data?.house_id) {
+        inviteCodeCache.set(String(res.data.house_id), entry);
+      }
+      return {
+        code,
+        expiresAt,
+        remainingMinutes: Math.max(1, Math.ceil(expiresInSec / 60)),
+      };
+    }
+  } catch {
+    // Fallback sang mã xoay vòng 10 phút cục bộ nếu mất mạng tới backend
+  }
+
+  const fallback = generateHouseInviteCode10m(householdId);
+  const expiresAt = Date.now() + fallback.remainingSeconds * 1000;
+  inviteCodeCache.set(cacheKey, { code: fallback.code, expiresAt });
+  return {
+    code: fallback.code,
+    expiresAt,
+    remainingMinutes: fallback.remainingMinutes,
+  };
+}
+
 /**
  * Props đầu vào cho component `HouseShareModal`.
  */
@@ -107,35 +155,46 @@ export const HouseShareModal: React.FC<HouseShareModalProps> = ({
 }) => {
   // Lấy khoảng đệm vùng an toàn (tai thỏ/thanh điều hướng dưới) để không che nút bấm
   const insets = useSafeAreaInsets();
-  // Mã mời hiện tại (khởi tạo ngay bằng hàm băm local để không bị trống khi chờ API)
-  const [inviteCode, setInviteCode] = useState(() => generateHouseInviteCode10m(householdId).code);
+  const cacheKey = String(householdId || 'current');
+  const initialCached = inviteCodeCache.get(cacheKey);
+  const hasValidInitialCache = Boolean(initialCached && initialCached.expiresAt > Date.now() + 2000);
+  // Mã mời hiện tại (ưu tiên mã đang còn hạn trong cache để không đổi mã khi mở lại)
+  const [inviteCode, setInviteCode] = useState(() =>
+    hasValidInitialCache ? initialCached!.code : 'CARE-....'
+  );
   // Số phút hiệu lực còn lại hiển thị đếm ngược cho người dùng
-  const [remainingMinutes, setRemainingMinutes] = useState(10);
+  const [remainingMinutes, setRemainingMinutes] = useState(() =>
+    hasValidInitialCache ? Math.max(1, Math.ceil((initialCached!.expiresAt - Date.now()) / 60000)) : 10
+  );
+  const expiresAtRef = useRef<number>(
+    hasValidInitialCache ? initialCached!.expiresAt : Date.now() + INVITE_CODE_TTL_MS
+  );
 
-  // Khởi tạo mã mời 10 phút, đồng bộ mã từ API và chạy bộ đếm ngược mỗi 5 giây khi mở modal.
+  // Tái sử dụng mã mời 10 phút còn hạn từ API/cache và tự làm mới khi hết 10 phút.
   useEffect(() => {
     if (!visible) return;
 
     // Cờ chống cập nhật state khi modal đã đóng hoặc component bị unmount giữa chừng
     let isMounted = true;
-    const expiresAt = Date.now() + 10 * 60 * 1000;
-    setInviteCode(generateHouseInviteCode10m(householdId).code);
-    setRemainingMinutes(10);
 
-    // Gọi API cấp mã hiệu lực 10 phút tính từ thời điểm bấm mở modal
-    apiClient
-      .get(`/houses/${householdId || 'current'}/invite-code`)
-      .then((res: any) => {
-        if (isMounted && res?.data?.code) {
-          setInviteCode(String(res.data.code));
-        }
-      })
-      .catch(() => {});
+    const syncInviteCode = async () => {
+      const result = await getOrFetchHouseInviteCode(householdId);
+      if (!isMounted) return;
+      expiresAtRef.current = result.expiresAt;
+      setInviteCode(result.code);
+      setRemainingMinutes(result.remainingMinutes);
+    };
 
-    // Cập nhật số phút còn lại định kỳ mỗi 5 giây
+    void syncInviteCode();
+
+    // Cập nhật số phút còn lại định kỳ mỗi 5 giây; hết 10 phút tự lấy mã mới
     const timer = setInterval(() => {
-      const remSec = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
-      setRemainingMinutes(Math.max(1, Math.ceil(remSec / 60)));
+      const remSec = Math.max(0, Math.ceil((expiresAtRef.current - Date.now()) / 1000));
+      if (remSec <= 0) {
+        void syncInviteCode();
+      } else {
+        setRemainingMinutes(Math.max(1, Math.ceil(remSec / 60)));
+      }
     }, 5000);
 
     // Dọn dẹp timer và đánh dấu unmounted khi đóng modal hoặc đổi householdId

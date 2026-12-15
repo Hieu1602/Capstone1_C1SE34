@@ -4,3 +4,4 @@
  */
 
 export { default as AIBotIcon } from './AIBotIcon';
+export { KeyboardSafeView, computeAndroidKeyboardPadding } from './KeyboardSafeView';

@@ -22,6 +22,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { WebView } from "react-native-webview";
+import { KeyboardSafeView } from "../../../components/KeyboardSafeView";
 const NativeWebView = WebView as unknown as React.ComponentType<any>;
 import { resolveAddressFromCoords } from "../utils/geocode";
 
@@ -474,8 +475,8 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
             onRequestClose={onClose}
         >
             <SafeAreaView style={styles.container}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
+                <KeyboardSafeView
+                    mode="modal"
                     style={styles.container}
                 >
                     {/* Header */}
@@ -681,7 +682,7 @@ export const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
                             </Text>
                         </TouchableOpacity>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardSafeView>
             </SafeAreaView>
         </Modal>
     );

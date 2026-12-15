@@ -17,6 +17,7 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardSafeView } from "../../../../components/KeyboardSafeView";
 
 /** Props của wrapper modal trượt ngang. */
 interface SlideRightModalProps {
@@ -129,7 +130,9 @@ export const SlideRightModal: React.FC<SlideRightModalProps> = ({
             { backgroundColor: isDarkMode ? "#0B0F19" : "#FFFFFF" },
           ]}
         >
-          {children}
+          <KeyboardSafeView mode="modal" style={{ flex: 1 }}>
+            {children}
+          </KeyboardSafeView>
         </SafeAreaView>
       </Animated.View>
     </Modal>

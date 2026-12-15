@@ -298,7 +298,7 @@ def _resolve_camera_upstream(device: Optional[Device]) -> tuple[str, str, str, O
         if u.hostname and u.hostname not in ("192.168.1.100", "127.0.0.1", "localhost"):
             pwd = unquote(u.password) if u.password else ""
             extra = cfg.extra_settings or {}
-            cloud_pwd = extra.get("cloud_password") or os.getenv("TAPO_CONTROL_PASSWORD") or pwd
+            cloud_pwd = extra.get("cloud_password") or os.getenv("TAPO_CLOUD_PASSWORD") or os.getenv("TAPO_CONTROL_PASSWORD") or pwd
             pwd_hash = hashlib.sha256(cloud_pwd.encode("utf-8")).hexdigest().upper()
             tapo_src = f"tapo://admin:{pwd_hash}@{u.hostname}"
             dst_stream = f"tapo_{device.id.hex}"

@@ -27,6 +27,34 @@ if os.path.exists(HUAMI_TOKEN_DIR) and HUAMI_TOKEN_DIR not in sys.path:
     sys.path.insert(0, HUAMI_TOKEN_DIR)
 
 CONFIG_PATH = os.path.join(CURRENT_DIR, "..", "config", "config.yaml")
+DEFAULT_BLE_POLL_INTERVAL_SEC = 1.0
+DEFAULT_CLOUD_POLL_INTERVAL_SEC = 5.0
+
+
+def resolve_poll_interval(
+    cli_interval: Optional[float],
+    ble_config: Optional[Dict[str, Any]] = None,
+    default: float = DEFAULT_BLE_POLL_INTERVAL_SEC,
+) -> float:
+    """Xác định chu kỳ đo/gửi sinh hiệu ưu tiên `--interval`, fallback về `ble.poll_interval_sec` trong config.yaml."""
+    if cli_interval is not None:
+        return max(0.5, float(cli_interval))
+    cfg_val = (ble_config or {}).get("poll_interval_sec")
+    return max(0.5, float(cfg_val if cfg_val is not None else default))
+
+
+def should_emit_telemetry(
+    now_ts: float,
+    last_emit_ts: float,
+    interval: float,
+    *,
+    force: bool = False,
+    is_emergency: bool = False,
+) -> bool:
+    """Kiểm tra đã đến chu kỳ phát/gửi dữ liệu sinh hiệu mới hay chưa."""
+    if force or is_emergency:
+        return True
+    return (now_ts - last_emit_ts) >= max(0.5, float(interval))
 
 logging.basicConfig(
     level=logging.INFO,
@@ -724,11 +752,12 @@ async def run_stream(
     backend_url: str,
     device_name: str = "BLE_BAND_001",
     auth_key: Optional[str] = None,
-    interval: float = 5.0,
+    interval: float = DEFAULT_BLE_POLL_INTERVAL_SEC,
 ):
-    """Kết nối và stream TOÀN BỘ dữ liệu cảm biến thực theo chu kỳ định cấu hình (mặc định: 5.0s/lần) qua BLE từ Xiaomi Band 7."""
+    """Kết nối và stream TOÀN BỘ dữ liệu cảm biến thực theo chu kỳ định cấu hình (mặc định: 1.0s, thực tế 1-2s/lần) qua BLE từ Xiaomi Band 7."""
     from bleak import BleakClient, BleakScanner
 
+    interval = max(0.5, float(interval))
     logger.info("Khởi động kết nối BLE đa cảm biến tới Xiaomi Band 7: %s (gắn thiết bị: %s | chu kỳ: %.1fs)", mac_address or "AUTO", device_name, interval)
     telemetry: Dict[str, Any] = {
         "heart_rate": 0,
@@ -773,8 +802,8 @@ async def run_stream(
             return
         now_ts = time.time()
         is_emergency = bool(telemetry.get("fall_detected"))
-        # Throttle đo & gửi dữ liệu theo chu kỳ interval (mặc định: 5.0s / 1 lần)
-        if not force and not is_emergency and (now_ts - last_emit_ts < interval):
+        # Throttle đo & gửi dữ liệu theo chu kỳ interval (mặc định: 1.0s, thực tế 1-2s / 1 lần)
+        if not should_emit_telemetry(now_ts, last_emit_ts, interval, force=force, is_emergency=is_emergency):
             return
         last_emit_ts = now_ts
         readings += 1
@@ -1123,35 +1152,44 @@ async def run_stream(
                     )
                     logger.info("🚀 Đã bật FULL STREAM toàn bộ dữ liệu từ Xiaomi Band 7 (HR 1s + SpO2 + Bước chân + Quãng đường + Calo + Pin chi tiết + Trạng thái vận động)!")
 
-                    tick = 0
+                    last_keepalive_ts = time.time()
+                    last_idle_hb_ts = time.time()
+                    last_steps_poll_ts = time.time()
+                    last_battery_poll_ts = time.time()
                     while client.is_connected:
                         await asyncio.sleep(interval)
-                        tick += 1
-                        # Duy trì đo nhịp tim thực mỗi chu kỳ (mặc định: 5.0s / 1 lần)
+                        now_loop = time.time()
+                        # Duy trì đo nhịp tim thực mỗi chu kỳ (mặc định: 1.0s, thực tế 1-2s / 1 lần)
                         state["wh"], state["seq"] = await _zeppos_send_chunked(client, state["wh"], 0x001D, bytes([0x04, 0x02]), mtu)
-                        if tick % 2 == 0 and HUAMI_HR_CTRL_UUID in char_uuids:
+                        if (now_loop - last_keepalive_ts) >= 5.0 and HUAMI_HR_CTRL_UUID in char_uuids:
+                            last_keepalive_ts = now_loop
                             # Bỏ qua lỗi gửi lệnh giữ nhịp 0x16 tới characteristic 0x2A39 trong vòng lặp duy trì kết nối.
                             try:
                                 await client.write_gatt_char(HUAMI_HR_CTRL_UUID, b"\x16", response=True)
                             except Exception:
                                 pass
 
-                        # Nếu chưa có gói nhịp tim > 0 sau 15s (vòng chưa đeo lên tay), gửi heartbeat giữ trạng thái Online
-                        if tick % 3 == 0 and (time.time() - last_emit_ts) >= 15.0:
+                        # Nếu chưa có gói nhịp tim > 0 sau 15s (vòng chưa đeo lên tay), gửi heartbeat giữ trạng thái Online mỗi 15s
+                        if (now_loop - last_emit_ts) >= 15.0 and (now_loop - last_idle_hb_ts) >= 15.0:
+                            last_idle_hb_ts = now_loop
                             logger.info("⌚ Vòng tay đang kết nối BLE (Pin %s%%) — chờ cảm biến đo nhịp tim trên cổ tay...", telemetry.get("battery_level") or "--")
-                            send_device_status_to_backend(
+                            asyncio.get_running_loop().run_in_executor(
+                                None,
+                                send_device_status_to_backend,
                                 backend_url,
                                 device_name,
-                                is_online=True,
-                                status_text=f"Trực tuyến • Chờ đo nhịp tim ({telemetry.get('battery_level') or '--'}% pin)",
+                                True,
+                                f"Trực tuyến • Chờ đo nhịp tim ({telemetry.get('battery_level') or '--'}% pin)",
                             )
 
                         # Mỗi 3 giây truy vấn lại Bước chân / Quãng đường / Calo thời gian thực qua ZeppOsStepsService (0x0016)
-                        if tick % 3 == 0:
+                        if (now_loop - last_steps_poll_ts) >= 3.0:
+                            last_steps_poll_ts = now_loop
                             state["wh"], state["seq"] = await _zeppos_send_chunked(client, state["wh"], 0x0016, bytes([0x03]), mtu)
 
                         # Mỗi 30 giây cập nhật lại thông tin Pin chi tiết qua ZeppOsBatteryService (0x0029) & GATT 0x2A19
-                        if tick % 30 == 0:
+                        if (now_loop - last_battery_poll_ts) >= 30.0:
+                            last_battery_poll_ts = now_loop
                             state["wh"], state["seq"] = await _zeppos_send_chunked(
                                 client, state["wh"], 0x0029, bytes([0x03]), mtu, encrypt=True, session_key=state["sk"], seq_nr=state["seq"]
                             )
@@ -1169,11 +1207,13 @@ async def run_stream(
                     if HUAMI_HR_CTRL_UUID in char_uuids:
                         for cmd in (b"\x15\x02\x00", b"\x15\x01\x00", b"\x15\x01\x01"):
                             await client.write_gatt_char(HUAMI_HR_CTRL_UUID, cmd, response=True)
-                    ping_cycle = 0
+                    fallback_sleep = min(2.0, interval)
+                    last_ping_ts = time.time()
                     while client.is_connected:
-                        await asyncio.sleep(2.0)
-                        ping_cycle += 1
-                        if ping_cycle % 5 == 0 and HUAMI_HR_CTRL_UUID in char_uuids:
+                        await asyncio.sleep(fallback_sleep)
+                        now_loop = time.time()
+                        if (now_loop - last_ping_ts) >= 10.0 and HUAMI_HR_CTRL_UUID in char_uuids:
+                            last_ping_ts = now_loop
                             await client.write_gatt_char(HUAMI_HR_CTRL_UUID, b"\x16", response=True)
 
             logger.warning("Mất kết nối BLE tới vòng đeo tay! Tự động thử lại sau 5 giây...")
@@ -1255,7 +1295,7 @@ async def run_hybrid_stream(
     backend_url: str,
     device_name: str = "BLE_BAND_001",
     auth_key: Optional[str] = None,
-    interval: float = 5.0,
+    interval: float = DEFAULT_BLE_POLL_INTERVAL_SEC,
 ):
     """
     Chế độ Giám sát Kép Thích ứng (Dual-Mode Adaptive Vitals Tracking):
@@ -1396,7 +1436,7 @@ def main():
     parser.add_argument("--qr", action="store_true", help="Đăng nhập Xiaomi 1-click qua trình duyệt (Long-Polling)")
     parser.add_argument("--cloud-sync", action="store_true", help="Đồng bộ dữ liệu nhịp tim & SpO2 thực từ Mi Fitness Cloud (Mặc định)")
     parser.add_argument("--direct-ble", action="store_true", help="Chế độ chỉ kết nối BLE trực tiếp không qua Cloud")
-    parser.add_argument("--interval", type=float, default=5.0, help="Chu kỳ quét Cloud Sync tính bằng giây (mặc định: 5.0s)")
+    parser.add_argument("--interval", type=float, default=None, help="Chu kỳ đo BLE / đồng bộ tính bằng giây (mặc định đọc từ config.yaml: ~1.0-2.0s)")
     parser.add_argument("--once", action="store_true", help="Chạy đồng bộ Cloud 1 lần rồi thoát")
     parser.add_argument("--oauth-url", type=str, default="", help="Link redirect OAuth (https://hm.xiaomi.com/watch.do?code=...) để trích xuất token")
     parser.add_argument("--method", choices=["xiaomi", "amazfit"], default="xiaomi", help="Phương thức đăng nhập (mặc định: xiaomi)")
@@ -1423,7 +1463,8 @@ def main():
             if target_key:
                 save_auth_key_to_config(target_key, target_mac or None)
                 print("💾 Đã lưu Auth Key vào cấu hình! Bắt đầu đồng bộ...\n")
-                asyncio.run(run_cloud_sync(args.backend_url, once=args.once, interval=args.interval))
+                cloud_interval = float(args.interval if args.interval is not None else DEFAULT_CLOUD_POLL_INTERVAL_SEC)
+                asyncio.run(run_cloud_sync(args.backend_url, once=args.once, interval=cloud_interval))
         except Exception as e:
             print(f"❌ Lỗi: {e}")
         return
@@ -1443,10 +1484,13 @@ def main():
 
     config = load_config()
     ble_config = config.get("ble", {})
-    poll_interval = float(args.interval or ble_config.get("poll_interval_sec", 5.0))
+    poll_interval = resolve_poll_interval(args.interval, ble_config)
 
     if args.cloud_sync or args.once:
-        asyncio.run(run_cloud_sync(args.backend_url, device_name=args.device_id, once=args.once, interval=poll_interval))
+        cloud_interval = float(
+            args.interval if args.interval is not None else ble_config.get("cloud_poll_interval_sec", DEFAULT_CLOUD_POLL_INTERVAL_SEC)
+        )
+        asyncio.run(run_cloud_sync(args.backend_url, device_name=args.device_id, once=args.once, interval=cloud_interval))
         return
 
     if args.hybrid:
@@ -1455,7 +1499,7 @@ def main():
         asyncio.run(run_hybrid_stream(target_mac, args.backend_url, device_name=args.device_id, auth_key=target_auth_key, interval=poll_interval))
         return
 
-    # Mặc định: Stream BLE trực tiếp thời gian thực theo chu kỳ (mặc định 5s/lần) từ Xiaomi Smart Band 7 (Zepp OS ECDH B-163 + 0x001d -> 0x2A37)
+    # Mặc định: Stream BLE trực tiếp thời gian thực theo chu kỳ (mặc định 1-2s/lần) từ Xiaomi Smart Band 7 (Zepp OS ECDH B-163 + 0x001d -> 0x2A37)
     target_mac = args.mac or ble_config.get("device_mac", "")
     target_auth_key = args.auth_key or ble_config.get("auth_key", "")
     asyncio.run(run_stream(target_mac, args.backend_url, device_name=args.device_id, auth_key=target_auth_key, interval=poll_interval))

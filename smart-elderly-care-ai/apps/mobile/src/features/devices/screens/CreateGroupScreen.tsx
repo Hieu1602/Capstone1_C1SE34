@@ -16,6 +16,7 @@ import { useVitalStore, IoTDeviceItem } from '../../../store/useVitalStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { LocalizedAlert, LocalizedText, LocalizedTextInput } from '../../../i18n/LocalizedComponents';
 import { createThemeStyles, useTheme } from '../../../store/useThemeStore';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
 
 type GroupStep = 'SELECT' | 'REVIEW' | 'CONFIRM' | 'SUCCESS';
@@ -304,10 +305,11 @@ export default function CreateGroupScreen({ navigation }: any) {
       {/* TRANG 1: SELECT - Đặt tên nhóm, Lọc & Chọn thiết bị            */}
       {/* ============================================================== */}
       {currentStep === 'SELECT' && (
-        <View style={{ flex: 1 }}>
+        <KeyboardSafeView mode="screen" iosVerticalOffset={88} style={{ flex: 1 }}>
           <ScrollView
             style={[styles.scrollContent, isDarkMode && { backgroundColor: colors.background }]}
             contentContainerStyle={styles.scrollInner}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             {/* Card 1: Nhập tên nhóm mới */}
@@ -564,7 +566,7 @@ export default function CreateGroupScreen({ navigation }: any) {
               <Ionicons name="arrow-forward" size={18} color="#FFF" />
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardSafeView>
       )}
 
       {/* ============================================================== */}

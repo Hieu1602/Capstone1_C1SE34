@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalizedAlert, LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { cameraApi } from '../../../../services/camera';
 import { FlowStep } from './types';
+import { KeyboardSafeView } from '../../../../components/KeyboardSafeView';
 
 /** Cấu trúc mẫu cấu hình RTSP theo từng hãng camera IP phổ biến. */
 export interface CameraBrandTemplate {
@@ -405,13 +406,13 @@ export const StepCameraRtspConfig: React.FC<StepCameraRtspConfigProps> = ({
   const currentBrandInfo = CAMERA_BRANDS.find((b) => b.name === selectedBrand);
 
   return (
-    <KeyboardAvoidingView
+    <KeyboardSafeView
+      mode="screen"
+      iosVerticalOffset={88}
       style={[
         localStyles.container,
         isDarkMode && { backgroundColor: colors.background || '#0F172A' },
       ]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
       <ScrollView
         style={localStyles.container}
@@ -1125,7 +1126,7 @@ export const StepCameraRtspConfig: React.FC<StepCameraRtspConfigProps> = ({
       </Modal>
 
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardSafeView>
   );
 };
 

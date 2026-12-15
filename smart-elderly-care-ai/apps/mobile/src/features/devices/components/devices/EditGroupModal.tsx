@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Shadows } from '../../../../theme/colors';
 import { IoTDeviceItem } from '../../../../store/useVitalStore';
 import { LocalizedText, LocalizedTextInput } from '../../../../i18n/LocalizedComponents';
+import { KeyboardSafeView } from '../../../../components/KeyboardSafeView';
 
 /** Props đầu vào cho modal chỉnh sửa nhóm thiết bị EditGroupModal. */
 export interface EditGroupModalProps {
@@ -115,10 +116,12 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="slide"
       onRequestClose={onClose}
     >
       <SafeAreaView style={[styles.editModalSafeArea, isDarkMode && { backgroundColor: colors.background }]}>
+        <KeyboardSafeView mode="modal" style={{ flex: 1 }}>
         <View style={[styles.editModalHeader, isDarkMode && { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
           <TouchableOpacity
             style={styles.editModalCloseBtn}
@@ -137,7 +140,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
           </View>
         </View>
 
-        <ScrollView style={styles.editModalBody} showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.editModalBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {/* Card 1: Tên nhóm */}
           <View style={[styles.editSectionCard, isDarkMode && { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.editSectionHeader}>
@@ -349,6 +352,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
             <LocalizedText style={styles.editModalSaveBtnText}>Lưu Thay Đổi</LocalizedText>
           </TouchableOpacity>
         </View>
+        </KeyboardSafeView>
       </SafeAreaView>
     </Modal>
   );

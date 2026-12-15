@@ -444,6 +444,15 @@ async def get_doctor_appointments(
                 detail="ID bệnh nhân không hợp lệ.",
             )
 
+    try:
+        await crud_appointment.expire_unconfirmed_doctor_appointments(
+            db=db,
+            doctor_id=doctor_uuid,
+            patient_id=patient_uuid,
+        )
+    except Exception:
+        pass
+
     records = await crud_appointment.get_appointments(
         db=db,
         doctor_id=doctor_uuid,

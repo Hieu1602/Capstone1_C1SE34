@@ -106,77 +106,238 @@ class DocumentLoader:
         )
         return all_chunks
 
+    _LEVEL1_HEADER_RE = re.compile(
+        r"^(?:"
+        r"={3,}\s*CHUYÊN ĐỀ:\s*.+?={0,}"
+        r"|---+\s*MỤC\s+.+?---*"
+        r"|#{2,3}\s+\S+"
+        r"|\d+\.\s+[^\n:]{2,90}"
+        r")$"
+    )
+    _LEVEL2_HEADER_RE = re.compile(r"^\d+\.\d+\.\s+\S+")
+
+    def _extract_clean_overlap(self, combined: str) -> str:
+        """Lấy phần gối đầu ở cuối chunk theo ranh giới dòng hoặc từ, tránh cắt đứt giữa chữ."""
+        if self.chunk_overlap <= 0 or len(combined) <= self.chunk_overlap:
+            return combined if self.chunk_overlap > 0 else ""
+        tail = combined[-self.chunk_overlap:]
+        nl_idx = tail.find("\n")
+        if nl_idx != -1 and nl_idx < len(tail) - 1:
+            return tail[nl_idx + 1:].lstrip()
+        sp_idx = tail.find(" ")
+        if sp_idx != -1 and sp_idx < len(tail) - 1:
+            return tail[sp_idx + 1:].lstrip()
+        return tail
+
+    def _split_into_sections(self, text: str) -> List[Dict[str, str]]:
+        """Tách văn bản thành từng chuyên đề/mục độc lập theo heading để tránh gộp nhầm hai bệnh/chủ đề khác nhau."""
+        lines = [ln.rstrip() for ln in text.split("\n")]
+        sections: List[Dict[str, str]] = []
+        current_heading = ""
+        current_lines: List[str] = []
+        doc_title = ""
+
+        def _flush_section() -> None:
+            nonlocal current_lines
+            body = "\n".join(current_lines).strip()
+            if body and not all(ln.strip().startswith("#") or set(ln.strip()) <= {"=", "-", "*"} for ln in body.splitlines() if ln.strip()):
+                sections.append({
+                    "heading": current_heading or doc_title,
+                    "doc_title": doc_title,
+                    "body": body,
+                })
+            current_lines = []
+
+        for raw_ln in lines:
+            stripped = raw_ln.strip()
+            if not stripped or set(stripped) <= {"=", "-"}:
+                if current_lines and current_lines[-1] != "":
+                    current_lines.append("")
+                continue
+
+            if stripped.startswith("#"):
+                clean_title = stripped.lstrip("# ").strip()
+                if not doc_title and clean_title and not set(clean_title) <= {"=", "-", "*"}:
+                    doc_title = clean_title
+                current_lines.append(stripped)
+                continue
+
+            if self._LEVEL1_HEADER_RE.match(stripped) and not stripped.endswith("."):
+                _flush_section()
+                current_heading = stripped.strip("=-# ").strip()
+                current_lines = [stripped]
+            else:
+                current_lines.append(stripped)
+
+        _flush_section()
+        return sections
+
+    def _split_oversized_section(
+        self, section_text: str, heading: str, source_name: str, start_idx: int, doc_title: str = ""
+    ) -> List[Dict[str, Any]]:
+        """Chia nhỏ một chuyên đề vượt quá `chunk_size` theo tiểu mục (3.1, 6.7...) hoặc đoạn văn, giữ nguyên heading."""
+        lines = [ln.strip() for ln in section_text.split("\n")]
+        sub_blocks: List[str] = []
+        buf: List[str] = []
+        for ln in lines:
+            if self._LEVEL2_HEADER_RE.match(ln) and buf:
+                block = "\n".join(buf).strip()
+                if block:
+                    sub_blocks.append(block)
+                buf = [ln]
+            else:
+                buf.append(ln)
+        if buf:
+            block = "\n".join(buf).strip()
+            if block:
+                sub_blocks.append(block)
+
+        # Nếu chưa đủ nhỏ (chỉ có 1 block lớn), fallback tách theo đoạn văn / câu
+        if len(sub_blocks) == 1 and len(sub_blocks[0]) > self.chunk_size:
+            sub_blocks = [p.strip() for p in re.split(r"\n\s*\n", section_text) if p.strip()]
+            if len(sub_blocks) <= 1:
+                sub_blocks = [ln for ln in lines if ln]
+
+        out: List[Dict[str, Any]] = []
+        cur: List[str] = []
+        cur_len = 0
+        heading_prefix = f"[{heading}]" if heading else ""
+
+        def _flush(parts: List[str]) -> None:
+            combined = "\n".join(parts).strip()
+            if len(combined) < 30:
+                return
+            if heading_prefix and heading and heading not in combined[: len(heading) + 25]:
+                combined = f"{heading}\n{combined}"
+            out.append({
+                "chunk_id": f"{source_name}#chunk_{start_idx + len(out) + 1}",
+                "source": source_name,
+                "heading": heading,
+                "doc_title": doc_title,
+                "text": combined,
+            })
+
+        for blk in sub_blocks:
+            blk_len = len(blk)
+            is_subtopic = bool(self._LEVEL2_HEADER_RE.match(blk))
+            if blk_len > self.chunk_size:
+                if cur:
+                    _flush(cur)
+                    cur, cur_len = [], 0
+                sentences = re.split(r"(?<=[.!?。])\s+", blk)
+                for sent in sentences:
+                    if cur_len + len(sent) > self.chunk_size and cur:
+                        _flush(cur)
+                        cur = []
+                        cur_len = 0
+                    cur.append(sent)
+                    cur_len += len(sent) + 1
+            elif (is_subtopic and cur and cur_len > 140) or (cur_len + blk_len > self.chunk_size and cur):
+                _flush(cur)
+                cur = [blk]
+                cur_len = blk_len
+            else:
+                cur.append(blk)
+                cur_len += blk_len + 1
+
+        if cur:
+            _flush(cur)
+        return out
+
     def split_text_into_chunks(self, text: str, source_name: str) -> List[Dict[str, Any]]:
-        """Phân đoạn văn bản dài theo ranh giới tự nhiên kèm cửa sổ trượt giữ ngữ cảnh y tế.
+        """Phân đoạn văn bản dài theo ranh giới chuyên đề/mục tự nhiên, không trộn lẫn các bệnh khác nhau.
 
         Tham số:
             text: Toàn bộ nội dung văn bản đã trích xuất từ file.
             source_name: Tên file nguồn để gắn metadata truy xuất.
         Trả về:
-            Danh sách dict mỗi chunk có `chunk_id`, `source` và `text`.
+            Danh sách dict mỗi chunk có `chunk_id`, `source`, `heading` và `text`.
         """
         # Chuẩn hoá ký tự xuống dòng và khoảng trắng thừa
         text = re.sub(r"\r\n?", "\n", text)
         text = re.sub(r"[ \t]+", " ", text)
 
-        # Tách theo đoạn văn trước
-        raw_paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
-        if not raw_paragraphs:
-            raw_paragraphs = [text.strip()]
+        sections = self._split_into_sections(text)
+        # Nếu văn bản không có heading cấu trúc (plain prose / unit test sample), dùng cơ chế đoạn văn + overlap sạch
+        if len(sections) <= 1 and not (sections and sections[0].get("heading")):
+            raw_paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+            if not raw_paragraphs:
+                raw_paragraphs = [text.strip()]
 
-        chunks: List[Dict[str, Any]] = []
-        current_content: List[str] = []
-        current_length = 0
+            chunks: List[Dict[str, Any]] = []
+            current_content: List[str] = []
+            current_length = 0
 
-        for para in raw_paragraphs:
-            para_len = len(para)
-
-            # Nếu một đoạn quá dài (dài hơn chunk_size), tách nhỏ theo câu
-            if para_len > self.chunk_size:
-                sub_sentences = re.split(r"(?<=[.!?。])\s+", para)
-                for sentence in sub_sentences:
-                    s_len = len(sentence)
-                    if current_length + s_len > self.chunk_size and current_content:
-                        combined = " ".join(current_content).strip()
+            for para in raw_paragraphs:
+                para_len = len(para)
+                if para_len > self.chunk_size:
+                    sub_sentences = re.split(r"(?<=[.!?。])\s+", para)
+                    for sentence in sub_sentences:
+                        s_len = len(sentence)
+                        if current_length + s_len > self.chunk_size and current_content:
+                            combined = " ".join(current_content).strip()
+                            if len(combined) >= 40:
+                                chunks.append({
+                                    "chunk_id": f"{source_name}#chunk_{len(chunks)+1}",
+                                    "source": source_name,
+                                    "heading": "",
+                                    "text": combined,
+                                })
+                            overlap_text = self._extract_clean_overlap(combined)
+                            current_content = [overlap_text, sentence] if overlap_text else [sentence]
+                            current_length = sum(len(c) for c in current_content)
+                        else:
+                            current_content.append(sentence)
+                            current_length += s_len
+                else:
+                    if current_length + para_len > self.chunk_size and current_content:
+                        combined = "\n".join(current_content).strip()
                         if len(combined) >= 40:
                             chunks.append({
                                 "chunk_id": f"{source_name}#chunk_{len(chunks)+1}",
                                 "source": source_name,
+                                "heading": "",
                                 "text": combined,
                             })
-                        # Overlap: giữ lại đoạn cuối làm ngữ cảnh nối tiếp
-                        overlap_text = combined[-self.chunk_overlap:] if len(combined) > self.chunk_overlap else ""
-                        current_content = [overlap_text, sentence] if overlap_text else [sentence]
+                        overlap_text = self._extract_clean_overlap(combined)
+                        current_content = [overlap_text, para] if overlap_text else [para]
                         current_length = sum(len(c) for c in current_content)
                     else:
-                        current_content.append(sentence)
-                        current_length += s_len
+                        current_content.append(para)
+                        current_length += para_len
+
+            if current_content:
+                combined = "\n".join(current_content).strip()
+                if len(combined) >= 30:
+                    chunks.append({
+                        "chunk_id": f"{source_name}#chunk_{len(chunks)+1}",
+                        "source": source_name,
+                        "heading": "",
+                        "text": combined,
+                    })
+            return chunks
+
+        # Nếu một chuyên đề có kích thước gần ngưỡng (<= chunk_size + chunk_overlap), giữ trọn trong 1 chunk để không làm đứt bước sơ cứu/quy trình.
+        max_single_section = self.chunk_size + max(0, self.chunk_overlap)
+        chunks = []
+        for sec in sections:
+            sec_body = sec["body"].strip()
+            sec_heading = sec["heading"]
+            sec_doc_title = sec.get("doc_title", "")
+            if len(sec_body) <= max_single_section:
+                if len(sec_body) >= 30:
+                    chunks.append({
+                        "chunk_id": f"{source_name}#chunk_{len(chunks)+1}",
+                        "source": source_name,
+                        "heading": sec_heading,
+                        "doc_title": sec_doc_title,
+                        "text": sec_body,
+                    })
             else:
-                if current_length + para_len > self.chunk_size and current_content:
-                    combined = "\n".join(current_content).strip()
-                    if len(combined) >= 40:
-                        chunks.append({
-                            "chunk_id": f"{source_name}#chunk_{len(chunks)+1}",
-                            "source": source_name,
-                            "text": combined,
-                        })
-                    overlap_text = combined[-self.chunk_overlap:] if len(combined) > self.chunk_overlap else ""
-                    current_content = [overlap_text, para] if overlap_text else [para]
-                    current_length = sum(len(c) for c in current_content)
-                else:
-                    current_content.append(para)
-                    current_length += para_len
-
-        # Đóng gói chunk còn lại
-        if current_content:
-            combined = "\n".join(current_content).strip()
-            if len(combined) >= 30:
-                chunks.append({
-                    "chunk_id": f"{source_name}#chunk_{len(chunks)+1}",
-                    "source": source_name,
-                    "text": combined,
-                })
-
+                sub_chunks = self._split_oversized_section(
+                    sec_body, sec_heading, source_name, len(chunks), doc_title=sec_doc_title
+                )
+                chunks.extend(sub_chunks)
         return chunks
 
     @staticmethod

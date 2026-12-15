@@ -21,6 +21,7 @@ import { usePatientStore } from '../../../store/usePatientStore';
 import { devicesApi } from '../../../services/deviceService';
 import { LocalizedAlert, LocalizedText, LocalizedTextInput } from '../../../i18n/LocalizedComponents';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
 
 /**
@@ -244,8 +245,10 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
         )}
       </View>
 
+      <KeyboardSafeView mode="screen" iosVerticalOffset={88} style={{ flex: 1 }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}
       >
 
@@ -394,6 +397,7 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
           </TouchableOpacity>
         )}
       </ScrollView>
+      </KeyboardSafeView>
     </SafeAreaView>
   );
 }

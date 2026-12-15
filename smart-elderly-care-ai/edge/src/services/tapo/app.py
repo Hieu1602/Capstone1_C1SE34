@@ -17,7 +17,7 @@ import re
 import signal
 import subprocess
 import threading
-from typing import Any
+from typing import Any, Optional
 import uuid
 import time
 from urllib.parse import urlparse
@@ -1298,37 +1298,73 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     await _post_go2rtc(dst)
                 except Exception as first_err:
                     LOG.warning("[Speaker] %s lỗi (%s); tự động đồng bộ IP camera mới...", dst, first_err)
+                    from src.drivers.tapo import discover_tapo_host, is_port_open
+
                     live_host = None
                     # Bắt lỗi trích xuất hostname từ thuộc tính camera.source để chuyển sang bước dò tìm IP Tapo trên mạng nội bộ.
                     try:
                         src_val = getattr(camera, "source", None)
                         if isinstance(src_val, str) and "://" in src_val:
-                            live_host = urlparse(src_val).hostname
+                            cand_host = urlparse(src_val).hostname
+                            if cand_host and is_port_open(cand_host, 554, timeout=0.4):
+                                live_host = cand_host
                     except Exception:
                         pass
                     if not live_host:
                         # Bắt lỗi khi quét mạng nội bộ tìm lại IP camera Tapo để đặt live_host về None và tiếp tục fallback.
                         try:
-                            from src.drivers.tapo import discover_tapo_host
                             live_host = await asyncio.to_thread(discover_tapo_host)
                         except Exception:
                             live_host = None
 
                     if live_host:
-                        new_src = None
-                        if isinstance(tapo_src, str) and "@" in tapo_src:
-                            new_src = f"{tapo_src.rsplit('@', 1)[0]}@{live_host}"
-                        else:
-                            cpwd = os.getenv("TAPO_CONTROL_PASSWORD") or os.getenv("TAPO_CLOUD_PASSWORD") or os.getenv("TAPO_PASSWORD", "")
-                            if cpwd:
-                                import hashlib
-                                ph = hashlib.sha256(cpwd.encode("utf-8")).hexdigest().upper()
-                                new_src = f"tapo://admin:{ph}@{live_host}"
-                        if new_src:
-                            await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": new_src})
-                            await session.put("http://tapo-audio:1984/api/streams", params={"name": "tapo_intercom", "src": new_src})
-                            await _post_go2rtc(dst)
-                            dispatched_host = live_host
+                        import hashlib
+                        from urllib.parse import quote
+
+                        cpwd = (
+                            os.getenv("TAPO_CLOUD_PASSWORD")
+                            or os.getenv("TAPO_CONTROL_PASSWORD")
+                            or os.getenv("TAPO_PASSWORD", "")
+                        )
+                        auth_candidates: list[str] = []
+                        if cpwd:
+                            auth_candidates.extend([
+                                f"tapo://admin:{hashlib.sha256(cpwd.encode('utf-8')).hexdigest().upper()}@{live_host}",
+                                f"tapo://admin:{hashlib.md5(cpwd.encode('utf-8')).hexdigest().upper()}@{live_host}",
+                                f"tapo://{quote(cpwd, safe='')}@{live_host}",
+                            ])
+                        elif isinstance(tapo_src, str) and "@" in tapo_src:
+                            auth_candidates.append(f"{tapo_src.rsplit('@', 1)[0]}@{live_host}")
+
+                        last_speaker_err: Optional[Exception] = None
+                        for candidate_src in auth_candidates:
+                            try:
+                                await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": candidate_src})
+                                await session.put("http://tapo-audio:1984/api/streams", params={"name": "tapo_intercom", "src": candidate_src})
+                                await _post_go2rtc(dst)
+                                dispatched_host = live_host
+                                break
+                            except Exception as cand_err:
+                                last_speaker_err = cand_err
+
+                        if not dispatched_host and last_speaker_err is not None:
+                            if dst != "tapo_intercom":
+                                try:
+                                    await _post_go2rtc("tapo_intercom")
+                                    dst = "tapo_intercom"
+                                    dispatched_host = live_host
+                                except Exception:
+                                    pass
+                            if not dispatched_host:
+                                err_str = f"{getattr(last_speaker_err, 'text', '')} {last_speaker_err}"
+                                if "401" in err_str or "can't find consumer" in err_str or "Bad Gateway" in err_str:
+                                    raise web.HTTPBadGateway(
+                                        text=(
+                                            f"Camera Tapo ({live_host}) từ chối xác thực kênh loa (cổng 8800). "
+                                            "Hãy mở app Tapo -> Tôi -> Dịch vụ của bên thứ ba -> bật 'Khả năng tương thích với bên thứ ba', rồi khởi động lại camera."
+                                        )
+                                    )
+                                raise last_speaker_err
 
                     if not dispatched_host:
                         if dst != "tapo_intercom":

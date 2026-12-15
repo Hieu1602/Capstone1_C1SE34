@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { emergencyApi } from '../../../services/api';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 import { DOCTOR_SOS_BLOCKED_MESSAGE, EMERGENCY_TEST_PHONE } from '../../../services/emergency';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useDeviceStore } from '../../../store/useDeviceStore';
@@ -236,6 +237,7 @@ function EmergencySOSForm({ navigation }: any) {
         <View style={styles.headerSpacer} />
       </View>
 
+      <KeyboardSafeView mode="screen" iosVerticalOffset={88} style={{ flex: 1 }}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.content}
@@ -365,6 +367,7 @@ function EmergencySOSForm({ navigation }: any) {
           )}
         </TouchableOpacity>
       </ScrollView>
+      </KeyboardSafeView>
 
       {/* Modal Chọn vị trí trên bản đồ trực tiếp trong app mobile */}
       <MapLocationPickerModal
