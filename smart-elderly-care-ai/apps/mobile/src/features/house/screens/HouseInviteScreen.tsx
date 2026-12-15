@@ -30,7 +30,7 @@ import { householdApi } from '../../../services/api';
 import {
   HouseAccountInviteModal,
   HouseShareModal,
-  generateHouseInviteCode30m,
+  getOrFetchHouseInviteCode,
 } from '../components/house';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 import { validatePhoneNumber, normalizePhone } from '../../auth/utils/phoneValidation';
@@ -129,27 +129,27 @@ export default function HouseInviteScreen({ navigation, route }: any) {
     }
   };
 
-  // Tạo mã mời hiệu lực ngắn rồi mở hộp thoại chia sẻ gốc của thiết bị gửi tin nhắn mời.
+  // Lấy mã mời hiệu lực 10 phút đang hoạt động rồi mở hộp thoại chia sẻ gốc của thiết bị.
   const handleNativeShare = async () => {
     // Mở trình chia sẻ hệ thống kèm mã mời và báo Alert nếu thiết bị không hỗ trợ chia sẻ.
     try {
       const roleName = selectedInviteRole === 'ADMIN' ? 'Quản trị viên' : 'Thành viên';
-      const { code } = generateHouseInviteCode30m(household_id);
+      const { code, remainingMinutes } = await getOrFetchHouseInviteCode(household_id);
       await Share.share({
         title: 'Mời thành viên gia đình',
         message: `Chào bạn, bạn nhận được lời mời tham gia căn nhà "${
           house?.name || 'Nhà của tôi'
-        }" với vai trò ${roleName} trên ứng dụng Smart Elderly Care AI để cùng chăm sóc và bảo vệ người thân. Mã mời: ${code} (hiệu lực trong 10 phút). Vui lòng tải ứng dụng và đăng nhập bằng số điện thoại của bạn.`,
+        }" với vai trò ${roleName} trên ứng dụng Smart Elderly Care AI để cùng chăm sóc và bảo vệ người thân. Mã mời: ${code} (hiệu lực còn ${remainingMinutes} phút). Vui lòng tải ứng dụng và đăng nhập bằng số điện thoại của bạn.`,
       });
     } catch {
       Alert.alert('Thông báo', 'Không thể mở trình chia sẻ.');
     }
   };
 
-  // Tạo liên kết mời kèm mã 30 phút và sao chép vào clipboard tùy nền tảng web hay mobile.
+  // Lấy mã mời 10 phút đang hoạt động để tạo liên kết mời và sao chép vào clipboard.
   const handleCopyLink = async () => {
     const roleSlug = selectedInviteRole === 'ADMIN' ? 'admin' : 'member';
-    const { code } = generateHouseInviteCode30m(household_id);
+    const { code } = await getOrFetchHouseInviteCode(household_id);
     const link = `https://smartcare.vn/invite?houseId=${household_id || 'current'}&code=${code}&role=${roleSlug}`;
 
     // Thử ghi liên kết mời vào clipboard web hoặc Expo, bỏ qua lỗi quyền để vẫn hiện toast.
