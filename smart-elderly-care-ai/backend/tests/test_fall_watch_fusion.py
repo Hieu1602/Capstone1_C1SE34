@@ -65,31 +65,40 @@ class AssessWatchTests(unittest.TestCase):
         res_ok = fusion.assess_watch(vitals(hr=80, spo2=97), NOW, baseline_hr=72, baseline_spo2=98)
         self.assertFalse(res_ok["abnormal"])
 
+    def test_custom_device_thresholds_mark_hr_abnormal(self):
+        """Kiểm tra ngưỡng tùy chỉnh (vd hr_high=90) đánh dấu HR=95 là bất thường."""
+        res = fusion.assess_watch(vitals(hr=95, spo2=98), NOW, hr_low=50, hr_high=90, spo2_low=90)
+        self.assertTrue(res["abnormal"])
+        self.assertIn("nhịp tim 95 bpm", res["reasons"][0])
+        self.assertEqual(res["thresholds"]["hr_high"], 90)
+
 
 class ApplyTests(unittest.TestCase):
     """Nhóm test kiểm tra hàm `apply_to_alert` cập nhật payload cảnh báo dựa trên kết quả đánh giá đồng hồ."""
 
     def test_abnormal_vitals_confirm_critical(self):
-        """Kiểm tra khi sinh hiệu bất thường: giữ nguyên mức `CRITICAL`, tăng `confidence` lên 0.95, gộp nguồn `smartband` và giữ nguyên field cũ trong `notes`."""
+        """Kiểm tra khi sinh hiệu bất thường: giữ nguyên mức `CRITICAL`, không bị lọc bỏ, gộp `smartband` và giữ field cũ trong `notes`."""
         payload = {"alert_level": "CRITICAL", "confidence": 0.7, "message": "Ngã", "sources": ["camera"], "notes": '{"a": 1}'}
-        fusion.apply_to_alert(payload, fusion.assess_watch(vitals(hr=135, spo2=91), NOW), watch_device_id="w-1")
-        # Xác nhận mức cảnh báo, độ tin cậy, danh sách nguồn và nội dung thông báo đã được làm giàu.
+        confirmed = fusion.apply_to_alert(payload, fusion.assess_watch(vitals(hr=135, spo2=91), NOW), watch_device_id="w-1")
+        self.assertTrue(confirmed)
+        self.assertFalse(payload["suppressed"])
         self.assertEqual(payload["alert_level"], "CRITICAL")
         self.assertEqual(payload["confidence"], 0.95)
         self.assertEqual(payload["sources"], ["camera", "smartband"])
         self.assertIn("SpO2 91%", payload["message"])
-        # Kiểm tra JSON trong notes giữ được key cũ "a" và bổ sung metadata fusion.watch_device_id.
         notes = json.loads(payload["notes"])
         self.assertEqual(notes["a"], 1)
         self.assertEqual(notes["fusion"]["watch_device_id"], "w-1")
 
-    def test_normal_vitals_lower_level_but_keep_alert(self):
-        """Kiểm tra khi sinh hiệu bình thường (và không có âm thanh): hạ mức từ `CRITICAL` xuống `HIGH` và bảo toàn chuỗi `notes` không phải JSON vào `raw_notes`."""
+    def test_normal_vitals_suppress_suspected_fall(self):
+        """Kiểm tra khi có nhịp tim đồng hồ bình thường -> lọc bỏ cảnh báo nghi ngờ (`suppressed=True`) và giữ raw_notes."""
         payload = {"alert_level": "CRITICAL", "message": "Ngã", "notes": "not json"}
-        fusion.apply_to_alert(payload, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1")
-        self.assertEqual(payload["alert_level"], "HIGH")
-        self.assertIn("bình thường", payload["message"])
-        self.assertEqual(json.loads(payload["notes"])["raw_notes"], "not json")
+        confirmed = fusion.apply_to_alert(payload, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1")
+        self.assertFalse(confirmed)
+        self.assertTrue(payload["suppressed"])
+        notes = json.loads(payload["notes"])
+        self.assertEqual(notes["raw_notes"], "not json")
+        self.assertEqual(notes["fusion"]["suppression_reason"], "watch_vitals_normal")
 
 
 class FuseTests(unittest.IsolatedAsyncioTestCase):
@@ -119,12 +128,12 @@ class FuseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("nhịp tim 140", p["message"])
         self.assertEqual(json.loads(p["notes"])["fusion"]["watch_device_id"], str(mine.id))
 
-    async def test_unknown_person_with_two_active_watches_sets_critical_missing_watch_note(self):
-        """Kiểm tra khi chưa xác định danh tính người ngã mà trong nhà có nhiều đồng hồ đang hoạt động: giữ `CRITICAL` và ghi chú chưa đối chiếu được đồng hồ."""
+    async def test_unknown_person_with_two_active_watches_suppresses_without_audio(self):
+        """Kiểm tra chưa rõ danh tính mà nhà có nhiều đồng hồ và không có âm thanh -> bỏ qua vì thiếu nhịp tim/âm thanh xác nhận."""
         a, b = SimpleNamespace(id=uuid4(), elderly_id=None), SimpleNamespace(id=uuid4(), elderly_id=None)
         p = await self.run_fuse([a, b], {str(a.id): vitals(), str(b.id): vitals()}, {"device_id": uuid4(), "alert_level": "CRITICAL"})
-        self.assertEqual(p["alert_level"], "CRITICAL")
-        self.assertIn("Chưa có dữ liệu đồng hồ đối chiếu", p["message"])
+        self.assertTrue(p["suppressed"])
+        self.assertEqual(json.loads(p["notes"])["fusion"]["suppression_reason"], "missing_hr_and_audio")
 
     async def test_baseline_spike_confirms_critical_even_within_static_range(self):
         """Kiểm tra nhịp tim 100 bpm (vẫn nằm trong ngưỡng tĩnh) nhưng tăng +29 bpm so với nền ~71 bpm vẫn xác nhận `CRITICAL`."""
@@ -139,53 +148,172 @@ class FuseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("smartband", p["sources"])
         self.assertIn("biến động +29 bpm", p["message"])
 
+    async def test_fuse_uses_custom_device_config_thresholds(self):
+        """Kiểm tra `fuse_fall_with_watch` đọc ngưỡng tùy chỉnh từ `DeviceConfig` (hr_high=90 -> HR=95 xác nhận CRITICAL)."""
+        from app.models.device import Device
+        from app.models.device_config import DeviceConfig
+
+        house_id = uuid4()
+        cam_id = uuid4()
+        watch_id = uuid4()
+        patient_id = uuid4()
+        camera = SimpleNamespace(id=cam_id, house_id=house_id)
+        watch_dev = SimpleNamespace(id=watch_id, elderly_id=patient_id)
+        watch_cfg = SimpleNamespace(
+            hr_threshold_low=50,
+            hr_threshold_high=90,
+            spo2_threshold_low=90,
+            is_custom_thresholds=True,
+        )
+
+        async def _fake_get(model, key):
+            if model is Device:
+                return camera
+            if model is DeviceConfig:
+                return watch_cfg
+            return None
+
+        session = SimpleNamespace(
+            get=AsyncMock(side_effect=_fake_get),
+            execute=AsyncMock(side_effect=[
+                SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [watch_dev])),
+                SimpleNamespace(all=lambda: [(82, 99)]),
+            ]),
+        )
+        payload = {"device_id": cam_id, "patient_id": str(patient_id), "alert_level": "CRITICAL", "sources": ["camera"]}
+        from app.services.redis import redis_service
+        with patch.object(redis_service, "get_latest_vitals", AsyncMock(return_value=vitals(hr=95, spo2=99))), \
+             patch.object(fusion.time, "time", return_value=NOW):
+            confirmed = await fusion.fuse_fall_with_watch(session, payload)
+
+        self.assertTrue(confirmed)
+        self.assertFalse(payload["suppressed"])
+        self.assertEqual(payload["alert_level"], "CRITICAL")
+        self.assertIn("nhịp tim 95 bpm", payload["message"])
+
 
 class AudioFusionTests(unittest.TestCase):
     """Nhóm test kiểm tra hợp nhất tín hiệu âm thanh (`audio_ai`) cùng sinh hiệu đồng hồ và độ trễ leo thang tương ứng."""
 
-    def test_audio_alone_confirms_critical_without_watch(self):
-        """Kiểm tra chỉ có `audio_ai` (không có đồng hồ) vẫn xác nhận `CRITICAL`, nâng độ tin cậy 0.95 và ghi nhận xác nhận `âm thanh kêu cứu`."""
-        payload = {"alert_level": "CRITICAL", "confidence": 0.6, "sources": ["camera", "audio_ai"], "message": "Ngã"}
-        fusion.apply_to_alert(payload, None)
+    def test_audio_alone_confirms_critical_without_watch_and_keeps_evidence(self):
+        """Không có đồng hồ + có âm thanh kêu cứu (kèm transcript & .wav) -> xác nhận CRITICAL kèm bằng chứng âm thanh."""
+        notes = json.dumps({
+            "audio": {
+                "category": "DISTRESS",
+                "class_name": "Từ khóa: cứu tôi",
+                "vi_label": "Từ khóa: cứu tôi",
+                "keyword": "cứu tôi",
+                "transcript": "cứu tôi với tôi bị ngã",
+                "audio_url": "/recordings/audio_1.wav",
+            }
+        })
+        payload = {"alert_level": "CRITICAL", "confidence": 0.6, "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes}
+        confirmed = fusion.apply_to_alert(payload, None)
+        self.assertTrue(confirmed)
+        self.assertFalse(payload["suppressed"])
         self.assertEqual(payload["alert_level"], "CRITICAL")
-        self.assertEqual(payload["confidence"], 0.95)
-        self.assertIn("Chưa có dữ liệu đồng hồ đối chiếu", payload["message"])
-        self.assertEqual(json.loads(payload["notes"])["fusion"]["confirmations"], ["âm thanh kêu cứu"])
+        self.assertEqual(payload["confidence"], 0.90)
+        self.assertIn("Không có dữ liệu nhịp tim", payload["message"])
+        self.assertIn("cứu tôi với tôi bị ngã", payload["message"])
+        parsed = json.loads(payload["notes"])
+        self.assertEqual(parsed["fusion"]["confirmations"], ["âm thanh kêu cứu"])
+        self.assertEqual(parsed["audio"]["audio_url"], "/recordings/audio_1.wav")
 
-    def test_distress_audio_keeps_critical_when_vitals_normal(self):
-        """Kiểm tra tiếng kêu cứu (`DISTRESS` / `Screaming`) giữ nguyên mức `CRITICAL` ngay cả khi sinh hiệu đồng hồ bình thường."""
-        notes = json.dumps({"audio": {"category": "DISTRESS", "class_name": "Screaming"}})
+    def test_impact_audio_confirms_critical_without_watch(self):
+        """Không có nhịp tim đồng hồ + có tiếng va đập (`IMPACT`) -> xác nhận CRITICAL (không còn mức HIGH nghi ngờ)."""
+        notes = json.dumps({"audio": {"category": "IMPACT", "class_name": "Thump, thud", "audio_url": "/recordings/impact.wav"}})
         payload = {"alert_level": "CRITICAL", "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes}
-        fusion.apply_to_alert(payload, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1")
+        confirmed = fusion.apply_to_alert(payload, None)
+        self.assertTrue(confirmed)
         self.assertEqual(payload["alert_level"], "CRITICAL")
-        self.assertIn("sinh hiệu bình thường", payload["message"])
+        self.assertIn("Thump, thud", payload["message"])
+        self.assertEqual(json.loads(payload["notes"])["fusion"]["confirmations"], ["âm thanh va đập"])
 
-    def test_impact_audio_with_normal_vitals_sets_high_and_60s_delay(self):
-        """Kiểm tra tiếng va đập (`IMPACT` / `Thump, thud`) kèm sinh hiệu bình thường đặt mức `HIGH` với độ trễ leo thang 60 giây."""
-        notes = json.dumps({"audio": {"category": "IMPACT", "class_name": "Thump, thud"}})
-        payload = {"alert_level": "CRITICAL", "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes}
-        fusion.apply_to_alert(payload, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1")
-        self.assertEqual(payload["alert_level"], "HIGH")
-        self.assertIn("Có tiếng động va đập kèm theo", payload["message"])
-        inc = SimpleNamespace(alert_type="FALL_DETECTED", alert_level=payload["alert_level"], notes=payload["notes"])
-        self.assertEqual(escalation_service.get_fall_escalation_delay(inc), 60)
+    def test_normal_watch_vitals_suppress_even_with_audio(self):
+        """Có nhịp tim đồng hồ bình thường -> KHÔNG phát cảnh báo nghi ngờ té ngã."""
+        for cat, cls in (("DISTRESS", "Screaming"), ("IMPACT", "Thump, thud")):
+            notes = json.dumps({"audio": {"category": cat, "class_name": cls}})
+            payload = {"alert_level": "CRITICAL", "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes}
+            confirmed = fusion.apply_to_alert(payload, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1")
+            self.assertFalse(confirmed)
+            self.assertTrue(payload["suppressed"])
 
-    def test_normal_vitals_without_audio_sets_90s_delay(self):
-        """Kiểm tra sinh hiệu bình thường và không có âm thanh đặt mức `HIGH` với độ trễ leo thang dài nhất là 90 giây."""
+    def test_no_watch_and_no_audio_is_suppressed(self):
+        """Camera đơn lẻ (thiếu cả nhịp tim đồng hồ và âm thanh xác nhận) -> bị lọc bỏ."""
         payload = {"alert_level": "CRITICAL", "sources": ["camera"], "message": "Ngã"}
-        fusion.apply_to_alert(payload, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1")
-        self.assertEqual(payload["alert_level"], "HIGH")
-        inc = SimpleNamespace(alert_type="FALL_DETECTED", alert_level=payload["alert_level"], notes=payload["notes"])
-        self.assertEqual(escalation_service.get_fall_escalation_delay(inc), 90)
+        confirmed = fusion.apply_to_alert(payload, None)
+        self.assertFalse(confirmed)
+        self.assertTrue(payload["suppressed"])
+        self.assertEqual(json.loads(payload["notes"])["fusion"]["suppression_reason"], "missing_hr_and_audio")
 
-    def test_no_watch_and_no_audio_stays_critical_with_note(self):
-        """Kiểm tra thiếu cả đồng hồ và âm thanh thì giữ nguyên `CRITICAL` với độ trễ leo thang 45 giây."""
-        payload = {"alert_level": "CRITICAL", "sources": ["camera"], "message": "Ngã"}
-        fusion.apply_to_alert(payload, None)
-        self.assertEqual(payload["alert_level"], "CRITICAL")
-        self.assertIn("Chưa có dữ liệu đồng hồ đối chiếu", payload["message"])
-        inc = SimpleNamespace(alert_type="FALL_DETECTED", alert_level=payload["alert_level"], notes=payload["notes"])
-        self.assertEqual(escalation_service.get_fall_escalation_delay(inc), 45)
+    def test_camera_valid_resource_allows_wav_and_blocks_traversal(self):
+        """Kiểm tra proxy camera cho phép file .wav hợp lệ và chặn path traversal."""
+        from app.api.rest.endpoints.camera.camera import valid_resource
+
+        self.assertTrue(valid_resource("recordings/audio_123.wav"))
+        self.assertFalse(valid_resource("recordings/../secret.wav"))
+
+
+class MqttFallSuppressionTests(unittest.IsolatedAsyncioTestCase):
+    """Kiểm tra `mqtt_handlers` chặn lưu DB/WS/FCM với té ngã chưa đủ xác nhận và cho qua khi đủ điều kiện."""
+
+    async def _dispatch_mqtt_alert(self, payload: dict):
+        import asyncio
+        from unittest.mock import MagicMock
+        from app.services.mqtt.mqtt_handlers import create_mqtt_handlers
+
+        loop = asyncio.get_running_loop()
+        _, handle_alert = create_mqtt_handlers(loop)
+
+        fake_session = SimpleNamespace(
+            get=AsyncMock(return_value=None),
+            execute=AsyncMock(),
+            commit=AsyncMock(),
+        )
+
+        class _SessionCtx:
+            async def __aenter__(self):
+                return fake_session
+
+            async def __aexit__(self, *args):
+                return False
+
+        created_inc = SimpleNamespace(
+            id=uuid4(),
+            device_id=uuid4(),
+            alert_type="FALL_DETECTED",
+            alert_level="CRITICAL",
+            message=payload.get("message", "Ngã"),
+            video_clip_url="https://example.com/clip.mp4",
+            thumbnail_url="https://example.com/thumb.jpg",
+            notes=payload.get("notes"),
+            created_at=None,
+        )
+        create_mock = AsyncMock(return_value=created_inc)
+        with patch("app.core.database.AsyncSessionFactory", return_value=_SessionCtx()), \
+             patch("app.crud.crud_vital.crud_vital.resolve_device_uuid", AsyncMock(return_value=uuid4())), \
+             patch("app.crud.crud_incident.crud_incident.create_from_edge", create_mock), \
+             patch("app.services.vitals.fall_watch_fusion.fuse_fall_with_watch", wraps=fusion.fuse_fall_with_watch):
+            handle_alert(payload)
+            await asyncio.sleep(0.05)
+        return create_mock, fake_session
+
+    async def test_unconfirmed_fall_never_creates_incident(self):
+        payload = {"id": str(uuid4()), "device_id": "cam-1", "alert_type": "FALL_DETECTED", "sources": ["camera"], "message": "Ngã"}
+        create_mock, fake_session = await self._dispatch_mqtt_alert(payload)
+        create_mock.assert_not_awaited()
+        fake_session.commit.assert_not_awaited()
+
+    async def test_camera_plus_audio_fall_creates_incident(self):
+        notes = json.dumps({"audio": {"category": "DISTRESS", "class_name": "Từ khóa: cứu tôi", "transcript": "cứu tôi", "audio_url": "/recordings/a.wav"}})
+        payload = {"id": str(uuid4()), "device_id": "cam-1", "alert_type": "FALL_DETECTED", "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes}
+        with patch("app.services.mqtt.mqtt_handlers.logger"), \
+             patch("app.api.websockets.vitals_ws.manager.broadcast_to_device", AsyncMock()), \
+             patch("app.services.escalation_service.schedule_auto_escalation"), \
+             patch("app.services.notification.fcm_service.FCMService"):
+            create_mock, fake_session = await self._dispatch_mqtt_alert(payload)
+        create_mock.assert_awaited_once()
+        fake_session.commit.assert_awaited_once()
 
 
 class EscalationRecheckTests(unittest.IsolatedAsyncioTestCase):

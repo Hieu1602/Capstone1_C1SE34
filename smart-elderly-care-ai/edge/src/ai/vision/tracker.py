@@ -281,6 +281,37 @@ class PersonTracker:
         return [t for t in self.tracks.values() if t.missed_frames == 0]
 
 
+    def _try_identify_face(
+        self,
+        track: TrackedPerson,
+        bbox: Tuple[float, float, float, float],
+        float_kps: List[Tuple[float, float, float]],
+        now: float,
+        raw_frame: Optional[np.ndarray],
+        *,
+        force: bool = False,
+    ) -> None:
+        """Nhận diện khuôn mặt người cao tuổi từ 5 keypoints đầu (hoặc vùng đầu bbox với SFace)."""
+        if raw_frame is None or not self.face_manager.enrolled_elderly:
+            return
+        if track.is_elderly and track.face_similarity >= 0.6:
+            return
+        if not force and (now - track.face_checked_at < 0.5):
+            return
+        face_crop = extract_face_roi(raw_frame, float_kps)
+        if face_crop is None and self.face_manager.model == "sface":
+            face_crop = extract_head_bbox_roi(raw_frame, bbox)
+        if face_crop is None:
+            return
+        track.face_checked_at = now
+        e_id, name, score = self.face_manager.identify_face(face_crop)
+        if e_id is not None and name is not None and score >= self.face_manager.similarity_threshold:
+            if not track.is_elderly or score > track.face_similarity + 0.05:
+                track.elderly_id = e_id
+                track.person_name = name
+                track.is_elderly = True
+                track.face_similarity = score
+
     def _update_track(
         self,
         track: TrackedPerson,
@@ -311,26 +342,8 @@ class PersonTracker:
             track.person_name = "Khách / Người nhà"
             track.face_similarity = 0.0
 
-        # Nhận diện khuôn mặt người cao tuổi từ 5 keypoints đầu (hoặc vùng đầu bbox với SFace).
         # SFace tốn ~10-30ms/lần: thử tối đa 2 lần/giây/người, dừng khi đã khớp chắc chắn (>= 0.6).
-        if (
-            raw_frame is not None
-            and self.face_manager.enrolled_elderly
-            and now - track.face_checked_at >= 0.5
-            and (not track.is_elderly or track.face_similarity < 0.6)
-        ):
-            face_crop = extract_face_roi(raw_frame, float_kps)
-            if face_crop is None and self.face_manager.model == "sface":
-                face_crop = extract_head_bbox_roi(raw_frame, bbox)
-            if face_crop is not None:
-                track.face_checked_at = now
-                e_id, name, score = self.face_manager.identify_face(face_crop)
-                if e_id is not None and name is not None and score >= self.face_manager.similarity_threshold:
-                    if not track.is_elderly or score > track.face_similarity + 0.05:
-                        track.elderly_id = e_id
-                        track.person_name = name
-                        track.is_elderly = True
-                        track.face_similarity = score
+        self._try_identify_face(track, bbox, float_kps, now, raw_frame)
 
         # Phân tích góc cột sống và trọng tâm hông
         spine_angle = KinematicFallEngine.calculate_spine_angle(float_kps)
@@ -363,6 +376,9 @@ class PersonTracker:
 
         track.confidence = conf
         if is_fall:
+            if not track.is_elderly and raw_frame is not None and self.face_manager.enrolled_elderly:
+                # Thử đối chiếu lại ngay tại frame xác nhận ngã (bỏ qua throttle 0.5s) để tránh nhận nhầm NCT mới quay mặt.
+                self._try_identify_face(track, bbox, float_kps, now, raw_frame, force=True)
             track.is_fall_alerted = True
         if is_immobile:
             track.is_stroke_alerted = True

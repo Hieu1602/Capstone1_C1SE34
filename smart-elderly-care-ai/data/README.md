@@ -19,6 +19,9 @@ smart-elderly-care-ai/data/
 │   │   ├── Subject 4/                 # Đối tượng 4
 │   │   ├── README.md                  # Tài liệu tác giả bộ dữ liệu
 │   │   └── LICENSE                    # Giấy phép bản quyền (MIT)
+│   ├── Nonverbal-Vocalization-Dataset/ # Âm thanh phi ngôn ngữ (16 lớp: screaming, moaning, crying, coughing...)
+│   ├── fpt-open-speech-dataset-fosd-vietnamese/ # Giọng nói tiếng Việt FPT Open Speech Dataset (25.921 clip + transcript)
+│   ├── UBFC-ImViA-Fall-Detection/     # Bộ video giám sát té ngã ImViA / Le2i (6 bối cảnh, 190 .avi, 130 .txt)
 │   └── custom/                        # Video nhóm tự quay (xem mục 4)
 │       ├── fall/                      # Té ngã (nhãn 1)
 │       ├── normal/                    # Đi lại, đứng, sinh hoạt thường (nhãn 0)
@@ -75,3 +78,37 @@ python edge/training/evaluate_fall_videos.py --rule-only      # chỉ luật đ�
 # Train lại model ML (chia train/test theo video, báo nhầm theo loại) -> fall_classifier.pkl + training_metrics.json
 python edge/training/train_fall_detector.py
 ```
+
+---
+
+## 5. Bộ dữ liệu âm thanh cho Audio AI (`Nonverbal-Vocalization-Dataset` & `FOSD Vietnamese`)
+
+Các bộ dữ liệu âm thanh dưới đây nằm trong `data/raw/` (được gitignore tự động) phục vụ đánh giá và mở rộng bộ phân loại âm thanh khẩn cấp (`edge/training/evaluate_audio.py`, YAMNet + Zipformer tiếng Việt):
+
+1. **`data/raw/Nonverbal-Vocalization-Dataset/`** (~77.92 MB, 727 tệp `.wav` thuộc 16 lớp):
+   - **Nguồn:** [deeplyinc/Nonverbal-Vocalization-Dataset](https://github.com/deeplyinc/Nonverbal-Vocalization-Dataset) (bản mẫu công khai OpenSLR SLR99; bản đầy đủ 56.7 giờ thuộc giấy phép thương mại). Giấy phép: `CC BY-NC-ND 4.0`.
+   - **Cấu trúc:** `dataset/<class_name>/*.wav` kèm `Nonverbal_Vocalization_metadata.json`.
+   - **Ứng dụng:**
+     - Lớp tín hiệu khẩn cấp (`DISTRESS`): `screaming` (51), `moaning` (45), `crying` (24).
+     - Lớp đối chứng âm tính khó (*hard negative* tránh báo giả sinh hoạt): `coughing` (50), `throat-clearing` (54), `sneezing` (52), `sighing` (51), `panting` (44), `yawning` (48), `laughing` (25), v.v.
+
+2. **`data/raw/fpt-open-speech-dataset-fosd-vietnamese/`** (~1,685.7 MB, 25.921 tệp `.mp3` chính + bản sao `.mp3 1..3` và `transcriptAll.txt`):
+   - **Nguồn:** [Kaggle thinh127/fpt-open-speech-dataset-fosd-vietnamese](https://www.kaggle.com/datasets/thinh127/fpt-open-speech-dataset-fosd-vietnamese) (~30 giờ giọng nói tiếng Việt kèm nhãn văn bản UTF-8 và mốc thời gian).
+   - **Cấu trúc:** `mp3/*.mp3` và `transcriptAll.txt` (`ten_file.mp3|noi_dung|start-end`).
+   - **Ứng dụng:** Đánh giá nhận diện tiếng nói tiếng Việt (Zipformer ASR) và làm tập *hard negative* hội thoại tiếng Việt thông thường (`normal_speech`) cho Speech Gate để giảm báo giả khi nói chuyện bình thường.
+
+---
+
+## 6. Bộ dữ liệu video té ngã UBFC / ImViA Fall Detection Dataset
+
+- **Vị trí:** `data/raw/UBFC-ImViA-Fall-Detection/` (~16.24 GB, đã được `.gitignore` loại trừ).
+- **Tác giả / Đơn vị:** Julien Dubois, Johel Miteran — Université Bourgogne Europe / phòng thí nghiệm ImViA ([Trang gốc UBFC](https://search-data.ubfc.fr/imvia/FR-13002091000019-2024-04-09_Fall-Detection-Dataset.html)).
+- **DOI & Giấy phép:** DOI [10.25666/DATAUBFC-2024-04-09](https://dx.doi.org/doi:10.25666/DATAUBFC-2024-04-09), giấy phép `CC BY-NC-SA 3.0`.
+- **Thành phần đã giải nén (tổng 190 tệp `.avi` và 130 tệp nhãn `.txt`):**
+  - `Coffee_room_01/`: 48 video `.avi`, 48 nhãn `.txt`
+  - `Coffee_room_02/`: 22 video `.avi`, 22 nhãn `.txt`
+  - `Home_01/`: 30 video `.avi`, 30 nhãn `.txt`
+  - `Home_02/`: 30 video `.avi`, 30 nhãn `.txt`
+  - `Lecture_room/`: 27 video `.avi`
+  - `Office/`: 33 video `.avi`
+- **Lưu ý tích hợp huấn luyện:** Khác với `GMDCSA-24` hay `custom/` (gán nhãn theo tên thư mục cha `Fall/` / `ADL/`), bộ ImViA dùng file `.txt` ghi khoảng frame bắt đầu/kết thúc té ngã theo từng video (riêng `Lecture_room` và `Office` chỉ có video `.avi` chưa kèm file `.txt`), nên không đưa thẳng nguyên gốc vào `fall_dataset.py` nếu chưa tiền xử lý tách clip theo frame.

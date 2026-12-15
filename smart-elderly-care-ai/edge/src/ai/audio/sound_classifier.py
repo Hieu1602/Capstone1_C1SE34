@@ -6,6 +6,7 @@ TỔNG QUAN FILE: sound_classifier.py (edge/src/ai/audio)
 """
 
 import asyncio
+from collections import deque
 import csv
 from dataclasses import dataclass
 import inspect
@@ -22,22 +23,32 @@ from .keyword_spotter import VietnameseKeywordSpotter, normalize_audio_gain
 logger = logging.getLogger(__name__)
 
 DISTRESS_CLASSES = frozenset({
-    "Screaming", "Shout", "Yell", "Crying, sobbing", "Wail, moan", "Groan", "Whimper"
+    "Screaming", "Shout", "Yell", "Crying, sobbing", "Wail, moan", "Groan"
 })
 # Bỏ "Tap", "Knock", "Slam", "Glass": gõ cửa, đóng cửa, chạm ly xảy ra hằng ngày, gây báo động giả.
 IMPACT_CLASSES = frozenset({
     "Thump, thud", "Smash, crash", "Shatter", "Breaking", "Bang"
 })
-# Ngưỡng riêng: lớp dễ nhầm với sinh hoạt (nói to, TV) cần điểm cao hơn.
+# Ngưỡng riêng: lớp dễ nhầm với sinh hoạt (tiếng chó/mèo, còi, nói to, TV) cần điểm cao hơn.
 CLASS_THRESHOLDS = {
-    "Screaming": 0.25, "Crying, sobbing": 0.35, "Wail, moan": 0.35, "Groan": 0.35, "Whimper": 0.40,
-    "Shout": 0.45, "Yell": 0.45,
-    "Thump, thud": 0.30, "Smash, crash": 0.35, "Shatter": 0.30, "Breaking": 0.35, "Bang": 0.40,
+    "Screaming": 0.55, "Crying, sobbing": 0.55, "Wail, moan": 0.55, "Groan": 0.44,
+    "Shout": 0.60, "Yell": 0.60,
+    "Thump, thud": 0.45, "Smash, crash": 0.45, "Shatter": 0.45, "Breaking": 0.45, "Bang": 0.50,
 }
 # Âm thanh phát từ loa/TV: tiếng hét trong phim không phải người thật kêu cứu.
 MEDIA_CLASSES = frozenset({"Music", "Television", "Radio"})
-# Kêu cứu đạt điểm này báo ngay; thấp hơn phải lặp lại trong cửa sổ xác nhận.
-DISTRESS_INSTANT_SCORE = 0.50
+# Nhóm âm thanh môi trường / thú nuôi / thiết bị hay bị YAMNet nhầm lẫn với tiếng hét hoặc rên.
+CONFOUNDING_CLASSES = frozenset({
+    "Animal", "Domestic animals, pets", "Dog", "Bark", "Yip", "Howl", "Bow-wow", "Growling", "Whimper (dog)",
+    "Cat", "Purr", "Meow", "Pig", "Oink", "Bird", "Wild animals", "Roaring cats (lions, tigers)",
+    "Owl", "Whale vocalization", "Alarm", "Buzzer", "Siren", "Police car (siren)", "Fire alarm",
+    "Squeak", "Whistling", "Laughter", "Giggle", "Belly laugh", "Chuckle, chortle",
+    "Baby cry, infant cry", "Cough", "Sneeze", "Sniff", "Throat clearing",
+    "Water", "Toilet flush", "Gurgling", "Singing", "Choir", "Burping, eructation",
+})
+CONFOUNDING_VETO_SCORE = 0.15
+# Kêu cứu đạt điểm rất cao (>= 0.80) mới báo ngay; thấp hơn phải lặp lại trong cửa sổ xác nhận.
+DISTRESS_INSTANT_SCORE = 0.80
 
 CLASS_VI_LABELS = {
     "Screaming": "Tiếng hét thất thanh",
@@ -67,6 +78,10 @@ class AudioAlertEvent:
     confidence: float
     category: str = "DISTRESS"  # DISTRESS | IMPACT
     audio_snapshot: Optional[np.ndarray] = None  # raw PCM
+    transcript: Optional[str] = None
+    keyword: Optional[str] = None
+    audio_url: Optional[str] = None
+    audio_path: Optional[str] = None
 
 
 class SoundClassifier:
@@ -101,6 +116,7 @@ class SoundClassifier:
             VietnameseKeywordSpotter(config) if self.keyword_enabled else None
         )
         self._distress_hits: List[float] = []
+        self._recent_pcm: deque = deque(maxlen=5)
 
         self._ort_session: Any = None
         self._ort_input_name: Optional[str] = None
@@ -184,6 +200,22 @@ class SoundClassifier:
         results.sort(key=lambda x: x[1], reverse=True)
         return results
 
+    def _build_clip_snapshot(self, fallback: np.ndarray) -> np.ndarray:
+        """Ghép các chunk PCM gần nhất (~5s) để lưu đoạn bằng chứng âm thanh đầy đủ."""
+        if self._recent_pcm:
+            return np.concatenate(list(self._recent_pcm)).astype(np.float32, copy=False)
+        return np.asarray(fallback, dtype=np.float32).reshape(-1)
+
+    def _extract_speech_evidence(self, pcm: np.ndarray) -> tuple[Optional[str], Optional[str]]:
+        """Trích xuất từ khóa và câu nói tiếng Việt từ đoạn âm thanh nếu Zipformer sẵn sàng."""
+        if self._keyword_spotter is None or not self._keyword_spotter.ready:
+            return None, None
+        # Bắt lỗi nhận dạng phụ trợ để không làm gián đoạn phát hiện âm thanh chính của YAMNet.
+        try:
+            return self._keyword_spotter.transcribe_waveform(pcm)
+        except Exception:
+            return None, None
+
     def classify_emergency(self, audio_chunk: np.ndarray, now: Optional[float] = None) -> Optional[AudioAlertEvent]:
         """Kiểm tra chunk có chứa âm thanh Va đập hoặc Kêu cứu thật sự không.
 
@@ -192,13 +224,22 @@ class SoundClassifier:
         """
         now = time.time() if now is None else now
         waveform = np.asarray(audio_chunk, dtype=np.float32)
+        if waveform.ndim > 1:
+            waveform = waveform.mean(axis=1)
+        if waveform.size > 0:
+            self._recent_pcm.append(waveform.copy())
         peak = float(np.max(np.abs(waveform))) if waveform.size else 0.0
         if peak < self.min_peak:
             return None  # quá nhỏ: va đập/kêu cứu thật luôn to hơn nhiều so với nền phòng
         results = self.classify(waveform)
         scores = dict(results)
         logger.info("[SoundClassifier] peak=%.3f top3=%s", peak, [(n, round(s, 2)) for n, s in results[:3]])
-        is_media = bool(results) and results[0][0] in MEDIA_CLASSES
+        top_class = results[0][0] if results else ""
+        is_media = top_class in MEDIA_CLASSES
+        has_confounding = any(
+            name in CONFOUNDING_CLASSES and sc >= CONFOUNDING_VETO_SCORE
+            for name, sc in results[:5]
+        )
 
         for class_name, score in results[:10]:
             if class_name not in self.alert_classes:
@@ -206,21 +247,41 @@ class SoundClassifier:
             if score < max(self.alert_threshold, CLASS_THRESHOLDS.get(class_name, 0.0)):
                 continue
             if class_name in IMPACT_CLASSES:
-                return AudioAlertEvent(now, class_name, score, "IMPACT", waveform)
-            if is_media or score <= scores.get("Speech", 0.0):
-                continue  # TV/nhạc, hoặc chỉ là nói to
+                if is_media or top_class in CONFOUNDING_CLASSES:
+                    continue
+                clip = self._build_clip_snapshot(waveform)
+                kw, tr = (
+                    self._extract_speech_evidence(clip)
+                    if scores.get("Speech", 0.0) >= self.speech_gate_threshold
+                    else (None, None)
+                )
+                return AudioAlertEvent(now, class_name, score, "IMPACT", clip, transcript=tr, keyword=kw)
+            # Kêu cứu phải là âm thanh đứng top 1, không lẫn tiếng thú nuôi/còi/nhiễu và vượt trội hơn Speech thông thường
+            if is_media or has_confounding or top_class != class_name or score <= scores.get("Speech", 0.0):
+                continue
             self._distress_hits = [t for t in self._distress_hits if now - t <= self.confirm_window_sec] + [now]
             if score >= DISTRESS_INSTANT_SCORE or len(self._distress_hits) >= 2:
                 self._distress_hits = []
-                return AudioAlertEvent(now, class_name, score, "DISTRESS", waveform)
+                clip = self._build_clip_snapshot(waveform)
+                kw, tr = self._extract_speech_evidence(clip)
+                return AudioAlertEvent(now, class_name, score, "DISTRESS", clip, transcript=tr, keyword=kw)
             break
 
         if not is_media and self._keyword_spotter is not None and self._keyword_spotter.ready:
-            top_class = results[0][0] if results else ""
             if top_class == "Speech" or scores.get("Speech", 0.0) >= self.speech_gate_threshold:
                 kw = self._keyword_spotter.detect(waveform, now=now)
                 if kw:
-                    return AudioAlertEvent(now, f"Từ khóa: {kw}", 0.90, "DISTRESS", waveform)
+                    win = self._keyword_spotter.last_audio_window
+                    clip = win if win is not None and win.size > 0 else self._build_clip_snapshot(waveform)
+                    return AudioAlertEvent(
+                        now,
+                        f"Từ khóa: {kw}",
+                        0.90,
+                        "DISTRESS",
+                        clip,
+                        transcript=self._keyword_spotter.last_transcript,
+                        keyword=kw,
+                    )
         return None
 
     async def start(self, on_alert: Callable[[AudioAlertEvent], None]) -> None:

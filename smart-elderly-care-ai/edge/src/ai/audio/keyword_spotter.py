@@ -114,6 +114,8 @@ class VietnameseKeywordSpotter:
         self._recognizer = None
         self._chunks: Deque[Tuple[float, np.ndarray]] = deque()
         self._last_trigger_at: float = -1e9
+        self.last_transcript: Optional[str] = None
+        self.last_audio_window: Optional[np.ndarray] = None
 
     # Kiểm tra mô hình nhận diện từ khóa Zipformer đã được nạp sẵn sàng để suy luận hay chưa.
     @property
@@ -197,12 +199,26 @@ class VietnameseKeywordSpotter:
         buf = normalize_audio_gain(np.concatenate([chunk for _, chunk in self._chunks]))
 
         transcript = self._transcribe(buf)
+        clean_transcript = transcript.strip() or None
+        self.last_transcript = clean_transcript
         if transcript:
             logger.debug("[KeywordSpotter] Transcript: %s", transcript)
         matched = self.match_keyword(transcript)
         if matched:
+            # Lưu lại đoạn âm thanh đầy đủ của câu nói trước khi xóa bộ đệm làm bằng chứng
+            self.last_audio_window = np.concatenate([chunk for _, chunk in self._chunks]).astype(np.float32, copy=True)
             # Xóa bộ đệm ngay sau khi khớp để tránh kích hoạt lặp lại trên cùng một câu kêu cứu
             self._chunks.clear()
             self._last_trigger_at = now
             return matched
         return None
+
+    def transcribe_waveform(self, audio: np.ndarray) -> Tuple[Optional[str], Optional[str]]:
+        """Nhận dạng trực tiếp một đoạn PCM 16kHz làm bằng chứng văn bản (không dùng bộ đệm trượt)."""
+        if not self.ready or audio is None or audio.size == 0:
+            return None, None
+        buf = normalize_audio_gain(audio)
+        transcript = self._transcribe(buf).strip()
+        if not transcript:
+            return None, None
+        return self.match_keyword(transcript), transcript

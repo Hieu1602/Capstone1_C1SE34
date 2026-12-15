@@ -201,9 +201,7 @@ export const CriticalEscalationModal: React.FC = () => {
 
           <Text style={styles.mainTitle}>
             {activeEscalation.alertType.includes('FALL')
-              ? isWarningLevel
-                ? 'NGHI NGỜ TÉ NGÃ (SINH HIỆU ỔN)'
-                : 'PHÁT HIỆN TÉ NGÃ KHẨN CẤP!'
+              ? 'PHÁT HIỆN TÉ NGÃ KHẨN CẤP!'
               : 'BÁO ĐỘNG ĐỎ SINH HIỆU!'}
           </Text>
 

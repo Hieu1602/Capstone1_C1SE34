@@ -767,16 +767,15 @@ class AlertsWebSocket {
           data: { incident_id: newIncident.id, alert_type: newIncident.alert_type },
         });
       } else if (alertType === 'FALL_DETECTED' || alertType === 'AI_FALL_DETECTED') {
-        const isCriticalFall = newIncident.alert_level === 'CRITICAL';
         store.setVitals({
-          fall_detected: isCriticalFall,
-          acoustic_status: isCriticalFall ? 'Phát hiện sự cố té ngã!' : 'Nghi ngờ té ngã (Sinh hiệu ổn)',
+          fall_detected: true,
+          acoustic_status: 'Phát hiện sự cố té ngã!',
         });
-        if (isCriticalFall && !isDoctorSession()) {
+        if (!isDoctorSession()) {
           store.setSirenActive(true);
         }
 
-        // Kích hoạt Modal Đếm ngược Khẩn cấp Tự động (45s CRITICAL / 90s HIGH)
+        // Kích hoạt Modal Đếm ngược Khẩn cấp Tự động (45s)
         useEscalationStore.getState().triggerEscalation({
           incidentId: newIncident.id,
           alertType,
@@ -784,13 +783,13 @@ class AlertsWebSocket {
           location: incData.location || incData.house_address || 'Nhà riêng đang giám sát',
           message: newIncident.message,
           thumbnailUrl: newIncident.thumbnail_url,
-          delaySeconds: incData.escalation_seconds || (isCriticalFall ? 45 : 90),
+          delaySeconds: incData.escalation_seconds || 45,
           createdAt: newIncident.created_at,
         });
 
         // Bắn thông báo khẩn cấp cục bộ té ngã
         notificationService.triggerEmergencyNotification({
-          title: isCriticalFall ? '🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP' : '⚠️ NGHI NGỜ TÉ NGÃ (SINH HIỆU ỔN)',
+          title: '🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP',
           body: newIncident.message,
           data: {
             incident_id: newIncident.id,

@@ -286,12 +286,15 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 r = getattr(fall_detector, "latest_result", None)
                 if r:
                     from src.ai.vision.utils import draw_pose
+                    face_mgr = getattr(fall_detector, "face_manager", None)
+                    has_enrolled = bool(face_mgr and getattr(face_mgr, "enrolled_elderly", None))
                     frame = draw_pose(
                         frame=frame.copy(),
                         keypoints=r.keypoints,
                         bboxes=r.bounding_boxes,
                         is_fall=r.is_fall_detected,
                         tracks=getattr(r, "tracks", None),
+                        has_enrolled_elderly=has_enrolled,
                     )
             except Exception as exc:
                 LOG.error("Lỗi vẽ skeleton: %s", exc)
@@ -698,21 +701,24 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             FileResponse dạng tải xuống hoặc lỗi nếu tệp không tồn tại.
         """
         name = request.match_info["name"]
-        # Chặn tên file sai định dạng mp4/jpg hoặc chứa .. để phòng ngừa path traversal và trả về lỗi HTTP 404.
-        if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg)", name) or ".." in name:
+        # Chặn tên file sai định dạng mp4/jpg/wav hoặc chứa .. để phòng ngừa path traversal và trả về lỗi HTTP 404.
+        if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg|wav)", name) or ".." in name:
             raise web.HTTPNotFound()
         path = recorder.directory / name
         # Kiểm tra tệp bản ghi có tồn tại thực tế trên đĩa trước khi phục vụ tải xuống, trả HTTP 404 nếu không thấy.
         if not path.is_file():
             raise web.HTTPNotFound()
         headers = {"Content-Disposition": f'inline; filename="{name}"', "Accept-Ranges": "bytes"}
-        return web.FileResponse(path, headers=headers)
+        resp = web.FileResponse(path, headers=headers)
+        if path.suffix.lower() == ".wav":
+            resp.content_type = "audio/wav"
+        return resp
 
     async def delete_recording(request):
-        """Xóa một tệp bản ghi hoặc ảnh/video bằng chứng cục bộ."""
+        """Xóa một tệp bản ghi hoặc ảnh/video/âm thanh bằng chứng cục bộ."""
         name = request.match_info["name"]
-        # Xác thực tên file mp4/jpg trước khi xóa và chặn chuỗi .. để chống path traversal, trả HTTP 404 nếu sai.
-        if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg)", name) or ".." in name:
+        # Xác thực tên file mp4/jpg/wav trước khi xóa và chặn chuỗi .. để chống path traversal, trả HTTP 404 nếu sai.
+        if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg|wav)", name) or ".." in name:
             raise web.HTTPNotFound()
         # Chặn xóa tệp video đang được ghi hình bằng cách đối chiếu recorder.active và trả về lỗi HTTP 409 Conflict.
         if name == recorder.active:
@@ -728,7 +734,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         """Xóa toàn bộ bản ghi và bằng chứng cục bộ (trừ tệp đang quay)."""
         deleted = 0
         for p in list(recorder.directory.iterdir()):
-            if p.is_file() and p.suffix in (".mp4", ".jpg") and p.name != recorder.active:
+            if p.is_file() and p.suffix in (".mp4", ".jpg", ".wav") and p.name != recorder.active:
                 # Bắt lỗi OSError khi xóa từng tệp bản ghi cục bộ để một tệp bận không làm hỏng cả lượt dọn dẹp.
                 try:
                     p.unlink()

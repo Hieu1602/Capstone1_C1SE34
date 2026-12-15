@@ -195,6 +195,10 @@ async def _recheck_high_fall_with_watch(session, incident) -> tuple[bool, str]:
     watch_meta = fusion.get("watch") or {}
     baseline_hr = watch_meta.get("baseline_hr")
     baseline_spo2 = watch_meta.get("baseline_spo2")
+    th = watch_meta.get("thresholds") or {}
+    hr_low = int(th.get("hr_low", HR_LOW))
+    hr_high = int(th.get("hr_high", HR_HIGH))
+    spo2_low = int(th.get("spo2_low", SPO2_LOW))
 
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=60)
     stmt = (
@@ -212,12 +216,12 @@ async def _recheck_high_fall_with_watch(session, incident) -> tuple[bool, str]:
         hr, spo2 = v.heart_rate, v.spo2
         reason = None
         if hr is not None:
-            if not (HR_LOW <= hr <= HR_HIGH):
+            if not (hr_low <= hr <= hr_high):
                 reason = f"nhịp tim {hr} bpm"
             elif baseline_hr is not None and abs(hr - baseline_hr) >= HR_DELTA_THRESHOLD:
                 reason = f"nhịp tim biến động {int(round(hr - baseline_hr)):+d} bpm"
         if not reason and spo2 is not None:
-            if spo2 < SPO2_LOW:
+            if spo2 < spo2_low:
                 reason = f"SpO2 {spo2}%"
             elif baseline_spo2 is not None and (baseline_spo2 - spo2) >= SPO2_DROP_THRESHOLD:
                 reason = f"SpO2 tụt {int(round(baseline_spo2 - spo2))}%"

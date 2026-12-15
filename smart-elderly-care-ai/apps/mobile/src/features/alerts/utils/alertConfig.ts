@@ -20,6 +20,67 @@ export interface AlertConfig {
   isCritical: boolean;
 }
 
+/** Bằng chứng âm thanh AI trích xuất từ metadata sự cố (đoạn .wav, từ khóa/câu nói thu được). */
+export interface AudioEvidence {
+  viLabel: string;
+  category?: string;
+  keyword?: string | null;
+  transcript?: string | null;
+  audioUrl?: string | null;
+  confidence?: number | null;
+}
+
+/** Trích xuất bằng chứng âm thanh từ `item.notes` (tài liệu JSON) hoặc fallback regex trên `item.message`. */
+export function extractAudioEvidence(item: any): AudioEvidence | null {
+  if (!item) return null;
+  let notesObj: any = null;
+  // Bắt lỗi JSON.parse nếu notes là chuỗi tự do cũ để không làm sập luồng hiển thị cảnh báo.
+  try {
+    notesObj = typeof item.notes === 'string' ? JSON.parse(item.notes) : item.notes;
+  } catch {
+    notesObj = null;
+  }
+
+  const audioNode =
+    notesObj?.audio && typeof notesObj.audio === 'object'
+      ? notesObj.audio
+      : item.alert_type === 'ACOUSTIC_DISTRESS' && notesObj && typeof notesObj === 'object'
+      ? notesObj
+      : null;
+
+  const msg = String(item.message || '');
+  const sourcesStr = Array.isArray(item.sources) ? item.sources.join(',') : String(item.sources || '');
+  const audioMatch = msg.match(/Âm thanh xác nhận:\s*([^|(]+)/i);
+  const phraseMatch = msg.match(/Từ (?:ngữ thu được|khóa):\s*"([^"]+)"/i);
+
+  const hasEvidence =
+    Boolean(audioNode) ||
+    sourcesStr.includes('audio_ai') ||
+    sourcesStr.includes('yamnet_audio') ||
+    Boolean(audioMatch) ||
+    item.alert_type === 'ACOUSTIC_DISTRESS';
+
+  if (!hasEvidence) return null;
+
+  const category = audioNode?.category ? String(audioNode.category).toUpperCase() : undefined;
+  const fallbackLabel = category === 'IMPACT' ? 'Tiếng va đập' : 'Tiếng kêu cứu';
+  const viLabel = String(
+    audioNode?.vi_label ||
+      audioNode?.class_name ||
+      (audioMatch ? audioMatch[1].trim() : '') ||
+      fallbackLabel
+  );
+
+  return {
+    viLabel,
+    category,
+    keyword: audioNode?.keyword || null,
+    transcript: audioNode?.transcript || (phraseMatch ? phraseMatch[1].trim() : null),
+    audioUrl: audioNode?.audio_url || item.audio_url || null,
+    confidence: typeof audioNode?.confidence === 'number' ? audioNode.confidence : null,
+  };
+}
+
 export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
   LOW_BATTERY: {
     title: 'Pin vòng đeo tay yếu (≤ 20%)',
@@ -529,20 +590,14 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
       status: 'danger',
     });
 
-    // Hiển thị thêm ô Âm thanh AI nếu sự cố có kèm audio_ai / notes.audio / thông điệp âm thanh xác nhận
-    let parsedAudio: any = null;
-    // Bắt lỗi JSON.parse chuỗi notes để trích xuất dữ liệu âm thanh xác nhận mà không làm sập luồng hiển thị
-    try {
-      const notesObj = typeof item.notes === 'string' ? JSON.parse(item.notes) : item.notes;
-      parsedAudio = notesObj?.audio || null;
-    } catch {}
-    const sourcesStr = Array.isArray(item.sources) ? item.sources.join(',') : String(item.sources || '');
-    const audioMatch = msg.match(/Âm thanh xác nhận:\s*([^|(]+)/i);
-    if (sourcesStr.includes('audio_ai') || parsedAudio || audioMatch) {
-      const isImpact = String(parsedAudio?.category || '').toUpperCase() === 'IMPACT';
+    // Hiển thị thêm ô Âm thanh AI nếu sự cố có kèm bằng chứng âm thanh xác nhận
+    const audioEvidence = extractAudioEvidence(item);
+    if (audioEvidence) {
+      const isImpact = String(audioEvidence.category || '').toUpperCase() === 'IMPACT';
+      const spoken = audioEvidence.transcript || audioEvidence.keyword;
       metrics.push({
         label: 'Âm thanh AI',
-        value: audioMatch ? audioMatch[1].trim() : isImpact ? 'Tiếng va đập' : 'Tiếng kêu cứu',
+        value: spoken ? `"${spoken}"` : audioEvidence.viLabel,
         icon: 'volume-high',
         status: isImpact ? 'warning' : 'danger',
       });
@@ -555,9 +610,11 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
       status: 'warning',
     });
   } else if (type === 'ACOUSTIC_DISTRESS') {
+    const audioEvidence = extractAudioEvidence(item);
+    const spoken = audioEvidence?.transcript || audioEvidence?.keyword;
     metrics.push({
       label: 'Âm thanh AI',
-      value: 'Tiếng kêu cứu',
+      value: spoken ? `"${spoken}"` : audioEvidence?.viLabel || 'Tiếng kêu cứu',
       icon: 'mic',
       status: 'danger',
     });
@@ -605,7 +662,14 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
     rootCause = 'Tụt nhịp tim kết hợp tụt oxy máu: Cảnh báo suy tuần hoàn hoặc trụy tim mạch nghiêm trọng.';
     doctorAdvice = 'CỰC KỲ KHẨN CẤP: Gọi xe cấp cứu 115 ngay. Kiểm tra mạch cảnh và nhịp thở của cụ. Sẵn sàng ép tim ngoài lồng ngực nếu cụ bất tỉnh mất mạch.';
   } else if (isFall) {
-    rootCause = 'Camera AI phân tích tư thế khung xương phát hiện người bị ngã xuống sàn đột ngột và duy trì trạng thái bất động.';
+    const audioEvidence = extractAudioEvidence(item);
+    if (audioEvidence) {
+      const spoken = audioEvidence.transcript || audioEvidence.keyword;
+      const audioDesc = spoken ? `${audioEvidence.viLabel} ("${spoken}")` : audioEvidence.viLabel;
+      rootCause = `Camera AI phát hiện té ngã thực tế kết hợp xác nhận âm thanh (${audioDesc}).`;
+    } else {
+      rootCause = 'Camera AI phát hiện té ngã thực tế kết hợp sinh hiệu bất thường từ đồng hồ theo dõi.';
+    }
     doctorAdvice = 'Đến kiểm tra ngay tại vị trí cụ ngã! Không vội vàng xốc nách đỡ cụ đứng dậy ngay nếu nghi ngờ gãy xương đùi hoặc chấn thương cổ/lưng.';
   } else if (type === 'ELDERLY_OUT_OF_VIEW') {
     rootCause = 'Người cao tuổi đang được nhận diện khuôn mặt và theo dõi đã di chuyển ra ngoài vùng quan sát của camera.';
@@ -636,19 +700,6 @@ export function getAlertConfig(alertType: string, notes?: string, message?: stri
       (notes?.includes('APPOINTMENT_REQUESTED') || message?.includes('đã đặt lịch khám')))
   ) {
     return ALERT_CONFIG_MAP.APPOINTMENT_REQUESTED;
-  }
-
-  if ((alertType === 'FALL_DETECTED' || alertType === 'AI_FALL_DETECTED') && alertLevel === 'HIGH') {
-    return {
-      title: 'NGHI NGỜ TÉ NGÃ (SINH HIỆU ỔN)',
-      badgeText: 'MỨC ĐỘ CAO',
-      badgeBg: '#FFF7ED',
-      badgeColor: '#EA580C',
-      iconName: 'warning',
-      iconColor: '#EA580C',
-      iconBg: '#FFEDD5',
-      isCritical: false,
-    };
   }
 
   return (

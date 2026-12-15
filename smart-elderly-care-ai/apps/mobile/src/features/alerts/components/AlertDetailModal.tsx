@@ -17,9 +17,11 @@ import { useDeviceStore } from '../../../store/useDeviceStore';
 import {
   getAlertConfig,
   analyzeAlertDetails,
+  extractAudioEvidence,
   resolveAlertPatientName,
   formatFriendlyTime,
 } from '../utils/alertConfig';
+import { AudioEvidenceCard } from './AudioEvidenceCard';
 import { AlertWindowChart } from './AlertWindowChart';
 import { styles } from './AlertDetailModal.styles';
 
@@ -118,6 +120,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
   if (!item) return null;
 
   const assessment = analyzeAlertDetails(item, currentVitals);
+  const audioEvidence = extractAudioEvidence(item);
   const cfg = getAlertConfig(item.alert_type, item.notes, item.message, item.alert_level);
   const patientName = resolveAlertPatientName(item, patientsList, devices);
   // Hàm định dạng mốc thời gian thân thiện cho cảnh báo kết hợp chuỗi dịch đa ngôn ngữ i18n theo số đếm
@@ -241,6 +244,16 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
               </View>
             )}
 
+            {/* 2b. Bằng chứng âm thanh AI (nếu có đoạn ghi âm hoặc câu nói thu được) */}
+            {audioEvidence && (
+              <AudioEvidenceCard
+                audio={audioEvidence}
+                deviceId={item.device_id}
+                isDarkMode={isDarkMode}
+                colors={colors}
+              />
+            )}
+
             {/* 3. Tóm tắt nguyên nhân & Đánh giá Bác sĩ AI */}
             <View
               style={[
@@ -333,7 +346,12 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
               </TouchableOpacity>
             )}
 
-            {(item.alert_type === 'FALL_DETECTED' || item.thumbnail_url || item.video_clip_url) && navigation && (
+            {(item.alert_type === 'FALL_DETECTED' ||
+              item.alert_type === 'ACOUSTIC_DISTRESS' ||
+              Boolean(audioEvidence) ||
+              item.thumbnail_url ||
+              item.video_clip_url) &&
+              navigation && (
               <TouchableOpacity
                 style={styles.secondaryDetailBtn}
                 onPress={() => {
@@ -341,6 +359,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                   navigation.navigate('IncidentDetail', {
                     incidentId: item.id,
                     id: item.id,
+                    device_id: item.device_id,
                     type:
                       item.alert_type === 'FALL_DETECTED'
                         ? 'FALL'
@@ -354,6 +373,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                     time: item.created_at ?? new Date().toISOString(),
                     created_at: item.created_at ?? new Date().toISOString(),
                     message: item.message,
+                    notes: item.notes ?? null,
                     clipAvailable: Boolean(item.video_clip_url || item.thumbnail_url),
                     thumbnail_url: item.thumbnail_url ?? null,
                     video_clip_url: item.video_clip_url ?? null,

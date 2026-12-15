@@ -217,5 +217,118 @@ class FaceReIDTests(unittest.TestCase):
             self.assertIn("e2", det.face_manager.enrolled_elderly)
 
 
+class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
+    """Kiểm thử kịch bản chống báo động giả cho Khách / Người nhà không phải người cao tuổi."""
+
+    def test_guest_fall_suppressed_in_pose_detector_and_draw_pose_when_elderly_enrolled(self):
+        from src.ai.vision.kinematics import PostureState
+        from src.ai.vision.pose_detector import Keypoint, PoseDetector
+        from src.ai.vision.tracker import TrackedPerson
+
+        det = PoseDetector({"face_blurring": False})
+        det.model = object()
+        det.backend = "onnx"
+        det.tracker.face_manager.enrolled_elderly["e1"] = {"name": "Cu An", "embedding": [0.1] * 128}
+
+        guest_box = (40.0, 120.0, 220.0, 240.0)
+        guest_kps = [Keypoint(80.0, 160.0, 0.9) for _ in range(17)]
+        guest_track = TrackedPerson(
+            track_id=7,
+            bbox=guest_box,
+            posture_state=PostureState.FALLEN,
+            is_fall_alerted=True,
+            is_elderly=False,
+            person_name="Khách / Người nhà",
+        )
+        det._preprocess = lambda f: f
+        det._infer_onnx = lambda f: []
+        det._postprocess = lambda raw, shape: ([guest_box], [guest_kps], [0.95])
+        det.tracker.update = lambda *a, **kw: [guest_track]
+
+        frame = np.zeros((300, 300, 3), dtype=np.uint8)
+        res = det.detect(frame, now=100.0)
+        self.assertEqual(len(res.tracks), 1)
+        self.assertFalse(res.is_fall_detected)
+        self.assertFalse(res.is_immobile_detected)
+
+        drawn = draw_pose(
+            frame,
+            [guest_kps],
+            [guest_box],
+            is_fall=True,
+            tracks=[guest_track],
+            has_enrolled_elderly=True,
+        )
+        # Viền bbox của khách giữ màu tracking bình thường (255, 220, 50), không chuyển đỏ (0, 0, 255)
+        self.assertEqual(tuple(int(v) for v in drawn[120, 130]), (255, 220, 50))
+
+    async def test_on_fall_skips_guest_and_alerts_only_enrolled_elderly(self):
+        from src.ai.vision.kinematics import PostureState
+        from src.ai.vision.pose_detector import PoseResult
+        from src.ai.vision.tracker import TrackedPerson
+        from src.services.tapo.detectors import CameraFallDetector
+
+        with tempfile.TemporaryDirectory() as tmp:
+            det = CameraFallDetector(camera_driver=None, recorder=SimpleNamespace(directory=Path(tmp)))
+            det.face_manager = FaceReIDManager(cache_file=str(Path(tmp) / "faces.json"), model="hog")
+            det.face_manager.enrolled_elderly["e1"] = {"name": "Cu An", "embedding": [0.1] * 128}
+            published = []
+            det.mqtt = SimpleNamespace(publish_alert=lambda p: published.append(p))
+            det._save_clip = lambda *a, **kw: None
+
+            frame = np.zeros((240, 320, 3), dtype=np.uint8)
+            guest_track = TrackedPerson(
+                track_id=2,
+                bbox=(10.0, 20.0, 200.0, 120.0),
+                posture_state=PostureState.FALLEN,
+                is_fall_alerted=True,
+                is_elderly=False,
+                person_name="Khách / Người nhà",
+            )
+            await det._on_fall(PoseResult(timestamp=10.0, person_count=1, is_fall_detected=True, tracks=[guest_track]), frame)
+            self.assertEqual(det.fall_count, 0)
+            self.assertEqual(det.last_fall_time, 0.0)
+            self.assertEqual(len(published), 0)
+
+            elderly_track = TrackedPerson(
+                track_id=1,
+                bbox=(10.0, 20.0, 200.0, 120.0),
+                posture_state=PostureState.FALLEN,
+                is_fall_alerted=True,
+                is_elderly=True,
+                elderly_id="e1",
+                person_name="Cu An",
+                face_similarity=0.82,
+            )
+            await det._on_fall(
+                PoseResult(timestamp=11.0, person_count=2, is_fall_detected=True, tracks=[guest_track, elderly_track]),
+                frame,
+            )
+            self.assertEqual(det.fall_count, 1)
+            self.assertEqual(len(published), 1)
+            self.assertIn("Cu An", published[0]["message"])
+
+    def test_no_enrolled_elderly_preserves_fallback_fall_detection(self):
+        from src.ai.vision.kinematics import PostureState
+        from src.ai.vision.pose_detector import Keypoint, PoseDetector
+        from src.ai.vision.tracker import TrackedPerson
+
+        det = PoseDetector({"face_blurring": False})
+        det.model = object()
+        det.backend = "onnx"
+        det.tracker.face_manager.enrolled_elderly.clear()
+
+        box = (40.0, 120.0, 220.0, 240.0)
+        kps = [Keypoint(80.0, 160.0, 0.9) for _ in range(17)]
+        tr = TrackedPerson(track_id=1, bbox=box, posture_state=PostureState.FALLEN, is_fall_alerted=True, is_elderly=False)
+        det._preprocess = lambda f: f
+        det._infer_onnx = lambda f: []
+        det._postprocess = lambda raw, shape: ([box], [kps], [0.95])
+        det.tracker.update = lambda *a, **kw: [tr]
+
+        res = det.detect(np.zeros((300, 300, 3), dtype=np.uint8), now=100.0)
+        self.assertTrue(res.is_fall_detected)
+
+
 if __name__ == "__main__":
     unittest.main()
