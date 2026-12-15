@@ -33,8 +33,8 @@ if str(EDGE_ROOT) not in sys.path:
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fall_dataset import list_videos  # noqa: E402
-from src.ai.vision.kinematics import KinematicFallEngine  # noqa: E402
+from fall_dataset import get_fall_intervals_sec, list_videos  # noqa: E402
+from src.ai.vision.kinematics import compute_seq_frame_features  # noqa: E402
 from src.ai.vision.pose_detector import PoseDetector  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -42,78 +42,18 @@ logger = logging.getLogger("SeqFallTrainer")
 
 SEQ_LEN = 24
 FEAT_DIM = 12
-FALL_SPAN_RE = re.compile(r"Falling[^[]*\[([\d.]+)\s+to\s+([\d.]+)\]", re.IGNORECASE)
 
 
-def parse_fall_spans(csv_path: Path) -> Dict[str, List[Tuple[float, float]]]:
-    """Đọc khoảng thời gian té ngã [t_start, t_end] từ Fall.csv của GMDCSA-24."""
-    if not csv_path.is_file():
-        return {}
-    spans: Dict[str, List[Tuple[float, float]]] = {}
-    with open(csv_path, encoding="utf-8-sig", errors="replace", newline="") as f:
-        for row in csv.reader(f):
-            if len(row) < 6:
-                continue
-            fname = row[0].strip()
-            found = [(float(a), float(b)) for a, b in FALL_SPAN_RE.findall(row[5])]
-            if found:
-                spans[fname] = found
-    return spans
-
-
-def frame_features(
-    kps: List[Tuple[float, float, float]],
-    bbox: Tuple[float, float, float, float],
-    frame_h: int,
-    prev: Optional[dict],
-    dt: float,
-) -> Tuple[np.ndarray, dict]:
-    """Trích xuất 12 đặc trưng chuẩn hóa bất biến độ phân giải cho 1 frame."""
-    x1, y1, x2, y2 = bbox
-    w = max(1.0, x2 - x1)
-    h = max(1.0, y2 - y1)
-    ar = w / h
-    body_h = KinematicFallEngine.estimate_body_height(kps, bbox)
-    ang = KinematicFallEngine.calculate_spine_angle(kps)
-    _, hip_y = KinematicFallEngine.get_hip_center(kps)
-    if hip_y <= 0:
-        hip_y = (y1 + y2) / 2.0
-
-    l_sh, r_sh = kps[5], kps[6]
-    l_hip, r_hip = kps[11], kps[12]
-    l_knee, r_knee = kps[13], kps[14]
-    sh_x = (l_sh[0] + r_sh[0]) / 2.0
-    sh_y = (l_sh[1] + r_sh[1]) / 2.0
-    hip_x = (l_hip[0] + r_hip[0]) / 2.0
-    torso_len = float(np.hypot(sh_x - hip_x, sh_y - hip_y)) / (h + 1e-5)
-
-    norm_hip_y = (hip_y - y1) / h
-    nose_y = kps[0][1] if len(kps) > 0 else y1
-    head_hip = (hip_y - nose_y) / (h + 1e-5)
-    knee_y = (l_knee[1] + r_knee[1]) / 2.0
-    hip_knee = (knee_y - hip_y) / (h + 1e-5)
-    leg_spread = abs(l_knee[0] - r_knee[0]) / (abs(l_sh[0] - r_sh[0]) + 1e-5)
-
-    hip_vel = ((hip_y - prev["hip_y"]) / body_h) / max(dt, 1e-3) if prev else 0.0
-    d_ar = ar - prev["ar"] if prev else 0.0
-    d_ang = (ang - prev["ang"]) / 90.0 if prev else 0.0
-    d_h = (h - prev["h"]) / max(prev["h"], 1.0) if prev else 0.0
-    cy_norm = ((y1 + y2) * 0.5) / max(720.0, y2)
-
-    vec = np.array([
-        ar, norm_hip_y, ang / 90.0, torso_len, hip_vel,
-        head_hip, hip_knee, leg_spread, d_ar, d_ang, d_h, cy_norm,
-    ], dtype=np.float32)
-    return np.nan_to_num(vec, nan=0.0, posinf=5.0, neginf=-5.0), {
-        "hip_y": hip_y, "ar": ar, "ang": ang, "h": h,
-    }
-
-
-def extract_sequences(dataset_dirs: List[Path], target_fps: float = 15.0, stride: int = 2) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def extract_sequences(
+    dataset_dirs: List[Path],
+    target_fps: float = 15.0,
+    stride: int = 2,
+    pose_model: Optional[str] = None,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Quét video ở target_fps bằng YOLOv8-pose và cắt thành các cửa sổ (N, SEQ_LEN, FEAT_DIM)."""
-    s_onnx = EDGE_ROOT / "src/ai/vision/models/yolov8s-pose.onnx"
     n_onnx = EDGE_ROOT / "src/ai/vision/models/yolov8n-pose.onnx"
-    model_path = str(s_onnx if s_onnx.exists() else n_onnx)
+    s_onnx = EDGE_ROOT / "src/ai/vision/models/yolov8s-pose.onnx"
+    model_path = pose_model or str(n_onnx if n_onnx.exists() else s_onnx)
     detector = PoseDetector({
         "model_path": model_path,
         "fallback_model": model_path,
@@ -127,11 +67,12 @@ def extract_sequences(dataset_dirs: List[Path], target_fps: float = 15.0, stride
 
     x_seqs, y_seqs, groups, cats = [], [], [], []
     for idx, (vpath, vid_label, cat) in enumerate(videos, 1):
-        spans = parse_fall_spans(vpath.parent.parent / "Fall.csv").get(vpath.name, []) if vid_label == 1 else []
         cap = cv2.VideoCapture(str(vpath))
         if not cap.isOpened():
             continue
         fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+        spans, src_fmt = get_fall_intervals_sec(vpath, fps) if vid_label == 1 else ([], "generic")
+        max_t1 = max((t1 for _, t1 in spans), default=0.0)
         step = max(1, round(fps / target_fps))
         win: deque = deque(maxlen=SEQ_LEN)
         prev_state = None
@@ -144,31 +85,38 @@ def extract_sequences(dataset_dirs: List[Path], target_fps: float = 15.0, stride
                 break
             if f_idx % step == 0:
                 t = f_idx / fps
-                res = detector.detect(frame, now=t)
-                if res.keypoints and res.bounding_boxes:
-                    kps = [(kp.x, kp.y, kp.confidence) for kp in res.keypoints[0]]
+                if vid_label == 1 and spans and src_fmt == "imvia" and t > max_t1 + 1.2:
+                    break
+                raw_out = detector._infer_onnx(detector._preprocess(frame))
+                bboxes, kps_list, scores = detector._postprocess(raw_out, frame.shape)
+                if bboxes and scores[0] >= detector.conf_threshold:
+                    kps = [(kp.x, kp.y, kp.confidence) for kp in kps_list[0]]
                     if len(kps) >= 15:
-                        vec, prev_state = frame_features(kps, res.bounding_boxes[0], frame.shape[0], prev_state, t - prev_t)
+                        vec, prev_state = compute_seq_frame_features(
+                            kps, bboxes[0], frame.shape[0], prev_state, t - prev_t
+                        )
                         prev_t = t
                         win.append(vec)
                         if len(win) == SEQ_LEN and (kept % stride == 0):
                             if vid_label == 0:
                                 label = 0
+                                sample_cat = cat
                             elif spans:
-                                label = int(any((t0 + 0.3) <= t <= (t1 + 0.5) for t0, t1 in spans))
+                                is_fall_span = any((t0 + 0.3) <= t <= (t1 + 1.0) for t0, t1 in spans)
+                                if is_fall_span:
+                                    label, sample_cat = 1, cat
+                                elif any(t < t0 for t0, _ in spans):
+                                    label, sample_cat = 0, "pre_fall"
+                                else:
+                                    kept += 1
+                                    f_idx += 1
+                                    continue
                             else:
-                                label = 1
-                            # Bỏ qua các frame đi bộ bình thường trước khi ngã nếu đang có nhãn Fall.csv rõ ràng
-                            if vid_label == 1 and spans and label == 0 and any(t < t0 for t0, _ in spans):
-                                x_seqs.append(np.stack(win))
-                                y_seqs.append(0)
-                                groups.append(str(vpath))
-                                cats.append("pre_fall")
-                            else:
-                                x_seqs.append(np.stack(win))
-                                y_seqs.append(label)
-                                groups.append(str(vpath))
-                                cats.append(cat)
+                                label, sample_cat = 1, cat
+                            x_seqs.append(np.stack(win))
+                            y_seqs.append(label)
+                            groups.append(str(vpath))
+                            cats.append(sample_cat)
                         kept += 1
             f_idx += 1
         cap.release()
@@ -221,6 +169,7 @@ def train_and_export(
     X_tr = (X[train_idx] - mean) / std
     X_va = (X[val_idx] - mean) / std
 
+    torch.set_num_threads(4)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = FallSeqNet().to(device)
     pos_weight = torch.tensor([max(1.0, (y[train_idx] == 0).sum() / max((y[train_idx] == 1).sum(), 1))], device=device)
@@ -295,6 +244,7 @@ def train_and_export(
     meta = {
         "seq_len": SEQ_LEN,
         "feat_dim": FEAT_DIM,
+        "target_fps": 15.0,
         "threshold": 0.65,
         "mean": mean.squeeze().tolist(),
         "std": std.squeeze().tolist(),
@@ -308,7 +258,7 @@ def train_and_export(
 
 def main():
     parser = argparse.ArgumentParser(description="Train temporal GRU+CNN fall detector and export ONNX")
-    parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/GMDCSA-24", "data/raw/custom"])
+    parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/GMDCSA-24", "data/raw/UBFC-ImViA-Fall-Detection", "data/raw/custom"])
     parser.add_argument("--cache", default="data/processed/seq_features.npz")
     parser.add_argument("--from-cache", action="store_true")
     parser.add_argument("--target-fps", type=float, default=15.0)

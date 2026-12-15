@@ -32,6 +32,7 @@ import { IncidentAlertCard } from '../components/IncidentAlertCard';
 import { HouseActionModal, HouseModalMode } from '../components/HouseActionModal';
 import { AlertsEmptyState } from '../components/AlertsEmptyState';
 import { notificationService } from '../../../services/notificationService';
+import { getMedicationReminderActionLabel, getMedicationReminderStage } from '../utils/alertConfig';
 import { AlertsListHeader } from './AlertsListHeader';
 import { styles } from './AlertsListScreen.styles';
 import {
@@ -100,6 +101,7 @@ export default function AlertsListScreen({ navigation, route }: any) {
   const [houseActionModal, setHouseActionModal] = useState<{ item: any; mode: HouseModalMode } | null>(null);
   const [selectedAlertDetailItem, setSelectedAlertDetailItem] = useState<any>(null);
   const [selectedDoseSlot, setSelectedDoseSlot] = useState<DoseSlotGroup<ReminderItem> | null>(null);
+  const [selectedMedReminderIncident, setSelectedMedReminderIncident] = useState<any>(null);
   const [selectedPrescriptionGroup, setSelectedPrescriptionGroup] = useState<PrescriptionGroup<any> | null>(null);
   const [prescriptionHighlight, setPrescriptionHighlight] = useState<{
     rxId?: string | null;
@@ -315,8 +317,47 @@ export default function AlertsListScreen({ navigation, route }: any) {
     notificationService.stopEmergencyAlarm();
 
     const handler = userName || 'Người chăm sóc';
+    const isMedReminder = item.alert_type === 'MEDICATION_REMINDER';
+    const medStage = isMedReminder ? getMedicationReminderStage(item) : null;
+    const ackNote = isMedReminder
+      ? medStage === 'PRE15'
+        ? 'Đã rõ'
+        : 'Đã Uống Thuốc'
+      : 'Đã kiểm tra an toàn từ danh sách sự kiện';
+
     const updated = applyOptimisticAck(item.id, handler);
-    acknowledgeIncident(item.id, 'Đã kiểm tra an toàn từ danh sách sự kiện', handler);
+    acknowledgeIncident(item.id, ackNote, handler);
+
+    // Chỉ đánh dấu đã uống thuốc trong cữ khi xác nhận ở mốc đúng giờ hoặc nhắc lại (PRE15 chỉ xác nhận "Đã rõ")
+    if (isMedReminder && medStage !== 'PRE15') {
+      const noteStr = String(item.notes || item.note || '');
+      const rawTime =
+        noteStr.match(/TIME:(\d{1,2}:\d{2})/)?.[1] ||
+        String(item.message || '').match(/\((\d{1,2}:\d{2})\)/)?.[1] ||
+        '';
+      const [hPart, mPart] = rawTime.split(':');
+      const targetTime =
+        hPart && mPart ? `${hPart.padStart(2, '0')}:${mPart.padStart(2, '0')}` : '';
+      const patientFromNote = noteStr.match(/PATIENT:([0-9a-fA-F-]+)/)?.[1];
+      const targetPatientId =
+        patientFromNote ||
+        activePatientId ||
+        patientsList?.[0]?.id ||
+        patientsList?.[0]?.elderly_id ||
+        undefined;
+      const matchedSlot = targetTime
+        ? medDoseSlots.find((s) => s.time === targetTime)
+        : undefined;
+      if (matchedSlot) {
+        const d = new Date();
+        const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        Promise.all(
+          matchedSlot.items
+            .filter((med) => !med.taken)
+            .map((med) => markMedicationTaken(med.id, true, timeStr, targetPatientId))
+        ).catch(() => {});
+      }
+    }
 
     const remainingCritical = updated.some(
       (i) => !i.is_acknowledged && (i.alert_level === 'CRITICAL' || (!i.alert_level && i.alert_type === 'FALL_DETECTED'))
@@ -465,14 +506,23 @@ export default function AlertsListScreen({ navigation, route }: any) {
       const noteStr = String(item.notes || item.note || '');
       const timeFromNote = noteStr.match(/TIME:(\d{1,2}:\d{2})/)?.[1];
       const timeFromMsg = String(item.message || '').match(/\((\d{1,2}:\d{2})\)/)?.[1];
-      const targetTime = timeFromNote || timeFromMsg || '';
+      const rawTime = timeFromNote || timeFromMsg || '';
+      const [hPart, mPart] = rawTime.split(':');
+      const targetTime =
+        hPart && mPart ? `${hPart.padStart(2, '0')}:${mPart.padStart(2, '0')}` : '';
+      const patientFromNote = noteStr.match(/PATIENT:([0-9a-fA-F-]+)/)?.[1];
+      const currentPid = String(
+        activePatientId || patientsList?.[0]?.id || patientsList?.[0]?.elderly_id || ''
+      );
+      const isSamePatient = !patientFromNote || !currentPid || patientFromNote === currentPid;
       const matchedSlot =
-        (targetTime && medDoseSlots.find((s) => s.time === targetTime)) || medDoseSlots[0] || null;
-      // Mở modal chi tiết cữ thuốc khớp giờ nhắc, hoặc chuyển sang màn hình lịch uống thuốc nếu không tìm thấy cữ.
+        isSamePatient && targetTime ? medDoseSlots.find((s) => s.time === targetTime) || null : null;
+      // Mở modal chi tiết cữ thuốc khớp giờ nhắc kèm nút xác nhận đúng giai đoạn, hoặc mở AlertDetailModal nếu khác bệnh nhân.
       if (matchedSlot) {
+        setSelectedMedReminderIncident(item);
         setSelectedDoseSlot(matchedSlot);
       } else {
-        navigation.navigate('MedicationReminder');
+        setSelectedAlertDetailItem(item);
       }
       return;
     }
@@ -586,8 +636,35 @@ export default function AlertsListScreen({ navigation, route }: any) {
         slot={selectedDoseSlot}
         isDarkMode={isDarkMode}
         colors={colors}
-        onClose={() => setSelectedDoseSlot(null)}
-        onConfirmTaken={handleConfirmMedication}
+        confirmLabel={
+          selectedMedReminderIncident
+            ? getMedicationReminderActionLabel(selectedMedReminderIncident)
+            : undefined
+        }
+        canConfirmOverride={
+          selectedMedReminderIncident
+            ? !selectedMedReminderIncident.is_acknowledged
+            : undefined
+        }
+        onClose={() => {
+          setSelectedDoseSlot(null);
+          setSelectedMedReminderIncident(null);
+        }}
+        onConfirmTaken={async (slot) => {
+          if (selectedMedReminderIncident) {
+            const incRef = selectedMedReminderIncident;
+            const stage = getMedicationReminderStage(incRef);
+            await handleQuickAcknowledge(incRef);
+            if (stage !== 'PRE15') {
+              Alert.alert(
+                'Xác nhận thành công',
+                `Đã ghi nhận người cao tuổi đã uống cữ ${slot.sessionName} (${slot.time}).`
+              );
+            }
+            return;
+          }
+          await handleConfirmMedication(slot);
+        }}
       />
 
       <PrescriptionOrderDetailModal

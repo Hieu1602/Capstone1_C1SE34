@@ -14,13 +14,14 @@ Ví dụ (chạy từ thư mục gốc repo hoặc smart-elderly-care-ai/):
 """
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import json
 import logging
 import os
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 for _stream in (sys.stdout, sys.stderr):
     _reconfigure = getattr(_stream, "reconfigure", None)
@@ -56,6 +57,7 @@ def build_config(rule_only: bool) -> dict:
     }
     if rule_only:
         fall_cfg["classifier_model"] = ""
+        fall_cfg["seq_classifier_model"] = ""
     return {
         "model_path": str(EDGE_ROOT / "src/ai/vision/models/yolov8n-pose.rknn"),
         "fallback_model": str(EDGE_ROOT / "src/ai/vision/models/yolov8n-pose.onnx"),
@@ -107,13 +109,35 @@ def summarize(results: list) -> dict:
     return dict(sorted(by_cat.items()))
 
 
+_WORKER_MODEL = None
+_WORKER_BACKEND = None
+_WORKER_CFG: Optional[dict] = None
+
+
+def _init_eval_worker(cfg: dict) -> None:
+    global _WORKER_MODEL, _WORKER_BACKEND, _WORKER_CFG
+    _WORKER_CFG = cfg
+    loader = PoseDetector(cfg)
+    loader.load_model()
+    _WORKER_MODEL, _WORKER_BACKEND = loader.model, loader.backend
+
+
+def _eval_worker_task(item: tuple[str, int, str, float]) -> dict:
+    video_str, label, category, target_fps = item
+    assert _WORKER_CFG is not None
+    r = {"video": video_str, "label": label, "category": category}
+    r.update(evaluate_video(Path(video_str), _WORKER_CFG, _WORKER_MODEL, _WORKER_BACKEND, target_fps=target_fps))
+    return r
+
+
 # Phân tích tham số CLI để chạy đánh giá phát hiện té ngã trên tập video.
 def main():
     parser = argparse.ArgumentParser(description="Đánh giá phát hiện té ngã trên thư mục video")
-    parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/custom", "data/raw/GMDCSA-24"])
+    parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/custom", "data/raw/GMDCSA-24", "data/raw/UBFC-ImViA-Fall-Detection"])
     parser.add_argument("--output", default="data/processed/eval_report.json")
     parser.add_argument("--rule-only", action="store_true", help="Tắt model ML, chỉ đánh giá luật động học")
     parser.add_argument("--target-fps", type=float, default=0.0, help="Lấy mẫu về N fps (vd 15) để đánh giá nhanh hơn")
+    parser.add_argument("--workers", type=int, default=1, help="Số tiến trình đánh giá song song")
     args = parser.parse_args()
 
     project_root = Path("smart-elderly-care-ai") if Path("smart-elderly-care-ai").exists() else Path(".")
@@ -129,16 +153,25 @@ def main():
         sys.exit(1)
 
     cfg = build_config(args.rule_only)
-    loader = PoseDetector(cfg)
-    loader.load_model()
-
     results = []
-    for i, (video, label, category) in enumerate(videos, 1):
-        r = {"video": str(video), "label": label, "category": category}
-        r.update(evaluate_video(video, cfg, loader.model, loader.backend, target_fps=args.target_fps))
-        results.append(r)
-        logger.info("[%d/%d] %-10s %s -> %s", i, len(videos), category, video.name,
-                    r.get("error") or ("BÁO NGÃ" if r["fall_alert"] else "không báo"))
+    if args.workers > 1:
+        tasks = [(str(v), lbl, cat, args.target_fps) for v, lbl, cat in videos]
+        with ProcessPoolExecutor(max_workers=args.workers, initializer=_init_eval_worker, initargs=(cfg,)) as pool:
+            futs = [pool.submit(_eval_worker_task, t) for t in tasks]
+            for i, fut in enumerate(as_completed(futs), 1):
+                r = fut.result()
+                results.append(r)
+                logger.info("[%d/%d] %-10s %s -> %s", i, len(videos), r["category"], Path(r["video"]).name,
+                            r.get("error") or ("BÁO NGÃ" if r["fall_alert"] else "không báo"))
+    else:
+        loader = PoseDetector(cfg)
+        loader.load_model()
+        for i, (video, label, category) in enumerate(videos, 1):
+            r = {"video": str(video), "label": label, "category": category}
+            r.update(evaluate_video(video, cfg, loader.model, loader.backend, target_fps=args.target_fps))
+            results.append(r)
+            logger.info("[%d/%d] %-10s %s -> %s", i, len(videos), category, video.name,
+                        r.get("error") or ("BÁO NGÃ" if r["fall_alert"] else "không báo"))
 
     summary = summarize(results)
     out = project_root / args.output

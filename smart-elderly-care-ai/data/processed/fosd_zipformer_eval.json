@@ -1,0 +1,8 @@
+{
+  "zipformer_ready": true,
+  "evaluated_clips": 200,
+  "false_activations": 0,
+  "false_activation_rate": 0.0,
+  "avg_latency_ms": 58.59,
+  "false_hit_samples": []
+}

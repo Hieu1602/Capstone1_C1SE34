@@ -10,11 +10,12 @@ from collections import deque
 import csv
 from dataclasses import dataclass
 import inspect
+import json
 import logging
 import os
 from pathlib import Path
 import time
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, List, Optional, Tuple
 
 import numpy as np
 
@@ -45,6 +46,8 @@ CONFOUNDING_CLASSES = frozenset({
     "Squeak", "Whistling", "Laughter", "Giggle", "Belly laugh", "Chuckle, chortle",
     "Baby cry, infant cry", "Cough", "Sneeze", "Sniff", "Throat clearing",
     "Water", "Toilet flush", "Gurgling", "Singing", "Choir", "Burping, eructation",
+    "Hands", "Clapping", "Applause", "Cheering", "Crowd", "Chatter",
+    "Synthetic singing", "Humming", "Speech synthesizer",
 })
 CONFOUNDING_VETO_SCORE = 0.15
 # Kêu cứu đạt điểm rất cao (>= 0.80) mới báo ngay; thấp hơn phải lặp lại trong cửa sổ xác nhận.
@@ -120,6 +123,10 @@ class SoundClassifier:
 
         self._ort_session: Any = None
         self._ort_input_name: Optional[str] = None
+        self._distress_session: Any = None
+        self._distress_input_name: Optional[str] = None
+        self._distress_meta: dict = {}
+        self.distress_model_path: str = config.get("distress_model_path", "")
         self._interpreter: Any = None
         self._class_names: List[str] = []
         self._running = False
@@ -136,6 +143,7 @@ class SoundClassifier:
                 self.model_path = onnx_path
                 self._class_names = self._load_class_names()
                 logger.info("[SoundClassifier] YAMNet ONNX loaded: %s (%d classes)", onnx_path, len(self._class_names))
+                self._load_distress_model(Path(onnx_path).parent)
                 if self._keyword_spotter is not None:
                     self._keyword_spotter.load_model()
                 return
@@ -172,16 +180,51 @@ class SoundClassifier:
                     names.append(row[2].strip())
         return names
 
-    def classify(self, audio_chunk: np.ndarray) -> List[tuple]:
-        """Phân loại đoạn âm thanh PCM 16kHz mono float32 -> list (class_name, score)."""
-        # Chặn suy luận khi chưa nạp model ONNX hoặc TFLite nhằm tránh lỗi tham chiếu rỗng lúc phân loại âm thanh.
+    def _load_distress_model(self, model_dir: Path) -> None:
+        """Nạp mô hình phân loại audio khẩn cấp ONNX (`audio_distress.onnx`) nếu tồn tại."""
+        if self.distress_model_path == "":
+            cand = model_dir / "audio_distress.onnx"
+        else:
+            cand = Path(self.distress_model_path)
+        if not cand.is_file():
+            return
+        meta_path = cand.with_name(f"{cand.stem}_meta.json")
+        try:
+            import onnxruntime as ort
+            sess = ort.InferenceSession(str(cand), providers=["CPUExecutionProvider"])
+            self._distress_session = sess
+            self._distress_input_name = sess.get_inputs()[0].name
+            if meta_path.is_file():
+                self._distress_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            logger.info("[SoundClassifier] AudioDistress ONNX loaded: %s", cand)
+        except Exception as exc:
+            logger.warning("[SoundClassifier] Không nạp được audio_distress.onnx (%s)", exc)
+            self._distress_session = None
+
+    def _classify_with_distress(self, audio_chunk: np.ndarray) -> Tuple[List[tuple], Optional[float]]:
+        """Phân loại YAMNet và tính xác suất DISTRESS từ embedding 2048-D (nếu có `audio_distress.onnx`)."""
         if self._ort_session is None and self._interpreter is None:
             raise RuntimeError("Model chưa load. Gọi load_model() trước.")
 
         waveform = normalize_audio_gain(audio_chunk)
+        distress_prob: Optional[float] = None
 
         if self._ort_session is not None and self._ort_input_name:
-            scores = self._ort_session.run(None, {self._ort_input_name: waveform})[0]
+            outputs = self._ort_session.run(None, {self._ort_input_name: waveform})
+            scores = outputs[0]
+            if (
+                self._distress_session is not None
+                and self._distress_input_name
+                and len(outputs) >= 2
+                and len(self._class_names) == 521
+            ):
+                try:
+                    emb = outputs[1]
+                    feat = np.concatenate([emb.mean(axis=0), emb.max(axis=0)], axis=0).astype(np.float32)
+                    out = self._distress_session.run(None, {self._distress_input_name: feat[np.newaxis, :]})[0]
+                    distress_prob = float(np.asarray(out).reshape(-1)[0])
+                except Exception:
+                    distress_prob = None
         else:
             input_details = self._interpreter.get_input_details()
             output_details = self._interpreter.get_output_details()
@@ -191,13 +234,17 @@ class SoundClassifier:
             self._interpreter.invoke()
             scores = self._interpreter.get_tensor(output_details[0]["index"])
 
-        # Dùng max theo frame để không làm loãng âm thanh va đập/hét ngắn
         peak_scores = scores.max(axis=0)
         results = [
             (self._class_names[idx] if idx < len(self._class_names) else str(idx), float(score))
             for idx, score in enumerate(peak_scores)
         ]
         results.sort(key=lambda x: x[1], reverse=True)
+        return results, distress_prob
+
+    def classify(self, audio_chunk: np.ndarray) -> List[tuple]:
+        """Phân loại đoạn âm thanh PCM 16kHz mono float32 -> list (class_name, score)."""
+        results, _ = self._classify_with_distress(audio_chunk)
         return results
 
     def _build_clip_snapshot(self, fallback: np.ndarray) -> np.ndarray:
@@ -231,15 +278,20 @@ class SoundClassifier:
         peak = float(np.max(np.abs(waveform))) if waveform.size else 0.0
         if peak < self.min_peak:
             return None  # quá nhỏ: va đập/kêu cứu thật luôn to hơn nhiều so với nền phòng
-        results = self.classify(waveform)
+        results, distress_prob = self._classify_with_distress(waveform)
         scores = dict(results)
-        logger.info("[SoundClassifier] peak=%.3f top3=%s", peak, [(n, round(s, 2)) for n, s in results[:3]])
+        logger.info("[SoundClassifier] peak=%.3f distress_ml=%s top3=%s",
+                    peak, f"{distress_prob:.2f}" if distress_prob is not None else "n/a",
+                    [(n, round(s, 2)) for n, s in results[:3]])
         top_class = results[0][0] if results else ""
         is_media = top_class in MEDIA_CLASSES
         has_confounding = any(
             name in CONFOUNDING_CLASSES and sc >= CONFOUNDING_VETO_SCORE
             for name, sc in results[:5]
         )
+        veto_thresh = float(self._distress_meta.get("veto_threshold", 0.25))
+        confirm_thresh = float(self._distress_meta.get("confirm_threshold", 0.70))
+        distress_triggered = False
 
         for class_name, score in results[:10]:
             if class_name not in self.alert_classes:
@@ -259,13 +311,47 @@ class SoundClassifier:
             # Kêu cứu phải là âm thanh đứng top 1, không lẫn tiếng thú nuôi/còi/nhiễu và vượt trội hơn Speech thông thường
             if is_media or has_confounding or top_class != class_name or score <= scores.get("Speech", 0.0):
                 continue
+            if distress_prob is not None and distress_prob < veto_thresh and score < DISTRESS_INSTANT_SCORE:
+                logger.debug("[SoundClassifier] Veto %s (%.2f) vì audio_distress.onnx=%.2f < %.2f",
+                             class_name, score, distress_prob, veto_thresh)
+                continue
             self._distress_hits = [t for t in self._distress_hits if now - t <= self.confirm_window_sec] + [now]
+            distress_triggered = True
             if score >= DISTRESS_INSTANT_SCORE or len(self._distress_hits) >= 2:
                 self._distress_hits = []
                 clip = self._build_clip_snapshot(waveform)
                 kw, tr = self._extract_speech_evidence(clip)
+                # Giữ nguyên điểm YAMNet thật để không đánh lừa cổng Screaming >= 0.75 khi audio_distress.onnx nhạy quá mức.
                 return AudioAlertEvent(now, class_name, score, "DISTRESS", clip, transcript=tr, keyword=kw)
             break
+
+        # Nhánh bổ trợ từ `audio_distress.onnx`: chỉ xét khi top-1 là âm thanh kêu cứu/rên và vượt trội hơn Speech.
+        if (
+            not distress_triggered
+            and distress_prob is not None
+            and distress_prob >= confirm_thresh
+            and not is_media
+            and not has_confounding
+            and top_class in DISTRESS_CLASSES
+        ):
+            best_distress = max(
+                ((c, scores.get(c, 0.0)) for c in DISTRESS_CLASSES),
+                key=lambda x: x[1],
+            )
+            distress_sum = sum(scores.get(c, 0.0) for c in DISTRESS_CLASSES)
+            if (
+                best_distress[1] >= 0.25
+                and distress_sum >= 0.35
+                and best_distress[1] > scores.get("Speech", 0.0)
+            ):
+                self._distress_hits = [t for t in self._distress_hits if now - t <= self.confirm_window_sec] + [now]
+                if len(self._distress_hits) >= 2:
+                    self._distress_hits = []
+                    clip = self._build_clip_snapshot(waveform)
+                    kw, tr = self._extract_speech_evidence(clip)
+                    return AudioAlertEvent(
+                        now, best_distress[0], best_distress[1], "DISTRESS", clip, transcript=tr, keyword=kw
+                    )
 
         if not is_media and self._keyword_spotter is not None and self._keyword_spotter.ready:
             if top_class == "Speech" or scores.get("Speech", 0.0) >= self.speech_gate_threshold:

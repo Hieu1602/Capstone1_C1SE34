@@ -149,7 +149,10 @@ async def list_users(
         incidents_res = await db.execute(
             select(Device.owner_id)
             .join(Incident, Device.id == Incident.device_id)
-            .where(Incident.is_acknowledged == False)
+            .where(
+                Incident.is_acknowledged == False,
+                Incident.alert_level != "SUPPRESSED",
+            )
             .distinct()
         )
         owners_with_incidents = set(incidents_res.scalars().all())

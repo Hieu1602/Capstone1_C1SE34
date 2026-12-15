@@ -22,7 +22,7 @@ services:
       dockerfile: Dockerfile.camera
     init: true
     restart: unless-stopped
-    cpus: 4.0
+    cpus: 8.0
     mem_limit: 2g
     env_file:
       - path: .env
@@ -30,14 +30,14 @@ services:
       - path: .env.camera
         required: false
     environment:
-      MQTT_BROKER_HOST: "emqx"
+      MQTT_BROKER_HOST: "${CAMERA_MQTT_BROKER_HOST:-16.178.128.42}"
       MQTT_BROKER_PORT: "1883"
       MQTT_USERNAME: "${MQTT_USERNAME:-backend}"
       MQTT_PASSWORD: "${MQTT_PASSWORD:-mqtt_secure_pass_123}"
       FALL_DETECTION_ENABLED: "${FALL_DETECTION_ENABLED:-true}"
       CAMERA_DEVICE_ID: "${CAMERA_DEVICE_ID:-camera-main}"
-      AI_INFERENCE_FPS: "${AI_INFERENCE_FPS:-10}"
-      AI_NUM_THREADS: "${AI_NUM_THREADS:-4}"
+      AI_INFERENCE_FPS: "${AI_INFERENCE_FPS:-25}"
+      AI_NUM_THREADS: "${AI_NUM_THREADS:-6}"
       TAPO_STREAM: "${TAPO_STREAM:-stream2}"
       CAMERA_RETENTION_HOURS: "${CAMERA_RETENTION_HOURS:-48}"
       MAX_RECORDING_STORAGE_GB: "${MAX_RECORDING_STORAGE_GB:-5}"

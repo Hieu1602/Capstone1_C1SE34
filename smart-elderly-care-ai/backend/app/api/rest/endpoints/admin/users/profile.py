@@ -481,6 +481,7 @@ async def delete_my_account(
         .where(
             Device.owner_id == current_user.id,
             Incident.is_acknowledged == False,
+            Incident.alert_level != "SUPPRESSED",
         )
         .limit(1)
     )

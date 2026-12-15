@@ -35,7 +35,7 @@ class CRUDIncident:
             existing = await self.get(db, event_id)
             if existing:
                 return existing
-        payload = {key: data[key] for key in ("device_id", "alert_type", "alert_level", "message", "confidence", "video_clip_url", "thumbnail_url", "notes") if key in data}
+        payload = {key: data[key] for key in ("device_id", "alert_type", "alert_level", "message", "confidence", "video_clip_url", "thumbnail_url", "notes", "is_acknowledged") if key in data}
         if "device_id" in payload and not isinstance(payload["device_id"], UUID):
             # Bắt ValueError hoặc TypeError khi chuẩn hóa device_id từ edge payload sang UUID trước khi lưu sự cố
             try:
@@ -96,6 +96,7 @@ class CRUDIncident:
         current_user_id: Optional[UUID] = None,
         target_role: Optional[str] = None,
         alert_types: Optional[List[str]] = None,
+        include_suppressed: bool = False,
     ) -> List[Incident]:
         """Lấy danh sách sự cố có phân quyền theo vai trò (`DOCTOR`/gia đình), lọc theo thiết bị/mức độ và gắn thêm ngữ cảnh bệnh nhân.
 
@@ -112,6 +113,8 @@ class CRUDIncident:
             Danh sách `Incident` đã gắn thông tin chủ thiết bị và ngữ cảnh lâm sàng.
         """
         query = select(Incident).options(selectinload(Incident.acknowledged_user)).order_by(Incident.created_at.desc())
+        if not include_suppressed:
+            query = query.where(Incident.alert_level != "SUPPRESSED")
         if device_id:
             query = query.where(Incident.device_id == device_id)
         if alert_types:
@@ -579,14 +582,18 @@ class CRUDIncident:
         user_tag_match = re.search(r'(USER:[0-9a-fA-F-]+)', existing_notes)
         apt_tag_match = re.search(r'(APT:[0-9a-fA-F-]+)', existing_notes)
         patient_tag_match = re.search(r'(PATIENT:[0-9a-fA-F-]+)', existing_notes)
+        time_tag_match = re.search(r'(TIME:\d{1,2}:\d{2})', existing_notes)
         if user_tag_match:
             preserved_tags.append(user_tag_match.group(1))
         if apt_tag_match:
             preserved_tags.append(apt_tag_match.group(1))
         if patient_tag_match:
             preserved_tags.append(patient_tag_match.group(1))
-        if "APPOINTMENT_REQUESTED" in existing_notes:
-            preserved_tags.append("APPOINTMENT_REQUESTED")
+        if time_tag_match:
+            preserved_tags.append(time_tag_match.group(1))
+        for stage_tag in ("PRE15", "REPEAT", "APPOINTMENT_REQUESTED"):
+            if stage_tag in existing_notes:
+                preserved_tags.append(stage_tag)
         if notes:
             missing = [tag for tag in preserved_tags if tag not in notes]
             incident.notes = f"{'|'.join(missing)} | {notes}" if missing else notes

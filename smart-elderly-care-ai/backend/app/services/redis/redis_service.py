@@ -475,6 +475,61 @@ class RedisService:
         """Xoá cache danh sách bệnh nhân tổng quan."""
         return await self._delete_by_pattern("cache:patients:list:*")
 
+    # ==========================================================================
+    # 9. SENSOR MATRIX & ATOMIC MULTI-WORKER FUSION LOCKS
+    # ==========================================================================
+
+    async def acquire_fusion_lock(self, lock_key: str, ttl: int = 15) -> bool:
+        """Lấy khóa nguyên tử Redis (SET NX EX) tránh nhiều worker xử lý trùng cùng sự kiện fusion."""
+        try:
+            r = await self._client()
+            return bool(await r.set(lock_key, "1", ex=ttl, nx=True))
+        except Exception:
+            return True  # Fallback cho phép xử lý nếu Redis tạm mất kết nối
+
+    async def set_json_key(self, key: str, value: Dict[str, Any], ttl: int) -> bool:
+        """Lưu JSON kèm TTL phục vụ sensor_health, pending_fall, recent_impact và steps_delta."""
+        try:
+            r = await self._client()
+            await r.set(key, json.dumps(value, ensure_ascii=False), ex=ttl)
+            return True
+        except Exception as exc:
+            logger.debug("[Redis] Lỗi set_json_key (%s): %s", key, exc)
+            return False
+
+    async def get_json_key(self, key: str) -> Optional[Dict[str, Any]]:
+        """Đọc JSON từ key Redis, trả None nếu hết hạn hoặc lỗi."""
+        try:
+            r = await self._client()
+            raw = await r.get(key)
+            return json.loads(raw) if raw else None
+        except Exception:
+            return None
+
+    async def delete_key(self, key: str) -> None:
+        """Xóa nhanh một key Redis sau khi đã ghép fusion thành công."""
+        try:
+            r = await self._client()
+            await r.delete(key)
+        except Exception:
+            pass
+
+    async def track_sensor_house(self, house_id: str) -> None:
+        """Ghi nhận house_id có camera/mic đang giám sát trạng thái ON/OFFLINE."""
+        try:
+            r = await self._client()
+            await r.sadd("secai:monitored_houses", house_id)
+        except Exception:
+            pass
+
+    async def get_monitored_houses(self) -> List[str]:
+        """Trả về tập house_id có cảm biến camera/mic đã đăng ký giám sát."""
+        try:
+            r = await self._client()
+            return [h.decode("utf-8") if isinstance(h, bytes) else str(h) for h in await r.smembers("secai:monitored_houses")]
+        except Exception:
+            return []
+
 
 # Khởi tạo singleton instance sử dụng xuyên suốt ứng dụng
 redis_service = RedisService()

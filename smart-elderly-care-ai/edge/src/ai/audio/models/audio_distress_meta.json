@@ -1,0 +1,27 @@
+{
+  "input_dim": 2048,
+  "threshold": 0.9,
+  "veto_threshold": 0.25,
+  "confirm_threshold": 0.8,
+  "distress_classes": [
+    "crying",
+    "moaning",
+    "screaming"
+  ],
+  "clip_level_ml": {
+    "accuracy": 97.1,
+    "precision": 76.0,
+    "recall": 79.17,
+    "f1_score": 77.55,
+    "confusion_matrix": [
+      [
+        349,
+        6
+      ],
+      [
+        5,
+        19
+      ]
+    ]
+  }
+}

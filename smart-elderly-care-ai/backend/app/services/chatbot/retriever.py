@@ -25,6 +25,20 @@ DOCS_DIR = CHATBOT_DIR / "data" / "medical_docs"
 DATA_DIR = CHATBOT_DIR / "data"
 
 
+# Từ dừng giao tiếp phổ biến: loại khỏi truy vấn để tránh khớp giả BM25 trên câu nói phiếm ("bạn là tôi ai biết ko").
+QUERY_STOPWORDS = frozenset({
+    "tôi", "tao", "mình", "bạn", "cậu", "anh", "chị", "em", "họ", "nó", "chúng", "ta",
+    "là", "và", "hoặc", "hay", "nhưng", "mà", "nếu", "thì", "vì", "do", "nên", "bởi",
+    "của", "cho", "với", "về", "tại", "ở", "trong", "ngoài", "trên", "dưới", "từ", "đến",
+    "có", "không", "ko", "k", "khong", "chưa", "chẳng", "đã", "đang", "sẽ", "rồi", "vừa", "mới",
+    "ai", "gì", "đâu", "nào", "sao", "thế", "như", "này", "đó", "kia", "đây", "ấy",
+    "biết", "nhé", "nha", "ạ", "ơi", "à", "ừ", "vâng", "dạ", "rất", "quá", "lắm",
+    "the", "a", "an", "is", "are", "was", "were", "be", "i", "you", "me", "my", "we",
+    "who", "what", "where", "when", "why", "how", "do", "does", "did", "not", "no", "yes",
+    "in", "on", "of", "to", "for", "with", "and", "or",
+})
+
+
 def _tokenize(text: str) -> List[str]:
     """Tách văn bản thành các từ đơn (unigram) và cặp từ liền kề (bigram) để tăng độ chính xác tìm kiếm tiếng Việt.
 
@@ -38,6 +52,17 @@ def _tokenize(text: str) -> List[str]:
     for i in range(len(words) - 1):
         tokens.append(f"{words[i]}_{words[i+1]}")
     return tokens
+
+
+def _query_tokens(text: str) -> List[str]:
+    """Tách token truy vấn: loại bỏ từ dừng giao tiếp và khử trùng lặp từ để tránh nhiễu BM25."""
+    words = [w for w in re.findall(r"\w+", text.lower()) if w not in QUERY_STOPWORDS]
+    if not words:
+        return []
+    tokens = list(words)
+    for i in range(len(words) - 1):
+        tokens.append(f"{words[i]}_{words[i+1]}")
+    return list(dict.fromkeys(tokens))
 
 
 class MedicalRetriever:
@@ -132,7 +157,7 @@ class MedicalRetriever:
         if not self._is_indexed or not self.chunks:
             return []
 
-        q_tokens = _tokenize(query)
+        q_tokens = _query_tokens(query)
         # Dừng tìm kiếm và trả về mảng rỗng khi câu truy vấn không tách được từ khóa hợp lệ.
         if not q_tokens:
             return []

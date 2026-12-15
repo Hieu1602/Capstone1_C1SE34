@@ -44,6 +44,7 @@ class MQTTSubscriber:
         # Pluggable handlers
         self._telemetry_handlers: list[Callable] = []
         self._alert_handlers:     list[Callable] = []
+        self._heartbeat_handlers: list[Callable] = []
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -81,6 +82,10 @@ class MQTTSubscriber:
     def on_alert(self, handler: Callable) -> None:
         """Đăng ký hàm callback xử lý mỗi khi nhận được bản tin cảnh báo `alert`."""
         self._alert_handlers.append(handler)
+
+    def on_heartbeat(self, handler: Callable) -> None:
+        """Đăng ký hàm callback xử lý mỗi khi nhận được bản tin trạng thái `heartbeat`."""
+        self._heartbeat_handlers.append(handler)
 
     # ------------------------------------------------------------------
     # Internal
@@ -163,4 +168,8 @@ class MQTTSubscriber:
         elif msg_type == "heartbeat":
             device_id = payload.get("device_id")
             logger.debug("[MQTTSub] Heartbeat từ %s", device_id)
-            # TODO: Update device online status in DB/Redis
+            for handler in self._heartbeat_handlers:
+                try:
+                    handler(payload)
+                except Exception as exc:  # noqa: BLE001
+                    logger.error("[MQTTSub] Heartbeat handler error: %s", exc)
