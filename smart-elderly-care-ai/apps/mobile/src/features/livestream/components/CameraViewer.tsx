@@ -781,6 +781,7 @@ export default function CameraViewer({
                             panel={panPanel}
                             options={options}
                             status={
+                                [intercom.transcript, intercom.talkStatus].filter(Boolean).join("\n") ||
                                 intercom.error ||
                                 (intercom.state === "connecting"
                                     ? "Đang kết nối âm thanh…"

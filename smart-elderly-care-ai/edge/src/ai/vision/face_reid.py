@@ -306,6 +306,9 @@ class FaceReIDManager:
         self.cache_file = Path(cache_file) if cache_file else Path("config/enrolled_faces.json")
         # { elderly_id: {"name": str, "embedding": np.ndarray, "avatar_url": str} }
         self.enrolled_elderly: Dict[str, Dict[str, Any]] = {}
+        # Người thân đã đồng ý, chỉ để hiện tên: KHÔNG ảnh hưởng báo động và không ghi ra đĩa.
+        # { user_id: {"name": str, "image": str, "embedding": np.ndarray | None (ảnh không rõ mặt)} }
+        self.enrolled_relatives: Dict[str, Dict[str, Any]] = {}
         self.load_cache()
 
     def enroll_elderly(
@@ -392,6 +395,52 @@ class FaceReIDManager:
             return best_id, best_name, best_sim
 
         return None, "Khách / Người nhà", best_sim
+
+    def set_relatives(self, people: List[Dict[str, Any]]) -> None:
+        """Thay toàn bộ danh sách người thân (ảnh data URI); ai không còn trong `people` sẽ bị quên ngay."""
+        import base64
+        import cv2  # type: ignore
+
+        updated: Dict[str, Dict[str, Any]] = {}
+        for person in people:
+            uid, name, image = person.get("user_id"), person.get("full_name"), person.get("face_image")
+            if not (uid and name and image):
+                continue
+            known = self.enrolled_relatives.get(uid)
+            if known and known["image"] == image:
+                updated[uid] = {**known, "name": name}  # Ảnh không đổi: không tính lại embedding mỗi 60s
+                continue
+            embedding = None
+            # Ảnh hỏng của một người không được chặn những người còn lại.
+            try:
+                raw = np.frombuffer(base64.b64decode(image.split(",", 1)[1]), dtype=np.uint8)
+                decoded = cv2.imdecode(raw, cv2.IMREAD_COLOR)
+                embedding = self.embed(decoded, portrait=True) if decoded is not None else None
+            except Exception as e:
+                logger.warning("[FaceReID] Không đọc được ảnh đại diện của người thân: %s", e)
+            if embedding is None:
+                logger.info("[FaceReID] Một ảnh đại diện người thân không có khuôn mặt rõ; vẫn hiện là khách.")
+            updated[uid] = {"name": name, "image": image, "embedding": embedding}
+        self.enrolled_relatives = updated  # Gán một lần: luồng nhận diện đang đọc danh sách cũ vẫn an toàn
+
+    def identify_relative(self, face_crop: np.ndarray) -> Tuple[Optional[str], Optional[str], float]:
+        """Trả (user_id, tên, điểm) nếu chắc chắn là người thân; ngược lại (None, None, điểm)."""
+        relatives = {k: v for k, v in self.enrolled_relatives.items() if v["embedding"] is not None}
+        if not relatives or face_crop is None or face_crop.size == 0 or min(face_crop.shape[:2]) < 20:
+            return None, None, 0.0
+        emb = self.embed(face_crop)
+        if emb is None:
+            return None, None, 0.0
+        scores = {uid: cosine_similarity(emb, info["embedding"]) for uid, info in relatives.items()}
+        best_id = max(scores, key=lambda uid: scores[uid])
+        best = scores.pop(best_id)
+        # So cả với người cao tuổi: người nhà thường giống nhau, còn lưỡng lự thì không gán tên.
+        rivals = list(scores.values()) + [
+            cosine_similarity(emb, info["embedding"]) for info in list(self.enrolled_elderly.values())
+        ]
+        if best < self.similarity_threshold or (rivals and best - max(rivals) < 0.04):
+            return None, None, best
+        return best_id, relatives[best_id]["name"], best
 
     def save_cache(self) -> None:
         """Lưu danh sách khuôn mặt vào file JSON để chạy offline."""

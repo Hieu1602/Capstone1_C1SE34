@@ -309,6 +309,17 @@ class KinematicFallEngine:
         return len(angles) == 2 and max(angles) < 30.0
 
     @staticmethod
+    def body_visible(history: deque) -> bool:
+        """Thấy rõ vai + hông + chân trong >= 30% lịch sử track; cận cảnh cánh tay/nửa người thì không đủ bằng chứng ngã."""
+        # Ngưỡng 0.5 / 30% chọn theo clip báo nhầm thực tế và GMDCSA-24 + ImViA (không mất ca ngã nào).
+        seen = sum(
+            len(s.keypoints) >= 17
+            and all(max(s.keypoints[i][2] for i in part) >= 0.5 for part in ((5, 6), (11, 12), (13, 14, 15, 16)))
+            for s in history
+        )
+        return seen >= 0.3 * len(history)
+
+    @staticmethod
     def estimate_body_height(kps: List[Tuple[float, float, float]], bbox: Tuple[float, float, float, float]) -> float:
         """Ước tính chiều cao cơ thể theo keypoints hoặc bounding box."""
         h_bbox = bbox[3] - bbox[1]
@@ -459,7 +470,7 @@ class KinematicFallEngine:
             (aspect_ratio >= self.aspect_ratio_threshold and curr_snap.spine_angle_deg >= self.fallen_angle_threshold)
             or (aspect_ratio >= 1.45 and curr_snap.spine_angle_deg >= 30.0)
             or (aspect_ratio >= 1.8)
-        ) and not self.legs_upright(curr_snap.keypoints)
+        ) and not self.legs_upright(curr_snap.keypoints) and self.body_visible(history)
 
         # 3. Tính năng lượng chuyển động (Motion Energy) trên trung bình trượt 3 frame để lọc nhiễu rung keypoint của YOLO
         recent_movement = 0.0

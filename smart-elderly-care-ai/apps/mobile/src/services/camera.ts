@@ -308,6 +308,20 @@ export const cameraApi = {
             { text, force, ...(volume !== undefined ? { volume } : {}) },
             { ...sourceConfig(cameraId), timeout: 25000 },
         ),
+    /** Phát bản thu "giữ để nói" ra loa camera sau khi server lọc nhiễu; trả về khi loa đã phát xong. */
+    talk: (recording: FormData, cameraId?: string) =>
+        api.post<{ ok: boolean }>("/camera/speaker/talk", recording, {
+            ...sourceConfig(cameraId),
+            headers: { "Content-Type": "multipart/form-data" },
+            timeout: 60000,
+        }),
+    /** Chuyển bản thu "giữ để nói" thành văn bản tiếng Việt. */
+    transcribeTalk: (recording: FormData, cameraId?: string) =>
+        api.post<{ text: string }>("/camera/speaker/transcribe", recording, {
+            ...sourceConfig(cameraId),
+            headers: { "Content-Type": "multipart/form-data" },
+            timeout: 25000,
+        }),
     /** Đọc cấu hình âm lượng và trạng thái bật/tắt loa của camera. */
     getSpeakerVolume: (cameraId?: string) =>
         api.get<{ volume: number; enabled?: boolean }>("/camera/speaker/volume", sourceConfig(cameraId)),

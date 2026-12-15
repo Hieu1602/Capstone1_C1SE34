@@ -8,6 +8,7 @@ TỔNG QUAN FILE: camera_speaker.py (backend/app/services/camera_speaker.py)
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
@@ -16,6 +17,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 from typing import Any, Optional
 from urllib.parse import unquote, urlparse
 import uuid
@@ -266,6 +268,40 @@ async def synthesize_vietnamese_tts(text: str) -> bytes:
     return audio_bytes
 
 
+# Cắt ù/rít ngoài dải giọng nói, khử nhiễu nền, khóa tiếng lúc ngắt lời và chặn đỉnh để loa camera không chói/hú.
+_VOICE_FILTER = (
+    "highpass=f=150,highpass=f=150,lowpass=f=3400,"
+    "afftdn=nr=24:nf=-30:tn=1,"
+    "agate=threshold=0.02:ratio=6:range=0.03:attack=5:release=250,"
+    "alimiter=limit=0.7:level=disabled"
+)
+MAX_TALK_SEC = 30
+
+
+async def clean_voice_audio(content: bytes) -> bytes:
+    """Lọc nhiễu bản thu micro (m4a/webm/wav) và trả về MP3 mono; ném `ValueError` nếu không đọc được."""
+    # Dùng file tạm vì ffmpeg không đọc được m4a qua pipe; whitelist chặn file giả playlist trỏ ra mạng.
+    with tempfile.NamedTemporaryFile() as src:
+        src.write(content)
+        src.flush()
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+            "-protocol_whitelist", "file,pipe", "-t", str(MAX_TALK_SEC), "-i", src.name,
+            "-vn", "-af", _VOICE_FILTER, "-ac", "1", "-ar", "16000", "-b:a", "32k", "-f", "mp3", "pipe:1",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(), timeout=15)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise ValueError("Xử lý bản thu quá lâu") from None
+    if proc.returncode != 0 or not out:
+        logger.warning("[CameraSpeaker] Không lọc được bản thu: %s", err.decode(errors="ignore")[:200])
+        raise ValueError("Không đọc được bản thu âm")
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Camera Resolution & Playback
 # ---------------------------------------------------------------------------
@@ -359,8 +395,9 @@ async def speak_to_camera(
     *,
     force: bool = False,
     volume: Optional[int] = None,
+    voice_mp3: Optional[bytes] = None,
 ) -> dict[str, Any]:
-    """Tổng hợp giọng nói tiếng Việt và phát ra loa của camera."""
+    """Phát ra loa camera: đọc `text` bằng TTS, hoặc phát thẳng lời người thân nói (`voice_mp3`)."""
     cfg: Optional[DeviceConfig] = getattr(device, "config", None) if device else None
     if cfg and not cfg.has_two_way_audio:
         return {"ok": False, "skipped": True, "reason": "Camera không hỗ trợ loa 2 chiều"}
@@ -368,7 +405,8 @@ async def speak_to_camera(
         return {"ok": False, "skipped": True, "reason": "Camera đang bật chế độ riêng tư (is_sleep)"}
 
     extra = (cfg.extra_settings or {}) if cfg else {}
-    if not force and extra.get("speaker_enabled") is False:
+    # Công tắc này chỉ dành cho nhắc nhở tự động, không chặn người thân chủ động nói.
+    if not force and voice_mp3 is None and extra.get("speaker_enabled") is False:
         return {"ok": False, "skipped": True, "reason": "Loa thông minh Hub đang tắt"}
     resolved_vol = 80 if volume is None and extra.get("speaker_volume") is None else int(volume if volume is not None else extra.get("speaker_volume", 80))
     resolved_vol = max(0, min(100, resolved_vol))
@@ -378,7 +416,7 @@ async def speak_to_camera(
     base_url, username, password, tapo_src, dst_stream = _resolve_camera_upstream(device)
     auth = (username, password) if username and password else None
 
-    audio_bytes = await synthesize_vietnamese_tts(text)
+    audio_bytes = voice_mp3 if voice_mp3 is not None else await synthesize_vietnamese_tts(text)
     audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
 
     async with httpx.AsyncClient(

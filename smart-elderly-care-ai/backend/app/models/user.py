@@ -82,6 +82,10 @@ class User(Base):
     two_factor_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # Người dùng tự đồng ý cho camera trong nhà dùng ảnh đại diện để nhận ra mình (mặc định tắt)
+    camera_face_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     cchn_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     specialty: Mapped[str | None] = mapped_column(String(255), nullable=True)
     workplace: Mapped[str | None] = mapped_column(String(255), nullable=True)

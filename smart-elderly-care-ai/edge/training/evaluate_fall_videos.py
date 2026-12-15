@@ -52,8 +52,8 @@ def build_config(rule_only: bool) -> dict:
         "drop_velocity_threshold": float(os.getenv("FALL_DROP_VELOCITY", "0.55")),
         "fallen_angle_threshold": float(os.getenv("FALL_ANGLE_THRESHOLD", "55.0")),
         "aspect_ratio_threshold": float(os.getenv("FALL_ASPECT_RATIO", "1.25")),
-        "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "1.5")),
-        "max_fallen_wait_sec": float(os.getenv("FALL_MAX_WAIT_SEC", "2.2")),
+        "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "1.0")),
+        "classifier_model": "",
     }
     if rule_only:
         fall_cfg["classifier_model"] = ""

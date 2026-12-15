@@ -54,6 +54,9 @@ class TrackedPerson:
     elderly_id: Optional[str] = None
     face_similarity: float = 0.0
     face_checked_at: float = 0.0
+    # Người thân nhận ra qua ảnh đại diện: chỉ đổi nhãn, quy tắc báo động vẫn như khách
+    relative_id: Optional[str] = None
+    relative_similarity: float = 0.0
 
     # ByteTrack: Kalman filter (cx, cy, w, h, vx, vy, vw, vh) và bbox dự đoán cho frame hiện tại
     kf: Any = field(default=None, repr=False)
@@ -296,7 +299,7 @@ class PersonTracker:
         force: bool = False,
     ) -> None:
         """Nhận diện khuôn mặt người cao tuổi từ 5 keypoints đầu (hoặc vùng đầu bbox với SFace)."""
-        if raw_frame is None or not self.face_manager.enrolled_elderly:
+        if raw_frame is None or not (self.face_manager.enrolled_elderly or self.face_manager.enrolled_relatives):
             return
         if track.is_elderly and track.face_similarity >= 0.6:
             return
@@ -315,6 +318,16 @@ class PersonTracker:
                 track.person_name = name
                 track.is_elderly = True
                 track.face_similarity = score
+                track.relative_id = None
+                track.relative_similarity = 0.0
+        # Người cao tuổi luôn được ưu tiên; chỉ khi không khớp mới thử người thân.
+        if track.is_elderly or track.relative_similarity >= 0.6:
+            return
+        rel_id, rel_name, rel_score = self.face_manager.identify_relative(face_crop)
+        if rel_id is not None and (track.relative_id is None or rel_score > track.relative_similarity + 0.05):
+            track.relative_id = rel_id
+            track.relative_similarity = rel_score
+            track.person_name = f"Người thân: {rel_name}"
 
     def _update_track(
         self,
@@ -345,6 +358,11 @@ class PersonTracker:
             track.elderly_id = None
             track.person_name = "Khách / Người nhà"
             track.face_similarity = 0.0
+        # Người thân vừa tắt công tắc, gỡ ảnh hoặc rời nhà: trở lại nhãn khách.
+        if track.relative_id is not None and track.relative_id not in self.face_manager.enrolled_relatives:
+            track.relative_id = None
+            track.relative_similarity = 0.0
+            track.person_name = "Khách / Người nhà"
 
         # SFace tốn ~10-30ms/lần: thử tối đa 2 lần/giây/người, dừng khi đã khớp chắc chắn (>= 0.6).
         self._try_identify_face(track, bbox, float_kps, now, raw_frame)

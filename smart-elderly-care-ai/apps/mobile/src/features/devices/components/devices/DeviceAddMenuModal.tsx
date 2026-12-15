@@ -73,7 +73,7 @@ export const DeviceAddMenuModal: React.FC<DeviceAddMenuModalProps> = ({
                   Thêm thủ công
                 </LocalizedText>
                 <LocalizedText style={[styles.menuItemDesc, isDarkMode && { color: colors.textSecondary }]}>
-                  Camera Wi-Fi, Đồng hồ BLE, IoT Hub
+                  Camera Wi-Fi
                 </LocalizedText>
               </View>
               <Ionicons name="chevron-forward" size={16} color={isDarkMode ? '#64748B' : '#CBD5E1'} />
