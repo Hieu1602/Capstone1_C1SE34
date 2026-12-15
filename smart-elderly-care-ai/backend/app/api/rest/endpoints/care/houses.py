@@ -575,6 +575,10 @@ async def remove_house_member(
     return {"status": "success", "message": "Đã xóa thành viên khỏi căn nhà thành công."}
 
 
+INVITE_CODE_TTL_SECONDS = 600
+_LOCAL_ACTIVE_INVITES: dict[str, tuple[str, float]] = {}
+
+
 def generate_house_invite_code(house_id: Union[str, UUID], window_offset: int = 0) -> str:
     """
     Tạo mã mời tham gia căn nhà thay đổi 10 phút một lần (CARE-XXXX).
@@ -582,7 +586,7 @@ def generate_house_invite_code(house_id: Union[str, UUID], window_offset: int = 
     """
     clean_id = str(house_id).lower().replace("-", "")
     now_ts = int(datetime.now(timezone.utc).timestamp())
-    window = (now_ts // 600) + window_offset
+    window = (now_ts // INVITE_CODE_TTL_SECONDS) + window_offset
     val = 2166136261
     key = f"{clean_id}:{window}"
     for ch in key:
@@ -598,7 +602,7 @@ async def get_house_invite_code(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Lấy mã mời tham gia căn nhà với thời gian hiệu lực 10 phút tính từ lúc bấm mở.
+    Lấy mã mời tham gia căn nhà; giữ nguyên cùng một mã trong suốt 10 phút trước khi đổi sang mã mới.
     """
     house = await _resolve_house(db, house_id, current_user)
     # Kiểm tra căn nhà có tồn tại trước khi sinh mã mời 10 phút, trả về HTTP 404 nếu không tìm thấy.
@@ -607,23 +611,56 @@ async def get_house_invite_code(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Không tìm thấy căn nhà.",
         )
-    code = f"CARE-{uuid4().hex[:4].upper()}"
-    # Lưu mã mời ngẫu nhiên vào Redis trong 10 phút, fallback sang thuật toán băm theo thời gian nếu Redis gặp lỗi.
+
+    house_id_str = str(house.id)
+    now_ts = datetime.now(timezone.utc).timestamp()
+    code: Optional[str] = None
+    expires_in_seconds = INVITE_CODE_TTL_SECONDS
+
+    # Tái sử dụng mã mời đang còn hiệu lực trong 10 phút từ Redis để tránh đổi mã mỗi lần đóng/mở lại modal.
     try:
         from app.core.database import get_redis
 
         redis = await get_redis()
         if redis:
-            await redis.set(f"house_invite_code:{code}", str(house.id), ex=600)
-    except Exception:
-        code = generate_house_invite_code(house.id, window_offset=0)
+            active_key = f"house_active_invite:{house_id_str}"
+            existing_raw = await redis.get(active_key)
+            if existing_raw:
+                existing_code = existing_raw.decode() if isinstance(existing_raw, bytes) else str(existing_raw)
+                ttl = await redis.ttl(active_key)
+                if existing_code and isinstance(ttl, int) and ttl > 0:
+                    mapped_house = await redis.get(f"house_invite_code:{existing_code}")
+                    if mapped_house:
+                        code = existing_code
+                        expires_in_seconds = ttl
 
+            if not code:
+                code = f"CARE-{uuid4().hex[:4].upper()}"
+                await redis.set(f"house_invite_code:{code}", house_id_str, ex=INVITE_CODE_TTL_SECONDS)
+                await redis.set(active_key, code, ex=INVITE_CODE_TTL_SECONDS)
+                expires_in_seconds = INVITE_CODE_TTL_SECONDS
+
+            _LOCAL_ACTIVE_INVITES[house_id_str] = (code, now_ts + expires_in_seconds)
+    except Exception:
+        code = None
+
+    if not code:
+        cached = _LOCAL_ACTIVE_INVITES.get(house_id_str)
+        if cached and cached[1] > now_ts:
+            code = cached[0]
+            expires_in_seconds = max(1, int(math.ceil(cached[1] - now_ts)))
+        else:
+            code = generate_house_invite_code(house.id, window_offset=0)
+            expires_in_seconds = INVITE_CODE_TTL_SECONDS - (int(now_ts) % INVITE_CODE_TTL_SECONDS)
+            _LOCAL_ACTIVE_INVITES[house_id_str] = (code, now_ts + expires_in_seconds)
+
+    remaining_minutes = max(1, math.ceil(expires_in_seconds / 60))
     return {
-        "house_id": str(house.id),
+        "house_id": house_id_str,
         "code": code,
         "validity_minutes": 10,
-        "expires_in_seconds": 600,
-        "remaining_minutes": 10,
+        "expires_in_seconds": expires_in_seconds,
+        "remaining_minutes": remaining_minutes,
     }
 
 
