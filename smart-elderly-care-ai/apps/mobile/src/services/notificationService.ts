@@ -92,6 +92,20 @@ class NotificationService {
    * (1) Rung lặp lại qua `navigator.vibrate` (trên trình duyệt Android) và
    * (2) Tiếng còi hú luân phiên hai tần số 960Hz / 720Hz qua Web Audio API.
    */
+  // Gọi navigator.vibrate an toàn trên Web, bỏ qua trước khi người dùng tương tác để tránh Chrome [Intervention]
+  private _vibrateWeb(pattern: number | number[]): void {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+      return;
+    }
+    const activation = (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }).userActivation;
+    if (activation && !activation.hasBeenActive) {
+      return;
+    }
+    try {
+      navigator.vibrate(pattern);
+    } catch (_) {}
+  }
+
   // Kích hoạt rung liên tục và phát còi báo động trên trình duyệt web
   private _startWebAlarm(): void {
     if (typeof window === 'undefined') return;
@@ -99,16 +113,13 @@ class NotificationService {
     this.webIsAlarmPlaying = true;
 
     // 1. Rung lặp lại liên tục trên Web Mobile (Chrome / Firefox Android)
-    if ('vibrate' in navigator) {
-      // Kích hoạt rung cảnh báo lặp lại trên trình duyệt di động và bỏ qua nếu API rung bị chặn
-      try {
-        navigator.vibrate([0, 1000, 400, 1000, 400, 1000, 800]);
-        this.webVibTimer = setInterval(() => {
-          if (this.webIsAlarmPlaying && 'vibrate' in navigator) {
-            navigator.vibrate([0, 1000, 400, 1000, 400, 1000, 800]);
-          }
-        }, 4600);
-      } catch (_) {}
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      this._vibrateWeb([0, 1000, 400, 1000, 400, 1000, 800]);
+      this.webVibTimer = setInterval(() => {
+        if (this.webIsAlarmPlaying) {
+          this._vibrateWeb([0, 1000, 400, 1000, 400, 1000, 800]);
+        }
+      }, 4600);
     }
 
     // 2. Chuông còi hú báo động liên tục (Web Audio Siren) — bọc try/catch tránh lỗi autoplay policy của trình duyệt
@@ -179,12 +190,7 @@ class NotificationService {
       clearInterval(this.webVibTimer);
       this.webVibTimer = null;
     }
-    if (typeof window !== 'undefined' && 'vibrate' in navigator) {
-      // Gọi API dừng rung thiết bị trên trình duyệt web và bỏ qua nếu không được hỗ trợ
-      try {
-        navigator.vibrate(0);
-      } catch (_) {}
-    }
+    this._vibrateWeb(0);
   }
 
   /**
@@ -587,12 +593,7 @@ class NotificationService {
         this._startWebAlarm();
       } else {
         this._playWebChime();
-        if ('vibrate' in navigator) {
-          // Rung nhẹ một nhịp ngắn cho thông báo thường trên trình duyệt web và bỏ qua nếu bị chặn
-          try {
-            navigator.vibrate([0, 150]);
-          } catch (_) {}
-        }
+        this._vibrateWeb([0, 150]);
       }
     }
   }

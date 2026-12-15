@@ -13,6 +13,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { Platform, View } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
+import * as ScreenOrientation from "expo-screen-orientation";
 import { WebView } from "react-native-webview";
 
 // Biến giữ module react-native-video (chỉ có ở bản build native, null nếu chạy Web hoặc Expo Go)
@@ -129,6 +130,15 @@ const WEBVIEW_PLAYER_HTML = `<!DOCTYPE html>
                 window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error' }));
             }
         });
+        function notifyFs(isFs) {
+            if (window.ReactNativeWebView) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'fullscreen', value: !!isFs }));
+            }
+        }
+        document.addEventListener('fullscreenchange', function() { notifyFs(!!document.fullscreenElement); });
+        document.addEventListener('webkitfullscreenchange', function() { notifyFs(!!document.webkitFullscreenElement); });
+        v.addEventListener('webkitbeginfullscreen', function() { notifyFs(true); });
+        v.addEventListener('webkitendfullscreen', function() { notifyFs(false); });
     </script>
 </body>
 </html>`;
@@ -154,6 +164,16 @@ export interface ArchivePlayerProps {
     hls?: boolean;
     /** Bộ đếm phiên tua tăng lên để ép tua lại ngay cả khi `startAt` trùng giá trị cũ */
     seekVersion?: number;
+    /** Hiển thị thanh điều khiển mặc định của trình phát (mặc định true). */
+    controls?: boolean;
+    /** Tắt tiếng phát lại (mặc định false). */
+    muted?: boolean;
+    /** Tốc độ phát lại (0.5, 1, 1.5, 2...). */
+    playbackRate?: number;
+    /** Callback mở giao diện xem lại toàn màn hình tùy chỉnh. */
+    onFullscreen?: () => void;
+    /** Lấp đầy khung cha (dùng cho chế độ toàn màn hình ngang). */
+    fill?: boolean;
 }
 
 /**
@@ -169,6 +189,10 @@ export default function ArchivePlayer({
     paused = false,
     hls = false,
     seekVersion = 0,
+    controls = true,
+    muted = false,
+    playbackRate = 1,
+    fill = false,
 }: ArchivePlayerProps) {
     // Ref trỏ tới instance react-native-video (nếu chạy native build)
     const player = useRef<any>(null);
@@ -185,6 +209,16 @@ export default function ArchivePlayer({
     const loadedUri = useRef("");
     latestStartAt.current = startAt;
     latestPaused.current = paused;
+    // Cờ theo dõi trạng thái toàn màn hình của react-native-video để xoay ngang và khôi phục dọc đúng lúc.
+    const isNativeFullscreen = useRef(false);
+    useEffect(() => {
+        return () => {
+            if (isNativeFullscreen.current) {
+                isNativeFullscreen.current = false;
+                void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+            }
+        };
+    }, []);
     // Ghi nhớ object `source` cho react-native-video, chỉ tạo lại khi uri hoặc cờ hls thay đổi
     const source = useMemo(() => ({ uri, ...(hls ? { type: "m3u8" } : {}) }), [uri, hls]);
 
@@ -329,6 +363,14 @@ export default function ArchivePlayer({
                             if (data.type === 'progress') onProgress?.(data.currentTime);
                             else if (data.type === 'ended') onEnd();
                             else if (data.type === 'error') onError();
+                            else if (data.type === 'fullscreen') {
+                                isNativeFullscreen.current = !!data.value;
+                                void ScreenOrientation.lockAsync(
+                                    data.value
+                                        ? ScreenOrientation.OrientationLock.LANDSCAPE
+                                        : ScreenOrientation.OrientationLock.PORTRAIT_UP,
+                                ).catch(() => {});
+                            }
                         } catch {}
                     }}
                     style={{ width: "100%", height: "100%", backgroundColor: "#000" }}
@@ -345,9 +387,13 @@ export default function ArchivePlayer({
         <Video
             ref={player}
             source={source}
-            controls
+            controls={controls}
             paused={paused}
+            muted={muted}
+            rate={playbackRate}
             resizeMode="contain"
+            fullscreenAutorotate
+            fullscreenOrientation="landscape"
             automaticallyWaitsToMinimizeStalling
             bufferConfig={{ minBufferMs: 1500, maxBufferMs: 15000, bufferForPlaybackMs: 250, bufferForPlaybackAfterRebufferMs: 500 }}
             onEnd={onEnd}
@@ -362,6 +408,16 @@ export default function ArchivePlayer({
                     player.current?.seek?.(latestStartAt.current);
                 }
             }}
+            onFullscreenPlayerWillPresent={() => {
+                isNativeFullscreen.current = true;
+                void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
+            }}
+            onFullscreenPlayerWillDismiss={() => {
+                if (isNativeFullscreen.current) {
+                    isNativeFullscreen.current = false;
+                    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+                }
+            }}
             onProgress={({ currentTime }: any) => {
                 const now = Date.now();
                 if (now - lastProgressTime.current >= 250) {
@@ -369,7 +425,7 @@ export default function ArchivePlayer({
                     onProgress?.(currentTime);
                 }
             }}
-            style={{ width: "100%", aspectRatio: 16 / 9, backgroundColor: "black" }}
+            style={fill ? { width: "100%", height: "100%", backgroundColor: "black" } : { width: "100%", aspectRatio: 16 / 9, backgroundColor: "black" }}
         />
     );
 }

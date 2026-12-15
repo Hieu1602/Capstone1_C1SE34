@@ -308,3 +308,143 @@ class AudioSystemResilienceTests(unittest.IsolatedAsyncioTestCase):
             await app.stop()
             await asyncio.wait_for(task, timeout=2.0)
             sc_inst.stop.assert_called_once()
+
+
+class AudioEvidenceTests(unittest.TestCase):
+    """Kiểm tra lưu file WAV bằng chứng, giữ nguyên văn lời nói và không hú còi sớm ở Edge."""
+
+    def test_keyword_spotter_preserves_transcript_and_audio_window(self):
+        spotter = VietnameseKeywordSpotter({"vi_keywords": ["cứu tôi"], "keyword_cooldown_sec": 0.0})
+        spotter._recognizer = object()
+        setattr(spotter, "_transcribe", lambda buf: "cứu tôi với tôi bị ngã")
+
+        kw = spotter.detect(LOUD, now=100.0)
+        self.assertEqual(kw, "cứu tôi")
+        self.assertEqual(spotter.last_transcript, "cứu tôi với tôi bị ngã")
+        self.assertIsNotNone(spotter.last_audio_window)
+        self.assertEqual(len(spotter.last_audio_window), len(LOUD))
+
+    def test_save_audio_wav_and_send_alert_evidence(self):
+        import json
+        import tempfile
+        import wave
+        from types import SimpleNamespace
+        from src.ai.audio.sound_classifier import AudioAlertEvent
+        from src.services.tapo.detectors import CameraFallDetector, _save_audio_wav
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            wav_file = tmp_dir / "sample.wav"
+            self.assertTrue(_save_audio_wav(LOUD, wav_file))
+            with wave.open(str(wav_file), "rb") as wf:
+                self.assertEqual(wf.getnchannels(), 1)
+                self.assertEqual(wf.getframerate(), 16000)
+                self.assertEqual(wf.getnframes(), len(LOUD))
+
+            published = []
+            siren_called = False
+
+            def _siren():
+                nonlocal siren_called
+                siren_called = True
+
+            det = CameraFallDetector.__new__(CameraFallDetector)
+            det.mqtt = SimpleNamespace(publish_alert=lambda p: published.append(p))
+            det.recorder = SimpleNamespace(directory=tmp_dir)
+            det.on_fall_alert = _siren
+            det.audio_detector = SimpleNamespace(
+                recent_events=[
+                    AudioAlertEvent(
+                        timestamp=998.0,
+                        class_name="Từ khóa: cứu tôi",
+                        confidence=0.92,
+                        category="DISTRESS",
+                        audio_snapshot=LOUD,
+                        transcript="cứu tôi với",
+                        keyword="cứu tôi",
+                    )
+                ]
+            )
+
+            det._send_alert(
+                event_id="evt-1",
+                confidence=0.9,
+                timestamp=1000.0,
+                clip_name="evt-1.mp4",
+                clip_path=tmp_dir / "evt-1.mp4",
+            )
+            self.assertFalse(siren_called)
+            self.assertEqual(len(published), 1)
+            payload = published[0]
+            self.assertEqual(payload["audio_url"], "/recordings/evt-1.wav")
+            self.assertTrue((tmp_dir / "evt-1.wav").is_file())
+            self.assertIn("cứu tôi với", payload["message"])
+            audio_notes = json.loads(payload["notes"])["audio"]
+            self.assertEqual(audio_notes["transcript"], "cứu tôi với")
+            self.assertEqual(audio_notes["keyword"], "cứu tôi")
+            self.assertEqual(audio_notes["audio_url"], "/recordings/evt-1.wav")
+
+
+class FalsePositiveFilterRegressionTests(unittest.IsolatedAsyncioTestCase):
+    """Kiểm thử hồi quy chặn âm thanh môi trường / thú nuôi / báo giả từ log thực tế Tapo."""
+
+    def _clf_pairs(self, pairs):
+        names = [n for n, _ in pairs]
+        scores = [s for _, s in pairs]
+        clf = SoundClassifier({"alert_confidence_threshold": 0.25})
+        clf._class_names = names
+        clf._ort_input_name = "waveform"
+        clf._ort_session = MagicMock()
+        clf._ort_session.run.return_value = [np.array([scores], dtype=np.float32)]
+        return clf
+
+    def test_ignores_real_log_false_positives_and_whimper(self):
+        false_positives = [
+            [("Pig", 0.75), ("Oink", 0.63), ("Screaming", 0.38)],
+            [("Screaming", 0.81), ("Buzzer", 0.44), ("Alarm", 0.27)],
+            [("Wail, moan", 0.62), ("Squeak", 0.44), ("Owl", 0.37)],
+            [("Howl", 0.47), ("Screaming", 0.29), ("Dog", 0.27)],
+            [("Whimper", 0.85), ("Speech", 0.05)],
+        ]
+        for pairs in false_positives:
+            clf = self._clf_pairs(pairs)
+            self.assertIsNone(clf.classify_emergency(LOUD, now=100.0), f"Should ignore {pairs}")
+            self.assertIsNone(clf.classify_emergency(LOUD, now=101.0), f"Should ignore repeat {pairs}")
+
+    async def test_standalone_gate_blocks_raw_groan_impact_and_single_scream(self):
+        from types import SimpleNamespace
+        from src.ai.audio.sound_classifier import AudioAlertEvent, CLASS_VI_LABELS
+        from src.services.tapo.detectors import CameraAudioDetector
+
+        det = CameraAudioDetector.__new__(CameraAudioDetector)
+        published = []
+        det.fall_detector = SimpleNamespace(
+            mqtt=SimpleNamespace(publish_alert=lambda p: published.append(p)),
+            frame_buffer=[],
+            _compute_buffer_fps=lambda _: 10.0,
+            _frame_times=[],
+        )
+        det.last_event_time = 0.0
+        det.standalone_cooldown_sec = 120.0
+        det._standalone_scream_hits = []
+        det.event_count = 0
+
+        # Va đập và rên đơn lẻ không phát thông báo độc lập
+        await det._handle_audio_event(AudioAlertEvent(200.0, "Thump, thud", 0.80, "IMPACT"), CLASS_VI_LABELS, now=200.0)
+        await det._handle_audio_event(AudioAlertEvent(201.0, "Groan", 0.85, "DISTRESS"), CLASS_VI_LABELS, now=201.0)
+        await det._handle_audio_event(AudioAlertEvent(202.0, "Screaming", 0.85, "DISTRESS"), CLASS_VI_LABELS, now=202.0)
+        self.assertEqual(len(published), 0)
+
+        # Nhịp Screaming thứ 2 trong 6s mới phát 1 cảnh báo độc lập; nhịp thứ 3 trong cooldown bị chặn
+        await det._handle_audio_event(AudioAlertEvent(204.0, "Screaming", 0.85, "DISTRESS"), CLASS_VI_LABELS, now=204.0)
+        await det._handle_audio_event(AudioAlertEvent(205.0, "Screaming", 0.85, "DISTRESS"), CLASS_VI_LABELS, now=205.0)
+        self.assertEqual(len(published), 1)
+
+        # Từ khóa tiếng Việt sau khi hết cooldown phát ngay
+        await det._handle_audio_event(
+            AudioAlertEvent(350.0, "Từ khóa: cứu tôi", 0.90, "DISTRESS", keyword="cứu tôi", transcript="cứu tôi với"),
+            CLASS_VI_LABELS,
+            now=350.0,
+        )
+        self.assertEqual(len(published), 2)
+        self.assertIn("cứu tôi với", published[1]["message"])

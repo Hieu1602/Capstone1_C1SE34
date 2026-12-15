@@ -45,30 +45,30 @@ export const StepOtherSensors: React.FC<StepOtherSensorsProps> = ({
 
   return (
     <View>
-      <LocalizedText style={styles.stepHeaderTitle}>Cảm Biến IoT & Edge Hub</LocalizedText>
+      <LocalizedText style={styles.stepHeaderTitle}>Cảm Biến Thông Minh</LocalizedText>
       <LocalizedText style={styles.stepHeaderDesc}>
-        Kết nối cảm biến chuyên sâu qua Edge Hub Orange Pi 5 (EMQX Broker port 1883):
+        Chọn loại cảm biến kết nối với bộ xử lý trung tâm:
       </LocalizedText>
 
       {/* Danh sách các loại cảm biến hỗ trợ kết nối qua Edge Hub */}
       {[
         {
           id: 'amg8833',
-          name: 'Cảm biến hồng ngoại AMG8833',
-          sub: 'Ma trận nhiệt 8x8 IR • Sàng lọc sốt vùng trán',
+          name: 'Cảm biến đo nhiệt độ hồng ngoại',
+          sub: 'Đo thân nhiệt từ xa không cần tiếp xúc',
           icon: 'thermometer',
           color: '#F59E0B',
         },
         {
           id: 'yamnet',
-          name: 'Micro AI âm thanh YAMNet',
+          name: 'Micro AI nhận diện âm thanh',
           sub: 'Phát hiện tiếng kêu cứu, ngã đập mạnh',
           icon: 'mic',
           color: '#8B5CF6',
         },
         {
           id: 'speaker',
-          name: 'Loa thông minh Hub Voice Reminder',
+          name: 'Loa nhắc nhở giọng nói',
           sub: 'Giọng nói tiếng Việt nhắc nhở người cao tuổi',
           icon: 'volume-high',
           color: '#EC4899',

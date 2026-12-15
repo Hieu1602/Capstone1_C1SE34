@@ -156,7 +156,7 @@ def test_tc_fc19_01_high_confidence_tri_modal_agreement() -> None:
     assert passed
 
 
-# Kiểm tra ngã chỉ có tín hiệu camera sẽ hạ mức cảnh báo từ CRITICAL xuống HIGH
+# Kiểm tra ngã chỉ có tín hiệu camera kèm sinh hiệu đồng hồ bình thường sẽ bị lọc bỏ (`suppressed=True`)
 def test_tc_fc19_02_vision_only_fall_lower_severity() -> None:
     dm = _matrix()
     res = dm.evaluate(
@@ -171,19 +171,18 @@ def test_tc_fc19_02_vision_only_fall_lower_severity() -> None:
     )
     assert res is not None
     payload = _fuse_with_watch(res, hr=74, spo2=98)
-    # DecisionMatrix sets HIGH (< min_sources=2 which is CRITICAL), apply_to_alert preserves HIGH when watch normal
-    downgraded = payload["alert_level"] == "HIGH" and payload["sources"] == ["camera_ai"]
+    suppressed = payload.get("suppressed") is True and payload["sources"] == ["camera_ai"]
     _record(
         "TC-FC19-02",
-        "[BB-DT] Verify a vision-only fall with no corroboration",
-        "Vision positive; others negative",
-        "Handled as defined by the decision matrix (e.g., lower severity / pending verification) and not as a confirmed alert",
-        f"DecisionMatrix produced FALL_DETECTED severity={res.alert_level.value} (lower than CRITICAL; confidence={res.confidence}, should_alert={res.should_alert}, sources={payload['sources']}).",
-        "Pass" if downgraded else "Fail",
-        "Per decision_matrix.py docstring, 1-source fall reduces severity from CRITICAL to HIGH without suppressing the alert.",
+        "[BB-DT] Verify a vision-only fall with normal vitals is suppressed",
+        "Vision positive; HR normal; Audio negative",
+        "Suppressed by strict fall_watch_fusion (no suspected fall notification emitted)",
+        f"DecisionMatrix produced severity={res.alert_level.value}; fall_watch_fusion set suppressed={payload.get('suppressed')}.",
+        "Pass" if suppressed else "Fail",
+        "Strict fall confirmation suppresses camera-only falls when smartband vitals are normal.",
         {"edge_level": res.alert_level.value, "payload": payload},
     )
-    assert downgraded
+    assert suppressed
 
 
 # Kiểm tra lỗi tiếng hét đơn lẻ bị phân loại nhầm thành cảnh báo ngã khi không có camera

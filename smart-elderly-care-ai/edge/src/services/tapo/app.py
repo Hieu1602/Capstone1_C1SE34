@@ -113,7 +113,11 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         rec_url = rtsp_url()
     except Exception:
         rec_url = os.getenv("CAMERA_SOURCE", "")
-    recorder = recorder or Recorder(rec_url, Path("/recordings"))
+    recorder = recorder or Recorder(
+        rec_url,
+        Path("/recordings"),
+        frame_source=lambda: get_active_driver().get_latest_frame(),
+    )
     fall_detector = fall_detector or CameraFallDetector(camera, recorder)
     fall_detector.get_active_driver_fn = get_active_driver
     alarm_state: dict[str, Any] = {"enabled": False, "task": None, "volume": 80}
@@ -282,12 +286,15 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 r = getattr(fall_detector, "latest_result", None)
                 if r:
                     from src.ai.vision.utils import draw_pose
+                    face_mgr = getattr(fall_detector, "face_manager", None)
+                    has_enrolled = bool(face_mgr and getattr(face_mgr, "enrolled_elderly", None))
                     frame = draw_pose(
                         frame=frame.copy(),
                         keypoints=r.keypoints,
                         bboxes=r.bounding_boxes,
                         is_fall=r.is_fall_detected,
                         tracks=getattr(r, "tracks", None),
+                        has_enrolled_elderly=has_enrolled,
                     )
             except Exception as exc:
                 LOG.error("Lỗi vẽ skeleton: %s", exc)
@@ -694,21 +701,24 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             FileResponse dạng tải xuống hoặc lỗi nếu tệp không tồn tại.
         """
         name = request.match_info["name"]
-        # Chặn tên file sai định dạng mp4/jpg hoặc chứa .. để phòng ngừa path traversal và trả về lỗi HTTP 404.
-        if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg)", name) or ".." in name:
+        # Chặn tên file sai định dạng mp4/jpg/wav hoặc chứa .. để phòng ngừa path traversal và trả về lỗi HTTP 404.
+        if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg|wav)", name) or ".." in name:
             raise web.HTTPNotFound()
         path = recorder.directory / name
         # Kiểm tra tệp bản ghi có tồn tại thực tế trên đĩa trước khi phục vụ tải xuống, trả HTTP 404 nếu không thấy.
         if not path.is_file():
             raise web.HTTPNotFound()
         headers = {"Content-Disposition": f'inline; filename="{name}"', "Accept-Ranges": "bytes"}
-        return web.FileResponse(path, headers=headers)
+        resp = web.FileResponse(path, headers=headers)
+        if path.suffix.lower() == ".wav":
+            resp.content_type = "audio/wav"
+        return resp
 
     async def delete_recording(request):
-        """Xóa một tệp bản ghi hoặc ảnh/video bằng chứng cục bộ."""
+        """Xóa một tệp bản ghi hoặc ảnh/video/âm thanh bằng chứng cục bộ."""
         name = request.match_info["name"]
-        # Xác thực tên file mp4/jpg trước khi xóa và chặn chuỗi .. để chống path traversal, trả HTTP 404 nếu sai.
-        if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg)", name) or ".." in name:
+        # Xác thực tên file mp4/jpg/wav trước khi xóa và chặn chuỗi .. để chống path traversal, trả HTTP 404 nếu sai.
+        if not re.fullmatch(r"[a-zA-Z0-9_\-\. ]+\.(mp4|jpg|wav)", name) or ".." in name:
             raise web.HTTPNotFound()
         # Chặn xóa tệp video đang được ghi hình bằng cách đối chiếu recorder.active và trả về lỗi HTTP 409 Conflict.
         if name == recorder.active:
@@ -724,7 +734,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         """Xóa toàn bộ bản ghi và bằng chứng cục bộ (trừ tệp đang quay)."""
         deleted = 0
         for p in list(recorder.directory.iterdir()):
-            if p.is_file() and p.suffix in (".mp4", ".jpg") and p.name != recorder.active:
+            if p.is_file() and p.suffix in (".mp4", ".jpg", ".wav") and p.name != recorder.active:
                 # Bắt lỗi OSError khi xóa từng tệp bản ghi cục bộ để một tệp bận không làm hỏng cả lượt dọn dẹp.
                 try:
                     p.unlink()
@@ -859,9 +869,10 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         items = await asyncio.to_thread(_fetch)
         return web.json_response({"items": items})
 
-    def find_local_recording(target_ts):
-        """Tìm file MP4 chunk đã tải sẵn (faststart) bao phủ target_ts để phát ngay."""
+    def find_local_recording(target_ts, allow_nearest: bool = False):
+        """Tìm file MP4 chunk đã tải sẵn (faststart) bao phủ target_ts (hoặc gần nhất nếu allow_nearest=True)."""
         candidates = []
+        nearest = []
         for p in recorder.directory.glob("*.mp4"):
             name = p.name
             m2 = re.match(r"^SD_c_(\d+)_(\d+)s\.mp4$", name)
@@ -870,8 +881,11 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 try:
                     st = int(m2.group(1))
                     dur = int(m2.group(2))
-                    if st <= target_ts < st + dur and p.stat().st_size > 1024:
-                        candidates.append((0, dur, st, dur, name))
+                    if p.stat().st_size > 1024:
+                        if st <= target_ts < st + dur:
+                            candidates.append((0, dur, st, dur, name))
+                        elif allow_nearest and abs(st - target_ts) < 86400:
+                            nearest.append((abs(st - target_ts), 0, dur, st, dur, name))
                 except Exception:
                     pass
                 continue
@@ -884,13 +898,20 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     if dur > 120:
                         continue
                     st = int(datetime.strptime(m1.group(1), "%Y-%m-%d_%H-%M-%S").timestamp())
-                    if st <= target_ts < st + dur and p.stat().st_size > 1024:
-                        candidates.append((1, dur, st, dur, name))
+                    if p.stat().st_size > 1024:
+                        if st <= target_ts < st + dur:
+                            candidates.append((1, dur, st, dur, name))
+                        elif allow_nearest and abs(st - target_ts) < 86400:
+                            nearest.append((abs(st - target_ts), 1, dur, st, dur, name))
                 except Exception:
                     pass
         if candidates:
             candidates.sort(key=lambda x: (x[0], x[1]))
             _, _, st, dur, name = candidates[0]
+            return st, dur, name
+        if allow_nearest and nearest:
+            nearest.sort(key=lambda x: (x[0], x[1], x[2]))
+            _, _, _, st, dur, name = nearest[0]
             return st, dur, name
         return None
 
@@ -1037,9 +1058,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
         if not file_path.is_file() or file_path.stat().st_size < 1024:
             ok = await asyncio.to_thread(_download_sd_chunk_sync, chunk_st, chunk_et, file_name)
-            if not ok:
-                ok = await asyncio.to_thread(_download_sd_chunk_sync, chunk_st, chunk_et, file_name, True)
-            # Nếu đoạn mới nhất vừa quay chưa flush trên thẻ SD, lùi lại 1 chunk hoàn chỉnh trước đó.
+            # Nếu đoạn mới nhất vừa quay chưa flush trên thẻ SD, làm mới phiên Tapo và lùi lại 1 chunk hoàn chỉnh trước đó.
             if not ok and chunk_st - chunk_size >= st:
                 prev_st = chunk_st - chunk_size
                 prev_et = chunk_st
@@ -1047,12 +1066,20 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 prev_name = f"SD_c_{prev_st}_{prev_dur}s.mp4"
                 prev_path = recorder.directory / prev_name
                 if (prev_path.is_file() and prev_path.stat().st_size >= 1024) or await asyncio.to_thread(
-                    _download_sd_chunk_sync, prev_st, prev_et, prev_name
+                    _download_sd_chunk_sync, prev_st, prev_et, prev_name, True
                 ):
                     chunk_st, chunk_et, dur, file_name, file_path = prev_st, prev_et, prev_dur, prev_name, prev_path
                     ok = True
-            # Trả về lỗi HTTP 503 nếu việc tải phân đoạn video từ thẻ nhớ SD thất bại sau các lượt thử lại.
+            # Dự phòng về file chunk gần nhất đã tải sẵn trên đĩa nếu thẻ SD tạm thời timeout.
             if not ok:
+                nearest_match = find_local_recording(target_ts, allow_nearest=True)
+                if nearest_match:
+                    n_st, n_dur, n_name = nearest_match
+                    return web.json_response({
+                        "file": n_name,
+                        "started_at": datetime.fromtimestamp(n_st, tz=timezone.utc).isoformat(),
+                        "duration": n_dur,
+                    })
                 raise web.HTTPServiceUnavailable(text="Không thể tải đoạn video từ thẻ nhớ camera")
 
         if chunk_et < et:

@@ -30,6 +30,26 @@ import { IntercomSession, IntercomState } from "../services/intercomSession";
 /** Các chế độ hoạt động của phiên âm thanh intercom: chỉ nghe, nhấn giữ nói (PTT) hoặc gọi 2 chiều. */
 type Mode = "listen" | "ptt" | "call";
 
+/** Thời gian giữ ấm phiên nghe (`listen`) sau khi rời màn hình để vào lại không cần bắt tay WebRTC lại. */
+const LISTEN_PARK_TTL_MS = 60000;
+
+interface ParkedListenSession {
+    session: IntercomSession;
+    state: IntercomState;
+    timer: ReturnType<typeof setTimeout>;
+}
+
+const parkedListenSessions = new Map<string, ParkedListenSession>();
+
+function closeParkedListen(cameraId?: string) {
+    if (!cameraId) return;
+    const parked = parkedListenSessions.get(cameraId);
+    if (!parked) return;
+    clearTimeout(parked.timer);
+    parkedListenSessions.delete(cameraId);
+    parked.session.close();
+}
+
 /**
  * Quản lý một phiên audio WebRTC gắn với camera đang được xem.
  * @param connection - Trạng thái kết nối camera, quyền điều khiển và vòng đời màn hình.
@@ -59,6 +79,10 @@ export function useCameraIntercom(
     const session = useRef<IntercomSession | null>(null);
     // Chế độ cập nhật đồng bộ qua ref để nhả nút PTT không phụ thuộc vào chu kỳ render tiếp theo.
     const modeRef = useRef<Mode | null>(null);
+    const stateRef = useRef<IntercomState>("idle");
+    stateRef.current = state;
+    const privacyRef = useRef<boolean | null>(connection.privacy);
+    privacyRef.current = connection.privacy;
     // Ưu tiên ID camera đã xác thực từ status, fallback sang selectedCameraId đang chọn.
     const cameraId = connection.status?.id || selectedCameraId;
     // Chỉ cho phép mở audio khi màn hình đang active và camera đã xác nhận tắt riêng tư (`false`, không phải `null`).
@@ -77,11 +101,31 @@ export function useCameraIntercom(
         session.current = null;
         previous?.close();
         modeRef.current = null;
+        stateRef.current = "idle";
         setState("idle");
         setMode(null);
         setMicEnabled(false);
         setSpeakerEnabled(false);
     }, []);
+
+    const bindSessionCallbacks = useCallback((target: IntercomSession) => {
+        target.setOnState?.((nextState, failure) => {
+            if (session.current !== target) {
+                if (nextState === "error") closeParkedListen(cameraId);
+                return;
+            }
+            stateRef.current = nextState;
+            setState(nextState);
+            if (nextState === "error") {
+                session.current = null;
+                modeRef.current = null;
+                setMode(null);
+                setMicEnabled(false);
+                setSpeakerEnabled(false);
+                setError(intercomError(failure));
+            }
+        });
+    }, [cameraId]);
 
     /**
      * Thay phiên audio hiện tại sau khi kiểm tra camera và quyền truyền mic.
@@ -91,6 +135,7 @@ export function useCameraIntercom(
      */
     const begin = useCallback(
         (nextMode: Mode) => {
+            closeParkedListen(cameraId);
             stop();
             setError("");
             // Chặn khởi tạo đàm thoại khi camera chưa sẵn sàng hoặc đang bật chế độ riêng tư
@@ -246,29 +291,84 @@ export function useCameraIntercom(
 
     // Ghi nhớ cameraId của lần render trước để phát hiện chuyển camera.
     const prevCameraId = useRef(cameraId);
-    // Theo dõi chế độ riêng tư và quyền điều khiển để ngắt ngay phiên đàm thoại khi mất điều kiện.
+    const parkListenSession = useCallback(() => {
+        const current = session.current;
+        if (!current) return false;
+        const canPark =
+            Boolean(cameraId) &&
+            modeRef.current === "listen" &&
+            privacyRef.current !== true &&
+            current.isAlive?.() !== false &&
+            (stateRef.current === "connected" || stateRef.current === "connecting");
+        if (!canPark || !cameraId) {
+            return false;
+        }
+        const parkedState = stateRef.current;
+        session.current = null;
+        modeRef.current = null;
+        stateRef.current = "idle";
+        closeParkedListen(cameraId);
+        current.setSpeakerEnabled(false);
+        const parkedEntry: ParkedListenSession = {
+            session: current,
+            state: parkedState,
+            timer: setTimeout(() => {
+                const entry = parkedListenSessions.get(cameraId);
+                if (entry?.session === current) {
+                    parkedListenSessions.delete(cameraId);
+                    current.close();
+                }
+            }, LISTEN_PARK_TTL_MS),
+        };
+        current.setOnState?.((nextState) => {
+            parkedEntry.state = nextState;
+            if (nextState === "error") {
+                closeParkedListen(cameraId);
+            }
+        });
+        parkedListenSessions.set(cameraId, parkedEntry);
+        setState("idle");
+        setMode(null);
+        setMicEnabled(false);
+        setSpeakerEnabled(false);
+        return true;
+    }, [cameraId]);
+
+    // Theo dõi chế độ riêng tư, trạng thái active và quyền điều khiển để ngắt ngay phiên đàm thoại khi mất điều kiện.
     useEffect(() => {
-        // Kiểm tra camera vừa bật riêng tư hoặc bị thu hồi quyền điều khiển để dừng audio lập tức.
-        if (
-            connection.privacy === true ||
-            (modeRef.current &&
-                modeRef.current !== "listen" &&
-                !connection.status?.can_control)
-        )
+        if (connection.privacy === true) {
+            closeParkedListen(cameraId);
             stop();
-    }, [connection.privacy, connection.status?.can_control, stop]);
-    // Dừng phiên audio cũ khi đổi sang camera khác và đóng kết nối WebRTC khi unmount.
+            return;
+        }
+        if (!available) {
+            if (!parkListenSession()) {
+                stop();
+            }
+            return;
+        }
+        if (
+            modeRef.current &&
+            modeRef.current !== "listen" &&
+            !connection.status?.can_control
+        ) {
+            stop();
+        }
+    }, [available, cameraId, connection.privacy, connection.status?.can_control, parkListenSession, stop]);
+    // Dừng phiên audio cũ khi đổi sang camera khác; giữ ấm phiên listen (đã tắt tiếng) khi rời màn hình ngắn hạn.
     useEffect(() => {
         if (prevCameraId.current && cameraId && prevCameraId.current !== cameraId) {
             stop();
         }
         prevCameraId.current = cameraId;
         return () => {
-            session.current?.close();
-            session.current = null;
+            if (!parkListenSession()) {
+                session.current?.close();
+                session.current = null;
+            }
         };
-    }, [cameraId, stop]);
-    // Tự động mở luồng chỉ nghe âm thanh khi camera sẵn sàng, chưa có phiên nào chạy và hỗ trợ WebRTC native.
+    }, [cameraId, parkListenSession, stop]);
+    // Tự động mở (hoặc nhận lại từ cache ấm) luồng chỉ nghe âm thanh khi camera sẵn sàng.
     useEffect(() => {
         if (
             available &&
@@ -277,9 +377,31 @@ export function useCameraIntercom(
             !modeRef.current &&
             state === "idle"
         ) {
+            const parked = parkedListenSessions.get(cameraId);
+            if (
+                parked &&
+                parked.session.isAlive?.() !== false &&
+                (parked.state === "connected" || parked.state === "connecting")
+            ) {
+                clearTimeout(parked.timer);
+                parkedListenSessions.delete(cameraId);
+                session.current = parked.session;
+                modeRef.current = "listen";
+                stateRef.current = parked.state;
+                bindSessionCallbacks(parked.session);
+                parked.session.setMicEnabled(false);
+                parked.session.setSpeakerEnabled(true);
+                parked.session.setSpeakerVolume(speakerVolumeRef.current / 100);
+                setMode("listen");
+                setMicEnabled(false);
+                setSpeakerEnabled(true);
+                setError("");
+                setState(parked.state);
+                return;
+            }
             begin("listen");
         }
-    }, [available, cameraId, state, begin]);
+    }, [available, cameraId, state, begin, bindSessionCallbacks]);
 
     return {
         state,

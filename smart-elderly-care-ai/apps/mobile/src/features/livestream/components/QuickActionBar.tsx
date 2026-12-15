@@ -20,6 +20,8 @@ import ControlActionButton, { ControlAction } from "./ControlActionButton";
 
 /** Props đầu vào cho thanh thao tác nhanh dưới khung video camera. */
 interface Props {
+    /** Đang chụp ảnh và lưu lên Cloud hay không. */
+    capturing?: boolean;
     /** Đang quay video thủ công hay không (đổi màu nhấn đỏ cho nút Ghi hình). */
     recording: boolean;
     /** Loa/thanh âm lượng camera đang được bật hay không. */
@@ -48,7 +50,12 @@ export default function QuickActionBar(props: Props) {
     const { colors } = useTheme();
     // Khai báo cấu hình 4 nút thao tác nhanh; nút Loa camera đổi icon tắt tiếng khi muted hoặc chưa bật loa.
     const actions: ControlAction[] = [
-        { label: "Chụp ảnh", icon: "camera", onPress: props.onSnapshot },
+        {
+            label: "Chụp ảnh",
+            icon: "camera",
+            onPress: props.onSnapshot,
+            loading: props.capturing,
+        },
         {
             label: "Ghi hình",
             icon: "videocam",

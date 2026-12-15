@@ -21,14 +21,41 @@ from typing import Any, Callable, Optional
 import uuid
 import time
 from urllib.parse import urlparse
+import wave
 
 from aiohttp import BasicAuth, web
 import cv2
+import numpy as np
 
 from src.drivers.camera import CameraDriver
 from src.drivers.tapo import TapoControl, rtsp_url
 
 LOG = logging.getLogger(__name__)
+
+
+def _save_audio_wav(waveform, path: Path, sample_rate: int = 16000) -> bool:
+    """Lưu mảng PCM float32 16kHz thành file WAV 16-bit mono làm bằng chứng âm thanh."""
+    if waveform is None:
+        return False
+    # Bắt lỗi chuyển đổi hoặc ghi file WAV trên đĩa để không làm gián đoạn luồng AI.
+    try:
+        arr = np.asarray(waveform, dtype=np.float32)
+        if arr.ndim > 1:
+            arr = arr.mean(axis=1)
+        arr = arr.reshape(-1)
+        if arr.size == 0:
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pcm16 = (np.clip(arr, -1.0, 1.0) * 32767.0).astype(np.int16)
+        with wave.open(str(path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm16.tobytes())
+        return True
+    except Exception as exc:
+        LOG.warning("Không thể lưu file âm thanh bằng chứng %s: %s", path, exc)
+        return False
 
 
 def get_mqtt_client():
@@ -59,6 +86,8 @@ def get_mqtt_client():
 
 
 AUDIO_FALL_WINDOW_SEC = 10.0  # va đập xảy ra lúc ngã, camera xác nhận sau >= 1.5s nằm thấp
+OUT_OF_VIEW_GRACE_SEC = float(os.getenv("OUT_OF_VIEW_GRACE_SEC", "3.0"))
+OUT_OF_VIEW_COOLDOWN_SEC = float(os.getenv("OUT_OF_VIEW_COOLDOWN_SEC", "60.0"))
 
 
 def recent_audio_event(audio_detector, at: float):
@@ -88,8 +117,11 @@ class CameraFallDetector:
         self.on_fall_alert: Optional[Callable[[], Any]] = None
         self.audio_detector: Any = None
         self._last_ptz_track_time = 0.0
+        self._tracked_elderly: dict[str, dict[str, Any]] = {}
+        self._last_out_of_view_alert: dict[str, float] = {}
         self.get_active_driver_fn = None
-        self.frame_buffer = deque(maxlen=125)  # Lưu 5 giây video ở 25 FPS
+        self.frame_buffer = deque(maxlen=125)  # Lưu tối đa 125 khung hình gần nhất
+        self._frame_times = deque(maxlen=125)  # Mốc monotonic từng khung hình để tính FPS thực tế khi xuất clip
         self.inference_fps = max(1.0, float(os.getenv("AI_INFERENCE_FPS", "10.0")))
         self.inference_interval = 1.0 / self.inference_fps
         self._last_infer_time = 0.0
@@ -307,6 +339,7 @@ class CameraFallDetector:
                     if frame is None:
                         continue
                 self.frame_buffer.append(frame.copy())
+                self._frame_times.append(time.monotonic())
                 if self.detector is None:
                     continue
                 now = time.monotonic()
@@ -325,12 +358,74 @@ class CameraFallDetector:
                     self.latest_result = self._last_pose_result
                 else:
                     self.latest_result = res
-                if self.enabled and res and res.is_fall_detected:
-                    await self._on_fall(res, frame)
+                if self.enabled and res:
+                    self.check_elderly_out_of_view(res)
+                    if res.is_fall_detected:
+                        await self._on_fall(res, frame)
             except asyncio.CancelledError:
                 break
             except Exception as exc:
                 LOG.error("Lỗi trong vòng lặp nhận diện té ngã: %s", exc)
+
+    def check_elderly_out_of_view(self, res: Any, now: Optional[float] = None) -> Optional[dict]:
+        """Phát thông báo khi người cao tuổi đang được tracking khuôn mặt rời khỏi tầm nhìn camera."""
+        if not self.enabled or res is None:
+            return None
+        current_now = time.monotonic() if now is None else now
+        tracks = getattr(res, "tracks", None) or []
+        seen_ids: set[str] = set()
+        for tr in tracks:
+            eid = getattr(tr, "elderly_id", None)
+            if getattr(tr, "is_elderly", False) and eid:
+                eid_str = str(eid)
+                seen_ids.add(eid_str)
+                self._tracked_elderly[eid_str] = {
+                    "name": getattr(tr, "person_name", None) or "Người cao tuổi",
+                    "last_seen": current_now,
+                    "face_sim": float(getattr(tr, "face_similarity", 0.0) or 0.0),
+                }
+
+        emitted: Optional[dict] = None
+        for eid_str, info in list(self._tracked_elderly.items()):
+            if eid_str in seen_ids:
+                continue
+            if (current_now - info["last_seen"]) < OUT_OF_VIEW_GRACE_SEC:
+                continue
+            del self._tracked_elderly[eid_str]
+            last_alert = self._last_out_of_view_alert.get(eid_str, 0.0)
+            if (current_now - last_alert) < OUT_OF_VIEW_COOLDOWN_SEC:
+                continue
+            self._last_out_of_view_alert[eid_str] = current_now
+            name = info["name"]
+            payload = {
+                "id": str(uuid.uuid4()),
+                "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
+                "alert_type": "ELDERLY_OUT_OF_VIEW",
+                "alert_level": "MEDIUM",
+                "confidence": round(info["face_sim"], 2) if info["face_sim"] > 0 else 1.0,
+                "timestamp": time.time(),
+                "message": f"👤 {name} đã đi ra khỏi tầm nhìn camera",
+                "sources": ["camera", "face_reid"],
+                "notes": json.dumps(
+                    {
+                        "patient_id": eid_str,
+                        "patient_name": name,
+                        "event": "out_of_camera_view",
+                    },
+                    ensure_ascii=False,
+                ),
+            }
+            emitted = payload
+            LOG.info("[FaceReID] %s", payload["message"])
+            if self.mqtt:
+                try:
+                    self.mqtt.publish(
+                        f"elderly/{os.getenv('PATIENT_ID', 'elderly-1')}/alerts",
+                        json.dumps(payload),
+                    )
+                except Exception as exc:
+                    LOG.warning("[FaceReID] Không thể gửi thông báo rời tầm nhìn camera: %s", exc)
+        return emitted
 
     async def _track_person_ptz(self, res, frame):
         """Tính độ lệch tâm người được theo dõi và xoay PTZ camera bám theo."""
@@ -373,23 +468,25 @@ class CameraFallDetector:
     # Xử lý sự kiện phát hiện té ngã, chống lặp cảnh báo và định danh đối tượng.
     async def _on_fall(self, res, current_frame):
         now = time.time()
-        if now - self.last_fall_time < 10.0:
-            return
-        self.last_fall_time = now
-        self.fall_count += 1
-        event_id = uuid.uuid4().hex
-        LOG.warning(">>> [CAMERA AI] Phát hiện té ngã! ID: %s <<<", event_id)
 
-        # 1. Định danh đối tượng té ngã qua Face Re-ID hồ sơ bệnh án
+        # 1. Định danh đối tượng té ngã qua Face Re-ID hồ sơ bệnh án trước khi tính cooldown/gửi cảnh báo
+        tracks = getattr(res, "tracks", None) or []
         fallen_track = None
-        if hasattr(res, "tracks") and res.tracks:
-            for t in res.tracks:
+        for t in tracks:
+            state_val = getattr(getattr(t, "posture_state", None), "value", str(getattr(t, "posture_state", "")))
+            if getattr(t, "is_elderly", False) and (
+                state_val in ("FALLEN", "FALLING") or getattr(t, "is_fall_alerted", False)
+            ):
+                fallen_track = t
+                break
+        if not fallen_track:
+            for t in tracks:
                 state_val = getattr(getattr(t, "posture_state", None), "value", str(getattr(t, "posture_state", "")))
                 if state_val in ("FALLEN", "FALLING") or getattr(t, "is_fall_alerted", False):
                     fallen_track = t
                     break
-            if not fallen_track and res.tracks:
-                fallen_track = res.tracks[0]
+        if not fallen_track and tracks:
+            fallen_track = tracks[0]
 
         patient_id = getattr(fallen_track, "elderly_id", None) if fallen_track else None
         patient_name = getattr(fallen_track, "person_name", None) if fallen_track else None
@@ -430,14 +527,29 @@ class CameraFallDetector:
             except Exception as e:
                 LOG.debug("[FaceReID] Lỗi trích xuất khuôn mặt trực tiếp: %s", e)
 
-        # Định dạng thông báo cảnh báo rõ ràng
+        has_enrolled = bool(self.face_manager and getattr(self.face_manager, "enrolled_elderly", None))
+        if has_enrolled and not is_elderly:
+            LOG.info(
+                "[FaceReID] Bỏ qua cảnh báo té ngã vì đối tượng là '%s' (không khớp hồ sơ người cao tuổi đã đăng ký, sim=%.2f).",
+                patient_name or "Khách / Người nhà",
+                float(face_sim or 0.0),
+            )
+            return
+
+        if now - self.last_fall_time < 10.0:
+            return
+        self.last_fall_time = now
+        self.fall_count += 1
+        event_id = uuid.uuid4().hex
+        LOG.warning(">>> [CAMERA AI] Phát hiện té ngã! ID: %s <<<", event_id)
+
+        # Định dạng thông báo cảnh báo rõ ràng (không đưa % thô gây hiểu nhầm lên thanh thông báo; điểm số vẫn lưu trong notes)
         if is_elderly and patient_name:
-            sim_pct = int(face_sim * 100) if face_sim > 0 else 92
-            fall_msg = f"🚨 CẢNH BÁO TÉ NGÃ: Phát hiện {patient_name} té ngã (Khớp khuôn mặt hồ sơ: {sim_pct}%)!"
+            fall_msg = f"🚨 CẢNH BÁO TÉ NGÃ: Phát hiện {patient_name} té ngã!"
         elif patient_name and patient_name not in ("Person", "Khách / Người nhà"):
             fall_msg = f"🚨 CẢNH BÁO TÉ NGÃ: Phát hiện {patient_name} té ngã tại camera!"
         else:
-            fall_msg = "🚨 CẢNH BÁO TÉ NGÃ: Phát hiện người té ngã tại camera an ninh (Chưa khớp khuôn mặt hồ sơ)!"
+            fall_msg = "🚨 CẢNH BÁO TÉ NGÃ: Phát hiện người té ngã tại camera an ninh!"
 
         # 2. Lưu ảnh chụp hiện trường tại khoảnh khắc ngã
         thumb_name = f"{event_id}.jpg"
@@ -448,12 +560,13 @@ class CameraFallDetector:
         except Exception as e:
             LOG.warning("Không thể lưu ảnh snapshot ngã: %s", e)
 
-        # 3. Cắt và lưu video clip 5s từ bộ đệm RAM
+        # 3. Cắt và lưu video clip sự cố từ bộ đệm RAM theo đúng tốc độ khung hình thực tế
         frames = list(self.frame_buffer)
+        clip_fps = self._compute_buffer_fps(list(self._frame_times))
         clip_name = f"{event_id}.mp4"
         clip_path = self.recorder.directory / clip_name
         self.latest_clip = clip_name
-        await asyncio.to_thread(self._save_clip, frames, clip_path)
+        await asyncio.to_thread(self._save_clip, frames, clip_path, clip_fps)
 
         # 4. Đám mây video archive (AWS S3)
         cloud_thumb = None
@@ -485,17 +598,27 @@ class CameraFallDetector:
                 is_patient_matched=is_elderly,
             )
 
+    @staticmethod
+    def _compute_buffer_fps(times: list[float]) -> float:
+        """Tính FPS thực tế của các frame trong buffer để clip phát đúng tốc độ 1x."""
+        if len(times) >= 2:
+            span = times[-1] - times[0]
+            if span > 0.2:
+                return max(1.0, min(30.0, (len(times) - 1) / span))
+        return 15.0
+
     # Dùng FFmpeg nén danh sách khung hình thô thành tệp video H.264 MP4.
-    def _save_clip(self, frames, path: Path):
+    def _save_clip(self, frames, path: Path, fps: float = 15.0):
         if not frames:
             return
         h, w = frames[0].shape[:2]
+        fps_str = f"{fps:.2f}"
         # Bắt lỗi hoặc timeout khi nén clip té ngã bằng FFmpeg để tự động dự phòng sang ghi MP4 qua OpenCV.
         try:
             subprocess.run([
                 "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
                 "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}",
-                "-r", "25", "-i", "pipe:0", "-an", "-c:v", "libx264",
+                "-r", fps_str, "-i", "pipe:0", "-an", "-c:v", "libx264",
                 "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                 "-f", "mp4", str(path)
             ], input=b"".join(f.tobytes() for f in frames), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=True)
@@ -503,7 +626,7 @@ class CameraFallDetector:
             # Bắt lỗi khi ghi tệp video ngã bằng phương án dự phòng OpenCV VideoWriter nhằm tránh làm gián đoạn luồng xử lý sự cố.
             try:
                 fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # type: ignore[attr-defined]
-                writer = cv2.VideoWriter(str(path), fourcc, 25.0, (w, h))
+                writer = cv2.VideoWriter(str(path), fourcc, fps, (w, h))
                 for f in frames:
                     writer.write(f)
                 writer.release()
@@ -544,10 +667,38 @@ class CameraFallDetector:
                 # Tiếng va đập / kêu cứu ngay trước khi xác nhận ngã: nguồn xác nhận độc lập với camera.
                 from src.ai.audio.sound_classifier import CLASS_VI_LABELS
                 sources.append("audio_ai")
-                notes_dict["audio"] = {"class_name": audio.class_name, "category": audio.category,
-                                       "confidence": round(float(audio.confidence), 2),
-                                       "seconds_before": round(timestamp - audio.timestamp, 1)}
-                message = f"{message or 'Phát hiện té ngã (Camera AI)!'} | Âm thanh xác nhận: {CLASS_VI_LABELS.get(audio.class_name, audio.class_name)} ({int(audio.confidence * 100)}%)"
+                vi_label = CLASS_VI_LABELS.get(audio.class_name, audio.class_name)
+                keyword = getattr(audio, "keyword", None)
+                transcript = getattr(audio, "transcript", None)
+                audio_url = getattr(audio, "audio_url", None)
+                audio_path = getattr(audio, "audio_path", None)
+                if not audio_url and getattr(audio, "audio_snapshot", None) is not None and getattr(self, "recorder", None):
+                    wav_name = f"{event_id}.wav"
+                    wav_path = self.recorder.directory / wav_name
+                    if _save_audio_wav(audio.audio_snapshot, wav_path):
+                        audio_url = f"/recordings/{wav_name}"
+                        audio_path = str(wav_path)
+                        audio.audio_url = audio_url
+                        audio.audio_path = audio_path
+                notes_dict["audio"] = {
+                    "class_name": audio.class_name,
+                    "vi_label": vi_label,
+                    "category": audio.category,
+                    "confidence": round(float(audio.confidence), 2),
+                    "seconds_before": round(timestamp - audio.timestamp, 1),
+                    "keyword": keyword,
+                    "transcript": transcript,
+                    "audio_url": audio_url,
+                }
+                evidence_suffix = ""
+                if transcript:
+                    evidence_suffix = f' (Từ ngữ thu được: "{transcript}")'
+                elif keyword:
+                    evidence_suffix = f' (Từ khóa: "{keyword}")'
+                message = f"{message or 'Phát hiện té ngã (Camera AI)!'} | Âm thanh xác nhận: {vi_label}{evidence_suffix}"
+            else:
+                audio_url = None
+                audio_path = None
             payload = {
                 "id": event_id,
                 "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
@@ -563,18 +714,17 @@ class CameraFallDetector:
                 "sources": sources,
                 "notes": json.dumps(notes_dict, ensure_ascii=False),
             }
+            if audio_url:
+                payload["audio_url"] = audio_url
+            if audio_path:
+                payload["audio_path"] = audio_path
             if patient_id:
                 payload["patient_id"] = patient_id
             if patient_name:
                 payload["patient_name"] = patient_name
             self.mqtt.publish_alert(payload)
             LOG.info("Đã gửi cảnh báo té ngã MQTT kèm video & Face Re-ID: %s (Người: %s)", clip_name, patient_name or "Chưa rõ")
-            if getattr(self, "on_fall_alert", None):
-                # Bắt lỗi khi gọi callback bật còi báo động trên camera sau lúc đã gửi xong cảnh báo té ngã qua MQTT.
-                try:
-                    self.on_fall_alert()
-                except Exception as cb_err:
-                    LOG.warning("Không kích hoạt được còi camera khi té ngã: %s", cb_err)
+            # Không tự hú còi tại Edge; Backend chỉ bật còi sau khi xác nhận té ngã (kèm sinh hiệu hoặc âm thanh).
         except Exception as e:
             LOG.error("Lỗi gửi MQTT cảnh báo té ngã: %s", e)
 
@@ -601,6 +751,8 @@ class CameraAudioDetector:
         self.fall_detector = fall_detector
         self.enabled = os.getenv("AUDIO_DETECTION_ENABLED", "true").lower() in ("1", "true", "yes")
         self.last_event_time = 0.0
+        self.standalone_cooldown_sec = float(os.getenv("AUDIO_STANDALONE_COOLDOWN_SEC", "120"))
+        self._standalone_scream_hits: list[float] = []
         self.event_count = 0
         self.last_class: str | None = None
         self.last_category: str | None = None
@@ -647,6 +799,15 @@ class CameraAudioDetector:
                 # Toàn bộ luật lọc báo giả nằm trong SoundClassifier.classify_emergency.
                 event = await asyncio.to_thread(self.classifier.classify_emergency, waveform)
                 if event is not None:
+                    # Lưu sẵn đoạn WAV bằng chứng trước khi đưa vào recent_events (phục vụ cả khi đang debounce)
+                    if getattr(event, "audio_snapshot", None) is not None and self.fall_detector is not None:
+                        rec = getattr(self.fall_detector, "recorder", None)
+                        if rec is not None:
+                            audio_name = f"audio_{uuid.uuid4().hex[:12]}.wav"
+                            audio_path = rec.directory / audio_name
+                            if await asyncio.to_thread(_save_audio_wav, event.audio_snapshot, audio_path):
+                                event.audio_url = f"/recordings/{audio_name}"
+                                event.audio_path = str(audio_path)
                     self.recent_events.append(event)
                     await self._handle_audio_event(event, CLASS_VI_LABELS)
             except asyncio.CancelledError:
@@ -669,10 +830,33 @@ class CameraAudioDetector:
                     pass
         self._proc = None
 
-    # Xử lý sự kiện âm thanh phát hiện được với cơ chế debounce theo thời gian.
-    async def _handle_audio_event(self, event, vi_labels: dict):
-        now = time.time()
-        if now - self.last_event_time < 20.0:
+    # Xử lý sự kiện âm thanh phát hiện được: lọc chặt cảnh báo độc lập để tránh spam thông báo giả.
+    async def _handle_audio_event(self, event, vi_labels: dict, now: float | None = None):
+        now = time.time() if now is None else now
+        keyword = getattr(event, "keyword", None)
+        transcript = getattr(event, "transcript", None)
+
+        # Không gửi thông báo độc lập cho tiếng va đập (chỉ giữ trong recent_events để xác nhận khi có camera té ngã)
+        if event.category == "IMPACT":
+            LOG.info("[YAMNet] Bỏ qua cảnh báo độc lập tiếng va đập %s (chỉ dùng xác nhận té ngã).", event.class_name)
+            return
+
+        # Cảnh báo âm thanh độc lập chỉ phát khi bắt được từ khóa khẩn cấp tiếng Việt HOẶC tiếng hét mạnh lặp >= 2 lần trong 6s
+        if not keyword:
+            if event.class_name == "Screaming" and float(event.confidence) >= 0.75:
+                hits = getattr(self, "_standalone_scream_hits", [])
+                hits = [t for t in hits if now - t <= 6.0] + [now]
+                self._standalone_scream_hits = hits
+                if len(hits) < 2:
+                    LOG.info("[YAMNet] Ghi nhận 1 nhịp Screaming (%.2f) vào recent_events, chờ lặp lại trước khi gửi cảnh báo độc lập.", float(event.confidence))
+                    return
+                self._standalone_scream_hits = []
+            else:
+                LOG.info("[YAMNet] Giữ %s (%.2f) để đối chiếu té ngã, không gửi thông báo độc lập.", event.class_name, float(event.confidence))
+                return
+
+        cooldown = getattr(self, "standalone_cooldown_sec", 120.0)
+        if now - self.last_event_time < cooldown:
             return
         self.last_event_time = now
         self.event_count += 1
@@ -681,8 +865,12 @@ class CameraAudioDetector:
         self.last_confidence = round(float(event.confidence), 3)
 
         vi_desc = vi_labels.get(event.class_name, event.class_name)
-        cat_label = "Va đập" if event.category == "IMPACT" else "Kêu cứu"
-        msg = f"Cảnh báo âm thanh ({cat_label}): {vi_desc} ({int(event.confidence * 100)}%)"
+        cat_label = "Kêu cứu"
+        msg = f"Cảnh báo âm thanh ({cat_label}): {vi_desc}"
+        if transcript:
+            msg += f' — Từ ngữ thu được: "{transcript}"'
+        elif keyword:
+            msg += f' — Từ khóa: "{keyword}"'
         LOG.warning("[YAMNet] %s", msg)
 
         event_id = str(uuid.uuid4())
@@ -701,8 +889,15 @@ class CameraAudioDetector:
                     "category": event.category,
                     "class_name": event.class_name,
                     "vi_label": vi_desc,
+                    "keyword": keyword,
+                    "transcript": transcript,
+                    "audio_url": getattr(event, "audio_url", None),
                 }, ensure_ascii=False),
             }
+            if getattr(event, "audio_url", None):
+                payload["audio_url"] = event.audio_url
+            if getattr(event, "audio_path", None):
+                payload["audio_path"] = event.audio_path
             # Bắt lỗi phát cảnh báo âm thanh bất thường qua MQTT để tác vụ lưu clip và ảnh bằng chứng phía sau vẫn chạy.
             try:
                 mqtt.publish_alert(payload)
@@ -711,6 +906,7 @@ class CameraAudioDetector:
 
         if self.fall_detector is not None:
             frames = list(self.fall_detector.frame_buffer)
+            clip_fps = self.fall_detector._compute_buffer_fps(list(self.fall_detector._frame_times))
             if frames:
                 clip_name = f"{event_id}.mp4"
                 clip_path = self.fall_detector.recorder.directory / clip_name
@@ -718,7 +914,7 @@ class CameraAudioDetector:
                 thumb_path = self.fall_detector.recorder.directory / thumb_name
                 # Lưu bất đồng bộ đoạn clip đệm và ảnh chụp khung hình cuối làm bằng chứng khi phát hiện âm thanh khẩn cấp.
                 async def _save_evidence():
-                    await asyncio.to_thread(self.fall_detector._save_clip, frames, clip_path)
+                    await asyncio.to_thread(self.fall_detector._save_clip, frames, clip_path, clip_fps)
                     # Bắt lỗi ghi ảnh thumbnail bằng chứng sự kiện âm thanh để tránh phát sinh ngoại lệ bị bỏ rơi trong tác vụ nền.
                     try:
                         cv2.imwrite(str(thumb_path), frames[-1], [cv2.IMWRITE_JPEG_QUALITY, 90])

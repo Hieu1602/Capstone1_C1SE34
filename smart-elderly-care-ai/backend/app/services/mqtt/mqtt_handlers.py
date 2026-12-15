@@ -97,14 +97,39 @@ def create_mqtt_handlers(
                             except Exception as up_err:
                                 logger.warning("[Lifespan] Không thể upload ảnh lên Object Storage: %s", up_err)
 
-                    if payload.get("alert_type") in ("FALL_DETECTED", "AI_FALL_DETECTED"):
-                        # Kết hợp cảnh báo té ngã camera với sinh hiệu đồng hồ và xóa cảnh báo trùng trong 15 giây gần nhất.
-                        try:
-                            from app.services.vitals.fall_watch_fusion import fuse_fall_with_watch
+                        audio_path = payload.get("audio_path")
+                        if audio_path and Path(audio_path).is_file():
+                            # Upload đoạn âm thanh bằng chứng (.wav) lên Object Storage và gắn lại URL trong notes.
+                            try:
+                                from app.services.storage.object_storage import object_storage
 
-                            await fuse_fall_with_watch(session, payload)
+                                audio_name = f"{payload.get('id', 'incident')}.wav"
+                                cloud_audio = await asyncio.to_thread(
+                                    object_storage.upload_file, audio_path, audio_name, "audio/wav"
+                                )
+                                if cloud_audio:
+                                    payload["audio_url"] = cloud_audio
+                                    try:
+                                        notes_obj = json.loads(payload["notes"]) if isinstance(payload.get("notes"), str) else dict(payload.get("notes") or {})
+                                    except (ValueError, TypeError):
+                                        notes_obj = {}
+                                    if isinstance(notes_obj.get("audio"), dict):
+                                        notes_obj["audio"]["audio_url"] = cloud_audio
+                                    else:
+                                        notes_obj["audio_url"] = cloud_audio
+                                    payload["notes"] = json.dumps(notes_obj, ensure_ascii=False)
+                            except Exception as up_err:
+                                logger.warning("[Lifespan] Không thể upload âm thanh lên Object Storage: %s", up_err)
+
+                    if payload.get("alert_type") in ("FALL_DETECTED", "AI_FALL_DETECTED"):
+                        # Kết hợp cảnh báo té ngã camera với sinh hiệu đồng hồ/âm thanh và bỏ qua nếu chưa đủ xác nhận.
+                        from app.services.vitals.fall_watch_fusion import apply_to_alert, fuse_fall_with_watch
+
+                        confirmed = False
+                        try:
+                            confirmed = await fuse_fall_with_watch(session, payload)
                             fusion_meta = json.loads(payload.get("notes") or "{}").get("fusion") or {}
-                            if (fusion_meta.get("watch") or {}).get("abnormal") and fusion_meta.get(
+                            if confirmed and (fusion_meta.get("watch") or {}).get("abnormal") and fusion_meta.get(
                                 "watch_device_id"
                             ):
                                 from datetime import datetime, timedelta, timezone
@@ -126,6 +151,19 @@ def create_mqtt_handlers(
                                 )
                         except Exception as fuse_err:
                             logger.warning("[Lifespan] Không kết hợp được dữ liệu đồng hồ: %s", fuse_err)
+                            confirmed = apply_to_alert(payload, None)
+
+                        if not confirmed or payload.get("suppressed"):
+                            fusion_meta = json.loads(payload.get("notes") or "{}").get("fusion") or {}
+                            watch_meta = fusion_meta.get("watch") or {}
+                            logger.warning(
+                                "[FallFusion] Bỏ qua cảnh báo té ngã chưa đủ xác nhận (reason=%s, device=%s, hr=%s, thresholds=%s)",
+                                fusion_meta.get("suppression_reason"),
+                                payload.get("device_id"),
+                                watch_meta.get("heart_rate"),
+                                watch_meta.get("thresholds"),
+                            )
+                            return
 
                     incident = await crud_incident.create_from_edge(session, payload)
                     await session.commit()

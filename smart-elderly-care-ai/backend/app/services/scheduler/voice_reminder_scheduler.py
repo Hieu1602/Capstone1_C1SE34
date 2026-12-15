@@ -262,6 +262,7 @@ class VoiceReminderSchedulerService:
                         continue
 
                     speaker_meds = [m for m in meds if m.get("enable_speaker_reminder", True)]
+                    pre15_key = f"voice_reminded_pre15:{today_str}:{pid_str}:med:{time_hhmm}"
                     primary_key = f"voice_reminded:{today_str}:{pid_str}:med:{time_hhmm}"
                     repeat_key = f"voice_reminded_repeat:{today_str}:{pid_str}:med:{time_hhmm}"
                     mobile_pre15_key = f"mobile_pre15_reminded:{today_str}:{pid_str}:med:{time_hhmm}"
@@ -269,6 +270,13 @@ class VoiceReminderSchedulerService:
                     mobile_repeat_key = f"mobile_reminded_repeat:{today_str}:{pid_str}:med:{time_hhmm}"
 
                     if -15 <= delta <= -13:
+                        if camera_dev and speaker_meds and not await self._already_spoken(redis, pre15_key):
+                            text = build_medication_reminder_text(
+                                speaker_meds, time_hhmm, patient_name=patient_name, gender=gender, hour=now_vn.hour, is_pre_reminder=True
+                            )
+                            if await self._safe_speak(camera_dev, text):
+                                await self._mark_spoken(redis, pre15_key)
+                                spoken_count += 1
                         if not await self._already_spoken(redis, mobile_pre15_key):
                             med_names = ", ".join(str(m.get("name") or "Thuốc") for m in meds[:3])
                             if len(meds) > 3:

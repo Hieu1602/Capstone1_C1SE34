@@ -180,6 +180,7 @@ def draw_pose(
     bboxes: List[Tuple[float, float, float, float]],
     is_fall: bool = False,
     tracks: Optional[List] = None,
+    has_enrolled_elderly: bool = False,
 ) -> np.ndarray:
     """
     Vẽ skeleton, bounding box và trạng thái tracking lên frame để hiển thị.
@@ -243,8 +244,16 @@ def draw_pose(
             track_id = getattr(current_track, "track_id", i + 1)
             is_elderly = getattr(current_track, "is_elderly", False)
             person_name = getattr(current_track, "person_name", f"ID:{track_id}")
+            is_guest = has_enrolled_elderly and not is_elderly
 
-            if state_val == "FALLEN" or is_fall:
+            if is_guest:
+                # Khách / Người nhà: giữ nguyên tracking bình thường, không tô đỏ/cam và không phát cảnh báo
+                color = (255, 220, 50)
+                if state_val in ("FALLEN", "FALLING", "IMMOBILE"):
+                    label = f"ID:{track_id} [{person_name}] [Bỏ qua - Không phải NCT]"
+                else:
+                    label = f"ID:{track_id} [{person_name}] [{state_val}]"
+            elif state_val == "FALLEN" or getattr(current_track, "is_fall_alerted", False) or (is_fall and not tracks):
                 color = color_fall
                 label = f"[{person_name}] [FALL DETECTED!]"
             elif state_val == "FALLING":
@@ -260,7 +269,7 @@ def draw_pose(
             else:
                 color = (255, 220, 50)  # Vàng cam cho Khách / Người nhà
                 label = f"ID:{track_id} [{person_name}] [{state_val}]"
-        elif is_fall:
+        elif is_fall and not has_enrolled_elderly:
             color = color_fall
             label = "FALL DETECTED!"
 

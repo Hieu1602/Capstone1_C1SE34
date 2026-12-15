@@ -8,16 +8,36 @@
  *   + Nếu không phải HLS hoặc trình duyệt hỗ trợ HLS gốc (như Safari), gán trực tiếp `video.src = uri`.
  *   + Quản lý đồng bộ mốc tua (`pendingSeek`) và trạng thái phát/tạm dừng, đồng thời giới hạn tần suất báo `onProgress` mỗi 250ms.
  */
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
+import * as ScreenOrientation from "expo-screen-orientation";
 import type { ArchivePlayerProps } from "./ArchivePlayer";
 
 /**
  * Component phát video lưu trữ tối ưu cho nền tảng Web (hỗ trợ HLS qua `hls.js` hoặc phát trực tiếp bằng thẻ `<video>`).
  */
-export default function ArchivePlayer({ uri, startAt = 0, onEnd, onError, onProgress, paused = false, hls = false, seekVersion = 0 }: ArchivePlayerProps) {
-    // Ref trỏ tới thẻ <video> HTML5 trên DOM
+export default function ArchivePlayer({
+    uri,
+    startAt = 0,
+    onEnd,
+    onError,
+    onProgress,
+    paused = false,
+    hls = false,
+    seekVersion = 0,
+    controls = true,
+    muted = false,
+    playbackRate = 1,
+    onFullscreen,
+    fill = false,
+}: ArchivePlayerProps) {
+    // Ref trỏ tới thẻ <video> HTML5 trên DOM và wrapper để hỗ trợ xoay ngang toàn màn hình.
     const player = useRef<HTMLVideoElement>(null);
+    const wrapperRef = useRef<HTMLDivElement>(null);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [isPortraitViewport, setIsPortraitViewport] = useState(
+        typeof window !== "undefined" ? window.innerHeight > window.innerWidth : false,
+    );
     // Giữ bản mới nhất của callback/props nhằm tránh stale closure trong listener của hls.js và <video>
     const latest = useRef({ onError, startAt, paused });
     // Đánh dấu nguồn hiện tại đang dùng hls.js hay gán src trực tiếp
@@ -84,38 +104,157 @@ export default function ArchivePlayer({ uri, startAt = 0, onEnd, onError, onProg
         if (paused) player.current?.pause();
         else void player.current?.play().catch(() => {});
     }, [paused]);
-    // Render thẻ <video> HTML5 chuẩn tỷ lệ 16:9 kèm các handler đồng bộ seek và tiến trình phát
-    return <video ref={player} controls autoPlay={!paused} playsInline preload="auto" onEnded={onEnd} onError={onError}
-        onLoadedMetadata={() => {
-            if (!player.current) return;
-            loadedUri.current = uri;
-            // Nếu không dùng hls.js (đã có startPosition riêng) thì tự tua tới startAt khi metadata vừa sẵn sàng
-            if (!usingHlsJs.current && latest.current.startAt > 0 && Math.abs(player.current.currentTime - latest.current.startAt) > 0.35) {
-                pendingSeek.current = latest.current.startAt;
-                player.current.currentTime = latest.current.startAt;
-            } else {
-                pendingSeek.current = null;
+    useEffect(() => {
+        if (player.current) {
+            player.current.muted = muted;
+            player.current.playbackRate = playbackRate;
+        }
+    }, [muted, playbackRate]);
+    // Đồng bộ trạng thái fullscreen của wrapper và kích thước viewport để xoay ngang dự phòng trên DevTools.
+    useEffect(() => {
+        if (typeof document === "undefined") return;
+        let rotateTimer: ReturnType<typeof setTimeout> | undefined;
+        const updateViewport = () => {
+            setIsPortraitViewport(window.innerHeight > window.innerWidth);
+        };
+        const onFsChange = () => {
+            clearTimeout(rotateTimer);
+            const fsEl = document.fullscreenElement;
+            if (fsEl && fsEl === player.current && wrapperRef.current?.requestFullscreen) {
+                void wrapperRef.current.requestFullscreen().catch(() => {});
+                return;
             }
-            if (!latest.current.paused) void player.current.play().catch(() => {});
-        }}
-        onSeeked={() => {
-            pendingSeek.current = null;
-            if (!latest.current.paused) void player.current?.play().catch(() => {});
-        }}
-        onTimeUpdate={() => {
-            const v = player.current;
-            if (!v || v.seeking) return;
-            // Bỏ qua các giá trị currentTime cũ khi trình phát đang trong quá trình nhảy tới mốc pendingSeek
-            if (pendingSeek.current !== null) {
-                if (Math.abs(v.currentTime - pendingSeek.current) > 1.5) return;
-                pendingSeek.current = null;
-            }
-            // Giới hạn gọi onProgress tối đa 4 lần/giây (mỗi 250ms) để giảm số lần render ở màn hình cha
-            const now = Date.now();
-            if (now - lastProgressAt.current >= 250) {
-                lastProgressAt.current = now;
-                onProgress?.(v.currentTime ?? 0);
-            }
-        }}
-        style={{ display: "block", width: "100%", aspectRatio: "16 / 9", backgroundColor: "black" }} />;
+            const active = Boolean(fsEl);
+            setIsFullscreen(active);
+            void ScreenOrientation.lockAsync(
+                active
+                    ? ScreenOrientation.OrientationLock.LANDSCAPE
+                    : ScreenOrientation.OrientationLock.PORTRAIT_UP,
+            ).catch(() => {});
+            rotateTimer = setTimeout(updateViewport, 80);
+        };
+        document.addEventListener("fullscreenchange", onFsChange);
+        window.addEventListener("resize", updateViewport);
+        return () => {
+            clearTimeout(rotateTimer);
+            document.removeEventListener("fullscreenchange", onFsChange);
+            window.removeEventListener("resize", updateViewport);
+        };
+    }, []);
+    const toggleFullscreen = () => {
+        if (onFullscreen) {
+            onFullscreen();
+            return;
+        }
+        if (typeof document === "undefined") return;
+        if (document.fullscreenElement) {
+            void document.exitFullscreen?.().catch(() => {});
+            return;
+        }
+        const el = wrapperRef.current;
+        if (el?.requestFullscreen) {
+            void el.requestFullscreen().catch(() => {
+                setIsFullscreen(true);
+            });
+        } else {
+            setIsFullscreen((v) => !v);
+        }
+    };
+    const rotateFallback = isFullscreen && isPortraitViewport;
+    // Render thẻ <video> HTML5 trong wrapper hỗ trợ xoay ngang toàn màn hình
+    return (
+        <div
+            ref={wrapperRef}
+            style={{
+                position: isFullscreen ? "fixed" : "relative",
+                inset: isFullscreen ? 0 : undefined,
+                zIndex: isFullscreen ? 9999 : undefined,
+                width: "100%",
+                height: isFullscreen || fill ? "100%" : undefined,
+                backgroundColor: "#000",
+                overflow: "hidden",
+            }}
+        >
+            <div
+                style={
+                    rotateFallback
+                        ? {
+                              position: "absolute",
+                              top: "50%",
+                              left: "50%",
+                              width: "100vh",
+                              height: "100vw",
+                              transform: "translate(-50%, -50%) rotate(90deg)",
+                              backgroundColor: "#000",
+                          }
+                        : { width: "100%", height: "100%", backgroundColor: "#000" }
+                }
+            >
+                <video
+                    ref={player}
+                    controls={controls}
+                    muted={muted}
+                    autoPlay={!paused}
+                    playsInline
+                    preload="auto"
+                    onEnded={onEnd}
+                    onError={onError}
+                    onLoadedMetadata={() => {
+                        if (!player.current) return;
+                        loadedUri.current = uri;
+                        // Nếu không dùng hls.js (đã có startPosition riêng) thì tự tua tới startAt khi metadata vừa sẵn sàng
+                        if (!usingHlsJs.current && latest.current.startAt > 0 && Math.abs(player.current.currentTime - latest.current.startAt) > 0.35) {
+                            pendingSeek.current = latest.current.startAt;
+                            player.current.currentTime = latest.current.startAt;
+                        } else {
+                            pendingSeek.current = null;
+                        }
+                        if (!latest.current.paused) void player.current.play().catch(() => {});
+                    }}
+                    onSeeked={() => {
+                        pendingSeek.current = null;
+                        if (!latest.current.paused) void player.current?.play().catch(() => {});
+                    }}
+                    onTimeUpdate={() => {
+                        const v = player.current;
+                        if (!v || v.seeking) return;
+                        // Bỏ qua các giá trị currentTime cũ khi trình phát đang trong quá trình nhảy tới mốc pendingSeek
+                        if (pendingSeek.current !== null) {
+                            if (Math.abs(v.currentTime - pendingSeek.current) > 1.5) return;
+                            pendingSeek.current = null;
+                        }
+                        // Giới hạn gọi onProgress tối đa 4 lần/giây (mỗi 250ms) để giảm số lần render ở màn hình cha
+                        const now = Date.now();
+                        if (now - lastProgressAt.current >= 250) {
+                            lastProgressAt.current = now;
+                            onProgress?.(v.currentTime ?? 0);
+                        }
+                    }}
+                    style={{ display: "block", width: "100%", height: isFullscreen || fill ? "100%" : undefined, aspectRatio: isFullscreen || fill ? undefined : "16 / 9", objectFit: "contain", backgroundColor: "black" }}
+                />
+                {/* Phủ vùng bấm trong suốt đúng lên nút [ ] mặc định của <video> để dùng user gesture xoay ngang wrapper */}
+                {controls && (
+                    <button
+                        type="button"
+                        aria-label={isFullscreen ? "Thu nhỏ" : "Phóng to và xoay ngang"}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFullscreen();
+                        }}
+                        style={{
+                            position: "absolute",
+                            bottom: 22,
+                            right: 42,
+                            width: 34,
+                            height: 34,
+                            border: "none",
+                            backgroundColor: "transparent",
+                            cursor: "pointer",
+                            zIndex: 10,
+                        }}
+                    />
+                )}
+            </div>
+        </div>
+    );
 }

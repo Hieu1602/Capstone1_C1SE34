@@ -43,7 +43,7 @@ import { useAlertStore } from "../../../store/useAlertStore";
 import { useAuthStore } from "../../../store/useAuthStore";
 import { launchEmergencyCall } from "../../../services/emergency";
 import CameraViewer from "../components/CameraViewer";
-import CameraTimeline from "../components/CameraTimeline";
+import CameraTimeline, { prefetchCameraPlayback } from "../components/CameraTimeline";
 import ArchivePlayer from "../components/ArchivePlayer";
 import downloadVideo from "../services/downloadVideo";
 import { cameraApi, type VideoQuality, type ArchivedRecording } from "../../../services/camera";
@@ -92,6 +92,12 @@ interface Props {
 
 /** Loại modal phụ đang mở trên màn hình chi tiết camera (Cài đặt, Bản ghi, Chăm sóc AI hoặc đóng). */
 type DetailSheet = "settings" | "recordings" | "ai_care" | null;
+
+const archiveFilesCache = new Map<
+    string,
+    { items: ArchivedRecording[]; fetchedAt: number }
+>();
+const ARCHIVE_FILES_CACHE_TTL_MS = 30_000;
 
 /**
  * Màn hình chi tiết camera: ghép các component giao diện với hook kết nối video/audio và các modal phụ.
@@ -198,6 +204,26 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         () => allIncidents.filter((i) => i.video_clip_url && (!effectiveCameraId || !i.device_id || i.device_id === effectiveCameraId)),
         [allIncidents, effectiveCameraId],
     );
+    // Đồng bộ thống kê giám sát AI từ store sự cố thật (không bị mất khi container camera khởi động lại).
+    const syncedFallStats = useMemo(() => {
+        const camFalls = allIncidents.filter(
+            (i) =>
+                (!effectiveCameraId || !i.device_id || i.device_id === effectiveCameraId) &&
+                (i.alert_type === "FALL_DETECTED" || i.alert_type === "AI_FALL_DETECTED"),
+        );
+        const latestFallTs = camFalls[0]?.created_at
+            ? Math.floor(Date.parse(camFalls[0].created_at) / 1000)
+            : null;
+        return {
+            enabled: connection.fallStats?.enabled ?? connection.fallDetection === true,
+            detected: connection.fallStats?.detected ?? false,
+            fall_count: Math.max(connection.fallStats?.fall_count ?? 0, camFalls.length),
+            last_fall: connection.fallStats?.last_fall ?? (Number.isFinite(latestFallTs) ? latestFallTs : null),
+            latest_clip:
+                connection.fallStats?.latest_clip ??
+                (incidents[0]?.video_clip_url ? "Đã lưu clip sự cố" : null),
+        };
+    }, [allIncidents, connection.fallDetection, connection.fallStats, effectiveCameraId, incidents]);
     // Điều hướng sang màn hình IncidentDetail kèm đầy đủ thông tin và video clip của sự cố đã chọn.
     const openIncidentVideo = (item: (typeof incidents)[number]) =>
         navigation.navigate?.("IncidentDetail", {
@@ -229,13 +255,18 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
     // Tab hiện tại trong modal Bản ghi: "playback" (Xem lại) hoặc "download" (Tải xuống).
     const [archiveTab, setArchiveTab] = useState<"playback" | "download">("playback");
     // Danh sách tệp ảnh chụp/video thủ công đã lưu và trạng thái đang tải/tải xuống/xóa.
-    const [archiveFiles, setArchiveFiles] = useState<ArchivedRecording[]>([]);
+    const [archiveFiles, setArchiveFiles] = useState<ArchivedRecording[]>(
+        () => archiveFilesCache.get(selectedCameraId || "__default__")?.items ?? [],
+    );
     const [loadingArchive, setLoadingArchive] = useState(false);
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     // Bộ đếm request tránh xung đột kết quả phát/tải tệp và giá trị Animated chuyển tab bản ghi.
     const recordingRequest = useRef(0);
     const archiveFade = useRef(new Animated.Value(1)).current;
+    // Ref & tọa độ Y để cuộn thẳng tới thẻ "Video sự cố" trên dashboard.
+    const dashboardScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+    const incidentSectionYRef = useRef(0);
     // Tạo hiệu ứng mờ dần hiển thị mượt mà mỗi khi mở sheet hoặc đổi tab xem bản ghi
     useEffect(() => {
         if (sheet === "recordings") {
@@ -247,7 +278,12 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             }).start();
         }
     }, [sheet, archiveTab]);
-    // Tự động dừng đàm thoại và mở sheet bản ghi khi điều hướng vào với tham số tab playback
+    // Nạp trước coverage + HLS hôm nay khi camera đang online để mở Xem lại tức thì.
+    useEffect(() => {
+        if (connection.active && connection.status?.connected) {
+            prefetchCameraPlayback(selectedCameraId);
+        }
+    }, [connection.active, connection.status?.connected, selectedCameraId]);
     useEffect(() => {
         if (route?.params?.tab === "playback") {
             intercom.stop();
@@ -267,9 +303,17 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         return () => { recordingRequest.current++; };
     }, [selectedCameraId, sheet]);
     // Tải danh sách ảnh chụp và clip thủ công trong 30 ngày gần nhất của camera đang chọn
-    const loadArchiveFiles = async () => {
+    const loadArchiveFiles = async (force = false) => {
         if (!cameraApi.timeline) return;
-        setLoadingArchive(true);
+        const key = selectedCameraId || "__default__";
+        const cached = archiveFilesCache.get(key);
+        if (cached) {
+            setArchiveFiles(cached.items);
+            if (!force && Date.now() - cached.fetchedAt < ARCHIVE_FILES_CACHE_TTL_MS) {
+                return;
+            }
+        }
+        if (!cached) setLoadingArchive(true);
         // Gọi API timeline lấy danh sách lưu trữ 30 ngày và giữ UI ổn định nếu mất kết nối
         try {
             const now = new Date();
@@ -284,6 +328,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             const items = [...(data?.items || [])].sort(
                 (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime(),
             );
+            archiveFilesCache.set(key, { items, fetchedAt: Date.now() });
             setArchiveFiles(items);
         } catch {
             // Không ngắt giao diện khi chưa tải được danh sách lưu trữ
@@ -292,11 +337,10 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         }
     };
 
-    // Tải lại danh sách tệp lưu trữ và làm mới kết nối camera khi mở tab tải xuống
+    // Tải lại danh sách tệp lưu trữ khi mở tab tải xuống mà không làm gián đoạn luồng live
     useEffect(() => {
         if (sheet === "recordings" && archiveTab === "download") {
             void loadArchiveFiles();
-            void connection.refresh?.();
         }
     }, [sheet, archiveTab, selectedCameraId]);
 
@@ -336,7 +380,14 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
         // Thực thi xóa tệp lưu trữ và bắt lỗi để báo thử lại đồng thời mở khóa nút xóa
         try {
             await cameraApi.deleteArchive(item.id, selectedCameraId);
-            setArchiveFiles((prev) => prev.filter((f) => f.id !== item.id));
+            setArchiveFiles((prev) => {
+                const next = prev.filter((f) => f.id !== item.id);
+                archiveFilesCache.set(selectedCameraId || "__default__", {
+                    items: next,
+                    fetchedAt: Date.now(),
+                });
+                return next;
+            });
         } catch {
             LocalizedAlert.alert("Xóa tệp", "Không xóa được tệp. Vui lòng thử lại.");
         } finally {
@@ -547,6 +598,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             />
             {/* Thanh 4 thao tác nhanh ngay dưới video: Chụp ảnh, Ghi hình, Loa camera, Gọi thoại */}
             <QuickActionBar
+                capturing={connection.isCapturing}
                 recording={connection.isRecording}
                 speakerEnabled={
                     showVolumeControl ||
@@ -565,7 +617,15 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
             />
             {/* Vùng điều khiển nửa dưới màn hình: thông báo trạng thái, panel chức năng hoặc dashboard cuộn */}
             <View style={styles.controls}>
-                {/* Thông báo tiến trình đang quay video thủ công khi đang ở giao diện dashboard */}
+                {/* Thông báo tiến trình đang chụp ảnh hoặc quay video thủ công khi đang ở giao diện dashboard */}
+                {!panel && connection.isCapturing && (
+                    <Text
+                        accessibilityLiveRegion="polite"
+                        style={[styles.feedback, { color: colors.primary, fontWeight: "600" }]}
+                    >
+                        Đang chụp ảnh và lưu lên Cloud…
+                    </Text>
+                )}
                 {!panel && connection.isRecording && (
                     <Text
                         accessibilityLiveRegion="polite"
@@ -574,24 +634,18 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                         {`Đang quay video camera (${connection.recordingSeconds}s)… Bấm lại nút quay để dừng và lưu.`}
                     </Text>
                 )}
-                {/* Thông báo trạng thái kết nối âm thanh hoặc lỗi micro khi chưa mở panel điều khiển */}
-                {!panel &&
-                    (intercom.state === "connecting" ||
-                        intercom.state === "connected" ||
-                        Boolean(intercom.error)) && (
-                        <Text
-                            accessibilityLiveRegion="polite"
-                            style={[
-                                styles.feedback,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            {intercom.error ||
-                                (intercom.state === "connecting"
-                                    ? "Đang kết nối âm thanh…"
-                                    : "Đang nghe âm thanh camera")}
-                        </Text>
-                    )}
+                {/* Chỉ hiện dòng thông báo khi có lỗi âm thanh/micro; trạng thái nghe bình thường đã thể hiện qua nút Loa */}
+                {!panel && Boolean(intercom.error) && (
+                    <Text
+                        accessibilityLiveRegion="polite"
+                        style={[
+                            styles.feedback,
+                            { color: colors.textSecondary },
+                        ]}
+                    >
+                        {intercom.error}
+                    </Text>
+                )}
                 {/* Panel điều khiển trượt (Đàm thoại / Gọi thoại / Xoay PTZ) thay thế dashboard khi được mở */}
                 <CameraControlPanel
                     panel={panel}
@@ -606,7 +660,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                 />
                 {/* Dashboard mặc định hiển thị khi không có panel nào đang mở */}
                 {!panel && (
-                    <ScrollView contentContainerStyle={styles.dashboard}>
+                    <ScrollView ref={dashboardScrollRef} contentContainerStyle={styles.dashboard}>
                         {/* Lưới 5 chức năng chính: Đàm thoại, Xoay camera, Còi báo động, Chế độ riêng tư, Chăm sóc AI */}
                         <FunctionGrid
                             onTalk={() => changePanel("talk")}
@@ -649,7 +703,12 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                         </TouchableOpacity>
 
                         {/* Thẻ "Video sự cố" hiển thị tối đa 5 cảnh báo có video clip gần nhất của camera này */}
-                        <View style={[styles.card, cardStyle, styles.alertCard]}>
+                        <View
+                            style={[styles.card, cardStyle, styles.alertCard]}
+                            onLayout={(e) => {
+                                incidentSectionYRef.current = e.nativeEvent.layout.y;
+                            }}
+                        >
                             <View style={styles.alertCardHeader}>
                                 <View style={styles.alertHeaderTitleGroup}>
                                     <View style={[styles.alertHeaderIconBadge, { backgroundColor: isDarkMode ? "rgba(239, 68, 68, 0.2)" : "#FEE2E2" }]}>
@@ -828,6 +887,11 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                 visible={sheet !== null}
                 transparent={sheet !== "recordings"}
                 animationType="slide"
+                supportedOrientations={
+                    sheet === "recordings"
+                        ? ["portrait", "landscape", "landscape-left", "landscape-right"]
+                        : ["portrait"]
+                }
                 onRequestClose={() => setSheet(null)}
             >
                 {/* Nhánh 1: Giao diện toàn màn hình chứa 2 tab "Xem lại" (Timeline) và "Tải xuống" (Kho lưu trữ S3) */}
@@ -882,10 +946,11 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                             {/* Nội dung theo tab đang chọn kèm hiệu ứng mờ dần archiveFade */}
                             <Animated.View style={[{ flex: 1 }, { opacity: archiveFade }]}>
                                 <ScrollView contentContainerStyle={styles.archiveContent}>
-                                    {/* Tab "Xem lại": render CameraTimeline; Tab "Tải xuống": xem trước ảnh/video và danh sách tệp */}
-                                    {archiveTab === "playback" ? (
+                                    {/* Giữ CameraTimeline luôn mount trong modal Bản ghi để chuyển tab Xem lại <-> Tải xuống không tải lại HLS */}
+                                    <View style={{ display: archiveTab === "playback" ? "flex" : "none" }}>
                                         <CameraTimeline key={selectedCameraId || "default"} cameraId={selectedCameraId} />
-                                    ) : (
+                                    </View>
+                                    {archiveTab === "download" ? (
                                         <View style={styles.downloadContent}>
                                             {/* Khung xem trước ảnh chụp nhanh khi người dùng chọn mở một ảnh */}
                                             {previewImageUri ? <>
@@ -918,7 +983,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                                     accessibilityLabel="Làm mới danh sách bản ghi"
                                                     style={styles.iconButton}
                                                     onPress={() => {
-                                                        void loadArchiveFiles();
+                                                        void loadArchiveFiles(true);
                                                     }}
                                                 >
                                                     <Ionicons name="refresh" size={20} color={colors.primary} />
@@ -1007,7 +1072,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                                 </View>
                                             )}
                                         </View>
-                                    )}
+                                    ) : null}
                                 </ScrollView>
                             </Animated.View>
                         </View>
@@ -1047,7 +1112,7 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                     {sheet === "ai_care" ? (
                                         <CameraAiCareSettings
                                             enabled={connection.fallDetection}
-                                            stats={connection.fallStats}
+                                            stats={syncedFallStats}
                                             audioEnabled={connection.audioDetection}
                                             audioStats={connection.audioStats}
                                             connected={!!connection.status?.connected}
@@ -1060,7 +1125,14 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
                                             }}
                                             onToggleOverlay={connection.toggleOverlay}
                                             onViewIncidents={() => {
-                                                openSheet("recordings");
+                                                setSheet(null);
+                                                setPanel(null);
+                                                setTimeout(() => {
+                                                    dashboardScrollRef.current?.scrollTo({
+                                                        y: incidentSectionYRef.current,
+                                                        animated: true,
+                                                    });
+                                                }, 150);
                                             }}
                                         />
                                     ) : (

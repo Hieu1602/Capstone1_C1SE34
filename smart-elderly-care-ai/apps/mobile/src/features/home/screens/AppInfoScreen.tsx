@@ -264,7 +264,7 @@ export default function AppInfoScreen({ navigation, route }: any) {
                 id: 'camera',
                 title: 'Cài đặt Camera AI phát hiện té ngã',
                 icon: 'videocam-outline',
-                badge: 'YOLOv8 AI',
+                badge: 'Camera AI',
                 description: 'Phát hiện sự cố té ngã tức thời bằng mô hình nhận diện tư thế trên Edge Hub AI.',
                 steps: [
                   'Bước 1: Lắp camera ở độ cao 2m - 2.5m bao quát phòng khách hoặc phòng ngủ người cao tuổi.',

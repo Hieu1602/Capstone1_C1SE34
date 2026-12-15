@@ -95,6 +95,16 @@ export class IntercomSession {
      */
     constructor(private options: Options) {}
 
+    /** Cập nhật callback trạng thái khi phiên được tái sử dụng sau khi điều hướng. */
+    setOnState(onState: Options["onState"]) {
+        this.options.onState = onState;
+    }
+
+    /** True nếu phiên WebRTC chưa bị đóng. */
+    isAlive() {
+        return !this.closed;
+    }
+
     /**
      * Xin quyền mic nếu ở chế độ nói, tạo peer WebRTC và thương lượng SDP/ICE với camera.
      *
@@ -361,7 +371,7 @@ export class IntercomSession {
                     return;
                 }
                 if (!settleTimer) {
-                    settleTimer = setTimeout(() => finish(), 800);
+                    settleTimer = setTimeout(() => finish(), 150);
                 }
             };
             /**

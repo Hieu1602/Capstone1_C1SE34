@@ -29,6 +29,10 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../../i18n/LocalizedComponents';
 import { Colors, Shadows } from '../../../theme/colors';
 import { cameraApi } from '../../../services/camera';
+import { prefetchCameraConnection } from '../../livestream/hooks/useCameraConnection';
+
+const snapshotUrlCache = new Map<string, { url: string; at: number }>();
+const SNAPSHOT_CACHE_TTL_MS = 240_000;
 
 /** Props điều khiển trạng thái camera, chế độ bảo vệ của nhà và các thao tác nhanh trên thẻ Trang chủ. */
 interface HomeCameraCardProps {
@@ -70,7 +74,10 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
 }) => {
   // Loại bỏ tiền tố "Camera Camera " bị lặp nếu tên thiết bị từ backend đã có sẵn chữ "Camera"
   const cleanDisplayName = (cameraDisplayName || camera?.name || 'Camera').replace(/^Camera\s+Camera\s+/i, 'Camera ');
-  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(() => {
+    const cached = camera?.id ? snapshotUrlCache.get(camera.id) : undefined;
+    return cached && Date.now() - cached.at < SNAPSHOT_CACHE_TTL_MS ? cached.url : null;
+  });
 
   // Tải ảnh snapshot mới nhất khi mount và làm mới định kỳ 30 giây/lần; hủy timer khi unmount.
   useEffect(() => {
@@ -81,6 +88,9 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
       try {
         const url = await cameraApi.media('snapshot.jpg', camera?.id);
         if (isMounted && url) {
+          if (camera?.id) {
+            snapshotUrlCache.set(camera.id, { url, at: Date.now() });
+          }
           setSnapshotUrl(url);
         }
       } catch {
@@ -89,13 +99,16 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
     };
     if (camera?.id) {
       void fetchSnapshot();
+      if (!camera?.isSleep) {
+        prefetchCameraConnection(camera.id);
+      }
       const interval = setInterval(fetchSnapshot, 30000);
       return () => {
         isMounted = false;
         clearInterval(interval);
       };
     }
-  }, [camera?.id]);
+  }, [camera?.id, camera?.isSleep]);
 
   /**
    * Điều hướng sang màn hình `CameraDetail`, truyền kèm ID, tên phòng, URL luồng phát
@@ -116,6 +129,9 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
       {/* Card Video Area (Clickable to open CameraDetail) */}
       <TouchableOpacity
         activeOpacity={0.92}
+        onPressIn={() => {
+          if (camera?.id && !camera?.isSleep) prefetchCameraConnection(camera.id);
+        }}
         onPress={() => handleOpenDetail()}
         style={styles.cameraPreviewBox}
       >
@@ -223,7 +239,6 @@ export const HomeCameraCard: React.FC<HomeCameraCardProps> = ({
           </View>
           <View>
             <Text style={[styles.playbackTitle, isDarkMode && { color: colors.textPrimary }]}>Xem lại 24/48h</Text>
-            <Text style={[styles.playbackSub, isDarkMode && { color: colors.textSecondary }]}>Bộ đệm RAM Edge Hub &amp; lưu trữ AWS S3 Cloud</Text>
           </View>
         </View>
         <View style={styles.playbackRightAction}>
