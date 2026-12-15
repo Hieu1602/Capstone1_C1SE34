@@ -263,6 +263,15 @@ export default function CameraControlPanel(props: Props) {
                         />
                     </View>
                 )}
+                {/* Lời vừa nói đã chuyển thành chữ */}
+                {props.panel === "talk" && Boolean(props.intercom.transcript) && (
+                    <Text
+                        accessibilityLiveRegion="polite"
+                        style={[styles.transcript, textColor]}
+                    >
+                        {props.intercom.transcript}
+                    </Text>
+                )}
                 {/* Dòng trạng thái kết nối intercom hoặc thông báo lỗi âm thanh (ẩn ở tab xoay camera) */}
                 {props.panel !== "pan" && (
                     <Text
@@ -271,13 +280,13 @@ export default function CameraControlPanel(props: Props) {
                             { color: colors.textSecondary },
                         ]}
                     >
-                        {props.intercom.state === "connecting"
-                            ? "Đang kết nối âm thanh…"
-                            : props.intercom.state === "connected"
-                              ? props.intercom.mode === "ptt"
-                                  ? "Đang truyền giọng nói…"
-                                  : "Đã kết nối âm thanh"
-                              : props.intercom.error ||
+                        {props.panel === "talk" && props.intercom.talkStatus
+                            ? props.intercom.talkStatus
+                            : props.intercom.state === "connecting"
+                              ? "Đang kết nối âm thanh…"
+                              : props.intercom.state === "connected"
+                                ? "Đã kết nối âm thanh"
+                                : props.intercom.error ||
                                 "Giữ nút để nói hoặc bắt đầu gọi thoại."}
                     </Text>
                 )}
@@ -335,7 +344,7 @@ export default function CameraControlPanel(props: Props) {
                                 ? "Kết thúc gọi"
                                 : "Nhấn để gọi"
                             : props.intercom.mode === "ptt"
-                              ? "Thả ra để dừng"
+                              ? "Thả ra để gửi"
                               : "Giữ để nói"}
                     </Text>
                 </TouchableOpacity>
@@ -456,4 +465,5 @@ const styles = StyleSheet.create({
     },
     buttonText: { color: "#FFF", fontSize: 20 },
     feedback: { textAlign: "center", fontSize: 13 },
+    transcript: { textAlign: "center", fontSize: 18, lineHeight: 26, fontWeight: "600" },
 });

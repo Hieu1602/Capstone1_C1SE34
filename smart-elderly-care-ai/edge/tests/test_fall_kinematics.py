@@ -15,6 +15,7 @@ from src.ai.vision.kinematics import FrameKeypointSnapshot, KinematicFallEngine,
 def snapshot(t, hip_y, ankle_dx, ankle_dy, bbox):
     kps = [(0.0, 0.0, 0.0)] * 17
     hip_x = 100.0
+    kps[5] = kps[6] = (hip_x, hip_y, 0.9)
     for hip_i, ankle_i in ((11, 15), (12, 16)):
         kps[hip_i] = (hip_x, hip_y, 0.9)
         kps[ankle_i] = (hip_x + ankle_dx, hip_y + ankle_dy, 0.9)
@@ -60,9 +61,9 @@ class FallKinematicsTests(unittest.TestCase):
 
     # Kiểm tra người ngã nhưng vẫn cử động chân chỉ báo cảnh báo sau ngưỡng thời gian chờ
     def test_moving_on_floor_waits_before_alert(self):
-        # Ngã xuống nhưng vẫn cử động chân (dịch chuyển 20px/frame): chưa báo trong 3s, báo khi quá 5s
+        # Ngã xuống nhưng vẫn cử động chân (dịch chuyển 40px/frame): chưa báo trong 3s, báo khi quá 5s
         def lying_moving(n, t0):
-            return [snapshot(t0 + i * 0.1, 360.0, 160 + 20 * i, 10, (20, 320, 300, 400)) for i in range(n)]
+            return [snapshot(t0 + i * 0.1, 360.0, 160 + 40 * i, 10, (20, 320, 300, 400)) for i in range(n)]
 
         standing = [snapshot(i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(5)]
         self.assertFalse(run(standing + lying_moving(30, 0.5)))
@@ -96,6 +97,7 @@ class FallKinematicsTests(unittest.TestCase):
         kps[6] = (50.0, 350.0, 0.05)  # vai phải bị khuất
         kps[11] = (150.0, 355.0, 0.9) # hông trái thấy rõ
         kps[12] = (150.0, 355.0, 0.05)# hông phải bị khuất
+        kps[13] = (200.0, 358.0, 0.9) # gối trái thấy rõ
         self.assertGreater(KinematicFallEngine.calculate_spine_angle(kps), 80.0)
 
         standing = [snapshot(i * 0.1, 200.0, 0, 160, (50, 40, 150, 360)) for i in range(5)]
@@ -104,6 +106,17 @@ class FallKinematicsTests(unittest.TestCase):
             for i in range(25)
         ]
         self.assertTrue(run(standing + occluded_floor))
+
+    # Camera đặt trên bàn quay cận cánh tay: bbox dẹt ngang, "rơi" nhanh nhưng không thấy chân -> không phải ngã.
+    def test_close_up_arm_without_visible_legs_is_not_a_fall(self):
+        def arm(t, hip_y, bbox):
+            snap = snapshot(t, hip_y, 160, 10, bbox)
+            snap.keypoints[15] = snap.keypoints[16] = (0.0, 0.0, 0.1)
+            return snap
+
+        frames = [arm(i * 0.1, 120.0, (98, 0, 617, 247)) for i in range(5)]
+        frames += [arm(0.5 + i * 0.1, 240.0, (60, 120, 640, 350)) for i in range(60)]
+        self.assertFalse(run(frames))
 
     # Kiểm thử ngã chậm kiểu khuỵu gối sát sàn (drop_velocity thấp) vẫn được phát hiện, trong khi nằm giường cao không báo nhầm
     def test_slow_knee_collapse_detected_while_elevated_bed_lying_ignored(self):

@@ -11,7 +11,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp import BasicAuth
 from aiohttp.test_utils import TestClient, TestServer
@@ -107,6 +107,35 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.control.call.reset_mock()
         self.assertEqual((await self.client.post('/video-mode', json={'mode': 'invalid'}, auth=self.auth)).status, 400)
         self.control.call.assert_not_called()
+
+    # Nhấn giữ để nói: giải mã bản thu thành 16kHz rồi nhận dạng; file hỏng/mô hình chưa có phải báo lỗi rõ.
+    async def test_speaker_transcribe_decodes_recording(self):
+        import io, wave
+        from src.services.tapo import app as tapo_app
+        buf = io.BytesIO()
+        with wave.open(buf, 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
+            w.writeframes(b'\x00\x10' * 8000)
+        audio = {'Content-Type': 'audio/mp4'}
+        spotter = Mock(ready=True)
+        spotter.transcribe_waveform.return_value = (None, 'mẹ ơi')
+        detector = Mock(close=AsyncMock())
+        detector.classifier._keyword_spotter = spotter
+        with patch.object(tapo_app, 'CameraAudioDetector', return_value=detector), \
+                patch.dict(os.environ, {'CAMERA_HTTP_USERNAME': 'viewer', 'CAMERA_HTTP_PASSWORD': 'secret'}):
+            app = create_app(self.camera, self.control, self.recorder)
+        client = TestClient(TestServer(app))
+        await client.start_server()
+        try:
+            response = await client.post('/speaker/transcribe', data=buf.getvalue(), headers=audio, auth=self.auth)
+            self.assertEqual((response.status, await response.json()), (200, {'text': 'Mẹ ơi'}))
+            self.assertAlmostEqual(len(spotter.transcribe_waveform.call_args.args[0]), 16000, delta=50)
+            self.assertEqual((await client.post('/speaker/transcribe', data=b'junk', headers=audio, auth=self.auth)).status, 422)
+            self.assertEqual((await client.post('/speaker/transcribe', data=buf.getvalue(), auth=self.auth)).status, 415)
+            spotter.ready = False
+            self.assertEqual((await client.post('/speaker/transcribe', data=buf.getvalue(), headers=audio, auth=self.auth)).status, 503)
+        finally:
+            await client.close()
 
     # Kiểm tra thay đổi kích thước luồng MJPEG theo chất lượng mà không phóng to.
     async def test_quality_resizes_real_jpeg_without_upscaling(self):

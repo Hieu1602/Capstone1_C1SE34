@@ -14,7 +14,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import create_autospec, patch
 
 import cv2
 import numpy as np
@@ -262,6 +262,19 @@ class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
         # Viền bbox của khách giữ màu tracking bình thường (255, 220, 50), không chuyển đỏ (0, 0, 255)
         self.assertEqual(tuple(int(v) for v in drawn[120, 130]), (255, 220, 50))
 
+    async def test_out_of_view_alert_uses_real_mqtt_client_api(self):
+        from src.services.mqtt_client import MQTTClient
+        from src.services.tapo.detectors import CameraFallDetector
+
+        mqtt = create_autospec(MQTTClient, instance=True)  # gọi hàm không tồn tại sẽ lỗi như khi chạy thật
+        det = CameraFallDetector(camera_driver=None, recorder=None, mqtt=mqtt)
+        det.enabled = True
+        seen = SimpleNamespace(tracks=[SimpleNamespace(is_elderly=True, elderly_id="e1", person_name="Cu An", face_similarity=0.7)])
+        det.check_elderly_out_of_view(seen, now=100.0)
+        det.check_elderly_out_of_view(SimpleNamespace(tracks=[]), now=200.0)
+        mqtt.publish_alert.assert_called_once()
+        self.assertEqual(mqtt.publish_alert.call_args.args[0]["alert_type"], "ELDERLY_OUT_OF_VIEW")
+
     async def test_on_fall_skips_guest_and_alerts_only_enrolled_elderly(self):
         from src.ai.vision.kinematics import PostureState
         from src.ai.vision.pose_detector import PoseResult
@@ -328,6 +341,43 @@ class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
 
         res = det.detect(np.zeros((300, 300, 3), dtype=np.uint8), now=100.0)
         self.assertTrue(res.is_fall_detected)
+
+    # Người thân được hiện tên nhưng không thành người cao tuổi (không báo động); gỡ ảnh thì về lại khách.
+    def test_relative_avatar_labels_track_without_enabling_alerts(self):
+        from src.ai.vision.tracker import PersonTracker
+
+        def uri(image):
+            return "data:image/png;base64," + base64.b64encode(cv2.imencode(".png", image)[1].tobytes()).decode()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / "faces.json"
+            tracker = PersonTracker(face_cache_file=str(cache))
+            mgr = tracker.face_manager = FaceReIDManager(cache_file=str(cache), similarity_threshold=0.95, model="hog")
+            elder, child = _draw_synthetic_face(160, variant=0), _draw_synthetic_face(160, variant=1)
+            mgr.enroll_from_image("elder", "Cụ A", elder)
+            person = {"user_id": "u1", "full_name": "Con B", "face_image": uri(child)}
+            mgr.set_relatives([person, {"user_id": "u2", "full_name": "Ảnh hỏng", "face_image": "data:image/png;base64,AA=="}])
+            self.assertNotIn("Con B", cache.read_text(encoding="utf-8"))
+
+            kps = [(80.0, 80.0, 0.9)] * 17
+            box = (0.0, 0.0, 160.0, 160.0)
+            frame = np.zeros((200, 200, 3), dtype=np.uint8)
+
+            def see(face):
+                with patch("src.ai.vision.tracker.extract_face_roi", return_value=detect_face_in_portrait(face)):
+                    track = tracker.update([box], [kps], raw_frame=frame)[0]
+                    track.face_checked_at = 0.0
+                    return track
+
+            track = see(child)
+            self.assertEqual((track.person_name, track.is_elderly, track.elderly_id), ("Người thân: Con B", False, None))
+            mgr.set_relatives([])
+            self.assertEqual(see(child).person_name, "Khách / Người nhà")
+
+            # Người cao tuổi cũng có tài khoản kèm avatar: vẫn phải là người cao tuổi để còn báo động.
+            mgr.set_relatives([{**person, "face_image": uri(elder)}])
+            track = see(elder)
+            self.assertEqual((track.person_name, track.is_elderly), ("Cụ A", True))
 
 
 if __name__ == "__main__":

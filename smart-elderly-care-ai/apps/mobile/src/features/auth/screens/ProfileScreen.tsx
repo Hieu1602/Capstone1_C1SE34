@@ -180,7 +180,7 @@ export default function ProfileScreen({ navigation, route }: any) {
       {
         id: 'add-device',
         title: 'Thêm thiết bị mới',
-        subtitle: 'Quét mã QR kết nối Camera AI hoặc Vòng tay BLE',
+        subtitle: 'Kết nối Camera AI qua Wi-Fi hoặc quét mã QR',
         category: 'device',
         categoryLabel: 'Thiết bị & Nhà',
         icon: 'add-circle-outline',

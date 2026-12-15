@@ -21,6 +21,8 @@ interface StepCategorySelectProps {
   onSelectCategory: (category: 'camera' | 'watch') => void;
 }
 
+const SHOW_MANUAL_WATCH_OPTION = false;
+
 /**
  * Hiển thị 2 thẻ lựa chọn danh mục thiết bị cần thêm (Thiết bị Camera hoặc Đồng hồ thông minh).
  */
@@ -65,29 +67,31 @@ export const StepCategorySelect: React.FC<StepCategorySelectProps> = ({
       </TouchableOpacity>
 
       {/* Option 2: Đồng hồ thông minh */}
-      <TouchableOpacity
-        style={[styles.categoryCard, isDarkMode && { backgroundColor: colors.card, borderColor: colors.border }]}
-        onPress={() => onSelectCategory('watch')}
-        activeOpacity={0.8}
-      >
-        <View style={[styles.categoryIconBox, { backgroundColor: isDarkMode ? colors.surfaceSubtle : '#ECFDF5' }]}>
-          <Ionicons name="watch" size={30} color="#059669" />
-        </View>
-        <View style={styles.categoryInfo}>
-          <View style={styles.categoryBadgeRow}>
-            <LocalizedText style={[styles.categoryName, isDarkMode && { color: colors.textPrimary }]}>
-              Đồng hồ thông minh
-            </LocalizedText>
-            <View style={[styles.protoBadge, { backgroundColor: '#D1FAE5' }]}>
-              <LocalizedText style={[styles.protoBadgeText, { color: '#047857' }]}>Bluetooth</LocalizedText>
-            </View>
+      {SHOW_MANUAL_WATCH_OPTION && (
+        <TouchableOpacity
+          style={[styles.categoryCard, isDarkMode && { backgroundColor: colors.card, borderColor: colors.border }]}
+          onPress={() => onSelectCategory('watch')}
+          activeOpacity={0.8}
+        >
+          <View style={[styles.categoryIconBox, { backgroundColor: isDarkMode ? colors.surfaceSubtle : '#ECFDF5' }]}>
+            <Ionicons name="watch" size={30} color="#059669" />
           </View>
-          <LocalizedText style={[styles.categoryDesc, isDarkMode && { color: colors.textSecondary }]}>
-            Theo dõi nhịp tim, SpO₂, thân nhiệt và cảnh báo sức khỏe người cao tuổi.
-          </LocalizedText>
-        </View>
-        <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
-      </TouchableOpacity>
+          <View style={styles.categoryInfo}>
+            <View style={styles.categoryBadgeRow}>
+              <LocalizedText style={[styles.categoryName, isDarkMode && { color: colors.textPrimary }]}>
+                Đồng hồ thông minh
+              </LocalizedText>
+              <View style={[styles.protoBadge, { backgroundColor: '#D1FAE5' }]}>
+                <LocalizedText style={[styles.protoBadgeText, { color: '#047857' }]}>Bluetooth</LocalizedText>
+              </View>
+            </View>
+            <LocalizedText style={[styles.categoryDesc, isDarkMode && { color: colors.textSecondary }]}>
+              Theo dõi nhịp tim, SpO₂, thân nhiệt và cảnh báo sức khỏe người cao tuổi.
+            </LocalizedText>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
+        </TouchableOpacity>
+      )}
     </View>
   );
 };

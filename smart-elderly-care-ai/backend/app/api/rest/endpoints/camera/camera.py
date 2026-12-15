@@ -20,7 +20,7 @@ from uuid import UUID
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
 from jose import JWTError, jwt
@@ -1247,10 +1247,50 @@ async def speak_via_camera(body: SpeakReminderRequest, context=Depends(viewer)):
     # Chặn người thiếu quyền quản lý thiết bị gửi lệnh phát giọng nói qua loa camera bằng HTTP 403
     if not permissions["can_manage_devices"]:
         raise HTTPException(403, "Bạn không có quyền phát âm thanh qua loa camera")
+    return await _play_on_speaker(device, body.text, force=body.force, volume=body.volume)
+
+
+async def talk_recording(file: UploadFile = File(...), context=Depends(operator)) -> bytes:
+    """Đọc bản thu nhấn-giữ-để-nói sau khi đã kiểm tra quyền điều khiển (tối đa 1MB, dư cho 30 giây)."""
+    content = await file.read(1_000_001)
+    if not content:
+        raise HTTPException(400, "Bản thu âm trống")
+    if len(content) > 1_000_000:
+        raise HTTPException(413, "Bản thu âm quá dài")
+    return content
+
+
+@router.post("/speaker/talk")
+async def talk_via_camera(content: bytes = Depends(talk_recording), context=Depends(viewer)):
+    """Lọc nhiễu lời nói của người thân rồi phát ra loa camera."""
+    from app.services.camera_speaker import clean_voice_audio
+    try:
+        voice = await clean_voice_audio(content)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return await _play_on_speaker(context[1][0], "[đàm thoại]", voice_mp3=voice)
+
+
+@router.post("/speaker/transcribe")
+async def transcribe_talk(content: bytes = Depends(talk_recording), context=Depends(viewer)):
+    """Chuyển lời nói thành văn bản bằng mô hình tiếng Việt chạy tại dịch vụ camera (không gửi ra ngoài)."""
+    camera_id = str(context[1][0].id)
+    try:
+        async with client(camera_id) as upstream:
+            response = await upstream.post("/speaker/transcribe", content=content, headers={"Content-Type": "audio/mp4"})
+            response.raise_for_status()
+            return {"text": str(response.json().get("text") or "")}
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Không chuyển được lời nói thành văn bản: %s", type(exc).__name__)
+        raise HTTPException(503, "Chưa chuyển được lời nói thành văn bản") from None
+
+
+async def _play_on_speaker(device, text: str, **options):
+    """Phát ra loa camera và đổi lỗi upstream thành mã HTTP sạch cho app."""
     from app.services.camera_speaker import speak_to_camera
     # Phát giọng nói qua loa camera và phân biệt lỗi mất kết nối HTTP 503 với lỗi upstream/TTS 502
     try:
-        result = await speak_to_camera(device, body.text, force=body.force, volume=body.volume)
+        result = await speak_to_camera(device, text, **options)
     except httpx.HTTPStatusError as exc:
         raw_detail = ""
         try:
