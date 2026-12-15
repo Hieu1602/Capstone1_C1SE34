@@ -22,12 +22,19 @@ THRESHOLD_FIELDS = (
     "hr_threshold_low",
     "hr_threshold_high",
     "spo2_threshold_low",
+    "hr_critical_margin_low",
+    "hr_critical_margin_high",
 )
+
+# Chặn an toàn của mức khẩn cấp: dù chỉnh khoảng cách thế nào, nhịp từ 140 trở lên hoặc dưới 40 vẫn báo khẩn cấp.
+HR_CRITICAL_CEILING = 140
+HR_CRITICAL_FLOOR = 40
 
 DEFAULT_THRESHOLDS: Dict[str, Any] = {
     "hr_threshold_low": 50,
     "hr_threshold_high": 120,
     "spo2_threshold_low": 90,
+    "hr_critical_margin_high": 20,
 }
 
 # Giới hạn sinh lý an toàn cho người cao tuổi: (min, max, nhãn)
@@ -35,19 +42,34 @@ THRESHOLD_BOUNDS: Dict[str, tuple[int, int, str]] = {
     "hr_threshold_low": (40, 80, "Nhịp tim tối thiểu (bpm)"),
     "hr_threshold_high": (90, 160, "Nhịp tim tối đa (bpm)"),
     "spo2_threshold_low": (85, 98, "SpO2 tối thiểu (%)"),
+    "hr_critical_margin_low": (5, 40, "Khoảng cách khẩn cấp phía thấp (bpm)"),
+    "hr_critical_margin_high": (5, 40, "Khoảng cách khẩn cấp phía cao (bpm)"),
 }
+
+
+def critical_hr_limits(low: int, high: int, margin_low: Optional[int] = None, margin_high: Optional[int] = None) -> tuple[int, int]:
+    """
+    Tính mức nhịp tim khẩn cấp `(thấp, cao)` từ ngưỡng an toàn và khoảng cách chủ nhà/bác sĩ đặt.
+    - Chưa đặt (`None`): giữ cách tính mặc định (cao + 20; thấp - 5 và không vượt quá 45).
+    """
+    crit_low = min(45, low - 5) if margin_low is None else low - margin_low
+    crit_high = high + (DEFAULT_THRESHOLDS["hr_critical_margin_high"] if margin_high is None else margin_high)
+    return max(HR_CRITICAL_FLOOR, crit_low), min(crit_high, HR_CRITICAL_CEILING)
 
 
 def serialize_thresholds(cfg: Any) -> Dict[str, Any]:
     """
     Đọc ngưỡng hiện hành từ bản ghi `DeviceConfig` thành dict phẳng (lấp giá trị mặc định nếu thiếu).
     - Tham số `cfg`: Object ORM `DeviceConfig` (hoặc `None`).
-    - Trả về: `{hr_threshold_low, hr_threshold_high, spo2_threshold_low}`.
+    - Trả về: `{hr_threshold_low, hr_threshold_high, spo2_threshold_low, hr_critical_margin_low, hr_critical_margin_high}`.
     """
     out: Dict[str, Any] = {}
     for field in THRESHOLD_FIELDS:
         value = getattr(cfg, field, None) if cfg is not None else None
-        out[field] = value if value is not None else DEFAULT_THRESHOLDS[field]
+        out[field] = value if value is not None else DEFAULT_THRESHOLDS.get(field)
+    if out["hr_critical_margin_low"] is None:
+        low = out["hr_threshold_low"]
+        out["hr_critical_margin_low"] = max(5, low - critical_hr_limits(low, out["hr_threshold_high"])[0])
     return out
 
 
@@ -82,6 +104,12 @@ def validate_threshold_pairs(values: Dict[str, Any]) -> Optional[str]:
 
 def format_thresholds_summary(t: Dict[str, Any]) -> str:
     """
-    Biến dict ngưỡng `t` thành câu mô tả dễ đọc (vd: 'Nhịp tim: 50 - 120 bpm; SpO2 tối thiểu: 90%') dùng trong thông báo.
+    Biến dict ngưỡng `t` thành câu mô tả dễ đọc (nhịp tim, SpO2 và mức nhịp tim khẩn cấp) dùng trong thông báo.
     """
-    return f"Nhịp tim: {t['hr_threshold_low']} - {t['hr_threshold_high']} bpm; SpO2 tối thiểu: {t['spo2_threshold_low']}%"
+    crit_low, crit_high = critical_hr_limits(
+        t["hr_threshold_low"], t["hr_threshold_high"], t["hr_critical_margin_low"], t["hr_critical_margin_high"]
+    )
+    return (
+        f"Nhịp tim: {t['hr_threshold_low']} - {t['hr_threshold_high']} bpm; SpO2 tối thiểu: {t['spo2_threshold_low']}%; "
+        f"nhịp tim khẩn cấp: dưới {crit_low} hoặc trên {crit_high} bpm"
+    )

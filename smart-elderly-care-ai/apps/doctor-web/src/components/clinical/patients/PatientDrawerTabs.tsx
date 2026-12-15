@@ -123,6 +123,10 @@ interface PatientDrawerVitalsTabProps {
   initialHrHigh?: number;
   /** Ngưỡng nhịp tim thấp ban đầu từ hồ sơ bệnh nhân (mặc định 50 bpm). */
   initialHrLow?: number;
+  /** Cao hơn ngưỡng cao bao nhiêu bpm thì khẩn cấp (mặc định 20). */
+  initialMarginHigh?: number;
+  /** Thấp hơn ngưỡng thấp bao nhiêu bpm thì khẩn cấp (mặc định 5). */
+  initialMarginLow?: number;
   /** Ngưỡng SpO2 thấp ban đầu từ hồ sơ bệnh nhân (mặc định 90%). */
   initialSpo2Low?: number;
   /** Callback báo cho component cha tải lại dữ liệu sau khi lưu ngưỡng thành công. */
@@ -160,6 +164,8 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   patientId,
   initialHrHigh = 120,
   initialHrLow = 50,
+  initialMarginHigh = 20,
+  initialMarginLow = 5,
   initialSpo2Low = 90,
   onThresholdsSaved,
   analytics,
@@ -183,6 +189,8 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   const [thresholdOpen, setThresholdOpen] = useState(false);
   const [hrHigh, setHrHigh] = useState<number>(initialHrHigh);
   const [hrLow, setHrLow] = useState<number>(initialHrLow);
+  const [marginHigh, setMarginHigh] = useState<number>(initialMarginHigh);
+  const [marginLow, setMarginLow] = useState<number>(initialMarginLow);
   const [spo2Low, setSpo2Low] = useState<number>(initialSpo2Low);
   const [savingThreshold, setSavingThreshold] = useState(false);
   const [thresholdMsg, setThresholdMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -191,8 +199,10 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
   useEffect(() => {
     setHrHigh(initialHrHigh);
     setHrLow(initialHrLow);
+    setMarginHigh(initialMarginHigh);
+    setMarginLow(initialMarginLow);
     setSpo2Low(initialSpo2Low);
-  }, [patientId, initialHrHigh, initialHrLow, initialSpo2Low]);
+  }, [patientId, initialHrHigh, initialHrLow, initialMarginHigh, initialMarginLow, initialSpo2Low]);
 
   // Kiểm tra khoảng an toàn của ngưỡng nhịp tim, SpO₂ và gọi API lưu cấu hình cảnh báo cho bệnh nhân.
   const handleSaveThresholds = async () => {
@@ -218,6 +228,8 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
         hr_threshold_high: hrHigh,
         hr_threshold_low: hrLow,
         spo2_threshold_low: spo2Low,
+        hr_critical_margin_high: marginHigh,
+        hr_critical_margin_low: marginLow,
       });
       onThresholdsSaved?.();
       setThresholdMsg({ ok: true, text: 'Đã lưu ngưỡng y tế & gửi thông báo cho bác sĩ, chủ nhà và người liên quan.' });
@@ -598,6 +610,8 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
             {[
               { label: 'Nhịp tim tối đa (bpm)', val: hrHigh, set: setHrHigh, min: 90, max: 160, step: 5, ref: 'An toàn: 90 – 160' },
               { label: 'Nhịp tim tối thiểu (bpm)', val: hrLow, set: setHrLow, min: 40, max: 80, step: 5, ref: 'An toàn: 40 – 80' },
+              { label: 'Khẩn cấp phía cao (+ bpm)', val: marginHigh, set: setMarginHigh, min: 5, max: 40, step: 5, ref: 'Cao hơn mức tối đa: 5 – 40' },
+              { label: 'Khẩn cấp phía thấp (− bpm)', val: marginLow, set: setMarginLow, min: 5, max: 40, step: 5, ref: 'Thấp hơn mức tối thiểu: 5 – 40' },
               { label: 'SpO₂ tối thiểu (%)', val: spo2Low, set: setSpo2Low, min: 85, max: 98, step: 1, ref: 'An toàn: 85 – 98' },
             ].map((item) => (
               <div key={item.label} className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800/80">
@@ -633,6 +647,11 @@ export const PatientDrawerVitalsTab: React.FC<PatientDrawerVitalsTabProps> = ({
               </div>
             ))}
           </div>
+
+          {/* Trần 140 và sàn 40 khớp `critical_hr_limits` ở backend */}
+          <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+            Nhịp tim báo khẩn cấp: dưới {Math.max(40, hrLow - marginLow)} hoặc trên {Math.min(140, hrHigh + marginHigh)} bpm
+          </p>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-[11px]">

@@ -109,6 +109,8 @@ async def init_db() -> None:
                 await conn.execute(text("SELECT pg_advisory_xact_lock(73241091);"))
             await conn.execute(text("ALTER TABLE elderly_profiles ADD COLUMN IF NOT EXISTS face_image_b64 TEXT;"))
             await conn.execute(text("ALTER TABLE devices ADD COLUMN IF NOT EXISTS history_from TIMESTAMPTZ;"))
+            await conn.execute(text("ALTER TABLE device_configs ADD COLUMN IF NOT EXISTS hr_critical_margin_high INTEGER;"))
+            await conn.execute(text("ALTER TABLE device_configs ADD COLUMN IF NOT EXISTS hr_critical_margin_low INTEGER;"))
 
         try:
             async with engine.begin() as conn:

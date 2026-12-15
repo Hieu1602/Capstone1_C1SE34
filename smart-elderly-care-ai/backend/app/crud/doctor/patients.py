@@ -37,6 +37,7 @@ from app.schemas.doctor import (
     ThresholdsUpdate,
 )
 from app.schemas.patient import MedicalCondition, PatientMedicalRecordUpdate
+from app.services.vitals.vital_thresholds import serialize_thresholds
 
 from app.crud.doctor.helpers import (
     SMARTBAND_STALE_SECONDS,
@@ -490,6 +491,7 @@ class DoctorPatientsMixin:
         cfg_hr_low = clinical.get("hr_threshold_low") if clinical.get("hr_threshold_low") is not None else 50
         cfg_hr_high = clinical.get("hr_threshold_high") if clinical.get("hr_threshold_high") is not None else 120
         cfg_spo2_low = clinical.get("spo2_threshold_low") if clinical.get("spo2_threshold_low") is not None else 90
+        d_cfg = None
         cfg_device_id = band_device.id if band_device else None
         if not cfg_device_id and elderly and elderly.house_id:
             dev_res = await db.execute(select(Device.id).where(Device.house_id == elderly.house_id).limit(1))
@@ -502,6 +504,7 @@ class DoctorPatientsMixin:
                 cfg_hr_high = d_cfg.hr_threshold_high
                 cfg_spo2_low = d_cfg.spo2_threshold_low
 
+        margins = serialize_thresholds(d_cfg)
         return DoctorPatientDetail(
             id=med_record.id,
             name=med_record.name,
@@ -544,6 +547,8 @@ class DoctorPatientsMixin:
             hr_threshold_low=cfg_hr_low,
             hr_threshold_high=cfg_hr_high,
             spo2_threshold_low=cfg_spo2_low,
+            hr_critical_margin_low=margins["hr_critical_margin_low"],
+            hr_critical_margin_high=margins["hr_critical_margin_high"],
         )
 
 
