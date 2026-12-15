@@ -190,7 +190,13 @@ export const doctorApi = {
   // Cập nhật ngưỡng cảnh báo nhịp tim & SpO2
   updateThresholds: async (
     elderlyId: string,
-    data: { hr_threshold_high: number; hr_threshold_low: number; spo2_threshold_low: number }
+    data: {
+      hr_threshold_high: number;
+      hr_threshold_low: number;
+      spo2_threshold_low: number;
+      hr_critical_margin_high: number;
+      hr_critical_margin_low: number;
+    }
   ) => {
     const res = await api.put(`/doctor/patients/${elderlyId}/thresholds`, data);
     return res.data;

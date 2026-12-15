@@ -22,6 +22,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SeverityType } from './types';
 import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
+import { formatCriticalHr } from '../../../utils/criticalHr';
 
 // =============================================================
 // SHARED BASE PRIMITIVES
@@ -841,6 +842,10 @@ export interface ThresholdsConfigModalProps {
   onChangeHrHigh: (val: string) => void;
   onChangeHrLow: (val: string) => void;
   onChangeSpo2Low: (val: string) => void;
+  marginHigh: string;
+  marginLow: string;
+  onChangeMarginHigh: (val: string) => void;
+  onChangeMarginLow: (val: string) => void;
   isSaving?: boolean;
   onSave: () => void;
   onClose: () => void;
@@ -926,6 +931,10 @@ export const ThresholdsConfigModal: React.FC<ThresholdsConfigModalProps> = ({
   onChangeHrHigh,
   onChangeHrLow,
   onChangeSpo2Low,
+  marginHigh,
+  marginLow,
+  onChangeMarginHigh,
+  onChangeMarginLow,
   isSaving,
   onSave,
   onClose,
@@ -993,6 +1002,33 @@ export const ThresholdsConfigModal: React.FC<ThresholdsConfigModalProps> = ({
         isDarkMode={isDarkMode}
         colors={colors}
       />
+      <ThresholdStepperRow
+        title="Khẩn cấp phía cao (+)"
+        reference="Cao hơn mức tối đa bao nhiêu thì khẩn cấp: 5 – 40"
+        unit="bpm"
+        value={marginHigh}
+        min={5}
+        max={40}
+        step={5}
+        onChange={onChangeMarginHigh}
+        isDarkMode={isDarkMode}
+        colors={colors}
+      />
+      <ThresholdStepperRow
+        title="Khẩn cấp phía thấp (−)"
+        reference="Thấp hơn mức tối thiểu bao nhiêu thì khẩn cấp: 5 – 40"
+        unit="bpm"
+        value={marginLow}
+        min={5}
+        max={40}
+        step={5}
+        onChange={onChangeMarginLow}
+        isDarkMode={isDarkMode}
+        colors={colors}
+      />
+      <Text style={[styles.stepperTitle, { color: '#DC2626' }]}>
+        Mức nhịp tim báo khẩn cấp: {formatCriticalHr(hrLow, hrHigh, marginLow, marginHigh)}
+      </Text>
       <ThresholdStepperRow
         title="SpO₂ tối thiểu"
         reference="Ngưỡng tham chiếu an toàn: 88% – 96%"

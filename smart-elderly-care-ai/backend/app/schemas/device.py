@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -24,6 +24,8 @@ class DeviceConfigBase(BaseModel):
     has_two_way_audio: bool = Field(default=True, description="Đàm thoại 2 chiều")
     hr_threshold_high: int = Field(default=120, description="Ngưỡng nhịp tim cao (bpm)")
     hr_threshold_low: int = Field(default=50, description="Ngưỡng nhịp tim thấp (bpm)")
+    hr_critical_margin_high: Optional[int] = Field(default=None, ge=5, le=40, description="Cao hơn ngưỡng cao bao nhiêu bpm thì khẩn cấp")
+    hr_critical_margin_low: Optional[int] = Field(default=None, ge=5, le=40, description="Thấp hơn ngưỡng thấp bao nhiêu bpm thì khẩn cấp")
     spo2_threshold_low: int = Field(default=90, description="Ngưỡng SpO2 thấp (%)")
     bp_systolic_high: int = Field(default=140, description="Ngưỡng huyết áp tâm thu cao (mmHg)")
     bp_systolic_low: int = Field(default=90, description="Ngưỡng huyết áp tâm thu thấp (mmHg)")
@@ -47,6 +49,8 @@ class DeviceConfigUpdate(BaseModel):
     has_two_way_audio: Optional[bool] = None
     hr_threshold_high: Optional[int] = Field(default=None, ge=90, le=160)
     hr_threshold_low: Optional[int] = Field(default=None, ge=40, le=80)
+    hr_critical_margin_high: Optional[int] = Field(default=None, ge=5, le=40)
+    hr_critical_margin_low: Optional[int] = Field(default=None, ge=5, le=40)
     spo2_threshold_low: Optional[int] = Field(default=None, ge=85, le=98)
     bp_systolic_high: Optional[int] = None
     bp_systolic_low: Optional[int] = None
@@ -67,6 +71,16 @@ class DeviceConfigOut(DeviceConfigBase):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="after")
+    def fill_critical_margins(self):
+        """Trả về khoảng cách khẩn cấp đang có hiệu lực khi chủ nhà/bác sĩ chưa tự đặt."""
+        from app.services.vitals.vital_thresholds import serialize_thresholds
+
+        effective = serialize_thresholds(self)
+        self.hr_critical_margin_low = effective["hr_critical_margin_low"]
+        self.hr_critical_margin_high = effective["hr_critical_margin_high"]
+        return self
 
 
 # ---------------------------------------------------------------------------

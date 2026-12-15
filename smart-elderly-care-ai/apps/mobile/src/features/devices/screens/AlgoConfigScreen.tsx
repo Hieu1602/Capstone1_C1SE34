@@ -20,6 +20,7 @@ import { useDeviceStore } from '../../../store/useDeviceStore';
 import { usePatientStore } from '../../../store/usePatientStore';
 import { devicesApi } from '../../../services/deviceService';
 import { LocalizedAlert, LocalizedText, LocalizedTextInput } from '../../../i18n/LocalizedComponents';
+import { formatCriticalHr } from '../../../utils/criticalHr';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
@@ -96,6 +97,8 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
 
   const [maxHR, setMaxHR] = useState(algoSettings.maxHeartRate.toString());
   const [minHR, setMinHR] = useState(algoSettings.minHeartRate.toString());
+  const [marginHigh, setMarginHigh] = useState(algoSettings.criticalMarginHigh.toString());
+  const [marginLow, setMarginLow] = useState(algoSettings.criticalMarginLow.toString());
   const [minSpO2, setMinSpO2] = useState(algoSettings.minSpO2.toString());
   const [maxTemp, setMaxTemp] = useState(algoSettings.maxTemp.toString());
   const [fallAngle, setFallAngle] = useState(algoSettings.fallAngle.toString());
@@ -115,6 +118,8 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     if (isEditing) return;
     setMaxHR(algoSettings.maxHeartRate.toString());
     setMinHR(algoSettings.minHeartRate.toString());
+    setMarginHigh(algoSettings.criticalMarginHigh.toString());
+    setMarginLow(algoSettings.criticalMarginLow.toString());
     setMinSpO2(algoSettings.minSpO2.toString());
     setImmobilitySec(algoSettings.immobilitySec.toString());
   }, [algoSettings, isEditing]);
@@ -133,6 +138,8 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     }
     const newMaxHR = Number(maxHR) || 120;
     const newMinHR = Number(minHR) || 50;
+    const newMarginHigh = Number(marginHigh);
+    const newMarginLow = Number(marginLow);
     const newMinSpO2 = Number(minSpO2) || 90;
     const newMaxTemp = Number(maxTemp) || 37.8;
     const newFallAngle = Number(fallAngle) || 60;
@@ -148,6 +155,10 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
       LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Nhịp tim tối đa phải nằm trong khoảng 90 - 160 bpm và lớn hơn nhịp tim tối thiểu.');
       return;
     }
+    if ([newMarginHigh, newMarginLow].some((m) => !Number.isInteger(m) || m < 5 || m > 40)) {
+      LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Khoảng cách tới mức khẩn cấp phải là số nguyên từ 5 đến 40 bpm.');
+      return;
+    }
     // Chặn lưu nếu ngưỡng SpO2 tối thiểu nằm ngoài khoảng hợp lệ 85% đến 98%.
     if (newMinSpO2 < 85 || newMinSpO2 > 98) {
       LocalizedAlert.alert('Ngưỡng không hợp lệ', 'Ngưỡng SpO₂ tối thiểu phải nằm trong khoảng 85% - 98%.');
@@ -157,6 +168,8 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
     updateAlgoSettings({
       maxHeartRate: newMaxHR,
       minHeartRate: newMinHR,
+      criticalMarginHigh: newMarginHigh,
+      criticalMarginLow: newMarginLow,
       minSpO2: newMinSpO2,
       maxTemp: newMaxTemp,
       fallAngle: newFallAngle,
@@ -171,6 +184,8 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
         const res = await devicesApi.updateDeviceConfig(devId, {
           hr_threshold_high: newMaxHR,
           hr_threshold_low: newMinHR,
+          hr_critical_margin_high: newMarginHigh,
+          hr_critical_margin_low: newMarginLow,
           spo2_threshold_low: newMinSpO2,
           immobility_seconds: newImmobilitySec,
         });
@@ -225,6 +240,8 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
               if (isEditing) {
                 setMaxHR(algoSettings.maxHeartRate.toString());
                 setMinHR(algoSettings.minHeartRate.toString());
+                setMarginHigh(algoSettings.criticalMarginHigh.toString());
+                setMarginLow(algoSettings.criticalMarginLow.toString());
                 setMinSpO2(algoSettings.minSpO2.toString());
                 setMaxTemp(algoSettings.maxTemp.toString());
                 setFallAngle(algoSettings.fallAngle.toString());
@@ -350,6 +367,30 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
               />
               <LocalizedText style={[styles.inputUnit, isDarkMode && { color: '#94A3B8' }]}>bpm</LocalizedText>
             </View>
+          </View>
+          {[
+            { label: 'Khẩn cấp khi cao hơn mức tối đa:', sign: '+', value: marginHigh, onChange: setMarginHigh },
+            { label: 'Khẩn cấp khi thấp hơn mức tối thiểu:', sign: '−', value: marginLow, onChange: setMarginLow },
+          ].map((m) => (
+            <View key={m.sign} style={styles.inputRow}>
+              <LocalizedText style={[styles.inputLabel, isDarkMode && { color: '#F8FAFC' }]}>{m.label}</LocalizedText>
+              <View style={[styles.inputBoxWrap, !canEditNow && styles.inputBoxDisabled, isDarkMode && { backgroundColor: '#0F172A', borderColor: '#334155' }]}>
+                <LocalizedText style={[styles.inputUnit, isDarkMode && { color: '#94A3B8' }]}>{m.sign}</LocalizedText>
+                <LocalizedTextInput
+                  style={[styles.inputVal, !canEditNow && { opacity: 0.6 }, isDarkMode && { color: '#F8FAFC' }]}
+                  keyboardType="numeric"
+                  value={m.value}
+                  onChangeText={m.onChange}
+                  editable={canEditNow}
+                  accessibilityLabel={m.label}
+                />
+                <LocalizedText style={[styles.inputUnit, isDarkMode && { color: '#94A3B8' }]}>bpm</LocalizedText>
+              </View>
+            </View>
+          ))}
+          <View style={styles.inputRow}>
+            <LocalizedText style={[styles.inputLabel, { fontWeight: '700', color: '#DC2626' }]}>Mức nhịp tim báo khẩn cấp:</LocalizedText>
+            <LocalizedText style={{ fontWeight: '700', color: '#DC2626' }}>{formatCriticalHr(minHR, maxHR, marginLow, marginHigh)}</LocalizedText>
           </View>
           <View style={styles.inputRow}>
             <LocalizedText style={[styles.inputLabel, isDarkMode && { color: '#F8FAFC' }]}>Nồng độ oxy SpO₂ tối thiểu:</LocalizedText>
