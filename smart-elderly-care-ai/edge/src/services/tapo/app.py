@@ -743,17 +743,20 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     pass
         return web.json_response({"deleted_count": deleted})
 
-    # Tạo hoặc tái sử dụng client pytapo đọc thẻ SD có khóa luồng, tự làm mới khi đổi thông số hoặc refresh.
+    # Tạo hoặc tái sử dụng client pytapo đọc thẻ SD có khóa luồng, luôn bám IP live của driver và tự làm mới khi refresh.
     def get_sd_client(refresh=False):
         pwd = os.environ.get("TAPO_CONTROL_PASSWORD") or os.environ.get("TAPO_PASSWORD", "")
+        cloud_pwd = os.environ.get("TAPO_CLOUD_PASSWORD") or pwd
         user = os.environ.get("TAPO_CONTROL_USERNAME") or os.environ.get("TAPO_USERNAME", "")
-        host = os.environ.get("TAPO_HOST", "")
-        key = (host, user, pwd)
+        cur_src = getattr(get_active_driver(), "source", None)
+        live_host = urlparse(cur_src).hostname if isinstance(cur_src, str) and "://" in cur_src else None
+        host = live_host or os.environ.get("TAPO_HOST", "")
+        key = (host, user, pwd, cloud_pwd)
         with _sd_client_lock:
             if not refresh and _sd_client_state["client"] is not None and _sd_client_state["key"] == key:
                 return _sd_client_state["client"]
             from pytapo import Tapo
-            cl = Tapo(host, user, pwd, cloudPassword=pwd)
+            cl = Tapo(host, user, pwd, cloudPassword=cloud_pwd)
             _sd_client_state["key"] = key
             _sd_client_state["client"] = cl
             _sd_client_state["time_corr"] = None
@@ -915,40 +918,46 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             return st, dur, name
         return None
 
-    # Tải đồng bộ đoạn video thẻ SD qua pytapo có khóa luồng và remux bằng FFmpeg với faststart để phát tua mượt mà.
+    # Tải đồng bộ đoạn video thẻ SD qua pytapo có khóa luồng, tự làm mới phiên khi 401/lỗi và remux faststart.
     def _download_sd_chunk_sync(chunk_st: int, chunk_et: int, file_name: str, refresh_client: bool = False):
         file_path = recorder.directory / file_name
         with _sd_dl_lock:
             if file_path.is_file() and file_path.stat().st_size >= 1024:
                 return True
-            cl = get_sd_client(refresh=refresh_client)
-            tc = _get_time_corr(cl)
             from pytapo.media_stream.downloader import Downloader
-            raw_name = f".raw_{uuid.uuid4().hex}_{file_name}"
-            raw_path = recorder.directory / raw_name
-            fast_path = recorder.directory / f".fast_{uuid.uuid4().hex}_{file_name}"
-            # Tải đoạn video thẻ SD qua pytapo, chạy ffmpeg faststart để tua nhanh và luôn xóa file tạm trong khối finally.
-            try:
-                dl = Downloader(cl, chunk_st, chunk_et, tc, outputDirectory=str(recorder.directory) + "/", fileName=raw_name, output="mp4")
-                # Chạy vòng lặp bất đồng bộ tải trọn vẹn từng mảnh video từ thẻ nhớ SD xuống tệp tạm trước khi gắn faststart.
-                async def _run():
-                    async for _ in dl.download():
-                        pass
-                asyncio.run(_run())
-                if not raw_path.is_file() or raw_path.stat().st_size < 1024:
-                    return False
-                res = subprocess.run(
-                    ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(raw_path), "-c", "copy", "-movflags", "+faststart", str(fast_path)],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25, check=False,
-                )
-                if res.returncode == 0 and fast_path.is_file() and fast_path.stat().st_size >= 1024:
-                    fast_path.replace(file_path)
-                else:
-                    raw_path.replace(file_path)
-                return file_path.is_file() and file_path.stat().st_size >= 1024
-            finally:
-                raw_path.unlink(missing_ok=True)
-                fast_path.unlink(missing_ok=True)
+            max_attempts = 1 if refresh_client else 2
+            for dl_attempt in range(max_attempts):
+                raw_name = f".raw_{uuid.uuid4().hex}_{file_name}"
+                raw_path = recorder.directory / raw_name
+                fast_path = recorder.directory / f".fast_{uuid.uuid4().hex}_{file_name}"
+                # Thử tải đoạn thẻ SD; nếu phiên Tapo cũ hết hạn (401) thì làm mới client ở lần thử kế tiếp và trả False nếu vẫn lỗi.
+                try:
+                    cl = get_sd_client(refresh=(refresh_client or dl_attempt > 0))
+                    tc = _get_time_corr(cl)
+                    dl = Downloader(cl, chunk_st, chunk_et, tc, outputDirectory=str(recorder.directory) + "/", fileName=raw_name, output="mp4")
+                    # Chạy vòng lặp bất đồng bộ tải trọn vẹn từng mảnh video từ thẻ nhớ SD xuống tệp tạm trước khi gắn faststart.
+                    async def _run():
+                        async for _ in dl.download():
+                            pass
+                    asyncio.run(_run())
+                    if not raw_path.is_file() or raw_path.stat().st_size < 1024:
+                        continue
+                    res = subprocess.run(
+                        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(raw_path), "-c", "copy", "-movflags", "+faststart", str(fast_path)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25, check=False,
+                    )
+                    if res.returncode == 0 and fast_path.is_file() and fast_path.stat().st_size >= 1024:
+                        fast_path.replace(file_path)
+                    else:
+                        raw_path.replace(file_path)
+                    if file_path.is_file() and file_path.stat().st_size >= 1024:
+                        return True
+                except Exception as exc:
+                    LOG.warning("[SDArchive] Tải đoạn %s thất bại (lần %d): %s", file_name, dl_attempt + 1, exc)
+                finally:
+                    raw_path.unlink(missing_ok=True)
+                    fast_path.unlink(missing_ok=True)
+            return False
 
     # Tải trước bất đồng bộ chunk video thẻ SD vào đĩa, chống tải trùng lặp bằng tập inflight khi người dùng tua xem lại.
     async def _prefetch_sd_chunk(chunk_st: int, chunk_et: int):
@@ -1101,7 +1110,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         data = await body(request)
         ai_fps = data.get("ai_fps")
         if ai_fps is not None:
-            fps_val = max(1.0, min(25.0, float(ai_fps)))
+            fps_val = max(1.0, min(30.0, float(ai_fps)))
             fall_detector.inference_fps = fps_val
             fall_detector.inference_interval = 1.0 / fps_val
         return web.json_response({"ai_fps": int(fall_detector.inference_fps)})

@@ -35,6 +35,7 @@ async def list_incidents(
     alert_level: str | None = Query(default=None),
     target_role: str | None = Query(default=None, description="Lọc đối tượng nhận: doctor | doctor_analytics | family | caregiver"),
     alert_type: str | None = Query(default=None, description="Lọc theo loại cảnh báo, nhiều loại cách nhau bởi dấu phẩy"),
+    include_suppressed: bool = Query(default=False, description="Chỉ dành cho Admin tra cứu bản ghi SUPPRESSED"),
     limit: int = Query(default=20, le=500),
     offset: int = Query(default=0),
     db: AsyncSession = Depends(get_db),
@@ -51,7 +52,8 @@ async def list_incidents(
     effective_target_role = target_role or ("doctor" if (current_user and current_user.role == "doctor") else None)
     alert_types = sorted({t.strip() for t in (alert_type or "").split(",") if t.strip()}) or None
     types_key = ",".join(alert_types) if alert_types else "all"
-    cache_key = f"cache:incidents:u_{str(curr_uid)}:r_{effective_target_role or 'all'}:d_{device_id or 'all'}:l_{alert_level or 'all'}:t_{types_key}:lim_{limit}:off_{offset}"
+    effective_include_suppressed = bool(include_suppressed and current_user and current_user.role == "admin")
+    cache_key = f"cache:incidents:u_{str(curr_uid)}:r_{effective_target_role or 'all'}:d_{device_id or 'all'}:l_{alert_level or 'all'}:t_{types_key}:sup_{int(effective_include_suppressed)}:lim_{limit}:off_{offset}"
 
     # 1. Thử lấy từ Redis Cache (< 1ms)
     from app.services.redis import redis_service
@@ -77,6 +79,7 @@ async def list_incidents(
         current_user_id=curr_uid,
         target_role=effective_target_role,
         alert_types=alert_types,
+        include_suppressed=effective_include_suppressed,
     )
 
     serialized = [IncidentOut.model_validate(inc).model_dump(mode="json") for inc in incidents]
@@ -276,6 +279,14 @@ async def acknowledge_incident(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Incident not found",
         )
+
+    # Nếu xác nhận thông báo uống thuốc đúng giờ / nhắc lại (không phải nhắc trước 15 phút) -> đánh dấu đã uống cữ thuốc
+    if incident.alert_type == "MEDICATION_REMINDER":
+        try:
+            from app.services.scheduler.voice_reminder_scheduler import mark_medication_slot_taken_from_incident
+            await mark_medication_slot_taken_from_incident(db, incident)
+        except Exception as med_err:
+            logger.warning("[acknowledge_incident] Lỗi đồng bộ trạng thái đã uống thuốc: %s", med_err)
 
     # Nếu người nhà xác nhận thông báo đặt lịch khám của Bác sĩ -> đồng bộ xác nhận & báo Bác sĩ
     is_doctor_actor = bool(current_user and current_user.role == "doctor")

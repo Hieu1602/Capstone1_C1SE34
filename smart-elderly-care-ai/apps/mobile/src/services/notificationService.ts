@@ -405,6 +405,9 @@ class NotificationService {
       'FEATURE_UPDATE',
       'LOW_BATTERY',
       'DEVICE_BATTERY_DEAD',
+      'DEVICE_OFFLINE',
+      'DEVICE_DISCONNECTED',
+      'DEVICE_ONLINE',
     ];
 
     if (normalTypes.includes(alertType) || alertType.startsWith('APPOINTMENT_') || alertType.startsWith('HOUSE_') || alertType.startsWith('PRESCRIPTION_')) {

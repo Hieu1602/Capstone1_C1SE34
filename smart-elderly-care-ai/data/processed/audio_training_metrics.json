@@ -1,0 +1,177 @@
+{
+  "total_clips": 1900,
+  "total_chunks": 12619,
+  "train_clips": 1521,
+  "val_clips": 379,
+  "threshold": 0.9,
+  "clip_level_ml": {
+    "accuracy": 97.1,
+    "precision": 76.0,
+    "recall": 79.17,
+    "f1_score": 77.55,
+    "confusion_matrix": [
+      [
+        349,
+        6
+      ],
+      [
+        5,
+        19
+      ]
+    ]
+  },
+  "clip_level_baseline_yamnet": {
+    "accuracy": 94.72,
+    "precision": 64.29,
+    "recall": 37.5,
+    "f1_score": 47.37,
+    "confusion_matrix": [
+      [
+        350,
+        5
+      ],
+      [
+        15,
+        9
+      ]
+    ]
+  },
+  "per_category_val": {
+    "coughing": {
+      "clips": 7,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0
+    },
+    "crying": {
+      "clips": 5,
+      "expected": "DISTRESS",
+      "ml_alerted": 5,
+      "baseline_yamnet_alerted": 1,
+      "ml_rate": 1.0,
+      "baseline_rate": 0.2
+    },
+    "fosd_normal_speech": {
+      "clips": 233,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 1,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0043,
+      "baseline_rate": 0.0
+    },
+    "laughing": {
+      "clips": 7,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 1,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.1429
+    },
+    "lip-popping": {
+      "clips": 9,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0
+    },
+    "lip-smacking": {
+      "clips": 9,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0
+    },
+    "moaning": {
+      "clips": 8,
+      "expected": "DISTRESS",
+      "ml_alerted": 3,
+      "baseline_yamnet_alerted": 2,
+      "ml_rate": 0.375,
+      "baseline_rate": 0.25
+    },
+    "nose-blowing": {
+      "clips": 9,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 1,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.1111,
+      "baseline_rate": 0.0
+    },
+    "panting": {
+      "clips": 7,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 1,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.1429
+    },
+    "screaming": {
+      "clips": 11,
+      "expected": "DISTRESS",
+      "ml_alerted": 11,
+      "baseline_yamnet_alerted": 6,
+      "ml_rate": 1.0,
+      "baseline_rate": 0.5455
+    },
+    "sighing": {
+      "clips": 8,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0
+    },
+    "sneezing": {
+      "clips": 10,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0
+    },
+    "teeth-chattering": {
+      "clips": 8,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0
+    },
+    "teeth-grinding": {
+      "clips": 7,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0
+    },
+    "throat-clearing": {
+      "clips": 16,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 1,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0625
+    },
+    "tongue-clicking": {
+      "clips": 9,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 0,
+      "baseline_yamnet_alerted": 0,
+      "ml_rate": 0.0,
+      "baseline_rate": 0.0
+    },
+    "yawning": {
+      "clips": 16,
+      "expected": "NON_DISTRESS",
+      "ml_alerted": 4,
+      "baseline_yamnet_alerted": 2,
+      "ml_rate": 0.25,
+      "baseline_rate": 0.125
+    }
+  }
+}

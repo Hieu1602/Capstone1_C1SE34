@@ -13,7 +13,13 @@ import { Colors, Shadows } from '../../../theme/colors';
 import { resolveIncidentMediaUrl } from '../../../services/camera';
 import { usePatientStore } from '../../../store/usePatientStore';
 import { useDeviceStore } from '../../../store/useDeviceStore';
-import { getAlertConfig, resolveAlertPatientName, formatFriendlyTime } from '../utils/alertConfig';
+import {
+  getAlertConfig,
+  getMedicationReminderActionLabel,
+  getMedicationReminderStage,
+  resolveAlertPatientName,
+  formatFriendlyTime,
+} from '../utils/alertConfig';
 
 /** Props đầu vào cho thẻ cảnh báo sự cố hoặc thông báo hộ gia đình trên Mobile App. */
 interface IncidentAlertCardProps {
@@ -71,6 +77,9 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
   // Chuẩn hóa nhãn trạng thái và màu nền cho các thông báo mời/xin vào nhà hoặc cảnh báo thường
   const isHouseRequestOrInvite =
     inc.alert_type === 'HOUSE_INVITE_PENDING' || inc.alert_type === 'HOUSE_JOIN_REQUEST';
+  const isMedReminder = inc.alert_type === 'MEDICATION_REMINDER';
+  const medStage = isMedReminder ? getMedicationReminderStage(inc) : null;
+  const medActionLabel = isMedReminder ? getMedicationReminderActionLabel(inc) : '';
   const isRejectedNote = Boolean(inc.notes?.includes('từ chối') || inc.note?.includes('từ chối'));
 
   const badgeBg =
@@ -198,6 +207,35 @@ export const IncidentAlertCard: React.FC<IncidentAlertCardProps> = ({
               : t('Hệ thống AI')}
           </Text>
         </View>
+
+        {!inc.is_acknowledged && isMedReminder && (
+          <View style={styles.cardQuickActionRow}>
+            <TouchableOpacity
+              style={[
+                styles.actionBtnAccept,
+                medStage === 'PRE15' && { backgroundColor: '#0284C7' },
+              ]}
+              onPress={(e) => onQuickAcknowledge(inc, e)}
+              activeOpacity={0.75}
+            >
+              <Ionicons
+                name={medStage === 'PRE15' ? 'checkmark-done' : 'checkmark-circle'}
+                size={14}
+                color="#FFFFFF"
+              />
+              <Text style={styles.actionBtnAcceptText}>{medActionLabel}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {inc.is_acknowledged && isMedReminder && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}>
+            <Ionicons name="checkmark-done-circle" size={15} color="#16A34A" />
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#16A34A' }}>
+              {medActionLabel}
+            </Text>
+          </View>
+        )}
 
         {!inc.is_acknowledged && isHouseRequestOrInvite && (
           <View style={styles.cardQuickActionRow}>

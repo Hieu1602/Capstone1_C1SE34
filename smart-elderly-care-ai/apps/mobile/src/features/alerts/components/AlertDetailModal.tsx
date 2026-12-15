@@ -16,6 +16,7 @@ import { usePatientStore } from '../../../store/usePatientStore';
 import { useDeviceStore } from '../../../store/useDeviceStore';
 import {
   getAlertConfig,
+  getMedicationReminderActionLabel,
   analyzeAlertDetails,
   extractAudioEvidence,
   resolveAlertPatientName,
@@ -291,7 +292,9 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
               <View style={styles.handledStatusBox}>
                 <Ionicons name="checkmark-done-circle" size={18} color="#16A34A" />
                 <Text style={styles.handledStatusText}>
-                  Đã xác nhận xử lý{formatAcknowledgedBy(item)} lúc {formatTime(item.acknowledged_at)}
+                  {item.alert_type === 'MEDICATION_REMINDER'
+                    ? `Đã xác nhận "${getMedicationReminderActionLabel(item)}"${formatAcknowledgedBy(item)} lúc ${formatTime(item.acknowledged_at)}`
+                    : `Đã xác nhận xử lý${formatAcknowledgedBy(item)} lúc ${formatTime(item.acknowledged_at)}`}
                 </Text>
               </View>
             ) : (
@@ -306,7 +309,11 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                 ) : (
                   <>
                     <Ionicons name="shield-checkmark" size={18} color="#FFF" />
-                    <Text style={styles.confirmHandledBtnText}>Xác nhận đã nhận & xử lý</Text>
+                    <Text style={styles.confirmHandledBtnText}>
+                      {item.alert_type === 'MEDICATION_REMINDER'
+                        ? getMedicationReminderActionLabel(item)
+                        : 'Xác nhận đã nhận & xử lý'}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>

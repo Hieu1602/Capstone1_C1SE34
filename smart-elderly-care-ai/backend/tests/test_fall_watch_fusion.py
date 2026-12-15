@@ -229,14 +229,20 @@ class AudioFusionTests(unittest.TestCase):
         self.assertIn("Thump, thud", payload["message"])
         self.assertEqual(json.loads(payload["notes"])["fusion"]["confirmations"], ["âm thanh va đập"])
 
-    def test_normal_watch_vitals_suppress_even_with_audio(self):
-        """Có nhịp tim đồng hồ bình thường -> KHÔNG phát cảnh báo nghi ngờ té ngã."""
-        for cat, cls in (("DISTRESS", "Screaming"), ("IMPACT", "Thump, thud")):
-            notes = json.dumps({"audio": {"category": cat, "class_name": cls}})
-            payload = {"alert_level": "CRITICAL", "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes}
-            confirmed = fusion.apply_to_alert(payload, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1")
-            self.assertFalse(confirmed)
-            self.assertTrue(payload["suppressed"])
+    def test_cam_and_mic_override_normal_watch_2_of_3_quorum(self):
+        """Plan v2 (2/3 Quorum): Cam + Mic đồng thuận vẫn báo dù nhịp tim đồng hồ bình thường (không bị phủ quyết oan)."""
+        notes_distress = json.dumps({"audio": {"category": "DISTRESS", "class_name": "Screaming"}})
+        p1 = {"alert_level": "CRITICAL", "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes_distress}
+        self.assertTrue(fusion.apply_to_alert(p1, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1"))
+        self.assertFalse(p1["suppressed"])
+        self.assertEqual(p1["alert_level"], "CRITICAL")
+
+        notes_impact = json.dumps({"audio": {"category": "IMPACT", "class_name": "Thump, thud"}})
+        p2 = {"alert_level": "CRITICAL", "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes_impact}
+        self.assertTrue(fusion.apply_to_alert(p2, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1"))
+        self.assertFalse(p2["suppressed"])
+        self.assertEqual(p2["alert_level"], "HIGH")
+        self.assertEqual(json.loads(p2["notes"])["fusion"]["recheck_delay_sec"], fusion.HIGH_IMPACT_FALL_DELAY_SEC)
 
     def test_no_watch_and_no_audio_is_suppressed(self):
         """Camera đơn lẻ (thiếu cả nhịp tim đồng hồ và âm thanh xác nhận) -> bị lọc bỏ."""
@@ -298,11 +304,21 @@ class MqttFallSuppressionTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0.05)
         return create_mock, fake_session
 
-    async def test_unconfirmed_fall_never_creates_incident(self):
+    async def test_unconfirmed_fall_saves_suppressed_audit_without_ws_or_fcm(self):
+        """Té ngã chưa đủ xác nhận: lưu bản ghi SUPPRESSED (audit) nhưng tuyệt đối không phát WS, còi hay FCM."""
         payload = {"id": str(uuid4()), "device_id": "cam-1", "alert_type": "FALL_DETECTED", "sources": ["camera"], "message": "Ngã"}
-        create_mock, fake_session = await self._dispatch_mqtt_alert(payload)
-        create_mock.assert_not_awaited()
-        fake_session.commit.assert_not_awaited()
+        with patch("app.api.websockets.vitals_ws.manager.broadcast_to_device", AsyncMock()) as mock_ws, \
+             patch("app.services.escalation_service.schedule_auto_escalation") as mock_esc, \
+             patch("app.services.notification.fcm_service.FCMService") as mock_fcm:
+            create_mock, fake_session = await self._dispatch_mqtt_alert(payload)
+        create_mock.assert_awaited_once()
+        saved_payload = create_mock.call_args.args[1]
+        self.assertEqual(saved_payload["alert_level"], "SUPPRESSED")
+        self.assertTrue(saved_payload["is_acknowledged"])
+        fake_session.commit.assert_awaited_once()
+        mock_ws.assert_not_awaited()
+        mock_esc.assert_not_called()
+        mock_fcm.assert_not_called()
 
     async def test_camera_plus_audio_fall_creates_incident(self):
         notes = json.dumps({"audio": {"category": "DISTRESS", "class_name": "Từ khóa: cứu tôi", "transcript": "cứu tôi", "audio_url": "/recordings/a.wav"}})
@@ -358,6 +374,125 @@ class EscalationRecheckTests(unittest.IsolatedAsyncioTestCase):
         recovered, reason = await escalation_service.recheck_vitals_recovery(session, self._incident(level="HIGH"))
         self.assertFalse(recovered)
         self.assertIn("Mất tín hiệu", reason)
+
+
+class SensorMatrix8StatesTests(unittest.IsolatedAsyncioTestCase):
+    """Kiểm thử tham số hóa ma trận 8 trạng thái cảm biến, tính đơn điệu, 2 chiều fusion và lọc SUPPRESSED."""
+
+    def test_monotonicity_across_all_camera_combinations_when_unrecovered_15s(self):
+        """Tính đơn điệu: với ca nằm sàn chưa đứng dậy >= 15s, mọi tổ hợp có Camera đều phải phát (>= HIGH)."""
+        combos = [
+            ("#2 Cam-only", {"camera_active": True, "audio_active": False}, None, False),
+            ("#4 Cam+Mic silent", {"camera_active": True, "audio_active": True}, None, False),
+            ("#6 Cam+Watch normal", {"camera_active": True, "audio_active": False}, fusion.assess_watch(vitals(), NOW), False),
+            ("#7e 1-1-1 Cam only + Watch normal", {"camera_active": True, "audio_active": True}, fusion.assess_watch(vitals(), NOW), False),
+            ("#2b Cam-only immobile >= 15s", {"camera_active": True, "audio_active": False}, None, True),
+        ]
+        for label, s_ctx, watch_res, is_imm in combos:
+            with self.subTest(combo=label):
+                payload = {
+                    "alert_level": "CRITICAL",
+                    "sources": ["camera"],
+                    "message": "Ngã",
+                    "notes": json.dumps({
+                        "sensor_context": s_ctx,
+                        "vision": {"unrecovered_floor_sec": 16.0, "immobile_sec": 16.0 if is_imm else 0.0},
+                    }),
+                }
+                ok = fusion.evaluate_fall_matrix(payload, watch_res, sensor_state=s_ctx)
+                self.assertTrue(ok, f"{label} should NOT be suppressed when unrecovered >= 15s")
+                self.assertFalse(payload["suppressed"])
+                self.assertIn(payload["alert_level"], ("HIGH", "CRITICAL"))
+
+    def test_short_unconfirmed_fall_under_15s_is_suppressed_uniformly(self):
+        """Ngã thoáng qua < 15s không có audio & không có sinh hiệu bất thường -> lọc đồng nhất."""
+        for label, s_ctx, watch_res in [
+            ("#2 Cam-only short", {"camera_active": True, "audio_active": False}, None),
+            ("#6 Cam+Watch normal short", {"camera_active": True, "audio_active": False}, fusion.assess_watch(vitals(), NOW)),
+            ("#7e 1-1-1 Watch normal short", {"camera_active": True, "audio_active": True}, fusion.assess_watch(vitals(), NOW)),
+        ]:
+            with self.subTest(combo=label):
+                payload = {
+                    "alert_level": "CRITICAL",
+                    "sources": ["camera"],
+                    "message": "Ngã",
+                    "notes": json.dumps({
+                        "sensor_context": s_ctx,
+                        "vision": {"unrecovered_floor_sec": 4.0, "immobile_sec": 0.0},
+                    }),
+                }
+                self.assertFalse(fusion.evaluate_fall_matrix(payload, watch_res, sensor_state=s_ctx))
+                self.assertTrue(payload["suppressed"])
+
+    async def test_acoustic_impact_fusion_only_and_mic_watch_upgrade(self):
+        """Tổ hợp #3 & #5: IMPACT đơn lẻ cache Redis 20s & skip DB; IMPACT + Watch bất thường nâng lên FALL_DETECTED CRITICAL."""
+        from app.models.device import Device
+        from app.services.redis import redis_service
+
+        house_id = uuid4()
+        cam_id = uuid4()
+        watch_id = uuid4()
+        camera = SimpleNamespace(id=cam_id, house_id=house_id)
+        watch = SimpleNamespace(id=watch_id, elderly_id=None)
+
+        async def _fake_get(model, key):
+            return camera if model is Device else None
+
+        # 1) Mic-only (#3): Watch không có -> skip_db_audit=True và lưu secai:recent_impact:{house_id}
+        sess_1 = SimpleNamespace(
+            get=AsyncMock(side_effect=_fake_get),
+            execute=AsyncMock(return_value=SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))),
+        )
+        p_solo = {"device_id": cam_id, "alert_type": "ACOUSTIC_IMPACT", "fusion_only": True, "message": "Va đập", "notes": "{}"}
+        set_mock = AsyncMock(return_value=True)
+        with patch.object(redis_service, "get_latest_vitals", AsyncMock(return_value=None)), \
+             patch.object(redis_service, "get_json_key", AsyncMock(return_value=None)), \
+             patch.object(redis_service, "set_json_key", set_mock), \
+             patch.object(fusion.time, "time", return_value=NOW):
+            self.assertFalse(await fusion.fuse_acoustic_with_watch(sess_1, p_solo))
+        self.assertTrue(p_solo["skip_db_audit"])
+        set_mock.assert_awaited_once()
+
+        # 2) Mic + Watch (#5): Watch bất thường -> nâng thành FALL_DETECTED CRITICAL
+        sess_2 = SimpleNamespace(
+            get=AsyncMock(side_effect=_fake_get),
+            execute=AsyncMock(side_effect=[
+                SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [watch])),
+                SimpleNamespace(all=lambda: []),
+            ]),
+        )
+        p_pair = {"device_id": cam_id, "alert_type": "ACOUSTIC_IMPACT", "fusion_only": True, "message": "Va đập", "sources": ["yamnet_audio"], "notes": "{}"}
+        with patch.object(redis_service, "get_latest_vitals", AsyncMock(return_value=vitals(hr=135))), \
+             patch.object(redis_service, "get_json_key", AsyncMock(return_value=None)), \
+             patch.object(redis_service, "delete_key", AsyncMock()), \
+             patch.object(fusion.time, "time", return_value=NOW):
+            self.assertTrue(await fusion.fuse_acoustic_with_watch(sess_2, p_pair))
+        self.assertEqual(p_pair["alert_type"], "FALL_DETECTED")
+        self.assertEqual(p_pair["alert_level"], "CRITICAL")
+        self.assertIn("smartband", p_pair["sources"])
+
+    async def test_crud_incident_list_hides_suppressed_by_default(self):
+        """Điểm 6: crud_incident.list mặc định luôn lọc bỏ alert_level != 'SUPPRESSED', trừ khi include_suppressed=True."""
+        from app.crud.crud_incident import crud_incident
+
+        captured_sql = []
+
+        async def _capture_exec(stmt):
+            captured_sql.append(str(stmt.compile(compile_kwargs={"literal_binds": True})))
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
+
+        db = SimpleNamespace(execute=_capture_exec)
+        await crud_incident.list(db, device_id=uuid4(), include_suppressed=False)
+        await crud_incident.list(db, device_id=uuid4(), include_suppressed=True)
+        self.assertIn("alert_level != 'SUPPRESSED'", captured_sql[0])
+        self.assertNotIn("alert_level != 'SUPPRESSED'", captured_sql[1])
+
+    def test_extra_settings_sensor_matrix_defaults_and_override(self):
+        """Đọc cấu hình sensor_matrix từ DeviceConfig.extra_settings với fallback sạch."""
+        defaults = fusion.get_sensor_matrix_config(None)
+        self.assertEqual(defaults["unrecovered_floor_sec"], 15.0)
+        custom = fusion.get_sensor_matrix_config(SimpleNamespace(extra_settings={"sensor_matrix": {"unrecovered_floor_sec": 20}}))
+        self.assertEqual(custom["unrecovered_floor_sec"], 20.0)
 
 
 if __name__ == "__main__":

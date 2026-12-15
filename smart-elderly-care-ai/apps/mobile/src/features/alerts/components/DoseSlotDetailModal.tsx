@@ -27,6 +27,10 @@ interface DoseSlotDetailModalProps {
   onClose: () => void;
   /** Callback tùy chọn xác nhận đã uống toàn bộ thuốc trong cữ `slot`. */
   onConfirmTaken?: (slot: DoseSlotGroup<any>) => void;
+  /** Nhãn tùy chỉnh cho nút xác nhận (mặc định: `'Xác nhận đã uống cữ này'`). */
+  confirmLabel?: string;
+  /** Ghi đè điều kiện hiển thị nút xác nhận (ví dụ thông báo nhắc trước 15 phút dùng nút `'Đã rõ'`). */
+  canConfirmOverride?: boolean;
 }
 
 /**
@@ -40,6 +44,8 @@ export const DoseSlotDetailModal: React.FC<DoseSlotDetailModalProps> = ({
   colors = {},
   onClose,
   onConfirmTaken,
+  confirmLabel = 'Xác nhận đã uống cữ này',
+  canConfirmOverride,
 }) => {
   // Trả về null khi chưa chọn cữ uống thuốc để tránh render modal trống hoặc lỗi đọc thuộc tính rỗng
   if (!slot) return null;
@@ -130,7 +136,7 @@ export const DoseSlotDetailModal: React.FC<DoseSlotDetailModalProps> = ({
           </ScrollView>
 
           <View style={styles.footer}>
-            {!slot.taken && onConfirmTaken ? (
+            {(canConfirmOverride !== undefined ? canConfirmOverride : !slot.taken) && onConfirmTaken ? (
               <TouchableOpacity
                 style={styles.confirmBtn}
                 activeOpacity={0.85}
@@ -140,7 +146,7 @@ export const DoseSlotDetailModal: React.FC<DoseSlotDetailModalProps> = ({
                 }}
               >
                 <Ionicons name="checkmark-circle" size={17} color="#FFFFFF" />
-                <Text style={styles.confirmBtnText}>Xác nhận đã uống cữ này</Text>
+                <Text style={styles.confirmBtnText}>{confirmLabel}</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity

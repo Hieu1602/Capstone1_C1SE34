@@ -30,7 +30,7 @@ from app.services.chatbot.prompt_templates import (
     build_critic_user_prompt,
     build_rag_user_prompt,
 )
-from app.services.chatbot.response_guard import ResponseGuard
+from app.services.chatbot.response_guard import ResponseGuard, _strip_accents
 from app.services.chatbot.retriever import MedicalRetriever, get_medical_retriever
 
 logger = logging.getLogger(__name__)
@@ -180,27 +180,32 @@ class ChatbotRAGService:
         )
 
     @staticmethod
-    def _matches_patient_name(text_lower: str, full_name: str) -> bool:
-        """Kiểm tra tên đầy đủ hoặc tên riêng của một người cao tuổi có được nhắc trong văn bản hay không.
-
-        Tham số:
-            text_lower: Câu văn đã chuyển về chữ thường.
-            full_name: Họ tên đầy đủ của người cao tuổi trong hồ sơ.
-        Trả về:
-            `True` nếu nhận diện được tên bệnh nhân trong câu văn.
-        """
+    def _patient_name_match_score(text_lower: str, full_name: str) -> int:
+        """Tính điểm khớp tên người cao tuổi (hỗ trợ lệch dấu nhẹ và ký tự thừa ở cuối từ)."""
         p_name = (full_name or "").strip().lower()
-        if not p_name:
-            return False
-        if p_name in text_lower:
-            return True
-        parts = p_name.split()
-        # Khớp từng phần họ tên dài hơn 2 ký tự trong câu hỏi để nhận diện người cao tuổi được nhắc.
-        if any(part in text_lower for part in parts if len(part) > 2):
-            return True
-        # Match short given names (e.g. "A" in "Nguyễn Văn A" when user writes "Cụ A") as a standalone token
+        if not p_name or not text_lower:
+            return 0
+        t_clean = re.sub(r"[^\w\s]", " ", _strip_accents(text_lower))
+        p_clean = re.sub(r"[^\w\s]", " ", _strip_accents(p_name)).strip()
+        if not p_clean:
+            return 0
+        if p_clean in t_clean:
+            return 100
+        parts = [pt for pt in p_clean.split() if pt not in {"cu", "ong", "ba"}]
+        if not parts:
+            parts = p_clean.split()
+        q_tokens = set(t_clean.split())
+        # Khớp các từ dài (>2 ký tự) hoặc tên riêng cuối cùng đứng độc lập
+        matched = sum(1 for pt in parts if len(pt) > 2 and pt in q_tokens)
         last_part = parts[-1]
-        return bool(re.search(rf'(?:^|\s){re.escape(last_part)}(?:\s|$|[.,?!])', text_lower))
+        if last_part in q_tokens and len(last_part) <= 2:
+            matched += 1
+        return matched
+
+    @classmethod
+    def _matches_patient_name(cls, text_lower: str, full_name: str) -> bool:
+        """Kiểm tra tên đầy đủ hoặc tên riêng của một người cao tuổi có được nhắc trong văn bản hay không."""
+        return cls._patient_name_match_score(text_lower, full_name) > 0
 
     def _resolve_active_patient(
         self,
@@ -210,7 +215,7 @@ class ChatbotRAGService:
     ) -> Optional[Dict[str, Any]]:
         """
         Xác định người cao tuổi đang được nói tới (Active Patient):
-        1. Ưu tiên tìm tên trong câu hỏi hiện tại.
+        1. Ưu tiên tìm tên khớp cao nhất trong câu hỏi hiện tại.
         2. Nếu câu hỏi không nêu tên, dò ngược chat_history để tìm tên người cao tuổi đã được nhắc tới gần nhất.
         3. Nếu gia đình chỉ có duy nhất 1 người cao tuổi, mặc định là người đó.
         """
@@ -223,10 +228,14 @@ class ChatbotRAGService:
             return patients[0]
 
         q_lower = question.lower()
-        # 1. Tìm trong câu hỏi hiện tại
+        # 1. Tìm trong câu hỏi hiện tại theo điểm khớp cao nhất
+        best_p, best_score = None, 0
         for p in patients:
-            if self._matches_patient_name(q_lower, p.get("full_name") or ""):
-                return p
+            sc = self._patient_name_match_score(q_lower, p.get("full_name") or "")
+            if sc > best_score:
+                best_p, best_score = p, sc
+        if best_p is not None:
+            return best_p
 
         # 2. Dò ngược trong lịch sử hội thoại gần nhất
         if chat_history:
@@ -237,6 +246,15 @@ class ChatbotRAGService:
                         return p
 
         return None
+
+    @staticmethod
+    def _is_patient_profile_query(q_lower: str, patient: Optional[Dict[str, Any]]) -> bool:
+        """Nhận diện câu hỏi tra cứu hồ sơ / thông tin người cao tuổi trong hệ thống (không phải tra cứu hải quan du lịch)."""
+        travel_cues = ("hải quan", "hai quan", "nước ngoài", "nuoc ngoai", "sân bay", "san bay", "song ngữ", "bay")
+        if any(cue in q_lower for cue in travel_cues):
+            return False
+        profile_cues = ("hồ sơ", "ho so", "bệnh án", "benh an", "tiền sử", "tien su", "thông tin cụ", "thông tin của")
+        return any(cue in q_lower for cue in profile_cues)
 
     def _is_ambiguous_vitals_query(
         self,
@@ -504,6 +522,18 @@ class ChatbotRAGService:
                 "4. **Dấu hiệu cảnh báo đỏ**: Nếu cụ có cảm giác hồi hộp trống ngực, khó thở, đau tức ngực hoặc chóng mặt tăng dần, hãy nhấn nút 'Gọi bác sĩ' hoặc liên hệ cơ sở y tế gần nhất ngay lập tức."
             )
 
+        # 3.2. Tra cứu hồ sơ / thông tin người cao tuổi trong hộ gia đình (ưu tiên trước RAG tài liệu)
+        if self._is_patient_profile_query(q_lower, patient):
+            if patient and patient.get("full_name"):
+                sections.append(self.context_builder.format_patient_summary(patient, language=language))
+                sections.append(self.context_builder.format_vitals_summary(vitals, language=language))
+                return "\n\n".join(sections)
+            return (
+                "Dạ, hiện tại tài khoản gia đình chưa có hồ sơ người cao tuổi khớp với tên bạn tìm kiếm."
+                if not is_en
+                else "No matching elderly patient profile is currently linked to your household account."
+            )
+
         vital_terms = ["nhịp tim", "spo2", "oxy", "sinh hiệu", "thân nhiệt", "nhiệt độ", "té ngã", "ngã",
                        "heart rate", "oxygen", "vital", "temperature", "fall", "chỉ số", "chi so"]
         if any(term in q_lower for term in vital_terms):
@@ -695,6 +725,44 @@ class ChatbotRAGService:
                 question=question, context=context, language=language
             )
 
+        # Lọc sạch chat_history trước để kiểm tra ngữ cảnh và tránh dính câu vô nghĩa từ lượt trước
+        filtered_chat_history = []
+        if chat_history:
+            for m in chat_history:
+                txt = (m.get("text") or "").strip()
+                if not txt:
+                    continue
+                if ResponseGuard.is_profane(txt) or ResponseGuard.is_gibberish_or_spam(txt):
+                    continue
+                filtered_chat_history.append(m)
+
+        # 2.2. Kiểm tra phạm vi chuyên môn y tế (chặn các câu nói phiếm / tên riêng ngoài lề / câu chưa rõ ý định y khoa)
+        patient_candidates = context.get("patients") or ([patient] if patient and patient.get("full_name") else [])
+        matched_patient_in_q = any(
+            self._matches_patient_name(question.lower(), p.get("full_name") or "") for p in patient_candidates
+        )
+        if not ResponseGuard.is_medical_or_care_query(
+            question=question,
+            normalized_q=normalized_q,
+            has_resolved_entities=bool(resolved_entities),
+            matched_patient=matched_patient_in_q,
+            chat_history=filtered_chat_history,
+        ):
+            return {
+                "status": "success",
+                "question": question,
+                "answer": ResponseGuard.format_non_medical_response(language=language),
+                "sources": [],
+                "engine": "SmartCare Domain Scope Guard",
+                "timestamp": now_str,
+                "vitals_snapshot": None,
+                "disclaimer": disclaimer,
+                "triage_level": "GREEN",
+                "is_emergency": False,
+                "suggested_actions": ["Đặt câu hỏi liên quan đến sức khỏe, triệu chứng hoặc chăm sóc người cao tuổi"],
+                "is_rejected_turn": True,
+            }
+
         # Phân loại mức độ khẩn cấp (MedX Triage & Telemed-AI Red Flags)
         triage_level, is_emergency, suggested_actions = self._compute_triage(
             question=question, vitals=vitals, incidents=incidents
@@ -707,17 +775,6 @@ class ChatbotRAGService:
         else:
             search_query = f"{normalized_q} {question}" if normalized_q != question else question
 
-        # Lọc sạch chat_history: loại bỏ các tin nhắn chửi tục, spam, vô nghĩa hoặc ngoài phạm vi
-        filtered_chat_history = []
-        if chat_history:
-            for m in chat_history:
-                txt = (m.get("text") or "").strip()
-                if not txt:
-                    continue
-                if ResponseGuard.is_profane(txt) or ResponseGuard.is_gibberish_or_spam(txt):
-                    continue
-                filtered_chat_history.append(m)
-
         if filtered_chat_history:
             last_user_msgs = [
                 m.get("text", "").strip()
@@ -725,6 +782,7 @@ class ChatbotRAGService:
                 if m.get("sender") == "user"
                 and m.get("text")
                 and not ResponseGuard.is_out_of_scope(m.get("text"))
+                and ResponseGuard.is_medical_or_care_query(m.get("text", ""))
             ]
             if last_user_msgs:
                 last_user_q = last_user_msgs[-1].strip()
@@ -741,7 +799,8 @@ class ChatbotRAGService:
                 if is_follow_up:
                     search_query = f"{last_user_q} {question}"
 
-        chunks = self.retriever.search(search_query, top_k=3, threshold=5.0)
+        is_profile_only = self._is_patient_profile_query(question.lower(), patient)
+        chunks = [] if is_profile_only else self.retriever.search(search_query, top_k=3, threshold=5.0)
 
         # 4. Định dạng văn bản ngữ cảnh
         system_prompt = SYSTEM_PROMPT_EN if is_en else SYSTEM_PROMPT_VI

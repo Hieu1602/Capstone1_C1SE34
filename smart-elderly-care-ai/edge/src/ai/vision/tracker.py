@@ -28,7 +28,7 @@ class TrackedPerson:
     track_id: int
     bbox: Tuple[float, float, float, float]  # (x1, y1, x2, y2)
     keypoints: List[Tuple[float, float, float]] = field(default_factory=list)  # [(x, y, conf), ...]
-    history: deque = field(default_factory=lambda: deque(maxlen=30))
+    history: deque = field(default_factory=lambda: deque(maxlen=45))
 
     posture_state: PostureState = PostureState.STANDING
     state_enter_time: float = field(default_factory=time.time)
@@ -37,6 +37,10 @@ class TrackedPerson:
     confidence: float = 0.0
     is_fall_alerted: bool = False
     is_stroke_alerted: bool = False
+    floor_enter_time: Optional[float] = None
+    unrecovered_floor_sec: float = 0.0
+    immobile_duration_sec: float = 0.0
+    active_fall_event_id: Optional[str] = None
 
     # Thống kê hoạt động hàng ngày (ADL - Activities of Daily Living)
     adl_stats: ADLStatistics = field(default_factory=ADLStatistics)
@@ -352,6 +356,7 @@ class PersonTracker:
         w = bbox[2] - bbox[0]
         h = max(bbox[3] - bbox[1], 1.0)
 
+        frame_h = int(raw_frame.shape[0]) if raw_frame is not None else 720
         snapshot = FrameKeypointSnapshot(
             timestamp=now,
             keypoints=float_kps,
@@ -359,6 +364,7 @@ class PersonTracker:
             hip_center_y=hip_y if hip_y > 0 else (bbox[1] + bbox[3]) / 2.0,
             spine_angle_deg=spine_angle,
             aspect_ratio=w / h,
+            frame_height=frame_h,
         )
         track.history.append(snapshot)
 
@@ -373,6 +379,26 @@ class PersonTracker:
         if new_state != old_state:
             track.posture_state = new_state
             track.state_enter_time = now
+
+        # Theo dõi tổng thời gian chưa đứng dậy kể từ lúc ngã (tính cả lúc còn cử động/bò trên sàn).
+        if new_state in (PostureState.FALLEN, PostureState.IMMOBILE):
+            if track.floor_enter_time is None:
+                track.floor_enter_time = track.state_enter_time
+            track.unrecovered_floor_sec = max(0.0, now - track.floor_enter_time)
+            if new_state == PostureState.IMMOBILE:
+                track.immobile_duration_sec = self.kinematic_engine.immobility_alert_sec + max(0.0, now - track.state_enter_time)
+            else:
+                track.immobile_duration_sec = 0.0
+        elif new_state == PostureState.FALLING:
+            if track.floor_enter_time is None:
+                track.floor_enter_time = now
+            track.unrecovered_floor_sec = 0.0
+            track.immobile_duration_sec = 0.0
+        elif new_state in (PostureState.STANDING, PostureState.SITTING, PostureState.DRINKING):
+            track.floor_enter_time = None
+            track.unrecovered_floor_sec = 0.0
+            track.immobile_duration_sec = 0.0
+            track.active_fall_event_id = None
 
         track.confidence = conf
         if is_fall:

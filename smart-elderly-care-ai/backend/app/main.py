@@ -25,7 +25,11 @@ from app.api.websockets.vitals_ws import ws_router
 from app.core.config import settings
 from app.core.database import close_db, init_db
 from app.core.i18n import normalize_language, translate_payload
-from app.services.mqtt.mqtt_handlers import create_mqtt_handlers
+from app.services.mqtt.mqtt_handlers import (
+    check_camera_offline_and_cleanup,
+    create_heartbeat_handler,
+    create_mqtt_handlers,
+)
 from app.services.mqtt.mqtt_subscriber import MQTTSubscriber
 
 logger = logging.getLogger(__name__)
@@ -66,8 +70,16 @@ async def lifespan(app: FastAPI):
     handle_telemetry, handle_alert = create_mqtt_handlers(loop)
     mqtt_subscriber.on_telemetry(handle_telemetry)
     mqtt_subscriber.on_alert(handle_alert)
+    mqtt_subscriber.on_heartbeat(create_heartbeat_handler(loop))
     mqtt_subscriber.start()
     logger.info("✅ MQTT Subscriber started and handlers registered.")
+
+    async def _sensor_health_loop():
+        while True:
+            await asyncio.sleep(60)
+            await check_camera_offline_and_cleanup()
+
+    sensor_health_task = asyncio.create_task(_sensor_health_loop())
 
     # Appointment & Voice reminder background workers
     from app.services.scheduler import appointment_scheduler_service, voice_reminder_scheduler_service
@@ -122,6 +134,7 @@ async def lifespan(app: FastAPI):
 
     # ---- Shutdown ----
     logger.info("🛑 Shutting down...")
+    sensor_health_task.cancel()
     await aws_backup_service.stop()
     from app.services.scheduler import appointment_scheduler_service, voice_reminder_scheduler_service
     await voice_reminder_scheduler_service.stop()

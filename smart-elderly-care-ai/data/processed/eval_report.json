@@ -1,0 +1,570 @@
+{
+  "rule_only": false,
+  "summary": {
+    "adl": {
+      "videos": 3,
+      "alerted": 0,
+      "false_alarm_rate": 0.0
+    },
+    "bending": {
+      "videos": 2,
+      "alerted": 0,
+      "false_alarm_rate": 0.0
+    },
+    "fall": {
+      "videos": 23,
+      "alerted": 17,
+      "recall": 0.739
+    },
+    "imvia_adl": {
+      "videos": 23,
+      "alerted": 1,
+      "false_alarm_rate": 0.043
+    },
+    "sitting": {
+      "videos": 7,
+      "alerted": 0,
+      "false_alarm_rate": 0.0
+    },
+    "sleeping": {
+      "videos": 4,
+      "alerted": 0,
+      "false_alarm_rate": 0.0
+    }
+  },
+  "videos": [
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\04.mp4",
+      "label": 0,
+      "category": "sleeping",
+      "frames": 85,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\03.mp4",
+      "label": 0,
+      "category": "sleeping",
+      "frames": 100,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\02.mp4",
+      "label": 0,
+      "category": "sleeping",
+      "frames": 99,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\01.mp4",
+      "label": 0,
+      "category": "sleeping",
+      "frames": 123,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\05.mp4",
+      "label": 0,
+      "category": "sitting",
+      "frames": 157,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\10.mp4",
+      "label": 0,
+      "category": "adl",
+      "frames": 58,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\06.mp4",
+      "label": 0,
+      "category": "sitting",
+      "frames": 182,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\09.mp4",
+      "label": 0,
+      "category": "adl",
+      "frames": 74,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\07.mp4",
+      "label": 0,
+      "category": "sitting",
+      "frames": 112,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\08.mp4",
+      "label": 0,
+      "category": "adl",
+      "frames": 94,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\16.mp4",
+      "label": 0,
+      "category": "bending",
+      "frames": 52,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\14.mp4",
+      "label": 0,
+      "category": "sitting",
+      "frames": 87,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\13.mp4",
+      "label": 0,
+      "category": "sitting",
+      "frames": 94,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\12.mp4",
+      "label": 0,
+      "category": "sitting",
+      "frames": 109,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\11.mp4",
+      "label": 0,
+      "category": "sitting",
+      "frames": 139,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\ADL\\15.mp4",
+      "label": 0,
+      "category": "bending",
+      "frames": 106,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\01.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 102,
+      "fall_alert": true,
+      "alert_times_sec": [
+        5.61
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\02.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 95,
+      "fall_alert": true,
+      "alert_times_sec": [
+        3.98
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\03.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 88,
+      "fall_alert": true,
+      "alert_times_sec": [
+        4.51
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\04.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 73,
+      "fall_alert": true,
+      "alert_times_sec": [
+        4.42
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\06.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 85,
+      "fall_alert": true,
+      "alert_times_sec": [
+        4.85
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\05.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 87,
+      "fall_alert": true,
+      "alert_times_sec": [
+        3.84
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\09.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 66,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\10.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 67,
+      "fall_alert": true,
+      "alert_times_sec": [
+        3.92
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\08.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 65,
+      "fall_alert": true,
+      "alert_times_sec": [
+        3.04
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\07.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 77,
+      "fall_alert": true,
+      "alert_times_sec": [
+        3.71
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\13.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 64,
+      "fall_alert": true,
+      "alert_times_sec": [
+        3.98
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\14.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 85,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\15.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 89,
+      "fall_alert": true,
+      "alert_times_sec": [
+        3.71
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\11.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 91,
+      "fall_alert": true,
+      "alert_times_sec": [
+        3.71
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\12.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 100,
+      "fall_alert": true,
+      "alert_times_sec": [
+        4.37
+      ]
+    },
+    {
+      "video": "data\\raw\\GMDCSA-24\\Subject 1\\Fall\\16.mp4",
+      "label": 1,
+      "category": "fall",
+      "frames": 91,
+      "fall_alert": true,
+      "alert_times_sec": [
+        5.12,
+        5.86
+      ]
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (33).avi",
+      "label": 1,
+      "category": "fall",
+      "frames": 96,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (32).avi",
+      "label": 1,
+      "category": "fall",
+      "frames": 96,
+      "fall_alert": true,
+      "alert_times_sec": [
+        6.08
+      ]
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (36).avi",
+      "label": 1,
+      "category": "fall",
+      "frames": 96,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (31).avi",
+      "label": 1,
+      "category": "fall",
+      "frames": 156,
+      "fall_alert": true,
+      "alert_times_sec": [
+        10.17
+      ]
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (35).avi",
+      "label": 1,
+      "category": "fall",
+      "frames": 108,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (34).avi",
+      "label": 1,
+      "category": "fall",
+      "frames": 120,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (38).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 96,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (39).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 96,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (42).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 84,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (37).avi",
+      "label": 1,
+      "category": "fall",
+      "frames": 120,
+      "fall_alert": true,
+      "alert_times_sec": [
+        7.25
+      ]
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (41).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 120,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (40).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 120,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (43).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 84,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (45).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 108,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (46).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 132,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (48).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 120,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (44).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 157,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (47).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 144,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (49).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 156,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (53).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 108,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (52).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 108,
+      "fall_alert": true,
+      "alert_times_sec": [
+        8.42
+      ]
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (50).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 156,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (51).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 132,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (54).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 108,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (55).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 108,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (57).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 120,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (59).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 108,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (58).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 168,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (56).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 180,
+      "fall_alert": false,
+      "alert_times_sec": []
+    },
+    {
+      "video": "data\\raw\\UBFC-ImViA-Fall-Detection\\Home_02\\Videos\\video (60).avi",
+      "label": 0,
+      "category": "imvia_adl",
+      "frames": 156,
+      "fall_alert": false,
+      "alert_times_sec": []
+    }
+  ]
+}

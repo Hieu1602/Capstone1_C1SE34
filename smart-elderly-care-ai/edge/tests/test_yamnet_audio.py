@@ -429,16 +429,19 @@ class FalsePositiveFilterRegressionTests(unittest.IsolatedAsyncioTestCase):
         det._standalone_scream_hits = []
         det.event_count = 0
 
-        # Va đập và rên đơn lẻ không phát thông báo độc lập
+        # Va đập chỉ gửi gói fusion_only (không gửi cảnh báo độc lập); rên và Screaming 1 nhịp bị giữ lại
         await det._handle_audio_event(AudioAlertEvent(200.0, "Thump, thud", 0.80, "IMPACT"), CLASS_VI_LABELS, now=200.0)
         await det._handle_audio_event(AudioAlertEvent(201.0, "Groan", 0.85, "DISTRESS"), CLASS_VI_LABELS, now=201.0)
         await det._handle_audio_event(AudioAlertEvent(202.0, "Screaming", 0.85, "DISTRESS"), CLASS_VI_LABELS, now=202.0)
-        self.assertEqual(len(published), 0)
+        standalone = [p for p in published if not p.get("fusion_only")]
+        self.assertEqual(len(standalone), 0)
+        self.assertEqual([p.get("alert_type") for p in published], ["ACOUSTIC_IMPACT"])
 
         # Nhịp Screaming thứ 2 trong 6s mới phát 1 cảnh báo độc lập; nhịp thứ 3 trong cooldown bị chặn
         await det._handle_audio_event(AudioAlertEvent(204.0, "Screaming", 0.85, "DISTRESS"), CLASS_VI_LABELS, now=204.0)
         await det._handle_audio_event(AudioAlertEvent(205.0, "Screaming", 0.85, "DISTRESS"), CLASS_VI_LABELS, now=205.0)
-        self.assertEqual(len(published), 1)
+        standalone = [p for p in published if not p.get("fusion_only")]
+        self.assertEqual(len(standalone), 1)
 
         # Từ khóa tiếng Việt sau khi hết cooldown phát ngay
         await det._handle_audio_event(
@@ -446,5 +449,43 @@ class FalsePositiveFilterRegressionTests(unittest.IsolatedAsyncioTestCase):
             CLASS_VI_LABELS,
             now=350.0,
         )
-        self.assertEqual(len(published), 2)
-        self.assertIn("cứu tôi với", published[1]["message"])
+        standalone = [p for p in published if not p.get("fusion_only")]
+        self.assertEqual(len(standalone), 2)
+        self.assertIn("cứu tôi với", standalone[1]["message"])
+
+    def test_distress_ml_does_not_spoof_scream_from_speech_clapping_or_singing(self):
+        clf = SoundClassifier({"alert_confidence_threshold": 0.25})
+        cases = [
+            ([("Speech", 0.34), ("Screaming", 0.28), ("Shout", 0.06)], 0.97),
+            ([("Synthetic singing", 0.33), ("Alarm", 0.15), ("Siren", 0.14)], 0.99),
+            ([("Hands", 0.55), ("Clapping", 0.33), ("Speech", 0.11)], 0.95),
+            ([("Speech", 0.52), ("Inside, small room", 0.09), ("Screaming", 0.09)], 0.92),
+        ]
+        for pairs, ml_prob in cases:
+            clf._classify_with_distress = MagicMock(return_value=(pairs, ml_prob))
+            self.assertIsNone(clf.classify_emergency(LOUD, now=500.0), f"False positive on {pairs}")
+            self.assertIsNone(clf.classify_emergency(LOUD, now=501.0), f"Repeat false positive on {pairs}")
+
+        # Nếu Screaming thật đạt ngưỡng vừa phải (0.56) kèm distress_ml cao (0.95), confidence vẫn giữ nguyên 0.56 (< 0.75)
+        clf._distress_hits = []
+        clf._classify_with_distress = MagicMock(return_value=([("Screaming", 0.56), ("Speech", 0.10)], 0.95))
+        self.assertIsNone(clf.classify_emergency(LOUD, now=600.0))
+        ev = clf.classify_emergency(LOUD, now=601.0)
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev.class_name, "Screaming")
+        self.assertAlmostEqual(ev.confidence, 0.56, places=4)
+
+    def test_real_audio_distress_onnx_loads_and_scores_with_yamnet(self):
+        yamnet_onnx = EDGE_DIR / "src" / "ai" / "audio" / "models" / "yamnet.onnx"
+        distress_onnx = EDGE_DIR / "src" / "ai" / "audio" / "models" / "audio_distress.onnx"
+        if not yamnet_onnx.is_file() or not distress_onnx.is_file():
+            self.skipTest("yamnet.onnx or audio_distress.onnx not present")
+
+        clf = SoundClassifier({"keyword_detection_enabled": False})
+        clf.load_model()
+        self.assertIsNotNone(clf._distress_session)
+        results, prob = clf._classify_with_distress(LOUD)
+        self.assertEqual(len(results), 521)
+        self.assertIsNotNone(prob)
+        self.assertGreaterEqual(prob, 0.0)
+        self.assertLessEqual(prob, 1.0)

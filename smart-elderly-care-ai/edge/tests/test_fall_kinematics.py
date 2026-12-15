@@ -105,6 +105,58 @@ class FallKinematicsTests(unittest.TestCase):
         ]
         self.assertTrue(run(standing + occluded_floor))
 
+    # Kiểm thử ngã chậm kiểu khuỵu gối sát sàn (drop_velocity thấp) vẫn được phát hiện, trong khi nằm giường cao không báo nhầm
+    def test_slow_knee_collapse_detected_while_elevated_bed_lying_ignored(self):
+        standing = [
+            FrameKeypointSnapshot(i * 0.1, snapshot(0, 200.0, 0, 160, (50, 40, 150, 360)).keypoints, (50, 40, 150, 360), 200.0, spine_angle_deg=5.0, aspect_ratio=100 / 320)
+            for i in range(6)
+        ]
+        # Khuỵu gối xuống sàn chậm trong 1.8s (~0.08 body_h/frame < drop_velocity_threshold 0.55) rồi nằm sàn 1.8s
+        collapse = [
+            FrameKeypointSnapshot(0.6 + i * 0.2, snapshot(0, 220.0 + i * 16.0, 40, 20, (30, 180 + i * 15, 220, 365)).keypoints, (30, 180 + i * 15, 220, 365), 220.0 + i * 16.0, spine_angle_deg=35.0 + i * 5.0, aspect_ratio=1.2)
+            for i in range(9)
+        ]
+        floor_hold = [snapshot(2.4 + i * 0.1, 355.0, 160, 10, (20, 320, 300, 400)) for i in range(20)]
+        self.assertTrue(run(standing + collapse + floor_hold))
+
+        # Nằm lên giường cao từ từ (tốc độ rơi chậm < 0.35 và hip_y=240 cao hơn mực sàn 264) không kích hoạt ngã
+        bed_lying = [
+            snapshot(0.6 + i * 0.2, min(240.0, 205.0 + i * 3.0), 160, 10, (20, 200, 300, 280))
+            for i in range(18)
+        ]
+        self.assertFalse(run(standing + bed_lying))
+
+    def test_seq_onnx_model_loads_and_predicts_without_false_alarm_on_lying(self):
+        from pathlib import Path
+
+        seq_onnx = Path(__file__).resolve().parents[1] / "src" / "ai" / "vision" / "models" / "fall_seq.onnx"
+        if not seq_onnx.is_file():
+            self.skipTest("fall_seq.onnx not present")
+
+        engine = KinematicFallEngine({"min_fallen_duration": 1.5, "drop_velocity_threshold": 0.55})
+        self.assertIsNotNone(engine.seq_session)
+
+        # Đủ >= 24 frame ở ~15fps -> _predict_seq_fall_prob trả về xác suất hợp lệ [0, 1]
+        history = deque(maxlen=45)
+        for i in range(30):
+            history.append(snapshot(i * (1.0 / 15.0), 200.0, 0, 160, (50, 40, 150, 360)))
+        prob = engine._predict_seq_fall_prob(history)
+        self.assertIsNotNone(prob)
+        self.assertGreaterEqual(prob, 0.0)
+        self.assertLessEqual(prob, 1.0)
+
+        # Đang nằm ngủ sẵn (PostureState.LYING) không được chuyển sang FALLING chỉ vì xác suất chuỗi
+        state, entered, fired = PostureState.LYING, 0.0, False
+        lying_hist = deque(maxlen=45)
+        for i in range(30):
+            snap = snapshot(i * (1.0 / 15.0), 360.0, 160, 10, (20, 320, 300, 400))
+            lying_hist.append(snap)
+            new_state, _, is_fall, _ = engine.analyze_track(lying_hist, state, entered)
+            if new_state != state:
+                state, entered = new_state, snap.timestamp
+            fired = fired or is_fall
+        self.assertFalse(fired)
+
 
 if __name__ == "__main__":
     unittest.main()
