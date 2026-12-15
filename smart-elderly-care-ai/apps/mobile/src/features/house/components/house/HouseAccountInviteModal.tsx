@@ -26,6 +26,7 @@ import {
 import { LocalizedText as Text, LocalizedTextInput as TextInput } from '../../../../i18n/LocalizedComponents';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { KeyboardSafeView } from '../../../../components/KeyboardSafeView';
 
 /** Props cấu hình form nhập số điện thoại, chọn vai trò mời và phân quyền ban đầu cho thành viên. */
 interface HouseAccountInviteModalProps {
@@ -112,10 +113,7 @@ export const HouseAccountInviteModal: React.FC<HouseAccountInviteModalProps> = (
           </View>
         </View>
       )}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.modalOverlay}
-      >
+      <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
         <TouchableOpacity
           style={styles.backdrop}
           activeOpacity={1}
@@ -265,7 +263,7 @@ export const HouseAccountInviteModal: React.FC<HouseAccountInviteModalProps> = (
           </View>
         </ScrollView>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardSafeView>
   </Modal>
   );
 };

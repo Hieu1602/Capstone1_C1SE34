@@ -9,6 +9,7 @@ import { View, Text, TouchableOpacity, Modal, KeyboardAvoidingView, Platform } f
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../../theme/colors';
 import { doctorProfileStyles as styles, ThemeProps } from './doctorProfile.styles';
+import { KeyboardSafeView } from '../../../../components/KeyboardSafeView';
 
 // Các khung modal dùng chung cho màn hình hồ sơ bác sĩ
 /** Khung hộp thoại tổng quát có tiêu đề, biểu tượng và nút đóng. */
@@ -68,8 +69,8 @@ export const FormShell: React.FC<
     children: React.ReactNode;
   }
 > = ({ visible, onClose, onSave, icon, iconColor, title, saveLabel, saveBg = Colors.primary, disabled, isDarkMode, colors, children }) => (
-  <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalOverlay}>
+  <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+    <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
       <View style={[styles.formModalBox, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]}>
         <View style={styles.formModalHeader}>
           <View style={styles.rowCenter}>
@@ -90,6 +91,6 @@ export const FormShell: React.FC<
           </TouchableOpacity>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardSafeView>
   </Modal>
 );

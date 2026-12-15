@@ -33,6 +33,7 @@ import {
   AddDeviceModals,
 } from '../components/add-device';
 import { DeviceQrScannerModal } from '../components/devices/DeviceQrScannerModal';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 import { ScannedDevice } from '../utils/deviceQr';
 
 /**
@@ -708,6 +709,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
           />
         </View>
       ) : (
+        <KeyboardSafeView mode="screen" iosVerticalOffset={88} style={{ flex: 1 }}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -798,6 +800,7 @@ export default function AddDeviceScreen({ navigation, route }: any) {
           }}
         />
       </ScrollView>
+        </KeyboardSafeView>
       )}
 
       {/* ALL MODALS */}

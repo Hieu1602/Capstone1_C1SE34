@@ -32,6 +32,7 @@ import { resolveAvatarUrl } from '../../auth/hooks/useProfileManager';
 import { useTheme } from '../../../store/useThemeStore';
 import { Colors } from '../../../theme/colors';
 import { LocalizedAlert, LocalizedText, LocalizedTextInput } from '../../../i18n/LocalizedComponents';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 import { usePatientStore, ReminderItem } from '../../../store/usePatientStore';
 import {
   buildDailyDoseSchedule,
@@ -1152,9 +1153,10 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
       />
 
       {/* Modal Kê Đơn Thuốc Điều Trị Mới (chỉ bác sĩ mở được; hỗ trợ thêm nhiều loại thuốc trong cùng 1 đơn) */}
-      <Modal transparent visible={isAddMedModalVisible} animationType="fade" onRequestClose={() => setAddMedModalVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setAddMedModalVisible(false)}>
-          <Pressable style={[styles.modalCardLarge, { backgroundColor: bgCard, borderColor: borderCol }]} onPress={() => {}}>
+      <Modal transparent statusBarTranslucent visible={isAddMedModalVisible} animationType="fade" onRequestClose={() => setAddMedModalVisible(false)}>
+        <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setAddMedModalVisible(false)} />
+          <Pressable style={[styles.modalCardLarge, { backgroundColor: bgCard, borderColor: borderCol, maxHeight: '92%' }]} onPress={() => {}}>
             {/* Tiêu đề Modal kê đơn thuốc mới */}
             <View style={styles.modalHeaderRow}>
               <View style={styles.modalHeaderIconBox}>
@@ -1171,7 +1173,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 540, marginTop: 10 }} contentContainerStyle={{ paddingBottom: 10 }}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexShrink: 1, maxHeight: 540, marginTop: 10 }} contentContainerStyle={{ paddingBottom: 10 }}>
               {/* PHẦN 1: THÔNG TIN BỆNH & THỜI GIAN ĐIỀU TRỊ */}
               <View style={[styles.prescriptionSectionBox, { backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC', borderColor: borderCol }]}>
                 <LocalizedText style={[styles.inputLabel, { color: textTitle }]}>Tên bệnh / Nhóm thuốc *</LocalizedText>
@@ -1558,7 +1560,7 @@ export default function MedicationReminderScreen({ navigation, route }: any) {
               </TouchableOpacity>
             </View>
           </Pressable>
-        </Pressable>
+        </KeyboardSafeView>
       </Modal>
 
       {/* Modal chọn giờ uống nhanh theo 6 khung giờ gợi ý cho buổi Sáng / Trưa / Tối của một thuốc */}

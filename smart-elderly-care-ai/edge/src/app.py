@@ -190,7 +190,8 @@ class EdgeApp:
         if not self.config["ble"]["enabled"]:
             return
 
-        interval = float(self.config["ble"].get("poll_interval_sec", 5.0))
+        # Giới hạn tối thiểu 5.0s cho Cloud Sync để tránh spam API Xiaomi Cloud khi BLE cục bộ chạy 1-2s.
+        interval = max(5.0, float(self.config["ble"].get("cloud_poll_interval_sec", 5.0)))
         logger.info("[BLE Cloud Sync] Bắt đầu quét dữ liệu đồng hồ mỗi %.1f giây...", interval)
 
         # Cập nhật chỉ số nhịp tim, SpO2 vào tín hiệu hợp nhất nội bộ và đẩy telemetry lên MQTT broker

@@ -46,7 +46,7 @@ class ChatbotRAGService:
         self.llm_client: MultiModelLLMClient = MultiModelLLMClient()
         self.resolver: MedicalEntityResolver = get_medical_entity_resolver()
         self.enable_critic: bool = getattr(settings, 'ENABLE_AI_CRITIC', True)
-        self.generator_timeout: float = float(getattr(settings, 'LLM_GENERATOR_TIMEOUT', 1.2))
+        self.generator_timeout: float = float(getattr(settings, 'LLM_GENERATOR_TIMEOUT', 18.0))
         self.critic_timeout: float = float(getattr(settings, 'LLM_CRITIC_TIMEOUT', 0.8))
 
     @staticmethod
@@ -534,8 +534,18 @@ class ChatbotRAGService:
                 else "No matching elderly patient profile is currently linked to your household account."
             )
 
-        vital_terms = ["nhịp tim", "spo2", "oxy", "sinh hiệu", "thân nhiệt", "nhiệt độ", "té ngã", "ngã",
-                       "heart rate", "oxygen", "vital", "temperature", "fall", "chỉ số", "chi so"]
+        guidance_cues = ["cách", "sơ cứu", "sơ cấp cứu", "hướng dẫn", "phòng ngừa", "xử trí", "first aid", "how to", "prevent"]
+        explicit_vital_terms = [
+            "nhịp tim", "spo2", "oxy", "sinh hiệu", "thân nhiệt", "nhiệt độ",
+            "heart rate", "oxygen", "vital", "temperature", "chỉ số", "chi so",
+        ]
+        fall_terms = ["té ngã", "ngã", "fall"]
+        is_guidance_fall_only = (
+            any(cue in q_lower for cue in guidance_cues)
+            and any(ft in q_lower for ft in fall_terms)
+            and not any(vt in q_lower for vt in explicit_vital_terms)
+        )
+        vital_terms = explicit_vital_terms + ([] if is_guidance_fall_only else fall_terms)
         if any(term in q_lower for term in vital_terms):
             patients = context.get("patients") if context else []
             if not patients:
@@ -550,32 +560,67 @@ class ChatbotRAGService:
                 return vitals_text
             sections.append(vitals_text)
 
-        # 4. Trích dẫn nội dung từ cẩm nang y tế (ngắn gọn, tập trung trọng tâm)
+        # 4. Trích dẫn nội dung từ cẩm nang y tế (ưu tiên 1-2 đoạn phù hợp nhất, cắt gọn theo ranh giới dòng hoàn chỉnh)
         if chunks:
             if is_en:
                 sections.append("📖 **Clinical Care Guidance**:")
             else:
                 sections.append("📖 **Hướng dẫn chăm sóc y tế**:")
 
-            for c_item in chunks[:1]:
-                text = c_item.get("text", "").strip()
-                if "🎯 **KẾT LUẬN NHANH**" in text:
-                    sections.append(text)
+            rendered_blocks: List[str] = []
+            total_budget = 0
+            for c_item in chunks[:2]:
+                raw_text = c_item.get("text", "").strip()
+                if not raw_text:
+                    continue
+                if "🎯 **KẾT LUẬN NHANH**" in raw_text or "🎯 KẾT LUẬN NHANH" in raw_text:
+                    # Giữ nguyên cấu trúc 3 phần chuẩn nhưng bỏ khung `=== CHUYÊN ĐỀ: ... ===` thô
+                    cleaned_lines = []
+                    for ln in raw_text.split("\n"):
+                        s = ln.strip()
+                        if not s or set(s) <= {"=", "-"}:
+                            continue
+                        if s.startswith("===") and "CHUYÊN ĐỀ:" in s:
+                            title = s.strip("= ").replace("CHUYÊN ĐỀ:", "").strip()
+                            cleaned_lines.append(f"**{title}**")
+                        else:
+                            cleaned_lines.append(s)
+                    block = "\n".join(cleaned_lines).strip()
                 else:
                     clean_lines = [
-                        line for line in text.split("\n")
+                        line.strip() for line in raw_text.split("\n")
                         if not line.strip().startswith("#")
-                        and not line.strip().startswith("###")
                         and not line.strip().startswith("Tiêu đề cột")
                         and not line.strip().startswith("Kiến thức tham khảo")
                         and not line.strip().startswith("Nội dung bổ sung")
-                        and not "Sheet:" in line
+                        and not line.strip().startswith("**Nguồn tham khảo")
+                        and "Sheet:" not in line
                         and line.strip()
                     ]
-                    clean_text = "\n".join(clean_lines[:6]).strip()
-                    clean_text = clean_text.replace("Chỉ số sinh hiệu:", "").replace("Khoảng bình thường:", "• Bình thường:").replace("Ngưỡng cảnh báo:", "• Cảnh báo:")
-                    snippet = clean_text[:300] + ("..." if len(clean_text) > 300 else "")
-                    sections.append(f"• {snippet}")
+                    clean_lines = [
+                        ln.replace("Chỉ số sinh hiệu:", "")
+                        .replace("Khoảng bình thường:", "• Bình thường:")
+                        .replace("Ngưỡng cảnh báo:", "• Cảnh báo:")
+                        for ln in clean_lines[:18]
+                    ]
+                    kept_lines: List[str] = []
+                    block_len = 0
+                    per_chunk_limit = 950 if not rendered_blocks else 650
+                    for ln in clean_lines:
+                        if kept_lines and block_len + len(ln) + 1 > per_chunk_limit:
+                            break
+                        kept_lines.append(ln)
+                        block_len += len(ln) + 1
+                    block = "\n".join(kept_lines).strip()
+                if not block:
+                    continue
+                if rendered_blocks and total_budget + len(block) > 1550:
+                    break
+                rendered_blocks.append(block)
+                total_budget += len(block)
+
+            if rendered_blocks:
+                sections.append("\n\n".join(rendered_blocks))
         elif not sections:
             if patient and patient.get("full_name") and self._matches_patient_name(q_lower, patient.get("full_name", "")):
                 sections.append(self.context_builder.format_patient_summary(patient, language=language))

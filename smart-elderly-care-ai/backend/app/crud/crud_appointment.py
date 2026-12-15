@@ -12,12 +12,13 @@ import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 import uuid
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.appointment import Appointment, AppointmentReminder
 from app.models.elderly_profile import ElderlyProfile
+from app.models.incident import Incident
 from app.models.user import User
 from app.schemas.appointment import (
     AppointmentCreate,
@@ -29,10 +30,36 @@ from app.schemas.appointment import (
     ReminderTypeEnum,
 )
 
+UNCONFIRMED_DOCTOR_APPOINTMENT_TTL = timedelta(hours=24)
+AUTO_CANCEL_UNCONFIRMED_REASON = "Tự động hủy do quá 24 giờ người nhà chưa xác nhận lịch khám"
+FAMILY_CONFIRMED_TAG = "[ĐÃ XÁC NHẬN ĐÓN TIẾP]"
+
 
 def _to_utc(dt: datetime) -> datetime:
     """Chuẩn hóa đối tượng `datetime` (naive hoặc có timezone) về múi giờ chuẩn UTC."""
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def is_unconfirmed_doctor_appointment_expired(
+    apt: Any,
+    now: Optional[datetime] = None,
+) -> bool:
+    """Kiểm tra lịch khám do bác sĩ tạo/dời đã quá 24 giờ chưa được người nhà xác nhận hay chưa."""
+    if not apt or getattr(apt, "status", None) != AppointmentStatusEnum.UPCOMING.value:
+        return False
+    doc_id = getattr(apt, "doctor_id", None)
+    created_by = getattr(apt, "created_by", None)
+    if doc_id is None or created_by is None or str(created_by) != str(doc_id):
+        return False
+    notes = getattr(apt, "clinical_notes", None) or ""
+    instructions = getattr(apt, "instructions", None) or ""
+    if FAMILY_CONFIRMED_TAG in notes or FAMILY_CONFIRMED_TAG in instructions:
+        return False
+    req_at = getattr(apt, "updated_at", None) or getattr(apt, "created_at", None)
+    if req_at is None:
+        return False
+    now_utc = _to_utc(now) if now is not None else datetime.now(timezone.utc)
+    return (now_utc - _to_utc(req_at)) >= UNCONFIRMED_DOCTOR_APPOINTMENT_TTL
 
 
 async def get_patient_names_map(
@@ -560,6 +587,95 @@ class CRUDAppointment:
         await db.delete(apt)
         await db.commit()
         return True
+
+    async def expire_unconfirmed_doctor_appointments(
+        self,
+        db: AsyncSession,
+        *,
+        now: Optional[datetime] = None,
+        doctor_id: Optional[uuid.UUID] = None,
+        patient_id: Optional[uuid.UUID] = None,
+        house_id: Optional[uuid.UUID] = None,
+    ) -> List[Appointment]:
+        """Tự động hủy các lịch khám bác sĩ đặt/dời quá 24 giờ nhưng người nhà chưa xác nhận."""
+        now_utc = _to_utc(now) if now is not None else datetime.now(timezone.utc)
+        cutoff = now_utc - UNCONFIRMED_DOCTOR_APPOINTMENT_TTL
+        req_ts = func.coalesce(Appointment.updated_at, Appointment.created_at)
+
+        filters = [
+            Appointment.status == AppointmentStatusEnum.UPCOMING.value,
+            Appointment.doctor_id.is_not(None),
+            Appointment.created_by == Appointment.doctor_id,
+            req_ts <= cutoff,
+        ]
+        if doctor_id is not None:
+            filters.append(Appointment.doctor_id == doctor_id)
+        if patient_id is not None:
+            filters.append(Appointment.patient_id == patient_id)
+        if house_id is not None:
+            filters.append(Appointment.house_id == house_id)
+
+        stmt = (
+            select(Appointment)
+            .where(and_(*filters))
+            .options(selectinload(Appointment.doctor), selectinload(Appointment.reminders))
+        )
+        res = await db.execute(stmt)
+        candidates = list(res.scalars().all())
+        expired = [
+            apt for apt in candidates if is_unconfirmed_doctor_appointment_expired(apt, now=now_utc)
+        ]
+        if not expired:
+            return []
+
+        expired_ids = [apt.id for apt in expired]
+        for apt in expired:
+            apt.status = AppointmentStatusEnum.CANCELLED.value
+            apt.cancellation_reason = AUTO_CANCEL_UNCONFIRMED_REASON
+
+        await db.execute(
+            update(AppointmentReminder)
+            .where(
+                and_(
+                    AppointmentReminder.appointment_id.in_(expired_ids),
+                    AppointmentReminder.status == ReminderStatusEnum.PENDING.value,
+                )
+            )
+            .values(status=ReminderStatusEnum.CANCELLED.value)
+        )
+
+        # Đóng các thông báo chờ xác nhận lịch khám liên quan để tránh còn thẻ cũ trên app
+        try:
+            inc_filters = [or_(Incident.notes == str(aid), Incident.notes.contains(f"APT:{aid}")) for aid in expired_ids]
+            inc_stmt = select(Incident).where(
+                Incident.alert_type.in_(["APPOINTMENT_SCHEDULED", "APPOINTMENT_RESCHEDULED"]),
+                Incident.is_acknowledged.is_(False),
+                or_(*inc_filters),
+            )
+            inc_res = await db.execute(inc_stmt)
+            for inc in inc_res.scalars().all():
+                inc.is_acknowledged = True
+                inc.acknowledged_at = now_utc
+        except Exception:
+            pass
+
+        await db.commit()
+
+        from app.services import appointment_history
+
+        for apt in expired:
+            await appointment_history.record(
+                db, apt, "CANCELLED", None, note=AUTO_CANCEL_UNCONFIRMED_REASON
+            )
+
+        try:
+            from app.services.redis import redis_service
+
+            await redis_service.invalidate_incidents_cache()
+        except Exception:
+            pass
+
+        return expired
 
 
 crud_appointment = CRUDAppointment()

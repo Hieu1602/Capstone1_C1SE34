@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
+import { KeyboardSafeView } from "../../../../components/KeyboardSafeView";
 import { authApi } from "../../../../services/api";
 import { validatePhoneNumber } from "../../utils/phoneValidation";
 
@@ -180,10 +181,12 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
     return (
         <Modal
             transparent
+            statusBarTranslucent
             visible={visible}
             animationType="fade"
             onRequestClose={onClose}
         >
+            <KeyboardSafeView mode="modal" style={{ flex: 1 }}>
             <Pressable
                 style={[
                     styles.editorOverlay,
@@ -556,6 +559,7 @@ export const ProfileEditPhoneModal: React.FC<ProfileEditPhoneModalProps> = ({
                     </View>
                 </Pressable>
             </Pressable>
+            </KeyboardSafeView>
         </Modal>
     );
 };

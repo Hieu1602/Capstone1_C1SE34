@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SeverityType } from './types';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
 // =============================================================
 // SHARED BASE PRIMITIVES
@@ -35,8 +36,8 @@ const SmartBaseModal: React.FC<{
   colors: any;
   children: React.ReactNode;
 }> = ({ visible, title, iconName, iconColor = '#2563EB', onClose, isDarkMode, colors, children }) => (
-  <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalOverlay}>
+  <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+    <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
       <View style={[styles.modalBox, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]}>
         <View style={styles.modalHeader}>
           <View style={styles.modalTitleRow}>
@@ -62,7 +63,7 @@ const SmartBaseModal: React.FC<{
           {children}
         </ScrollView>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardSafeView>
   </Modal>
 );
 

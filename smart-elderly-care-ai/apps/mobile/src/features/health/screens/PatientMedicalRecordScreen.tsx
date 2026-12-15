@@ -38,6 +38,7 @@ import { alertsWS } from '../../../services/websocket';
 import { resolveAvatarUrl } from '../../auth/hooks/useProfileManager';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 import { HealthDatePickerModal } from '../components/HealthDatePickerModal';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 import { BirthYearPickerModal } from '../components/BirthYearPickerModal';
 import { FamilyAppointmentsModal } from '../../home/components/FamilyAppointmentsModal';
 
@@ -525,7 +526,8 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
         )}
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <KeyboardSafeView mode="screen" iosVerticalOffset={88} style={{ flex: 1 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         {/* Nhãn bảo mật y tế AES-256 */}
         <View style={[styles.securityCard, { backgroundColor: isDarkMode ? '#0F2942' : '#F0F9FF', borderColor: isDarkMode ? '#0369A1' : '#BAE6FD' }]}>
           <View style={styles.securityIconCircle}><Ionicons name="shield-checkmark" size={24} color="#0EA5E9" /></View>
@@ -1046,12 +1048,14 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
           </View>
         </View>
       </ScrollView>
+      </KeyboardSafeView>
 
       {/* Modal Thêm Bệnh Lý */}
-      <Modal transparent visible={isAddConditionModalVisible} animationType="fade" onRequestClose={() => setAddConditionModalVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setAddConditionModalVisible(false)}>
+      <Modal transparent statusBarTranslucent visible={isAddConditionModalVisible} animationType="fade" onRequestClose={() => setAddConditionModalVisible(false)}>
+        <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setAddConditionModalVisible(false)} />
           <Pressable style={[styles.modalCard, { backgroundColor: bgCard, borderColor: borderCol, maxHeight: '88%' }]} onPress={() => {}}>
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <Text style={[styles.modalTitle, { color: textTitle }]}>Thêm tiền sử bệnh nền</Text>
 
               <Text style={[styles.inputLabel, { color: textSub }]}>Tên bệnh lý / Chẩn đoán:</Text>
@@ -1186,7 +1190,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
               </View>
             </ScrollView>
           </Pressable>
-        </Pressable>
+        </KeyboardSafeView>
       </Modal>
 
       {/* Custom Calendar Modal cho Nhật ký sinh hiệu theo ngày */}
@@ -1203,11 +1207,12 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
       />
 
       {/* Modal Chỉnh Sửa / Thêm Mới Thông Tin Bệnh Nhân */}
-      <Modal transparent visible={isEditPatientVisible} animationType="fade" onRequestClose={handleCloseEditPatient}>
-        <Pressable style={styles.modalOverlay} onPress={handleCloseEditPatient}>
+      <Modal transparent statusBarTranslucent visible={isEditPatientVisible} animationType="fade" onRequestClose={handleCloseEditPatient}>
+        <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseEditPatient} />
           <Pressable style={[styles.modalCard, { backgroundColor: bgCard, borderColor: borderCol, maxHeight: '92%' }]} onPress={() => {}}>
             <Text style={[styles.modalTitle, { color: textTitle }]}>{hasPatient ? 'Chỉnh sửa thông tin bệnh nhân' : 'Thêm hồ sơ người cao tuổi'}</Text>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 6 }}>
+            <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 6 }}>
               <Text style={[styles.inputLabel, { color: textSub }]}>Họ tên người cao tuổi:</Text>
               <TextInput style={inputStyle} value={patientDraft.name} onChangeText={(name) => setPatientDraft(p => ({ ...p, name }))} placeholder="Nhập họ và tên người cao tuổi..." placeholderTextColor="#94A3B8" />
 
@@ -1294,7 +1299,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
               </TouchableOpacity>
             </View>
           </Pressable>
-        </Pressable>
+        </KeyboardSafeView>
       </Modal>
 
       {/* Modal Chụp / Đăng Ký Khuôn Mặt AI */}
@@ -1344,11 +1349,12 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
       />
 
       {/* Modal Thêm Hồ Sơ Người Cao Tuổi Mới */}
-      <Modal visible={isCreatePatientVisible} transparent animationType="fade" onRequestClose={() => setCreatePatientVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setCreatePatientVisible(false)}>
+      <Modal visible={isCreatePatientVisible} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setCreatePatientVisible(false)}>
+        <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setCreatePatientVisible(false)} />
           <Pressable style={[styles.modalCard, { backgroundColor: bgCard, borderColor: borderCol, maxHeight: '88%' }]} onPress={() => {}}>
             <Text style={[styles.modalTitle, { color: textTitle }]}>Thêm hồ sơ người cao tuổi</Text>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
+            <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 10 }}>
               <Text style={[styles.inputLabel, { color: textSub }]}>Họ và tên người cao tuổi (*):</Text>
               <TextInput
                 style={inputStyle}
@@ -1546,7 +1552,7 @@ export default function PatientMedicalRecordScreen({ navigation, route }: any) {
               </TouchableOpacity>
             </View>
           </Pressable>
-        </Pressable>
+        </KeyboardSafeView>
       </Modal>
 
       <BirthYearPickerModal

@@ -32,6 +32,7 @@ import { useDeviceStore } from "../../../store/useDeviceStore";
 import { useHealthStore } from "../../../store/useHealthStore";
 import { usePatientStore } from "../../../store/usePatientStore";
 import { useAlertStore } from "../../../store/useAlertStore";
+import { KeyboardSafeView } from "../../../components/KeyboardSafeView";
 
 /**
  * Màn hình Đăng ký tài khoản 3 bước:
@@ -509,12 +510,13 @@ export default function RegisterScreen({ route, navigation }: any) {
     // BƯỚC 2 & 3: FORM ĐĂNG KÝ VÀ XÁC THỰC OTP
     return (
         <SafeAreaView style={styles.safeArea}>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === "ios" ? "padding" : "height"}
+            <KeyboardSafeView
+                mode="screen"
                 style={styles.flex}
             >
                 <ScrollView
                     contentContainerStyle={styles.scrollContent}
+                    keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={false}
                 >
                     {/* Header & Nút Quay lại */}
@@ -663,7 +665,7 @@ export default function RegisterScreen({ route, navigation }: any) {
                         </TouchableOpacity>
                     </View>
                 </ScrollView>
-            </KeyboardAvoidingView>
+            </KeyboardSafeView>
         </SafeAreaView>
     );
 }

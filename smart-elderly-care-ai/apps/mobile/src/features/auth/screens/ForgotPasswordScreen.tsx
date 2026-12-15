@@ -26,6 +26,7 @@ import {
   ForgotOtpStep,
   ForgotResetStep,
 } from '../components/forgot_password';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
 /**
  * Ba giai đoạn trong quy trình khôi phục mật khẩu:
@@ -189,7 +190,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardSafeView style={styles.flex} mode="screen">
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View>
             {/* Nút quay lại màn hình trước */}
@@ -331,7 +332,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
             </TouchableOpacity>
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardSafeView>
     </SafeAreaView>
   );
 }

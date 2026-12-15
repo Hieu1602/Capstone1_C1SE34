@@ -25,6 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { Colors } from '../../../theme/colors';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 import { useTheme } from '../../../store/useThemeStore';
 import { BirthYearPickerModal } from '../components/BirthYearPickerModal';
 import { formatGender } from '../../../utils/formatters';
@@ -382,11 +383,12 @@ export default function PatientsListScreen({ navigation }: any) {
       </ScrollView>
 
       {/* Modal Thêm Hồ Sơ Người Cao Tuổi Mới */}
-      <Modal visible={isCreateVisible} transparent animationType="fade" onRequestClose={() => setIsCreateVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setIsCreateVisible(false)}>
+      <Modal visible={isCreateVisible} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setIsCreateVisible(false)}>
+        <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsCreateVisible(false)} />
           <Pressable style={[styles.modalCard, { backgroundColor: bgCard, borderColor: borderCol, maxHeight: '88%' }]} onPress={() => {}}>
             <Text style={[styles.modalTitle, { color: textTitle }]}>Thêm hồ sơ người cao tuổi</Text>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
+            <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 10 }}>
               <Text style={[styles.inputLabel, { color: textSub }]}>Họ và tên người cao tuổi (*):</Text>
               <TextInput
                 style={inputStyle}
@@ -584,7 +586,7 @@ export default function PatientsListScreen({ navigation }: any) {
               </TouchableOpacity>
             </View>
           </Pressable>
-        </Pressable>
+        </KeyboardSafeView>
       </Modal>
 
       <BirthYearPickerModal
