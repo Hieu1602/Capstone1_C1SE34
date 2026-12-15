@@ -24,6 +24,7 @@ import { LoginPhotoCollage, LoginFormSection, Login2FAStep } from '../components
 import { normalizePhone, validatePhoneNumber } from '../utils/phoneValidation';
 import { LegalTermsModal, LegalModalType } from '../components/LegalTermsModal';
 import * as Location from 'expo-location';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
 /** Các mức tỷ lệ cỡ chữ dùng để đồng bộ lại tùy chọn cỡ chữ sau khi đăng nhập. */
 const FONT_SCALE_LEVELS = [0.8, 1, 1.2, 1.5, 1.8] as const;
@@ -304,8 +305,8 @@ export default function LoginScreen({ navigation, route }: any) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      <KeyboardSafeView
+        mode="screen"
         style={styles.safeArea}
       >
         <ScrollView
@@ -372,7 +373,7 @@ export default function LoginScreen({ navigation, route }: any) {
           )}
 
           </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardSafeView>
 
       
 

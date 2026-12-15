@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { patientDetailModalStyles as styles } from './PatientDetailModals.styles';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
 export const QUANTITY_OPTIONS = ['10 viên', '15 viên', '20 viên', '30 viên', '60 viên', '90 viên', '1 hộp', '1 vỉ', '2 vỉ', '1 chai', '1 tuýp'];
 export const DOSAGE_OPTIONS = ['1/2 viên/lần', '1 viên/lần', '2 viên/lần', '1 gói/lần', '5 ml/lần', '10 ml/lần', '1 ống/lần', '1 giọt/lần'];
@@ -35,8 +36,8 @@ export const BaseModal: React.FC<{
   colors: any;
   children: React.ReactNode;
 }> = ({ visible, title, onClose, isDarkMode, colors, children }) => (
-  <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalOverlay}>
+  <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+    <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
       <View style={[styles.modalBox, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]}>
         <View style={styles.modalHeader}>
           <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>{title}</Text>
@@ -46,7 +47,7 @@ export const BaseModal: React.FC<{
         </View>
         {children}
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardSafeView>
   </Modal>
 );
 

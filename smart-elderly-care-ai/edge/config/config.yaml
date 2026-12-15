@@ -45,7 +45,7 @@ ble:
   device_mac: E7:B4:03:7F:56:17
   device_name: Xiaomi Smart Band 7 7713
   enabled: true
-  poll_interval_sec: 5
+  poll_interval_sec: 1.0
   reconnect_interval_sec: 10
   service_uuid: 0000180d-0000-1000-8000-00805f9b34fb
 camera:

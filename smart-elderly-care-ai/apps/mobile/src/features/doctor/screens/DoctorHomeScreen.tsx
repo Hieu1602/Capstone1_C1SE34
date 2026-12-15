@@ -129,8 +129,7 @@ export default function DoctorHomeScreen() {
     const activeUpcoming = upcomingAppointments.find(
       (a) => new Date(a.scheduled_at).getTime() >= cutoff
     );
-    if (activeUpcoming) return activeUpcoming;
-    return todayAppointments.find((a) => isActiveStatus(a.status)) || upcomingAppointments[0] || null;
+    return activeUpcoming || null;
   }, [todayAppointments, upcomingAppointments, nowMs]);
 
   // 1. Nạp Cache tức thì (0ms) từ AsyncStorage khi mở màn hình

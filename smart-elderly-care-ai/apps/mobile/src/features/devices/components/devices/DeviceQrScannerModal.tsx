@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LocalizedAlert, LocalizedText } from '../../../../i18n/LocalizedComponents';
 import { parseDeviceQr, ScannedDevice } from '../../utils/deviceQr';
+import { KeyboardSafeView } from '../../../../components/KeyboardSafeView';
 
 // Dynamic safe load expo-camera to prevent bundler crash when module is uninstalled or on web
 let CameraView: any = View;
@@ -241,9 +242,9 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
           />
         )}
 
-        <KeyboardAvoidingView
+        <KeyboardSafeView
+          mode="modal"
           style={styles.keyboardContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           {/* Header Scanner an toàn dưới tai thỏ */}
           <View style={[styles.qrHeader, { paddingTop: topInset + 8 }]}>
@@ -363,7 +364,7 @@ export const DeviceQrScannerModal: React.FC<DeviceQrScannerModalProps> = ({
               </View>
             )}
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardSafeView>
       </View>
     </Modal>
   );

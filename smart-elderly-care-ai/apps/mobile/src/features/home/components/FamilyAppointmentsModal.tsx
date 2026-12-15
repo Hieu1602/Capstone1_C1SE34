@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BusySlotItem, patientApi } from '../../../services/api';
 import { AppointmentHistoryLine, AppointmentEventItem } from '../../doctor/components/AppointmentHistoryLine';
 import { LocalizedAlert, LocalizedText } from '../../../i18n/LocalizedComponents';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 import { useTheme } from '../../../store/useThemeStore';
 import { useVitalStore } from '../../../store/useVitalStore';
 import {
@@ -473,8 +474,8 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
   const borderCol = isDarkMode ? '#334155' : '#E2E8F0';
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+      <KeyboardSafeView mode="modal" style={styles.modalOverlay}>
         <View style={[styles.modalBox, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF' }]}>
           {/* Header */}
           <View style={styles.modalHeader}>
@@ -526,7 +527,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
           </View>
 
           {isFormMode ? (
-            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollList}>
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollList}>
               {mode === 'RESCHEDULE' && editingAppointment ? (
                 <View
                   style={[
@@ -1152,7 +1153,7 @@ export const FamilyAppointmentsModal: React.FC<FamilyAppointmentsModalProps> = (
             </>
           )}
         </View>
-      </View>
+      </KeyboardSafeView>
     </Modal>
   );
 };

@@ -344,6 +344,56 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 502)
             self.assertNotIn('secret', response.text)
 
+    async def test_speaker_errors_hide_internal_urls_and_report_clean_status(self):
+        """Kiểm thử lỗi 502 từ loa upstream được trích xuất gọn, không lộ URL nội bộ hay credentials."""
+        self.permissions['can_manage_devices'] = True
+        req = httpx.Request('POST', 'http://host.docker.internal:8090/speaker/play')
+        resp = httpx.Response(502, json={'error': 'Camera Tapo (192.168.1.8) từ chối xác thực tapo://secret@192.168.1.8'}, request=req)
+        status_err = httpx.HTTPStatusError('502 Bad Gateway', request=req, response=resp)
+
+        with patch('app.services.camera_speaker.speak_to_camera', new=AsyncMock(side_effect=status_err)):
+            r1 = await self.http.post('/camera/speaker/speak', json={'text': 'Đến giờ uống thuốc'})
+            self.assertEqual(r1.status_code, 502)
+            self.assertNotIn('host.docker.internal', r1.text)
+            self.assertNotIn('secret', r1.text)
+            self.assertIn('Camera Tapo', r1.text)
+
+        conn_err = httpx.ConnectError('connection refused', request=req)
+        with patch('app.services.camera_speaker.speak_to_camera', new=AsyncMock(side_effect=conn_err)):
+            r2 = await self.http.post('/camera/speaker/speak', json={'text': 'Đến giờ uống thuốc'})
+            self.assertEqual(r2.status_code, 503)
+            self.assertNotIn('host.docker.internal', r2.text)
+
+    async def test_intercom_listen_heals_stale_ip_via_live_status(self):
+        """Kiểm thử chế độ listen tự cập nhật IP RTSP live từ /status khi IP trong DB bị cũ."""
+        offer = self.audio_offer('listen', 'recvonly')
+        self.device.config = SimpleNamespace(
+            has_two_way_audio=True,
+            stream_url='rtsp://admin123:admin123@192.168.10.51:554/stream1',
+            extra_settings={},
+        )
+        seen_urls = []
+        webrtc_calls = {'n': 0}
+
+        def audio_handler(request: httpx.Request) -> httpx.Response:
+            seen_urls.append(str(request.url))
+            if request.url.path == '/api/webrtc':
+                webrtc_calls['n'] += 1
+                if webrtc_calls['n'] == 1:
+                    return httpx.Response(500, text='dial tcp 192.168.10.51:554: i/o timeout')
+                return httpx.Response(200, json={'type': 'answer', 'sdp': 'v=0\r\n'})
+            return httpx.Response(200, json={'ok': True})
+
+        def cam_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={'host': '192.168.1.6'})
+
+        with patch.object(camera, 'forward', new=AsyncMock(return_value={'result': {'enabled': 'off'}})), \
+             patch.object(camera, 'intercom_client', side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(audio_handler), base_url='http://audio')), \
+             patch.object(camera, 'client', side_effect=lambda: httpx.AsyncClient(transport=httpx.MockTransport(cam_handler), base_url='http://cam')):
+            res = await self.http.post('/camera/intercom/offer', json=offer)
+            self.assertEqual(res.status_code, 200)
+            self.assertTrue(any('192.168.1.6' in u for u in seen_urls))
+
 
 if __name__ == '__main__':
     unittest.main()

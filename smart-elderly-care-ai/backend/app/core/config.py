@@ -125,6 +125,7 @@ class Settings(BaseSettings):
     # ---- Chatbot AI / LLM ----
     ENABLE_EXTERNAL_LLM: bool = True
     ENABLE_AI_CRITIC: bool = True
+    LLM_GENERATOR_TIMEOUT: float = 15.0  # Timeout toi da cho AI 1 sinh phan hoi (s)
     LLM_CRITIC_TIMEOUT: float = 4.0  # Timeout toi da cho AI 2 tham dinh (s) truoc khi fallback sang Pure RAG
     LLM_API_KEY: str = ""
     LLM_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta/openai"

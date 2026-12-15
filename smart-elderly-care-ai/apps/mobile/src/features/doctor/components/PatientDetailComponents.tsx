@@ -25,6 +25,7 @@ import {
   groupPrescriptionsByOrder,
   isPrescriptionActive,
 } from '../utils/prescriptionUtils';
+import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
 // =============================================================
 // 1. CARD HERO TỔNG QUAN BỆNH NHÂN (PatientHeroCard)
@@ -812,10 +813,11 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
       <Modal
         visible={Boolean(editPickerGroup)}
         transparent
+        statusBarTranslucent
         animationType="fade"
         onRequestClose={() => setEditPickerGroupKey(null)}
       >
-        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', padding: 20 }}>
+        <KeyboardSafeView mode="modal" style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', padding: 20 }}>
           <View
             style={{
               backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
@@ -1068,7 +1070,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardSafeView>
       </Modal>
     </View>
   );

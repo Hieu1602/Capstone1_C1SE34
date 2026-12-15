@@ -849,6 +849,22 @@ def intercom_client(camera_id: str | None = None):
     )
 
 
+def _build_go2rtc_listen_params(rtsp_stream: str, target_src: str) -> list[tuple[str, str]]:
+    """Tạo danh sách stream listen (ưu tiên stream2 để tránh tranh chấp stream1 và kèm codec opus cho WebRTC)."""
+    stream_tcp = rtsp_stream if "#transport=tcp" in rtsp_stream else f"{rtsp_stream}#transport=tcp"
+    listen_primary = stream_tcp.replace("/stream1", "/stream2") if "/stream1" in stream_tcp else stream_tcp
+    params: list[tuple[str, str]] = [
+        ("name", target_src),
+        ("src", listen_primary),
+    ]
+    if listen_primary != stream_tcp:
+        params.append(("src", stream_tcp))
+    elif "/stream2" in stream_tcp:
+        params.append(("src", stream_tcp.replace("/stream2", "/stream1")))
+    params.append(("src", f"ffmpeg:{target_src}#audio=opus"))
+    return params
+
+
 @router.post("/intercom/offer")
 async def intercom_offer(request: Request, body: IntercomOffer, context=Depends(viewer)):
     """Kiểm tra quyền, camera, riêng tư và SDP trước khi mở audio.
@@ -902,20 +918,7 @@ async def intercom_offer(request: Request, body: IntercomOffer, context=Depends(
                 pwd = unquote(u.password) if u.password else ""
                 if body.mode == "listen":
                     target_src = f"listen_{device.id.hex}"
-                    rtsp_stream = device.config.stream_url
-                    if "#transport=tcp" not in rtsp_stream:
-                        rtsp_stream = f"{rtsp_stream}#transport=tcp"
-                    # Ưu tiên stream2 (sub-stream nhẹ, cùng audio PCMA/8000) để tránh tranh chấp stream1 với AI camera
-                    listen_primary = rtsp_stream.replace("/stream1", "/stream2") if "/stream1" in rtsp_stream else rtsp_stream
-                    params = [
-                        ("name", target_src),
-                        ("src", listen_primary),
-                    ]
-                    if listen_primary != rtsp_stream:
-                        params.append(("src", rtsp_stream))
-                    elif "/stream2" in rtsp_stream:
-                        params.append(("src", rtsp_stream.replace("/stream2", "/stream1")))
-                    params.append(("src", f"ffmpeg:{target_src}#audio=opus"))
+                    params = _build_go2rtc_listen_params(device.config.stream_url, target_src)
                     # Cập nhật cấu hình luồng nghe phụ trên go2rtc và bỏ qua nếu dịch vụ tạm lỗi.
                     try:
                         async with (intercom_client(camera_id) if camera_id in extra_sources() else intercom_client()) as upstream:
@@ -954,7 +957,22 @@ async def intercom_offer(request: Request, body: IntercomOffer, context=Depends(
                             live_host = st.json().get("host")
                 except Exception:
                     pass
-                if live_host and tapo_talk and "@" in tapo_talk:
+                if live_host and body.mode == "listen":
+                    cfg_stream = getattr(getattr(device, "config", None), "stream_url", None)
+                    if cfg_stream:
+                        from urllib.parse import urlparse
+                        parsed = urlparse(cfg_stream)
+                        updated_listen = cfg_stream.replace(f"@{parsed.hostname}", f"@{live_host}") if parsed.hostname else cfg_stream
+                    else:
+                        u_cam = os.getenv("TAPO_USERNAME", "admin123")
+                        p_cam = os.getenv("TAPO_PASSWORD", "admin123")
+                        updated_listen = f"rtsp://{u_cam}:{p_cam}@{live_host}:554/stream2#transport=tcp"
+                    await upstream.patch("/api/streams", params=_build_go2rtc_listen_params(updated_listen, target_src))
+                    response = await upstream.post(
+                        "/api/webrtc", params={"src": target_src},
+                        json={"type": "offer", "sdp": body.sdp},
+                    )
+                elif live_host and tapo_talk and "@" in tapo_talk:
                     updated_talk = f"{tapo_talk.rsplit('@', 1)[0]}@{live_host}"
                     await upstream.put("/api/streams", params={"name": target_src, "src": updated_talk})
                     await upstream.put("/api/streams", params={"name": "tapo_intercom", "src": updated_talk})
@@ -962,9 +980,10 @@ async def intercom_offer(request: Request, body: IntercomOffer, context=Depends(
                         "/api/webrtc", params={"src": target_src},
                         json={"type": "offer", "sdp": body.sdp},
                     )
-                elif target_src != "tapo_intercom":
+                elif target_src not in ("tapo_intercom", "tapo_listen"):
+                    fallback_src = "tapo_listen" if body.mode == "listen" else "tapo_intercom"
                     response = await upstream.post(
-                        "/api/webrtc", params={"src": "tapo_intercom"},
+                        "/api/webrtc", params={"src": fallback_src},
                         json={"type": "offer", "sdp": body.sdp},
                     )
             # Ghi log lỗi go2rtc khi đàm thoại thất bại và che thông tin mật khẩu trước khi báo 502.
@@ -1229,12 +1248,23 @@ async def speak_via_camera(body: SpeakReminderRequest, context=Depends(viewer)):
     if not permissions["can_manage_devices"]:
         raise HTTPException(403, "Bạn không có quyền phát âm thanh qua loa camera")
     from app.services.camera_speaker import speak_to_camera
-    # Phát giọng nói qua loa camera và phân biệt lỗi mất kết nối HTTP 503 với lỗi xử lý TTS 502
+    # Phát giọng nói qua loa camera và phân biệt lỗi mất kết nối HTTP 503 với lỗi upstream/TTS 502
     try:
         result = await speak_to_camera(device, body.text, force=body.force, volume=body.volume)
+    except httpx.HTTPStatusError as exc:
+        raw_detail = ""
+        try:
+            body_json = exc.response.json()
+            raw_detail = str(body_json.get("error") or body_json.get("detail") or "")
+        except Exception:
+            raw_detail = exc.response.text or ""
+        safe_detail = re.sub(r"://[^@\s]+@", "://***@", raw_detail).strip()
+        logger.error("Upstream loa camera trả về HTTP %s: %s", exc.response.status_code, safe_detail[:300])
+        msg = safe_detail or f"Dịch vụ loa camera báo lỗi HTTP {exc.response.status_code}"
+        raise HTTPException(502, msg) from None
     except httpx.HTTPError as exc:
-        logger.error("Lỗi phát loa camera: %s", exc)
-        raise HTTPException(503, f"Không kết nối được loa camera ({exc})") from None
+        logger.error("Lỗi kết nối dịch vụ loa camera: %s", type(exc).__name__)
+        raise HTTPException(503, f"Không kết nối được dịch vụ loa camera ({type(exc).__name__})") from None
     except Exception as exc:
         logger.error("Lỗi TTS/loa camera: %s", exc)
         raise HTTPException(502, f"Không thể phát giọng nói qua loa camera ({exc})") from None

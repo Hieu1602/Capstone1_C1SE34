@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "../../../../theme/colors";
+import { KeyboardSafeView } from "../../../../components/KeyboardSafeView";
 
 /** Props của modal chỉnh sửa họ tên. */
 interface ProfileEditNameModalProps {
@@ -56,10 +57,12 @@ export const ProfileEditNameModal: React.FC<ProfileEditNameModalProps> = ({
     return (
         <Modal
             transparent
+            statusBarTranslucent
             visible={visible}
             animationType="fade"
             onRequestClose={onClose}
         >
+            <KeyboardSafeView mode="modal" style={{ flex: 1 }}>
             <Pressable
                 style={[
                     styles.editorOverlay,
@@ -274,6 +277,7 @@ export const ProfileEditNameModal: React.FC<ProfileEditNameModalProps> = ({
                     </View>
                 </Pressable>
             </Pressable>
+            </KeyboardSafeView>
         </Modal>
     );
 };

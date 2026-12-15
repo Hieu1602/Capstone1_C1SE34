@@ -884,6 +884,14 @@ async def get_patient_appointments(
     if profile:
         await _ensure_house_access(db, current_user, profile.house_id)
 
+    try:
+        await crud_appointment.expire_unconfirmed_doctor_appointments(
+            db=db,
+            patient_id=patient_uuid,
+        )
+    except Exception:
+        pass
+
     records = await crud_appointment.get_appointments(
         db=db,
         patient_id=patient_uuid,
@@ -1084,9 +1092,11 @@ async def update_patient_appointment(
 ):
     from sqlalchemy import select
     from app.crud.crud_appointment import (
+        AUTO_CANCEL_UNCONFIRMED_REASON,
         build_appointment_response,
         crud_appointment,
         get_patient_names_map,
+        is_unconfirmed_doctor_appointment_expired,
     )
     from app.models.device import Device
     from app.models.incident import Incident
@@ -1220,9 +1230,11 @@ async def cancel_patient_appointment(
 ):
     from sqlalchemy import or_, select
     from app.crud.crud_appointment import (
+        AUTO_CANCEL_UNCONFIRMED_REASON,
         build_appointment_response,
         crud_appointment,
         get_patient_names_map,
+        is_unconfirmed_doctor_appointment_expired,
     )
     from app.models.incident import Incident
     from app.services.notification.appointment_notify import (
@@ -1330,9 +1342,11 @@ async def _execute_confirm_appointment(
     import uuid
     import logging
     from app.crud.crud_appointment import (
+        AUTO_CANCEL_UNCONFIRMED_REASON,
         build_appointment_response,
         crud_appointment,
         get_patient_names_map,
+        is_unconfirmed_doctor_appointment_expired,
     )
     from app.schemas.appointment import AppointmentStatusEnum
     from app.services.notification.appointment_notify import notify_doctor_appointment_confirmed
@@ -1369,6 +1383,20 @@ async def _execute_confirm_appointment(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Chỉ có thể xác nhận lịch khám đang ở trạng thái sắp tới (UPCOMING).",
+        )
+
+    # Nếu lịch bác sĩ đặt đã quá 24 giờ chưa xác nhận -> tự động hủy và từ chối xác nhận
+    if is_unconfirmed_doctor_appointment_expired(existing):
+        cancelled = await crud_appointment.cancel_appointment(
+            db, apt_uuid, AUTO_CANCEL_UNCONFIRMED_REASON
+        )
+        if cancelled:
+            await appointment_history.record(
+                db, cancelled, "CANCELLED", None, note=AUTO_CANCEL_UNCONFIRMED_REASON
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Lịch khám đã tự động hủy do quá 24 giờ người nhà chưa xác nhận.",
         )
 
     # Cập nhật xác nhận lịch khám kèm báo bác sĩ và chuyển ValueError nghiệp vụ sang lỗi HTTP 400.
