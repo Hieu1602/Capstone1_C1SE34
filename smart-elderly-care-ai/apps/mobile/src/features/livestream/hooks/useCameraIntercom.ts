@@ -4,7 +4,8 @@
  * ============================================================================
  * - Vai trò: Custom hook điều phối toàn bộ luồng âm thanh WebRTC với camera qua backend/go2rtc,
  *   bao gồm 3 chế độ: chỉ nghe loa camera (`listen`), nhấn giữ để nói PTT (`ptt`) và
- *   đàm thoại 2 chiều liên tục (`call`).
+ *   đàm thoại 2 chiều liên tục (`call`). Riêng `ptt` không dùng WebRTC: thu âm khi giữ, thả ra mới
+ *   gửi đi lọc nhiễu + phát loa + chuyển thành chữ, nên mic không thu lại tiếng loa camera gây hú.
  * - Ai gọi / Nơi sử dụng:
  *   + `CameraDetailScreen.tsx`: gọi `useCameraIntercom(connection, selectedCameraId)` rồi
  *     truyền xuống `CameraViewer`, `CameraControlPanel` và `QuickActionBar`.
@@ -20,7 +21,13 @@
  * ============================================================================
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
+import {
+    RecordingPresets,
+    requestRecordingPermissionsAsync,
+    setAudioModeAsync,
+    useAudioRecorder,
+} from "expo-audio";
 import axios from "axios";
 import { cameraApi } from "../../../services/camera";
 import { useCameraConnection } from "./useCameraConnection";
@@ -32,6 +39,30 @@ type Mode = "listen" | "ptt" | "call";
 
 /** Thời gian giữ ấm phiên nghe (`listen`) sau khi rời màn hình để vào lại không cần bắt tay WebRTC lại. */
 const LISTEN_PARK_TTL_MS = 60000;
+
+/** Thời lượng tối đa một lượt nói; khớp giới hạn 30 giây phía server. */
+const MAX_TALK_MS = 30000;
+/** Chạm ngắn hơn mức này coi là bấm nhầm, không gửi. */
+const MIN_TALK_MS = 500;
+
+/** Thu mono 16kHz đủ cho giọng nói; nguồn `voice_communication` bật khử vọng/nhiễu sẵn có của Android. */
+const TALK_RECORDING = {
+    ...RecordingPresets.HIGH_QUALITY,
+    sampleRate: 16000,
+    numberOfChannels: 1,
+    bitRate: 48000,
+    android: {
+        ...RecordingPresets.HIGH_QUALITY.android,
+        audioSource: "voice_communication" as const,
+    },
+};
+
+/** Một lượt giữ để nói: `startedAt` là 0 khi còn chờ quyền/chuẩn bị mic. */
+interface TalkTurn {
+    released: boolean;
+    startedAt: number;
+    timer?: ReturnType<typeof setTimeout>;
+}
 
 interface ParkedListenSession {
     session: IntercomSession;
@@ -81,6 +112,13 @@ export function useCameraIntercom(
     const modeRef = useRef<Mode | null>(null);
     const stateRef = useRef<IntercomState>("idle");
     stateRef.current = state;
+    // Lời vừa nói đã chuyển thành chữ và tiến trình của lượt "giữ để nói" gần nhất.
+    const [transcript, setTranscript] = useState("");
+    const [talkStatus, setTalkStatus] = useState("");
+    const recorder = useAudioRecorder(TALK_RECORDING);
+    const talkRef = useRef<TalkTurn | null>(null);
+    // Số thứ tự lượt nói, để kết quả về muộn của lượt cũ không ghi đè lượt mới.
+    const talkSeq = useRef(0);
     const privacyRef = useRef<boolean | null>(connection.privacy);
     privacyRef.current = connection.privacy;
     // Ưu tiên ID camera đã xác thực từ status, fallback sang selectedCameraId đang chọn.
@@ -97,6 +135,15 @@ export function useCameraIntercom(
      * @remarks Tác động: Đóng peer, hủy request và giải phóng microphone qua session.
      */
     const stop = useCallback(() => {
+        const talk = talkRef.current;
+        if (talk) {
+            // Rời màn hình/đổi camera/bật riêng tư khi đang nói: bỏ bản thu, không gửi.
+            talk.released = true;
+            talkRef.current = null;
+            clearTimeout(talk.timer);
+            setTalkStatus("");
+            if (talk.startedAt) void recorder.stop().catch(() => {}).then(leaveRecordingMode);
+        }
         const previous = session.current;
         session.current = null;
         previous?.close();
@@ -106,7 +153,7 @@ export function useCameraIntercom(
         setMode(null);
         setMicEnabled(false);
         setSpeakerEnabled(false);
-    }, []);
+    }, [recorder]);
 
     const bindSessionCallbacks = useCallback((target: IntercomSession) => {
         target.setOnState?.((nextState, failure) => {
@@ -224,19 +271,100 @@ export function useCameraIntercom(
     );
 
     /**
-     * Khởi động phiên PTT khi người dùng nhấn giữ.
-     * @returns Không có giá trị trả về.
-     * @remarks Tác động: Yêu cầu mic và bắt đầu kết nối; loa điện thoại mặc định tắt để giảm phản hồi âm.
+     * Bắt đầu thu âm khi người dùng nhấn giữ.
+     * @returns Promise hoàn tất khi mic đã thu (hoặc đã báo lỗi).
+     * @remarks Tác động: Dừng phiên nghe để mic không thu tiếng camera, xin quyền và mở micro.
      */
-    const startTalk = () => begin("ptt");
-    // stop() hủy cả yêu cầu quyền mic/SDP đang chờ khi người dùng nhả nút sớm.
+    const startTalk = async () => {
+        if (talkRef.current) return;
+        closeParkedListen(cameraId);
+        stop();
+        setError("");
+        setTranscript("");
+        talkSeq.current += 1;
+        if (!available || !cameraId) {
+            setTalkStatus("Camera chưa sẵn sàng hoặc đang bật chế độ riêng tư.");
+            return;
+        }
+        if (!connection.status?.can_control) {
+            setTalkStatus("Bạn cần quyền quản lý thiết bị để đàm thoại.");
+            return;
+        }
+        const talk: TalkTurn = { released: false, startedAt: 0 };
+        talkRef.current = talk;
+        modeRef.current = "ptt";
+        setMode("ptt");
+        setTalkStatus("Đang mở micro…");
+        try {
+            const permission = await requestRecordingPermissionsAsync();
+            if (!permission.granted) {
+                throw new Error("permission denied");
+            }
+            if (talk.released) return finishTalk(talk);
+            await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+            await recorder.prepareToRecordAsync();
+            // Nhả nút trước khi mic sẵn sàng thì chưa có gì để gửi.
+            if (talk.released) return finishTalk(talk);
+            recorder.record();
+            talk.startedAt = Date.now();
+            talk.timer = setTimeout(() => void endTalk(), MAX_TALK_MS);
+            setMicEnabled(true);
+            setTalkStatus("Đang nghe bạn nói…");
+        } catch (failure) {
+            if (talkRef.current !== talk) return;
+            finishTalk(talk);
+            setTalkStatus(intercomError(failure));
+        }
+    };
+    /** Kết thúc lượt nói trên UI; effect nghe tự mở lại tiếng camera. */
+    const finishTalk = (talk: TalkTurn) => {
+        if (talkRef.current !== talk) return;
+        talkRef.current = null;
+        void leaveRecordingMode();
+        modeRef.current = null;
+        setMode(null);
+        setMicEnabled(false);
+        setTalkStatus("");
+    };
     /**
-     * Dừng audio nếu thao tác hiện tại là PTT.
-     * @returns Không có giá trị trả về.
-     * @remarks Tác động: Hủy cả bước xin quyền/signaling còn chờ khi nhả nút sớm.
+     * Nhả nút: đóng micro rồi gửi bản thu đi phát loa và chuyển thành chữ song song.
+     * @returns Promise hoàn tất khi loa camera phát xong hoặc đã báo lỗi.
+     * @remarks Tác động: Nhả khi mic chưa mở thì chỉ đánh dấu để startTalk tự hủy.
      */
-    const endTalk = () => {
-        if (modeRef.current === "ptt") stop();
+    const endTalk = async () => {
+        const talk = talkRef.current;
+        if (!talk || talk.released) return;
+        talk.released = true;
+        if (!talk.startedAt || !cameraId) return;
+        clearTimeout(talk.timer);
+        const duration = Date.now() - talk.startedAt;
+        const turn = talkSeq.current;
+        const isCurrent = () => talkSeq.current === turn;
+        try {
+            await recorder.stop();
+            // stop() đã hủy lượt này trong lúc đóng mic (rời màn hình, bật riêng tư).
+            if (talkRef.current !== talk) return;
+            const uri = recorder.uri;
+            finishTalk(talk);
+            if (duration < MIN_TALK_MS || !uri) {
+                setTalkStatus("Hãy giữ nút lâu hơn khi nói.");
+                return;
+            }
+            setTalkStatus("Đang gửi lời nói…");
+            const recording = await talkFormData(uri);
+            void cameraApi
+                .transcribeTalk(recording, cameraId)
+                .then(({ data }) => data.text || "Không nghe rõ lời nói")
+                .catch(() => "Chưa chuyển được lời nói thành văn bản")
+                .then((text) => {
+                    if (isCurrent()) setTranscript(text);
+                });
+            await cameraApi.talk(recording, cameraId);
+            if (isCurrent()) setTalkStatus("Đã phát ra loa camera");
+        } catch (failure) {
+            finishTalk(talk);
+            if (isCurrent()) setTalkStatus(intercomError(failure));
+        }
     };
     /**
      * Bắt đầu Voice Call hoặc kết thúc cuộc gọi đang có.
@@ -244,6 +372,9 @@ export function useCameraIntercom(
      * @remarks Tác động: Tạo/đóng session và thay đổi trạng thái mic, loa.
      */
     const toggleCall = () => {
+        talkSeq.current += 1;
+        setTranscript("");
+        setTalkStatus("");
         if (modeRef.current === "call") stop();
         else begin("call");
     };
@@ -359,6 +490,9 @@ export function useCameraIntercom(
     useEffect(() => {
         if (prevCameraId.current && cameraId && prevCameraId.current !== cameraId) {
             stop();
+            talkSeq.current += 1;
+            setTranscript("");
+            setTalkStatus("");
         }
         prevCameraId.current = cameraId;
         return () => {
@@ -401,12 +535,14 @@ export function useCameraIntercom(
             }
             begin("listen");
         }
-    }, [available, cameraId, state, begin, bindSessionCallbacks]);
+    }, [available, cameraId, state, mode, begin, bindSessionCallbacks]);
 
     return {
         state,
         mode,
         error,
+        transcript,
+        talkStatus,
         micEnabled,
         speakerEnabled,
         speakerVolume,
@@ -419,6 +555,22 @@ export function useCameraIntercom(
         setSpeakerVolume: setListenVolume,
         stop,
     };
+}
+
+/** Trả âm thanh về loa ngoài; iOS giữ loa trong khi còn ở chế độ thu. */
+function leaveRecordingMode(): Promise<void> {
+    return setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+}
+
+/** Đóng gói bản thu để tải lên: web cần Blob thật, native dùng tham chiếu file. */
+async function talkFormData(uri: string): Promise<FormData> {
+    const form = new FormData();
+    if (Platform.OS === "web") {
+        form.append("file", await (await fetch(uri)).blob(), "talk.webm");
+    } else {
+        form.append("file", { uri, name: "talk.m4a", type: "audio/mp4" } as unknown as Blob);
+    }
+    return form;
 }
 
 /**

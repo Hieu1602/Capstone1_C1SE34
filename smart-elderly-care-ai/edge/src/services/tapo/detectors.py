@@ -86,7 +86,7 @@ def get_mqtt_client():
 
 
 
-AUDIO_FALL_WINDOW_SEC = 10.0  # va đập xảy ra lúc ngã, camera xác nhận sau >= 1.5s nằm thấp
+AUDIO_FALL_WINDOW_SEC = 10.0  # va đập xảy ra lúc ngã, camera xác nhận sau >= 1.0s nằm thấp
 OUT_OF_VIEW_GRACE_SEC = float(os.getenv("OUT_OF_VIEW_GRACE_SEC", "3.0"))
 OUT_OF_VIEW_COOLDOWN_SEC = float(os.getenv("OUT_OF_VIEW_COOLDOWN_SEC", "60.0"))
 
@@ -155,6 +155,21 @@ class CameraFallDetector:
             self.face_manager = None
 
         self.backend_url = os.getenv("BACKEND_URL") or "http://backend:8000"
+
+    def _sync_relatives(self, base_url: str, query: str, token: str) -> None:
+        """Đồng bộ ảnh đại diện người thân đã đồng ý; lỗi ở đây không được ảnh hưởng hồ sơ người cao tuổi."""
+        import urllib.request
+        try:
+            req = urllib.request.Request(
+                f"{base_url}/api/v1/patients/enrolled-relatives{query}",
+                headers={"User-Agent": "TapoCameraFaceReID/1.0", "Authorization": f"Bearer {token}"},
+            )
+            with urllib.request.urlopen(req, timeout=15) as response:
+                people = json.loads(response.read().decode("utf-8"))
+            if isinstance(people, list):
+                self.face_manager.set_relatives(people)
+        except Exception as e:
+            LOG.warning("[FaceReID] Không đồng bộ được ảnh người thân: %s", e)
 
     def sync_enrolled_faces(self):
         """Đồng bộ khuôn mặt từ hồ sơ bệnh án qua Backend API."""
@@ -259,6 +274,7 @@ class CameraFallDetector:
                                 LOG.info("[FaceReID] Đã đồng bộ %d khuôn mặt từ hồ sơ bệnh án (%s).", count, url)
                             elif isinstance(data, list) and len(data) > 0:
                                 LOG.warning("[FaceReID] Nhận %d hồ sơ từ %s nhưng không đăng ký được khuôn mặt nào.", len(data), url)
+                            self._sync_relatives(base_url, query, token)
                             return
                 except Exception:
                     continue
@@ -288,7 +304,9 @@ class CameraFallDetector:
                         "drop_velocity_threshold": float(os.getenv("FALL_DROP_VELOCITY", "0.55")),
                         "fallen_angle_threshold": float(os.getenv("FALL_ANGLE_THRESHOLD", "55.0")),
                         "aspect_ratio_threshold": float(os.getenv("FALL_ASPECT_RATIO", "1.25")),
-                        "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "1.5")),
+                        "min_fallen_duration": float(os.getenv("FALL_MIN_DURATION", "1.0")),
+                        # Tắt model ML khung hình: ~74 ms/frame nhưng chỉ thêm 1/175 video ngã (GMDCSA-24 + ImViA).
+                        "classifier_model": "",
                         "face_cache_file": cache_file_str,
                     },
                 })
@@ -513,10 +531,7 @@ class CameraFallDetector:
             LOG.info("[FaceReID] %s", payload["message"])
             if self.mqtt:
                 try:
-                    self.mqtt.publish(
-                        f"elderly/{os.getenv('PATIENT_ID', 'elderly-1')}/alerts",
-                        json.dumps(payload),
-                    )
+                    self.mqtt.publish_alert(payload)
                 except Exception as exc:
                     LOG.warning("[FaceReID] Không thể gửi thông báo rời tầm nhìn camera: %s", exc)
         return emitted

@@ -237,9 +237,10 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         if not valid:
             return web.json_response({"error": "Cần đăng nhập"}, status=401,
                                      headers={"WWW-Authenticate": 'Basic realm="Camera"'})
-        # Các lệnh thay đổi trạng thái yêu cầu JSON (ngăn form POST từ site khác).
-        if request.method == "POST" and not request.path.startswith("/api/") and request.content_type != "application/json":
-            return web.json_response({"error": "Cần Content-Type application/json"}, status=415)
+        # Các lệnh thay đổi trạng thái yêu cầu JSON, bản thu yêu cầu audio/mp4 (ngăn form POST từ site khác).
+        expected_type = "audio/mp4" if request.path == "/speaker/transcribe" else "application/json"
+        if request.method == "POST" and not request.path.startswith("/api/") and request.content_type != expected_type:
+            return web.json_response({"error": f"Cần Content-Type {expected_type}"}, status=415)
         # Thực thi handler với header no-store và chuẩn hóa HTTPException, lỗi tham số 400 hoặc lỗi điều khiển camera thành JSON 502.
         try:
             response = await handler(request)
@@ -1233,6 +1234,132 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             raise web.HTTPNotFound(text="Audio clip không tồn tại hoặc đã hết hạn")
         return web.Response(body=entry[1], content_type="audio/mpeg")
 
+    async def _resolve_live_camera_host() -> Optional[str]:
+        """Xác định IP camera Tapo đang hoạt động (kiểm tra port 554 trước khi quét LAN)."""
+        from src.drivers.tapo import discover_tapo_host, is_port_open
+
+        src_val = getattr(camera, "source", None)
+        if isinstance(src_val, str) and "://" in src_val:
+            try:
+                cand_host = urlparse(src_val).hostname
+                if cand_host and await asyncio.to_thread(is_port_open, cand_host, 554, 0.4):
+                    return cand_host
+            except Exception:
+                pass
+        try:
+            return await asyncio.to_thread(discover_tapo_host)
+        except Exception:
+            return None
+
+    def _build_live_rtsp_listen_url(live_host: Optional[str] = None) -> Optional[str]:
+        """Dựng URL RTSP stream2 cho chế độ nghe loa để không chiếm kênh tapo:// port 8800."""
+        src_val = getattr(camera, "source", None)
+        if isinstance(src_val, str) and src_val.startswith("rtsp://"):
+            parsed = urlparse(src_val)
+            if parsed.hostname:
+                target_host = live_host or parsed.hostname
+                netloc = parsed.netloc
+                if target_host and target_host != parsed.hostname:
+                    if "@" in netloc:
+                        userinfo, hostport = netloc.rsplit("@", 1)
+                        if ":" in hostport:
+                            _, port = hostport.rsplit(":", 1)
+                            netloc = f"{userinfo}@{target_host}:{port}"
+                        else:
+                            netloc = f"{userinfo}@{target_host}"
+                    else:
+                        netloc = f"{target_host}:{parsed.port}" if parsed.port else target_host
+                path = (parsed.path or "/stream2").replace("/stream1", "/stream2")
+                if not path.endswith("/stream2"):
+                    path = "/stream2"
+                return parsed._replace(netloc=netloc, path=path).geturl()
+        if live_host:
+            u = os.getenv("TAPO_USER", "").strip()
+            p = os.getenv("TAPO_PASSWORD", "").strip()
+            if u and p:
+                return f"rtsp://{quote(u, safe='')}:{quote(p, safe='')}@{live_host}:554/stream2"
+        return None
+
+    def _build_live_tapo_url(live_host: Optional[str] = None) -> Optional[str]:
+        """Dựng URL tapo:// cho đàm thoại/phát loa theo IP camera đang hoạt động."""
+        import hashlib
+
+        host = live_host
+        if not host:
+            src_val = getattr(camera, "source", None)
+            if isinstance(src_val, str) and "://" in src_val:
+                try:
+                    host = urlparse(src_val).hostname
+                except Exception:
+                    host = None
+        cpwd = (
+            os.getenv("TAPO_CONTROL_PASSWORD")
+            or os.getenv("TAPO_CLOUD_PASSWORD")
+            or os.getenv("TAPO_PASSWORD", "")
+        )
+        if host and cpwd:
+            ph = hashlib.sha256(cpwd.encode("utf-8")).hexdigest().upper()
+            return f"tapo://admin:{ph}@{host}"
+        return None
+
+    def _build_live_talk_sources(live_host: Optional[str] = None) -> list[str]:
+        """Dựng danh sách nguồn cho kênh đàm thoại 2 chiều: RTSP stream2 (nghe) + tapo:// (nói)."""
+        tapo_url = _build_live_tapo_url(live_host)
+        if not tapo_url:
+            return []
+        rtsp_url = _build_live_rtsp_listen_url(live_host)
+        return [u for u in (rtsp_url, tapo_url) if u]
+
+    async def _release_competing_tapo_streams(session, keep_stream: Optional[str] = None) -> dict:
+        """Giải phóng các stream go2rtc khác đang mở kết nối tapo:// (port 8800) để tránh xung đột phiên."""
+        import aiohttp
+
+        try:
+            async with session.get(
+                "http://tapo-audio:1984/api/streams",
+                timeout=aiohttp.ClientTimeout(total=3),
+            ) as resp:
+                if resp.status != 200:
+                    return {}
+                streams = await resp.json()
+        except Exception:
+            return {}
+        if not isinstance(streams, dict):
+            return {}
+        for name, info in list(streams.items()):
+            if keep_stream and name == keep_stream:
+                continue
+            if not isinstance(info, dict):
+                continue
+            producers = info.get("producers") or []
+            consumers = info.get("consumers") or []
+            is_active_tapo = any(
+                isinstance(p, dict)
+                and (
+                    str(p.get("format_name") or "").lower() == "tapo"
+                    or (
+                        (
+                            str(p.get("url") or "").startswith("tapo://")
+                            or str(p.get("source") or "").startswith("tapo://")
+                        )
+                        and bool(p.get("remote_addr") or p.get("id") or consumers)
+                    )
+                )
+                for p in producers
+            )
+            if is_active_tapo:
+                LOG.warning("[Audio] Giải phóng stream '%s' đang giữ tapo:// port 8800", name)
+                try:
+                    await session.delete(
+                        "http://tapo-audio:1984/api/streams",
+                        params={"src": name},
+                        timeout=aiohttp.ClientTimeout(total=3),
+                    )
+                    streams.pop(name, None)
+                except Exception:
+                    pass
+        return streams
+
     async def _dispatch_speaker_audio(
         audio_bytes: bytes,
         dst: str = "tapo_intercom",
@@ -1278,8 +1405,19 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
         async with _speaker_lock:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+                streams = await _release_competing_tapo_streams(session, keep_stream=dst)
                 if isinstance(tapo_src, str) and tapo_src.startswith("tapo://"):
                     await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": tapo_src})
+                elif dst not in streams:
+                    talk_srcs = _build_live_talk_sources()
+                    if not talk_srcs:
+                        live_host = await _resolve_live_camera_host()
+                        talk_srcs = _build_live_talk_sources(live_host)
+                    if talk_srcs:
+                        await session.put(
+                            "http://tapo-audio:1984/api/streams",
+                            params=[("name", dst)] + [("src", s) for s in talk_srcs],
+                        )
 
                 # Gửi lệnh POST tới go2rtc để phát luồng âm thanh ra loa camera và báo lỗi 502 khi go2rtc thất bại.
                 async def _post_go2rtc(target_dst: str):
@@ -1298,24 +1436,8 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                     await _post_go2rtc(dst)
                 except Exception as first_err:
                     LOG.warning("[Speaker] %s lỗi (%s); tự động đồng bộ IP camera mới...", dst, first_err)
-                    from src.drivers.tapo import discover_tapo_host, is_port_open
-
-                    live_host = None
-                    # Bắt lỗi trích xuất hostname từ thuộc tính camera.source để chuyển sang bước dò tìm IP Tapo trên mạng nội bộ.
-                    try:
-                        src_val = getattr(camera, "source", None)
-                        if isinstance(src_val, str) and "://" in src_val:
-                            cand_host = urlparse(src_val).hostname
-                            if cand_host and is_port_open(cand_host, 554, timeout=0.4):
-                                live_host = cand_host
-                    except Exception:
-                        pass
-                    if not live_host:
-                        # Bắt lỗi khi quét mạng nội bộ tìm lại IP camera Tapo để đặt live_host về None và tiếp tục fallback.
-                        try:
-                            live_host = await asyncio.to_thread(discover_tapo_host)
-                        except Exception:
-                            live_host = None
+                    await _release_competing_tapo_streams(session, keep_stream=None)
+                    live_host = await _resolve_live_camera_host()
 
                     if live_host:
                         import hashlib
@@ -1382,6 +1504,36 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             res_payload["host"] = dispatched_host
         return web.json_response(res_payload)
 
+    async def speaker_transcribe(request):
+        """Chuyển bản thu giọng nói (m4a/webm/wav) thành văn bản bằng Zipformer tiếng Việt chạy tại chỗ."""
+        import tempfile
+        import numpy as np
+
+        spotter = getattr(audio_detector.classifier, "_keyword_spotter", None)
+        if spotter is None or not spotter.ready:
+            raise web.HTTPServiceUnavailable(text="Mô hình nhận dạng tiếng Việt chưa sẵn sàng")
+        content = await request.read()
+        # Dùng file tạm vì ffmpeg không đọc được m4a qua pipe; whitelist chặn file giả playlist trỏ ra mạng.
+        with tempfile.NamedTemporaryFile() as src:
+            src.write(content)
+            src.flush()
+            proc = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+                "-protocol_whitelist", "file,pipe", "-t", "30", "-i", src.name,
+                "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1",
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                pcm, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                raise web.HTTPUnprocessableEntity(text="Xử lý bản thu quá lâu") from None
+        if proc.returncode != 0 or not pcm:
+            raise web.HTTPUnprocessableEntity(text="Không đọc được bản thu âm")
+        _, text = await asyncio.to_thread(spotter.transcribe_waveform, np.frombuffer(pcm, np.float32))
+        return web.json_response({"text": (text or "").capitalize()})
+
     async def speaker_play(request):
         """Nhận audio base64 (MP3) và phát qua loa camera thông qua go2rtc (tapo-audio)."""
         import base64
@@ -1443,47 +1595,93 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     async def proxy_audio(request):
         """Chuyển tiếp yêu cầu signaling WebRTC/streams tới dịch vụ go2rtc (tapo-audio:1984)."""
         target_url = f"http://tapo-audio:1984{request.rel_url}"
-        # Proxy signaling WebRTC sang go2rtc, làm mới stream khi lỗi 5xx và trả HTTP 502 khi timeout hoặc 503 nếu lỗi.
+        # Proxy signaling WebRTC sang go2rtc, tách luồng nghe RTSP khỏi luồng đàm thoại tapo:// và giải phóng phiên cũ khi kẹt.
         try:
             import aiohttp
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
+            import hashlib
+
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25)) as session:
                 data = await request.read() if request.can_read_body else None
                 req_headers = {k: v for k, v in request.headers.items() if k.lower() in ("content-type", "accept")}
 
-                if request.path == "/api/webrtc" and request.query.get("src") == "tapo_listen":
-                    src_val = getattr(camera, "source", None)
-                    if isinstance(src_val, str) and src_val.startswith("rtsp://"):
-                        listen_url = src_val.replace("/stream1", "/stream2")
-                        await session.put("http://tapo-audio:1984/api/streams", params={"name": "tapo_listen", "src": listen_url})
+                src_name = request.query.get("src") or "tapo_intercom"
+                is_listen_stream = src_name == "tapo_listen" or src_name.startswith("listen_")
 
-                # Chuyển tiếp yêu cầu WebRTC sang dịch vụ tapo-audio và lấy lại mã trạng thái, content-type cùng nội dung phản hồi.
+                if request.path == "/api/webrtc":
+                    if is_listen_stream:
+                        listen_url = _build_live_rtsp_listen_url()
+                        if listen_url:
+                            await session.put(
+                                "http://tapo-audio:1984/api/streams",
+                                params={"name": src_name, "src": listen_url},
+                                timeout=aiohttp.ClientTimeout(total=4),
+                            )
+                    else:
+                        streams = await _release_competing_tapo_streams(session, keep_stream=src_name)
+                        talk_srcs = _build_live_talk_sources()
+                        if not talk_srcs and src_name not in streams:
+                            live_host = await _resolve_live_camera_host()
+                            talk_srcs = _build_live_talk_sources(live_host)
+                        existing = streams.get(src_name) if isinstance(streams, dict) else None
+                        existing_producers = (existing.get("producers") or []) if isinstance(existing, dict) else []
+                        existing_consumers = (existing.get("consumers") or []) if isinstance(existing, dict) else []
+                        is_active = bool(existing_consumers) or any(
+                            isinstance(p, dict) and str(p.get("format_name") or "").lower() == "tapo"
+                            for p in existing_producers
+                        )
+                        existing_urls = [p.get("url") for p in existing_producers if isinstance(p, dict) and p.get("url")]
+                        if talk_srcs and (src_name not in streams or (not is_active and existing_urls != talk_srcs)):
+                            await session.put(
+                                "http://tapo-audio:1984/api/streams",
+                                params=[("name", src_name)] + [("src", s) for s in talk_srcs],
+                                timeout=aiohttp.ClientTimeout(total=4),
+                            )
+
+                # Chuyển tiếp yêu cầu WebRTC sang dịch vụ tapo-audio với timeout riêng từng lần thử.
                 async def _send():
-                    async with session.request(request.method, target_url, headers=req_headers, data=data) as resp:
+                    async with session.request(
+                        request.method,
+                        target_url,
+                        headers=req_headers,
+                        data=data,
+                        timeout=aiohttp.ClientTimeout(total=10),
+                    ) as resp:
                         return resp.status, resp.content_type, await resp.read()
 
-                # Bắt lỗi kết nối khi gọi go2rtc để quy đổi thành mã 504, kích hoạt thử làm mới phiên tapo:// bị treo.
+                # Bắt lỗi kết nối/timeout khi gọi go2rtc để quy đổi thành mã 504, kích hoạt làm mới stream và thử lại.
                 try:
                     status, ctype, resp_body = await _send()
                 except Exception:
                     status, ctype, resp_body = 504, "text/plain", b""
 
-                # Nếu go2rtc bị treo session tapo:// cũ, tự làm mới stream tapo_intercom và thử lại 1 lần
-                if status >= 500 and request.path == "/api/webrtc":
-                    src_name = request.query.get("src") or "tapo_intercom"
-                    live_host = None
-                    # Bắt lỗi phân tích URL nguồn camera khi lấy hostname để dựng lại luồng tapo:// mới cho WebRTC.
-                    try:
-                        src_val = getattr(camera, "source", None)
-                        if isinstance(src_val, str) and "://" in src_val:
-                            live_host = urlparse(src_val).hostname
-                    except Exception:
-                        pass
-                    cpwd = os.getenv("TAPO_CONTROL_PASSWORD") or os.getenv("TAPO_CLOUD_PASSWORD") or os.getenv("TAPO_PASSWORD", "")
-                    if live_host and cpwd:
-                        import hashlib
-                        ph = hashlib.sha256(cpwd.encode("utf-8")).hexdigest().upper()
-                        await session.put("http://tapo-audio:1984/api/streams", params={"name": src_name, "src": f"tapo://admin:{ph}@{live_host}"})
-                        status, ctype, resp_body = await _send()
+                # Khi lỗi 404 hoặc 5xx/504: cập nhật đúng loại stream (RTSP cho nghe loa, tapo:// đã giải phóng phiên cũ cho đàm thoại) và thử lại 1 lần.
+                if (status == 404 or status >= 500) and request.path == "/api/webrtc":
+                    live_host = await _resolve_live_camera_host()
+                    if is_listen_stream:
+                        listen_url = _build_live_rtsp_listen_url(live_host)
+                        if listen_url:
+                            await session.put(
+                                "http://tapo-audio:1984/api/streams",
+                                params={"name": src_name, "src": listen_url},
+                                timeout=aiohttp.ClientTimeout(total=4),
+                            )
+                            try:
+                                status, ctype, resp_body = await _send()
+                            except Exception:
+                                status, ctype, resp_body = 504, "text/plain", b""
+                    else:
+                        await _release_competing_tapo_streams(session, keep_stream=None)
+                        talk_srcs = _build_live_talk_sources(live_host)
+                        if talk_srcs:
+                            await session.put(
+                                "http://tapo-audio:1984/api/streams",
+                                params=[("name", src_name)] + [("src", s) for s in talk_srcs],
+                                timeout=aiohttp.ClientTimeout(total=4),
+                            )
+                            try:
+                                status, ctype, resp_body = await _send()
+                            except Exception:
+                                status, ctype, resp_body = 504, "text/plain", b""
 
                 # Kiểm tra trạng thái 504 sau khi thử lại để ném TimeoutError khi kênh đàm thoại go2rtc vẫn bị treo.
                 if status == 504:
@@ -1535,6 +1733,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         web.get("/audio-detection", get_audio), web.post("/audio-detection", set_audio),
         web.get("/discover", discover), web.post("/probe", probe),
         web.post("/speaker/play", speaker_play),
+        web.post("/speaker/transcribe", speaker_transcribe),
         web.post("/speaker/test", speaker_test),
         web.get("/speaker/clip/{clip_id}.mp3", speaker_clip),
         web.route("*", "/api/webrtc", proxy_audio),

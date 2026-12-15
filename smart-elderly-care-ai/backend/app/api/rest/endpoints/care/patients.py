@@ -607,6 +607,52 @@ async def enroll_patient_face(
         raise HTTPException(status_code=500, detail=f"Lỗi hệ thống khi đăng ký khuôn mặt: {exc}")
 
 
+async def _get_ingest_camera(device_id: uuid.UUID, authorization: str, db: AsyncSession):
+    """Xác thực token ingest của camera và trả về thiết bị CAMERA đã gán vào nhà (404 nếu chưa gán)."""
+    from app.api.rest.endpoints.camera.camera_archive import authenticate_ingest
+    from app.models.device import Device
+
+    authenticate_ingest(device_id, authorization)
+    camera = await db.get(Device, device_id)
+    if not camera or camera.device_type != "CAMERA" or not camera.house_id:
+        raise HTTPException(status_code=404, detail="Camera is not assigned to a house")
+    return camera
+
+
+@router.get("/enrolled-relatives")
+async def get_enrolled_relatives(
+    device_id: uuid.UUID = Query(...),
+    authorization: str = Header(default=""),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    API cho Edge Hub lấy ảnh đại diện của người thân trong nhà để hiện tên thay cho "Khách".
+    Chỉ gồm chủ hộ / thành viên ACTIVE đã tự bật `camera_face_enabled`; không gồm bác sĩ và người cao tuổi.
+    Tách khỏi `/enrolled-faces` vì mọi khuôn mặt trong danh sách đó đều được báo động té ngã.
+    """
+    from sqlalchemy import or_, select
+    from app.models.house import House, HouseMember
+
+    camera = await _get_ingest_camera(device_id, authorization, db)
+    owner = select(House.owner_id).where(House.id == camera.house_id)
+    members = select(HouseMember.user_id).where(
+        HouseMember.house_id == camera.house_id,
+        HouseMember.status == "ACTIVE",
+        HouseMember.role_in_house != "DOCTOR",
+    )
+    res = await db.execute(select(User).where(
+        or_(User.id.in_(owner), User.id.in_(members)),
+        User.camera_face_enabled.is_(True),
+        User.is_active.is_(True),
+        User.role.notin_(("doctor", "elderly")),
+        User.avatar_url.like("data:image%"),
+    ))
+    return [
+        {"user_id": str(u.id), "full_name": u.full_name, "face_image": u.avatar_url}
+        for u in res.scalars().all()
+    ]
+
+
 @router.get("/enrolled-faces")
 async def get_enrolled_faces(
     device_id: uuid.UUID = Query(...),
@@ -619,16 +665,9 @@ async def get_enrolled_faces(
     """
     import json
     from sqlalchemy import select
-    from app.api.rest.endpoints.camera.camera_archive import authenticate_ingest
-    from app.models.device import Device
     from app.models.elderly_profile import ElderlyProfile
 
-    authenticate_ingest(device_id, authorization)
-    camera = await db.get(Device, device_id)
-    # Kiểm tra thiết bị có phải CAMERA đã gán vào căn nhà không, trả về HTTP 404 nếu chưa cấu hình
-    if not camera or camera.device_type != "CAMERA" or not camera.house_id:
-        raise HTTPException(status_code=404, detail="Camera is not assigned to a house")
-
+    camera = await _get_ingest_camera(device_id, authorization, db)
     res = await db.execute(select(ElderlyProfile).where(
         ElderlyProfile.face_embedding.isnot(None), ElderlyProfile.house_id == camera.house_id))
     profiles = res.scalars().all()

@@ -24,7 +24,8 @@ const source = ts.transpileModule(
  * @param control - Quyền quản lý camera của người dùng giả.
  * @returns Bộ render, kết nối giả và các session đã tạo.
  */
-function harness(control = true) {
+function harness(control = true, apiOverrides = {}) {
+    const audio = { recording: false, stops: 0, sent: [] };
     const slots = [];
     const effects = [];
     const sessions = [];
@@ -99,11 +100,35 @@ function harness(control = true) {
             return !this.closed;
         }
     }
+    const recorder = {
+        uri: "file:///talk.m4a",
+        prepareToRecordAsync: async () => {},
+        record: () => {
+            audio.recording = true;
+        },
+        stop: async () => {
+            audio.recording = false;
+            audio.stops++;
+        },
+    };
+    const clock = { now: 1000 };
     const modules = {
         react,
-        "react-native": { Alert: { alert: () => {} } },
+        "react-native": { Alert: { alert: () => {} }, Platform: { OS: "android" } },
+        "expo-audio": {
+            RecordingPresets: { HIGH_QUALITY: { android: {} } },
+            requestRecordingPermissionsAsync: async () => ({ granted: true }),
+            setAudioModeAsync: async () => {},
+            useAudioRecorder: () => recorder,
+        },
         axios: { isAxiosError: () => false },
-        "../../../services/camera": { cameraApi: {} },
+        "../../../services/camera": {
+            cameraApi: {
+                talk: async (form) => void audio.sent.push(form),
+                transcribeTalk: async () => ({ data: { text: "Mẹ ơi uống thuốc nhé" } }),
+                ...apiOverrides,
+            },
+        },
         "../services/intercomPlatform": {
             createIntercomPlatform: () => ({}),
             isIntercomSupported: () => true,
@@ -114,6 +139,8 @@ function harness(control = true) {
     vm.runInNewContext(source, {
         exports,
         Error,
+        FormData,
+        Date: { now: () => clock.now },
         setTimeout,
         clearTimeout,
         require: (name) => {
@@ -142,18 +169,66 @@ function harness(control = true) {
         return value;
     };
     render();
-    return { render, connection, sessions };
+    return { render, connection, sessions, audio, clock };
 }
 
-test("PTT release cancels connecting session and ignores late connected callback", () => {
-    const h = harness();
-    h.render().startTalk();
-    const session = h.sessions[0];
-    h.render().endTalk();
-    session.options.onState("connected");
-    assert.equal(session.closed, true);
-    assert.equal(h.render().state, "idle");
-    assert.equal(h.render().micEnabled, false);
+test("hold to talk closes the mic before playing, then shows the transcript", async () => {
+    let recordingWhilePlaying;
+    const h = harness(true, {
+        talk: async () => {
+            recordingWhilePlaying = h.audio.recording;
+        },
+    });
+    const listen = h.sessions[0];
+    await h.render().startTalk();
+    assert.equal(listen.closed, true); // mic không thu tiếng camera
+    assert.equal(h.audio.recording, true);
+    assert.equal(h.render().talkStatus, "Đang nghe bạn nói…");
+    h.clock.now += 2000;
+    await h.render().endTalk();
+    assert.equal(recordingWhilePlaying, false); // loa kêu khi mic đã tắt -> không hú
+    assert.equal(h.render().transcript, "Mẹ ơi uống thuốc nhé");
+    assert.equal(h.render().talkStatus, "Đã phát ra loa camera");
+    assert.equal(h.sessions.length, 2); // tự nghe lại camera
+    assert.equal(h.render().mode, "listen");
+});
+
+test("early release, short tap and privacy never send a recording", async () => {
+    const early = harness();
+    const starting = early.render().startTalk();
+    await early.render().endTalk();
+    await starting;
+    assert.equal(early.audio.recording, false);
+    assert.equal(early.render().mode, null);
+
+    const tap = harness();
+    await tap.render().startTalk();
+    tap.clock.now += 100;
+    await tap.render().endTalk();
+    assert.equal(tap.render().talkStatus, "Hãy giữ nút lâu hơn khi nói.");
+
+    const hidden = harness();
+    await hidden.render().startTalk();
+    hidden.clock.now += 2000;
+    hidden.connection.privacy = true;
+    hidden.render();
+    await hidden.render().endTalk();
+    assert.equal(hidden.audio.stops, 1);
+
+    for (const h of [early, tap, hidden]) assert.equal(h.audio.sent.length, 0);
+});
+
+test("speaker failure is shown while the transcript is kept", async () => {
+    const h = harness(true, {
+        talk: async () => {
+            throw new Error("Loa camera bận");
+        },
+    });
+    await h.render().startTalk();
+    h.clock.now += 2000;
+    await h.render().endTalk();
+    assert.equal(h.render().talkStatus, "Loa camera bận");
+    assert.equal(h.render().transcript, "Mẹ ơi uống thuốc nhé");
 });
 
 test("backgrounding and privacy changes stop active audio", () => {

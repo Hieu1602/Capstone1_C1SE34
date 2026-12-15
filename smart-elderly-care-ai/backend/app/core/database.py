@@ -108,6 +108,7 @@ async def init_db() -> None:
             if "postgresql" in str(engine.url):
                 await conn.execute(text("SELECT pg_advisory_xact_lock(73241091);"))
             await conn.execute(text("ALTER TABLE elderly_profiles ADD COLUMN IF NOT EXISTS face_image_b64 TEXT;"))
+            await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS camera_face_enabled BOOLEAN NOT NULL DEFAULT FALSE;"))
 
         try:
             async with engine.begin() as conn:

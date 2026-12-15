@@ -21,6 +21,7 @@ TỔNG QUAN FILE: test_camera_proxy.py
   4. Intercom WebRTC: người chỉ xem được phép nghe (`listen`/`recvonly`) nhưng bị chặn nói (403), chặn mở mic
      hoặc video ở chế độ nghe (403/400), chặn khi bật chế độ riêng tư (409), và che giấu thông tin mật khẩu khi upstream lỗi (502).
 """
+import asyncio
 import time
 import json
 import unittest
@@ -363,6 +364,43 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
             r2 = await self.http.post('/camera/speaker/speak', json={'text': 'Đến giờ uống thuốc'})
             self.assertEqual(r2.status_code, 503)
             self.assertNotIn('host.docker.internal', r2.text)
+
+    async def test_hold_to_talk_filters_noise_and_requires_permission(self):
+        """Nhấn giữ để nói: chỉ người có quyền; âm phát ra loa phải đã lọc ù/rít và là MP3."""
+        import io, math, struct, wave
+        rate, buf = 16000, io.BytesIO()
+        with wave.open(buf, 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+            # 2 giây chỉ có ù 60Hz và rít 6kHz, không có giọng nói.
+            w.writeframes(b''.join(struct.pack('<h', int(6000 * (math.sin(2 * math.pi * 60 * i / rate) + math.sin(2 * math.pi * 6000 * i / rate)))) for i in range(rate * 2)))
+        files = {'file': ('talk.wav', buf.getvalue(), 'audio/wav')}
+        play = AsyncMock(return_value={'ok': True})
+        with patch('app.services.camera_speaker.speak_to_camera', new=play):
+            self.assertEqual((await self.http.post('/camera/speaker/talk', files=files)).status_code, 403)
+            self.permissions['can_manage_devices'] = True
+            self.assertEqual((await self.http.post('/camera/speaker/talk', files=files)).status_code, 200)
+            bad = {'file': ('x.m4a', b'#EXTM3U\nhttp://127.0.0.1/secret', 'audio/mp4')}
+            self.assertEqual((await self.http.post('/camera/speaker/talk', files=bad)).status_code, 422)
+        play.assert_awaited_once()
+        mp3 = play.await_args.kwargs['voice_mp3']
+        proc = await asyncio.create_subprocess_exec('ffmpeg', '-loglevel', 'error', '-i', 'pipe:0', '-f', 's16le', 'pipe:1', stdin=-1, stdout=-1)
+        pcm, _ = await proc.communicate(mp3)
+        tail = [abs(v) for (v,) in struct.iter_unpack('<h', pcm[len(pcm) // 2:])]
+        self.assertLess(max(tail), 200)  # đầu vào đỉnh ~12000
+
+    async def test_talk_transcript_comes_from_camera_service(self):
+        """Văn bản lấy từ dịch vụ camera; dịch vụ lỗi thì báo 503 gọn."""
+        self.permissions['can_manage_devices'] = True
+        files = {'file': ('talk.m4a', b'audio', 'audio/mp4')}
+        for upstream, code in ((httpx.Response(200, json={'text': 'Mẹ ơi'}), 200), (httpx.Response(503), 503)):
+            sent = []
+            fake = httpx.AsyncClient(transport=httpx.MockTransport(lambda req, r=upstream, log=sent: log.append(req) or r), base_url='http://cam')
+            with patch.object(camera, 'client', return_value=fake):
+                response = await self.http.post('/camera/speaker/transcribe', files=files)
+            self.assertEqual(response.status_code, code)
+            if code == 200:
+                self.assertEqual(response.json(), {'text': 'Mẹ ơi'})
+                self.assertEqual(sent[0].headers['content-type'], 'audio/mp4')  # middleware camera chỉ nhận loại này
 
     async def test_intercom_listen_heals_stale_ip_via_live_status(self):
         """Kiểm thử chế độ listen tự cập nhật IP RTSP live từ /status khi IP trong DB bị cũ."""
