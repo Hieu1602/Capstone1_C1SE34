@@ -301,7 +301,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
 
         Alert.alert(
             "Xác nhận xóa vĩnh viễn?",
-            "Tất cả dữ liệu cá nhân, thiết bị và lịch sử sinh tồn sẽ bị xóa vĩnh viễn không thể khôi phục. Bạn có chắc chắn muốn tiếp tục?",
+            "Tài khoản sẽ bị xóa và không thể khôi phục. Thiết bị được gỡ để người khác dùng lại. Dữ liệu sức khỏe và lịch sử cũ được cất riêng, người dùng sau không xem được. Bạn có chắc chắn muốn tiếp tục?",
             [
                 { text: "Hủy bỏ", style: "cancel" },
                 {
@@ -1089,7 +1089,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                                                             isDarkMode && { color: "#E2E8F0" },
                                                         ]}
                                                     >
-                                                        Toàn bộ chuỗi dữ liệu nhịp tim, SpO2, thân nhiệt và lịch sử SOS bị xóa sạch.
+                                                        Dữ liệu nhịp tim, SpO2, thân nhiệt và lịch sử SOS được cất riêng, người dùng sau không xem được.
                                                     </Text>
                                                 </View>
 

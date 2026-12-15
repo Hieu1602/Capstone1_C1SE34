@@ -627,7 +627,7 @@ async def get_enrolled_relatives(
 ):
     """
     API cho Edge Hub lấy ảnh đại diện của người thân trong nhà để hiện tên thay cho "Khách".
-    Chỉ gồm chủ hộ / thành viên ACTIVE đã tự bật `camera_face_enabled`; không gồm bác sĩ và người cao tuổi.
+    Gồm chủ hộ / thành viên ACTIVE có ảnh đại diện; không gồm bác sĩ và người cao tuổi.
     Tách khỏi `/enrolled-faces` vì mọi khuôn mặt trong danh sách đó đều được báo động té ngã.
     """
     from sqlalchemy import or_, select
@@ -642,7 +642,6 @@ async def get_enrolled_relatives(
     )
     res = await db.execute(select(User).where(
         or_(User.id.in_(owner), User.id.in_(members)),
-        User.camera_face_enabled.is_(True),
         User.is_active.is_(True),
         User.role.notin_(("doctor", "elderly")),
         User.avatar_url.like("data:image%"),

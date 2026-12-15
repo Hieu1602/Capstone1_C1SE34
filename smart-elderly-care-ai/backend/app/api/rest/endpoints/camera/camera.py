@@ -33,6 +33,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.crud.crud_device import crud_device
 from app.crud.crud_house import crud_house
+from app.services import device_kits
 from app.crud.crud_user import crud_user
 from app.models.device import Device
 from app.models.house import House
@@ -518,6 +519,8 @@ async def pair(body: Pair, user: User = Depends(authenticated), db: AsyncSession
     if not expected or not hmac.compare_digest(body.code.encode(), expected.encode()):
         raise HTTPException(403, "Mã liên kết không đúng")
     device_id = configured_id()
+    if await device_kits.find_kit(db, str(device_id)):
+        raise HTTPException(409, "Camera thuộc một bộ thiết bị; hãy quét mã vạch để kích hoạt cả bộ")
     # Ngăn đổi chủ camera đã liên kết bằng lỗi HTTP 409 nếu thiết bị đã có trong hệ thống
     if await db.get(Device, device_id):
         raise HTTPException(409, "Camera đã được liên kết; không thể đổi chủ từ app")
@@ -602,6 +605,10 @@ async def forward_camera(context, path: str, payload=None, params: dict | None =
     device = context[1][0]
     camera_id = str(device.id)
     forward_params = dict(params or {})
+    history_from = getattr(device, "history_from", None)
+    # Video của chủ cũ còn trong thẻ nhớ/ổ đĩa của camera: dịch vụ camera phải lọc theo mốc này.
+    if history_from and path.startswith("/recordings"):
+        forward_params["since"] = str(int(history_from.timestamp()))
     if getattr(device, "config", None) and getattr(device.config, "stream_url", None) and "src" not in forward_params:
         from urllib.parse import urlparse
         u = urlparse(device.config.stream_url)
@@ -1130,6 +1137,8 @@ async def media(resource: str, request: Request, ticket: str = Query(...), db: A
         if dev_config and getattr(dev_config, "stream_url", None):
             params["src"] = dev_config.stream_url
         req_headers = {}
+        if resource.startswith("recordings/") and getattr(device, "history_from", None):
+            params["since"] = str(int(device.history_from.timestamp()))
         if resource.startswith("recordings/") and request.headers.get("range"):
             req_headers["range"] = request.headers["range"]
         response = await upstream.send(upstream.build_request("GET", "/" + resource, params=params, headers=req_headers), stream=True)

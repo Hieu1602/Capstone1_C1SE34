@@ -126,6 +126,12 @@ async def create_session(start: AwareDatetime, end: AwareDatetime, response: Res
     if not timedelta(0) < end - start <= timedelta(minutes=30):
         raise HTTPException(400, "Use a playback window up to 30 minutes")
     user, (device, _) = context
+    # Thẻ nhớ có thể còn video của chủ cũ: chỉ phát từ lúc chủ hiện tại nhận thiết bị.
+    history_from = getattr(device, "history_from", None)
+    if history_from:
+        start = max(start, history_from)
+        if end <= start:
+            raise HTTPException(404, "No recordings in this window")
 
     # Ưu tiên trích xuất phiên phát lại trực tiếp từ thẻ nhớ MicroSD qua camera upstream
     cam_key = str(device.id)
@@ -134,7 +140,10 @@ async def create_session(start: AwareDatetime, end: AwareDatetime, response: Res
         try:
             from app.api.rest.endpoints.camera.camera import forward_camera
             res = await forward_camera(context, "/archive/session", params={"start": start.isoformat(), "end": end.isoformat()})
-            if isinstance(res, dict) and "file" in res:
+            # Camera có thể trả về đoạn gần nhất nằm trước mốc cho phép; bỏ qua đoạn đó.
+            allowed = not history_from or (isinstance(res, dict) and res.get("started_at")
+                                           and datetime.fromisoformat(res["started_at"]) >= history_from)
+            if isinstance(res, dict) and "file" in res and allowed:
                 _edge_unreachable_until.pop(cam_key, None)
                 file_name = res["file"]
                 started_at = res.get("started_at", start.isoformat())

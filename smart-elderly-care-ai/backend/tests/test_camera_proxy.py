@@ -255,8 +255,13 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
         self.app.dependency_overrides[camera.authenticated] = lambda: self.user
         db = SimpleNamespace(get=AsyncMock(return_value=self.device))
         self.app.dependency_overrides[camera.get_db] = lambda: db
-        with patch.dict('os.environ', {'CAMERA_PAIRING_CODE': 'a' * 32, 'CAMERA_DEVICE_ID': str(self.device.id)}):
+        no_kit = patch.object(camera.device_kits, 'find_kit', new=AsyncMock(return_value=None))
+        with no_kit, patch.dict('os.environ', {'CAMERA_PAIRING_CODE': 'a' * 32, 'CAMERA_DEVICE_ID': str(self.device.id)}):
             self.assertEqual((await self.http.post('/camera/pair', json={'code': 'b' * 32})).status_code, 403)
+            self.assertEqual((await self.http.post('/camera/pair', json={'code': 'a' * 32})).status_code, 409)
+            # Camera thuộc bộ thiết bị chưa có chủ: không cho ghép lẻ, phải quét mã vạch.
+            db.get.return_value = None
+            camera.device_kits.find_kit.return_value = SimpleNamespace()
             self.assertEqual((await self.http.post('/camera/pair', json={'code': 'a' * 32})).status_code, 409)
 
     # Kiểm tra ghép nối thành công tạo mới thiết bị vào nhà mặc định của chủ.
@@ -267,7 +272,7 @@ class CameraProxyTests(unittest.IsolatedAsyncioTestCase):
         db = SimpleNamespace(get=AsyncMock(return_value=None), add=Mock(), commit=AsyncMock())
         self.app.dependency_overrides[camera.get_db] = lambda: db
         house = SimpleNamespace(id=uuid4(), owner_id=self.user.id)
-        with patch.dict('os.environ', {'CAMERA_PAIRING_CODE': 'a' * 32, 'CAMERA_DEVICE_ID': str(self.device.id)}), patch.object(camera.crud_house, 'get_or_create_default_house', new=AsyncMock(return_value=house)):
+        with patch.dict('os.environ', {'CAMERA_PAIRING_CODE': 'a' * 32, 'CAMERA_DEVICE_ID': str(self.device.id)}), patch.object(camera.crud_house, 'get_or_create_default_house', new=AsyncMock(return_value=house)), patch.object(camera.device_kits, 'find_kit', new=AsyncMock(return_value=None)):
             response = await self.http.post('/camera/pair', json={'code': 'a' * 32})
             self.assertEqual(response.status_code, 201)
             self.assertEqual(db.add.call_args.args[0].owner_id, self.user.id)

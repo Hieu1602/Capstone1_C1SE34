@@ -9,7 +9,6 @@ import { LocalizedText as Text } from '../../../../i18n/LocalizedComponents';
 import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { CameraFaceConsentRow } from './CameraFaceConsentRow';
 
 /** Props của khối accordion Cài đặt và quyền riêng tư. */
 interface ProfileSettingsAccordionProps {
@@ -207,16 +206,6 @@ export const ProfileSettingsAccordion: React.FC<ProfileSettingsAccordionProps> =
             </View>
             <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
           </TouchableOpacity>
-
-          <View
-            style={[
-              styles.fbSubDivider,
-              isDarkMode && { backgroundColor: colors.border },
-            ]}
-          />
-
-          {/* Đồng ý cho camera nhận ra mình qua ảnh đại diện (không bắt buộc) */}
-          <CameraFaceConsentRow isDarkMode={isDarkMode} colors={colors} />
 
           <View
             style={[

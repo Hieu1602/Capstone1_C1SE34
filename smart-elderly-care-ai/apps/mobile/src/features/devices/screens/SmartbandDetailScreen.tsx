@@ -28,6 +28,7 @@ import { usePatientStore } from '../../../store/usePatientStore';
 import { useDeviceStore } from '../../../store/useDeviceStore';
 import { patientApi } from '../../../services/api';
 import { devicesApi } from '../../../services/deviceService';
+import { removeDeviceWithAlert } from '../utils/deviceKit';
 import { SmartbandHeroCard } from '../components/smartband/SmartbandHeroCard';
 import { SmartbandVitalsCards } from '../components/smartband/SmartbandVitalsCards';
 import { SmartbandHardwareSpecsCard } from '../components/smartband/SmartbandHardwareSpecsCard';
@@ -39,7 +40,7 @@ import { SmartbandHardwareSpecsCard } from '../components/smartband/SmartbandHar
 export default function SmartbandDetailScreen({ navigation, route }: any) {
   const deviceParam = route?.params?.device;
   const [device, setDevice] = useState<any>(deviceParam || {});
-  const { currentVitals, setVitals, algoSettings, removeIoTDevice } = useVitalStore();
+  const { currentVitals, setVitals, algoSettings } = useVitalStore();
   const { isDarkMode, colors } = useTheme();
   const { patientRecord, fetchPatientRecord } = usePatientStore();
 
@@ -384,16 +385,14 @@ export default function SmartbandDetailScreen({ navigation, route }: any) {
           onPress={() => {
             LocalizedAlert.alert(
               'Gỡ thiết bị',
-              `Bạn có chắc muốn xóa thiết bị "${deviceParam?.name || 'Vòng đeo tay'}" khỏi hệ thống không?`,
+              'Nếu đồng hồ thuộc một bộ, cả bộ (camera, đồng hồ, E-Hub) sẽ được gỡ. Dữ liệu cũ được cất riêng, người dùng sau không xem được.',
               [
                 { text: 'Hủy', style: 'cancel' },
                 {
                   text: 'Xóa thiết bị',
                   style: 'destructive',
-                  onPress: () => {
-                    if (deviceParam?.id) {
-                      removeIoTDevice(deviceParam.id);
-                    }
+                  onPress: async () => {
+                    if (deviceParam?.id && !(await removeDeviceWithAlert(deviceParam.id))) return;
                     navigation.goBack();
                   },
                 },

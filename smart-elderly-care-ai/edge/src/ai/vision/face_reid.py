@@ -306,7 +306,7 @@ class FaceReIDManager:
         self.cache_file = Path(cache_file) if cache_file else Path("config/enrolled_faces.json")
         # { elderly_id: {"name": str, "embedding": np.ndarray, "avatar_url": str} }
         self.enrolled_elderly: Dict[str, Dict[str, Any]] = {}
-        # Người thân đã đồng ý, chỉ để hiện tên: KHÔNG ảnh hưởng báo động và không ghi ra đĩa.
+        # Người thân có ảnh đại diện, chỉ để hiện tên: KHÔNG ảnh hưởng báo động và không ghi ra đĩa.
         # { user_id: {"name": str, "image": str, "embedding": np.ndarray | None (ảnh không rõ mặt)} }
         self.enrolled_relatives: Dict[str, Dict[str, Any]] = {}
         self.load_cache()
