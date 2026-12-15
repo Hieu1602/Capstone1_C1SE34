@@ -207,6 +207,22 @@ class HeartRateCooldownAndZonesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(alerts_rest_high[0]["alert_level"], "HIGH")
         esc_rest_high.assert_not_called()
 
+    async def test_custom_critical_margins_change_the_alert_level(self) -> None:
+        now = datetime.now(timezone.utc)
+        base = {"device_id": uuid4(), "hr_threshold_low": 60, "hr_threshold_high": 90, "spo2_threshold_low": 90}
+        for margins, hr, level in (
+            ({"hr_critical_margin_low": None, "hr_critical_margin_high": 10}, 105, "CRITICAL"),
+            ({"hr_critical_margin_low": None, "hr_critical_margin_high": 20}, 105, "HIGH"),
+            ({"hr_critical_margin_low": 5, "hr_critical_margin_high": None}, 52, "CRITICAL"),
+            ({"hr_critical_margin_low": 15, "hr_critical_margin_high": None}, 52, "HIGH"),
+        ):
+            alerts, _ = await self._run_create(
+                hr=hr, spo2=98, cfg=SimpleNamespace(**base, **margins), now=now,
+                prev_rows=[(hr, now - timedelta(seconds=25), 98)],
+                win_rows=[(hr, now - timedelta(seconds=50)), (hr, now - timedelta(seconds=25))],
+            )
+            self.assertEqual([a["alert_level"] for a in alerts], [level], (margins, hr))
+
     async def test_lower_threshold_critical_boundary_at_45(self) -> None:
         now = datetime.now(timezone.utc)
         cfg = SimpleNamespace(device_id=uuid4(), hr_threshold_low=50, hr_threshold_high=110, spo2_threshold_low=90)

@@ -109,6 +109,8 @@ export interface DoctorPatientDetail {
   prescriptions?: PrescriptionItem[];
   hr_threshold_low?: number;
   hr_threshold_high?: number;
+  hr_critical_margin_low?: number;
+  hr_critical_margin_high?: number;
   spo2_threshold_low?: number;
 }
 

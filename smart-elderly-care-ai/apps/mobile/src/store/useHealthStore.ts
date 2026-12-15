@@ -77,6 +77,10 @@ export interface AlgoSettings {
   maxHeartRate: number;
   /** Ngưỡng nhịp tim thấp tối thiểu cho phép (bpm). */
   minHeartRate: number;
+  /** Cao hơn `maxHeartRate` bao nhiêu bpm thì báo khẩn cấp. */
+  criticalMarginHigh: number;
+  /** Thấp hơn `minHeartRate` bao nhiêu bpm thì báo khẩn cấp. */
+  criticalMarginLow: number;
   /** Ngưỡng SpO2 thấp tối thiểu trước khi báo động (%). */
   minSpO2: number;
   /** Ngưỡng huyết áp tâm thu cao tối đa (mmHg). */
@@ -143,6 +147,8 @@ interface HealthState {
 const SERVER_TO_ALGO: [keyof DeviceConfigBackend, keyof AlgoSettings][] = [
   ['hr_threshold_high', 'maxHeartRate'],
   ['hr_threshold_low', 'minHeartRate'],
+  ['hr_critical_margin_high', 'criticalMarginHigh'],
+  ['hr_critical_margin_low', 'criticalMarginLow'],
   ['spo2_threshold_low', 'minSpO2'],
   ['immobility_seconds', 'immobilitySec'],
 ];
@@ -190,6 +196,8 @@ export const useHealthStore = create<HealthState>()((set, get) => ({
   algoSettings: {
     maxHeartRate: 120,
     minHeartRate: 50,
+    criticalMarginHigh: 20,
+    criticalMarginLow: 5,
     minSpO2: 90,
     maxBpSystolic: 140,
     minBpSystolic: 90,

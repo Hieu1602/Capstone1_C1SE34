@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.device import Device, DeviceType
 from app.models.vital_sign import VitalSign
 from app.schemas.vital import VitalStats
+from app.services.vitals.vital_thresholds import critical_hr_limits
 
 logger = logging.getLogger(__name__)
 
@@ -432,12 +433,15 @@ class VitalIngestionMixin:
                             logger.warning(f"[CRUDVital] Lỗi truy vấn mẫu sinh hiệu trước: {e_prev}")
 
                         # A. Nhịp tim bất thường (phân tầng theo ngưỡng bác sĩ đặt [hr_low_limit, hr_high_limit]):
-                        # - Vùng nguy hiểm trên: > min(hr_high_limit + 20, 140) hoặc >= 140 -> CRITICAL ngay (kể cả lúc tập) + leo thang 15s
+                        # - Vùng nguy hiểm trên: > hr_critical_high hoặc >= 140 -> CRITICAL ngay (kể cả lúc tập) + leo thang 15s
                         # - Vùng rủi ro trên: (hr_high_limit .. hr_critical_high] -> nghỉ duy trì >= 45s báo HIGH (không leo thang 15s); đang tập (SpO2 >= 92%) bỏ qua
                         # - Vùng rủi ro dưới: [hr_critical_low .. hr_low_limit) -> HIGH (không leo thang 15s)
-                        # - Vùng nguy hiểm dưới: < max(40, min(45, hr_low_limit - 5)) -> CRITICAL ngay + leo thang 15s
-                        hr_critical_high = min(hr_high_limit + 20, 140)
-                        hr_critical_low = max(40, min(45, hr_low_limit - 5))
+                        # - Vùng nguy hiểm dưới: < hr_critical_low -> CRITICAL ngay + leo thang 15s
+                        cfg = dev.config if dev else None
+                        hr_critical_low, hr_critical_high = critical_hr_limits(
+                            hr_low_limit, hr_high_limit,
+                            getattr(cfg, "hr_critical_margin_low", None), getattr(cfg, "hr_critical_margin_high", None),
+                        )
                         if hr and hr > 0:
                             if hr >= 140 or hr > hr_critical_high:
                                 alerts_to_create.append((

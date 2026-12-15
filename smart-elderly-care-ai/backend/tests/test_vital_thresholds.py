@@ -11,6 +11,7 @@ TỔNG QUAN FILE:
 from app.models.device_config import DeviceConfig
 from app.services.vital_thresholds import (
     apply_thresholds,
+    critical_hr_limits,
     format_thresholds_summary,
     serialize_thresholds,
     validate_threshold_pairs,
@@ -30,8 +31,26 @@ def test_partial_update_keeps_other_values_and_maps_pairs():
     apply_thresholds(cfg, {"hr_threshold_high": 110, "spo2_threshold_low": 92})
     t = serialize_thresholds(cfg)
     # Khẳng định hr_threshold_low vẫn giữ 50 và chuỗi tóm tắt hiển thị đúng định dạng tiếng Việt.
-    assert t == {"hr_threshold_low": 50, "hr_threshold_high": 110, "spo2_threshold_low": 92}
-    assert format_thresholds_summary(t) == "Nhịp tim: 50 - 110 bpm; SpO2 tối thiểu: 92%"
+    assert t == {"hr_threshold_low": 50, "hr_threshold_high": 110, "spo2_threshold_low": 92,
+                 "hr_critical_margin_low": 5, "hr_critical_margin_high": 20}
+    assert format_thresholds_summary(t) == (
+        "Nhịp tim: 50 - 110 bpm; SpO2 tối thiểu: 92%; nhịp tim khẩn cấp: dưới 45 hoặc trên 130 bpm"
+    )
+
+
+def test_critical_margins_are_adjustable_within_safety_limits():
+    """Kiểm tra khoảng cách khẩn cấp: mặc định giữ cách tính cũ, chỉnh được, nhưng không vượt sàn 40 / trần 140."""
+    for low in range(40, 81):
+        for high in range(90, 161):
+            old = (max(40, min(45, low - 5)), min(high + 20, 140))
+            assert critical_hr_limits(low, high) == old
+            # Giá trị hiển thị trên form khi chưa chỉnh: bấm lưu lại không được làm đổi mức khẩn cấp.
+            t = serialize_thresholds(DeviceConfig(hr_threshold_low=low, hr_threshold_high=high, spo2_threshold_low=90))
+            assert validate_threshold_pairs(t) is None
+            assert critical_hr_limits(low, high, t["hr_critical_margin_low"], t["hr_critical_margin_high"]) == old
+    assert critical_hr_limits(60, 90, 10, 30) == (50, 120)
+    assert critical_hr_limits(50, 120, 40, 40) == (40, 140)
+    assert validate_threshold_pairs({"hr_critical_margin_high": 60}) is not None
 
 
 def test_inverted_pair_is_rejected():

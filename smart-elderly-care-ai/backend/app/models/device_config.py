@@ -53,6 +53,9 @@ class DeviceConfig(Base):
     hr_threshold_high: Mapped[int] = mapped_column(Integer, default=120, nullable=False)
     # Ngưỡng nhịp tim cảnh báo thấp (default: 50 bpm)
     hr_threshold_low: Mapped[int] = mapped_column(Integer, default=50, nullable=False)
+    # Khoảng cách từ ngưỡng an toàn tới mức khẩn cấp (bpm); NULL = cách tính mặc định trong `critical_hr_limits`
+    hr_critical_margin_high: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hr_critical_margin_low: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Ngưỡng nồng độ oxy trong máu SpO2 cảnh báo nguy hiểm (default: 90%)
     spo2_threshold_low: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
 

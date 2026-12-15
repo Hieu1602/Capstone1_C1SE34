@@ -83,6 +83,7 @@ import {
   ThresholdsConfigModal,
 } from '../components';
 import { calculateTotalQuantity, extractUnitFromText, groupPrescriptionsByOrder } from '../utils/prescriptionUtils';
+import { formatCriticalHr } from '../../../utils/criticalHr';
 
 const DEFAULT_MED_ROW: MedicationFormItem = {
   medication_name: '',
@@ -194,6 +195,8 @@ export default function DoctorPatientDetailScreen() {
   const [hrHigh, setHrHigh] = useState('120');
   const [hrLow, setHrLow] = useState('50');
   const [spo2Low, setSpo2Low] = useState('90');
+  const [marginHigh, setMarginHigh] = useState('20');
+  const [marginLow, setMarginLow] = useState('5');
 
   const fetchDetail = useCallback(async (opts?: { includePrescriptions?: boolean; forceRefresh?: boolean }) => {
     if (!patientId) return;
@@ -226,6 +229,8 @@ export default function DoctorPatientDetailScreen() {
         if (d.hr_threshold_low) setHrLow(String(d.hr_threshold_low));
         if (d.hr_threshold_high) setHrHigh(String(d.hr_threshold_high));
         if (d.spo2_threshold_low) setSpo2Low(String(d.spo2_threshold_low));
+        if (d.hr_critical_margin_high) setMarginHigh(String(d.hr_critical_margin_high));
+        if (d.hr_critical_margin_low) setMarginLow(String(d.hr_critical_margin_low));
       } else if (resDetail.status === 'rejected') {
         setFetchError('Không thể tải đầy đủ hồ sơ y tế (kết nối chậm hoặc lỗi máy chủ).');
       }
@@ -623,20 +628,23 @@ export default function DoctorPatientDetailScreen() {
     const high = parseInt(hrHigh, 10);
     const low = parseInt(hrLow, 10);
     const spo2 = parseInt(spo2Low, 10);
+    const margins = { hr_critical_margin_high: parseInt(marginHigh, 10), hr_critical_margin_low: parseInt(marginLow, 10) };
 
     if (isNaN(high) || high < 90 || high > 160) return showPlatformAlert('Giá trị không hợp lệ', 'Nhịp tim tối đa phải nằm trong khoảng từ 90 đến 160 bpm.');
     if (isNaN(low) || low < 40 || low > 80 || low >= high) return showPlatformAlert('Giá trị không hợp lệ', 'Nhịp tim tối thiểu phải trong khoảng 40 - 80 bpm và nhỏ hơn nhịp tim tối đa.');
     if (isNaN(spo2) || spo2 < 85 || spo2 > 98) return showPlatformAlert('Giá trị không hợp lệ', 'Ngưỡng SpO₂ tối thiểu phải từ 85% đến 98%.');
 
+    if (Object.values(margins).some((m) => isNaN(m) || m < 5 || m > 40)) return showPlatformAlert('Giá trị không hợp lệ', 'Khoảng cách tới mức khẩn cấp phải từ 5 đến 40 bpm.');
+
     setIsSavingThreshold(true);
     // Gọi API lưu ngưỡng sinh hiệu an toàn và tải lại chi tiết, bắt lỗi khi máy chủ không cập nhật được.
     try {
-      await doctorApi.updateThresholds(patientId, { hr_threshold_high: high, hr_threshold_low: low, spo2_threshold_low: spo2 });
-      setDetail((prev) => (prev ? { ...prev, hr_threshold_high: high, hr_threshold_low: low, spo2_threshold_low: spo2 } : null));
+      await doctorApi.updateThresholds(patientId, { hr_threshold_high: high, hr_threshold_low: low, spo2_threshold_low: spo2, ...margins });
+      setDetail((prev) => (prev ? { ...prev, hr_threshold_high: high, hr_threshold_low: low, spo2_threshold_low: spo2, ...margins } : null));
       fetchDetail();
       showPlatformAlert(
         'Cập nhật ngưỡng thành công',
-        `Đã lưu ngưỡng an toàn y tế:\n• Nhịp tim: ${low} - ${high} bpm\n• SpO₂ tối thiểu: ${spo2}%\nDữ liệu đã đồng bộ tức thì xuống Hub AI.`,
+        `Đã lưu ngưỡng an toàn y tế:\n• Nhịp tim: ${low} - ${high} bpm\n• Khẩn cấp: ${formatCriticalHr(hrLow, hrHigh, marginLow, marginHigh)}\n• SpO₂ tối thiểu: ${spo2}%\nDữ liệu đã đồng bộ tức thì xuống Hub AI.`,
         () => setModalThresholdVisible(false)
       );
     } catch {
@@ -881,6 +889,10 @@ export default function DoctorPatientDetailScreen() {
         onChangeHrHigh={setHrHigh}
         onChangeHrLow={setHrLow}
         onChangeSpo2Low={setSpo2Low}
+        marginHigh={marginHigh}
+        marginLow={marginLow}
+        onChangeMarginHigh={setMarginHigh}
+        onChangeMarginLow={setMarginLow}
         isSaving={isSavingThreshold}
         onSave={handleSaveThresholds}
         onClose={() => setModalThresholdVisible(false)}

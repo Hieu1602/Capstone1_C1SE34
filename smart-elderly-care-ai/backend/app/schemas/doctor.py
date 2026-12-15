@@ -70,6 +70,8 @@ class DoctorPatientDetail(DoctorPatientCard):
     hr_threshold_low: Optional[int] = 50
     hr_threshold_high: Optional[int] = 120
     spo2_threshold_low: Optional[int] = 90
+    hr_critical_margin_low: Optional[int] = 5
+    hr_critical_margin_high: Optional[int] = 20
 
 
 class PrescriptionItem(BaseModel):
@@ -186,6 +188,8 @@ class ThresholdsUpdate(BaseModel):
     # Giới hạn validate an toàn lâm sàng: HR cao 90-160, HR thấp 40-80, SpO2 thấp 85-98
     hr_threshold_high: Optional[int] = Field(None, ge=90, le=160)
     hr_threshold_low: Optional[int] = Field(None, ge=40, le=80)
+    hr_critical_margin_high: Optional[int] = Field(None, ge=5, le=40)
+    hr_critical_margin_low: Optional[int] = Field(None, ge=5, le=40)
     spo2_threshold_low: Optional[int] = Field(None, ge=85, le=98)
 
 

@@ -29,6 +29,9 @@ export interface DeviceConfigBackend {
   has_two_way_audio?: boolean;
   hr_threshold_high?: number;
   hr_threshold_low?: number;
+  /** Cao hơn ngưỡng cao / thấp hơn ngưỡng thấp bao nhiêu bpm thì thành khẩn cấp. */
+  hr_critical_margin_high?: number;
+  hr_critical_margin_low?: number;
   spo2_threshold_low?: number;
   bp_systolic_high?: number;
   bp_systolic_low?: number;
