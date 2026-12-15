@@ -17,7 +17,7 @@
  * ============================================================================
  */
 import React, { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { LocalizedText as Text } from "../../../i18n/LocalizedComponents";
 import { useTheme } from "../../../store/useThemeStore";
@@ -35,6 +35,8 @@ export interface ControlAction {
     active?: boolean;
     /** Màu nhấn tùy chỉnh khi `active = true` (mặc định là màu cam theo theme). */
     activeColor?: string;
+    /** Hiển thị vòng quay loading và tạm khóa nút khi đang xử lý tác vụ. */
+    loading?: boolean;
 }
 
 /**
@@ -61,6 +63,7 @@ export default function ControlActionButton({
     onPress,
     active,
     activeColor,
+    loading = false,
     showLabel = false,
 }: ControlAction & { showLabel?: boolean }) {
     // Lấy bảng màu theo theme và hàm dịch i18n cho accessibilityLabel.
@@ -75,9 +78,13 @@ export default function ControlActionButton({
         <Pressable
             accessible
             focusable
+            disabled={loading}
             accessibilityRole="button"
             accessibilityLabel={t(label, { defaultValue: label })}
-            accessibilityState={active == null ? undefined : { selected: active }}
+            accessibilityState={{
+                ...(active == null ? {} : { selected: active }),
+                busy: loading,
+            }}
             onPress={(e) => {
                 // Kết thúc tương tác pointer, xóa focus và blur phần tử trên Web trước khi gọi onPress.
                 isPointerInteraction = false;
@@ -142,11 +149,15 @@ export default function ControlActionButton({
                     },
                 ]}
             >
-                <CameraControlIcon
-                    name={icon}
-                    size={26}
-                    color={active ? accent : colors.textPrimary}
-                />
+                {loading ? (
+                    <ActivityIndicator size="small" color={accent} />
+                ) : (
+                    <CameraControlIcon
+                        name={icon}
+                        size={26}
+                        color={active ? accent : colors.textPrimary}
+                    />
+                )}
                 {/* Chấm nhỏ góc trên phải báo hiệu tính năng đang ở trạng thái kích hoạt */}
                 {active && (
                     <View

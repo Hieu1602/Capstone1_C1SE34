@@ -26,6 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import {
     AudioDetectionStatus,
@@ -45,6 +46,118 @@ const POLL_INTERVAL_MS = 5000;
 const SETTINGS_INTERVAL_MS = 15000;
 /** Thời gian làm mới ticket URL luồng MJPEG trước khi token hết hạn (4 phút). */
 const TICKET_RENEW_INTERVAL_MS = 240000;
+
+interface CachedCameraConnection {
+    liveUrl: string;
+    ticketAt: number;
+    status: CameraStatus | null;
+    privacy: boolean | null;
+    motion: boolean | null;
+    alarm: boolean | null;
+    fallDetection: boolean | null;
+    fallStats: FallDetectionStatus | null;
+    audioDetection: boolean | null;
+    audioStats: AudioDetectionStatus | null;
+    recordings: CameraRecordings;
+    needsPairing: boolean;
+}
+
+const connectionCache = new Map<string, CachedCameraConnection>();
+const prefetchInFlight = new Map<string, Promise<void>>();
+const overlayPreferences = new Map<string, boolean>();
+const OVERLAY_STORAGE_PREFIX = "camera_overlay:";
+
+const overlayStorageKey = (cameraId?: string) =>
+    `${OVERLAY_STORAGE_PREFIX}${cameraId || "__default__"}`;
+
+const getPreferredOverlay = (cameraId?: string) =>
+    overlayPreferences.get(cameraId || "__default__") ?? false;
+
+const cacheKey = (
+    cameraId?: string,
+    quality: VideoQuality = "auto",
+    overlay = false,
+) => `${cameraId || "__default__"}:${quality}:${overlay ? 1 : 0}`;
+
+const hasFreshTicket = (cached?: CachedCameraConnection) =>
+    Boolean(
+        cached?.liveUrl &&
+            cached.ticketAt &&
+            Date.now() - cached.ticketAt < TICKET_RENEW_INTERVAL_MS,
+    );
+
+const patchCache = (key: string, patch: Partial<CachedCameraConnection>) => {
+    const prev = connectionCache.get(key) ?? {
+        liveUrl: "",
+        ticketAt: 0,
+        status: null,
+        privacy: null,
+        motion: null,
+        alarm: null,
+        fallDetection: null,
+        fallStats: null,
+        audioDetection: null,
+        audioStats: null,
+        recordings: { active: null, error: null, files: [] },
+        needsPairing: false,
+    };
+    connectionCache.set(key, { ...prev, ...patch });
+};
+
+/**
+ * Nạp trước metadata và ticket MJPEG vào cache để mở màn hình camera tức thì.
+ */
+export function prefetchCameraConnection(
+    cameraId?: string,
+    quality: VideoQuality = "auto",
+    overlay: boolean = getPreferredOverlay(cameraId),
+) {
+    const key = cacheKey(cameraId, quality, overlay);
+    if (hasFreshTicket(connectionCache.get(key)) || prefetchInFlight.has(key)) {
+        return;
+    }
+    const task = Promise.allSettled([
+        cameraApi.setup(cameraId),
+        cameraApi.status(cameraId),
+        cameraApi.media("live.mjpg", cameraId, quality, overlay),
+        cameraApi.privacy(cameraId),
+    ])
+        .then(([setupRes, statusRes, mediaRes, privRes]) => {
+            if (
+                setupRes.status === "fulfilled" &&
+                !setupRes.value.data.paired
+            ) {
+                return;
+            }
+            if (statusRes.status !== "fulfilled") return;
+            const data = statusRes.value.data;
+            if (cameraId && ![data.id, data.device_id].includes(cameraId)) {
+                return;
+            }
+            if (
+                data.connected &&
+                mediaRes.status === "fulfilled" &&
+                mediaRes.value
+            ) {
+                const privacyEnabled =
+                    privRes.status === "fulfilled"
+                        ? privRes.value.data?.result?.enabled === "on"
+                        : null;
+                patchCache(key, {
+                    liveUrl: mediaRes.value,
+                    ticketAt: Date.now(),
+                    status: data,
+                    privacy: privacyEnabled,
+                    needsPairing: false,
+                });
+            }
+        })
+        .catch(() => {})
+        .finally(() => {
+            prefetchInFlight.delete(key);
+        });
+    prefetchInFlight.set(key, task);
+}
 
 /** Bốn hướng điều khiển xoay camera Pan/Tilt từ giao diện. */
 export type CameraMoveDirection = "UP" | "DOWN" | "LEFT" | "RIGHT";
@@ -72,41 +185,101 @@ export function useCameraConnection(
     const [foreground, setForeground] = useState(
         AppState.currentState == null || AppState.currentState === "active",
     );
+    // Chỉ cho phép polling và thao tác khi màn hình đang focus và app đang ở foreground.
+    const active = focused && foreground;
+    // Hiển thị khung xương AI (skeleton overlay) đè lên luồng video camera; giữ theo cameraId.
+    const overlayKey = cameraId || "__default__";
+    const [overlay, setOverlayState] = useState<boolean>(() =>
+        getPreferredOverlay(cameraId),
+    );
+    const setOverlay = (next: boolean | ((prev: boolean) => boolean)) => {
+        setOverlayState((prev) => {
+            const resolved = typeof next === "function" ? next(prev) : next;
+            overlayPreferences.set(overlayKey, resolved);
+            void AsyncStorage.setItem(
+                overlayStorageKey(cameraId),
+                resolved ? "1" : "0",
+            ).catch(() => {});
+            return resolved;
+        });
+    };
+    useEffect(() => {
+        if (overlayPreferences.has(overlayKey)) {
+            setOverlayState(overlayPreferences.get(overlayKey)!);
+            return;
+        }
+        let cancelled = false;
+        void AsyncStorage.getItem(overlayStorageKey(cameraId))
+            .then((saved) => {
+                if (cancelled || saved == null) return;
+                const enabled = saved === "1";
+                overlayPreferences.set(overlayKey, enabled);
+                setOverlayState(enabled);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [cameraId, overlayKey]);
+    const key = cacheKey(cameraId, quality, overlay);
+    const initialCached = active ? connectionCache.get(key) : undefined;
+    const initialFresh = hasFreshTicket(initialCached);
     // Metadata và quyền của camera thực; null khi chưa kết nối hoặc bị lỗi.
-    const [status, setStatus] = useState<CameraStatus | null>(null);
+    const [status, setStatus] = useState<CameraStatus | null>(
+        initialFresh ? initialCached!.status : null,
+    );
     // Trạng thái riêng tư đọc từ camera; null nghĩa là chưa biết.
-    const [privacy, setPrivacy] = useState<boolean | null>(null);
+    const [privacy, setPrivacy] = useState<boolean | null>(
+        initialFresh ? initialCached!.privacy : null,
+    );
     // Phát hiện chuyển động của Tapo, độc lập AI; null khi chưa đọc được.
-    const [motion, setMotion] = useState<boolean | null>(null);
+    const [motion, setMotion] = useState<boolean | null>(
+        initialFresh ? initialCached!.motion : null,
+    );
     // Trạng thái còi báo động trên camera.
-    const [alarm, setAlarm] = useState<boolean | null>(null);
+    const [alarm, setAlarm] = useState<boolean | null>(
+        initialFresh ? initialCached!.alarm : null,
+    );
     // Trạng thái nhận diện té ngã AI (YOLOv8-Pose); null khi chưa đọc được.
-    const [fallDetection, setFallDetection] = useState<boolean | null>(null);
+    const [fallDetection, setFallDetection] = useState<boolean | null>(
+        initialFresh ? initialCached!.fallDetection : null,
+    );
     // Thống kê chi tiết mô hình nhận diện té ngã AI và trạng thái phân tích âm thanh bất thường YAMNet.
-    const [fallStats, setFallStats] = useState<FallDetectionStatus | null>(null);
-    const [audioDetection, setAudioDetection] = useState<boolean | null>(null);
-    const [audioStats, setAudioStats] = useState<AudioDetectionStatus | null>(null);
-    // Hiển thị khung xương AI (skeleton overlay) đè lên luồng video camera.
-    const [overlay, setOverlay] = useState(false);
+    const [fallStats, setFallStats] = useState<FallDetectionStatus | null>(
+        initialFresh ? initialCached!.fallStats : null,
+    );
+    const [audioDetection, setAudioDetection] = useState<boolean | null>(
+        initialFresh ? initialCached!.audioDetection : null,
+    );
+    const [audioStats, setAudioStats] = useState<AudioDetectionStatus | null>(
+        initialFresh ? initialCached!.audioStats : null,
+    );
     // URL MJPEG có ticket ngắn hạn để img/WebView phát video.
-    const [liveUrl, setLiveUrl] = useState("");
+    const [liveUrl, setLiveUrl] = useState(
+        initialFresh ? initialCached!.liveUrl : "",
+    );
     // Đang tải lần đầu cho vòng kết nối hiện tại.
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(active && !initialFresh);
     // Lỗi chung ảnh hưởng kết nối video, tách khỏi lỗi thư viện bản ghi.
     const [error, setError] = useState("");
     // Yêu cầu hiện ô nhập mã khi camera chưa được liên kết.
-    const [needsPairing, setNeedsPairing] = useState(false);
+    const [needsPairing, setNeedsPairing] = useState(
+        initialFresh ? initialCached!.needsPairing : false,
+    );
     // Thay đổi giá trị này để effect tạo lại vòng polling/ticket.
     const [revision, setRevision] = useState(0);
+    const lastAppliedRevision = useRef(0);
     // Bản ghi đang chạy, lỗi ghi/tải thư viện và danh sách tên tệp hoàn tất trên server.
-    const [recordings, setRecordings] = useState<CameraRecordings>({
-        active: null,
-        error: null,
-        files: [],
-    });
+    const [recordings, setRecordings] = useState<CameraRecordings>(
+        initialFresh
+            ? initialCached!.recordings
+            : { active: null, error: null, files: [] },
+    );
     // Bộ đếm giây và cờ hiển thị giao diện đang quay video thủ công.
     const [recordingSeconds, setRecordingSeconds] = useState(0);
     const [isRecording, setIsRecording] = useState(false);
+    // Cờ hiển thị trạng thái đang chụp và lưu ảnh lên Cloud.
+    const [isCapturing, setIsCapturing] = useState(false);
     // Ghi nhận phiên quay thủ công 30s đang chờ hoàn tất để tự lưu vào mục Download (manual_clip).
     const pendingRecordSave = useRef<{
         startedAt: string;
@@ -127,8 +300,6 @@ export function useCameraConnection(
     const drainingMove = useRef(false);
     // Phân biệt các vòng kết nối; kết quả thuộc vòng cũ không được cập nhật UI.
     const generation = useRef(0);
-    // Chỉ cho phép polling và thao tác khi màn hình đang focus và app đang ở foreground.
-    const active = focused && foreground;
     /**
      * Yêu cầu tạo lại vòng polling và ticket xem video.
      * @returns Không có giá trị trả về.
@@ -162,6 +333,12 @@ export function useCameraConnection(
         // Nếu server vẫn đang ghi file hiện tại thì ghi nhận tên activeFile và tiếp tục chờ ở vòng poll sau.
         if (next.active) {
             if (!pending.activeFile) pending.activeFile = next.active;
+            return;
+        }
+        if (next.error) {
+            pendingRecordSave.current = null;
+            setIsRecording(false);
+            LocalizedAlert.alert("Ghi hình", next.error);
             return;
         }
         const now = Date.now();
@@ -224,20 +401,43 @@ export function useCameraConnection(
         // Bỏ kết quả cũ khi đổi camera, rời màn hình hoặc kết nối lại.
         const currentGeneration = ++generation.current;
         pendingMoves.current.splice(0).forEach(({ resolve }) => resolve(false));
-        setLiveUrl("");
-        setLoading(active);
-        setStatus(null);
-        setPrivacy(null);
-        setMotion(null);
-        setAlarm(null);
-        setFallDetection(null);
-        setFallStats(null);
-        setRecordings({ active: null, error: null, files: [] });
+        const explicitRefresh = revision !== lastAppliedRevision.current;
+        if (explicitRefresh) {
+            lastAppliedRevision.current = revision;
+            connectionCache.delete(key);
+        }
+        const cached = active ? connectionCache.get(key) : undefined;
+        const canReuse = !explicitRefresh && hasFreshTicket(cached);
+        if (canReuse && cached) {
+            setLiveUrl(cached.liveUrl);
+            setLoading(false);
+            setStatus(cached.status);
+            setPrivacy(cached.privacy);
+            setMotion(cached.motion);
+            setAlarm(cached.alarm);
+            setFallDetection(cached.fallDetection);
+            setFallStats(cached.fallStats);
+            setAudioDetection(cached.audioDetection);
+            setAudioStats(cached.audioStats);
+            setRecordings(cached.recordings);
+            setNeedsPairing(cached.needsPairing);
+            setError("");
+        } else {
+            setLiveUrl("");
+            setLoading(active);
+            setStatus(null);
+            setPrivacy(null);
+            setMotion(null);
+            setAlarm(null);
+            setFallDetection(null);
+            setFallStats(null);
+            setRecordings({ active: null, error: null, files: [] });
+            setNeedsPairing(false);
+            setError("");
+        }
         setRecordingSeconds(0);
         setIsRecording(false);
         pendingRecordSave.current = null;
-        setNeedsPairing(false);
-        setError("");
         if (!active) {
             return;
         }
@@ -246,7 +446,7 @@ export function useCameraConnection(
         // Lịch polling tiếp theo; được hủy khi rời màn hình.
         let timer: ReturnType<typeof setTimeout>;
         // Mốc cấp ticket gần nhất để gia hạn trước giới hạn 5 phút.
-        let ticketAt = 0;
+        let ticketAt = canReuse && cached ? cached.ticketAt : 0;
         // Mốc đọc cài đặt, giúp giảm tần suất gọi API Tapo.
         let settingsAt = 0;
         /**
@@ -266,12 +466,14 @@ export function useCameraConnection(
                     cameraApi.setup(cameraId),
                     cameraApi.status(cameraId),
                     needTicket
-                        ? cameraApi.media(
-                              "live.mjpg",
-                              cameraId,
-                              quality,
-                              overlay,
-                          )
+                        ? overlay
+                            ? cameraApi.media(
+                                  "live.mjpg",
+                                  cameraId,
+                                  quality,
+                                  overlay,
+                              )
+                            : cameraApi.media("live.mjpg", cameraId, quality)
                         : Promise.resolve(""),
                 ]);
                 if (cancelled) return;
@@ -280,6 +482,7 @@ export function useCameraConnection(
                 if (setupRes.status === "fulfilled") {
                     setNeedsPairing(!setupRes.value.data.paired);
                     if (!setupRes.value.data.paired) {
+                        connectionCache.delete(key);
                         setLiveUrl("");
                         setStatus(null);
                         setPrivacy(null);
@@ -310,10 +513,19 @@ export function useCameraConnection(
                     if (mediaRes.status === "fulfilled" && mediaRes.value) {
                         setLiveUrl(mediaRes.value);
                         ticketAt = Date.now();
+                        patchCache(key, {
+                            liveUrl: mediaRes.value,
+                            ticketAt,
+                            status: data,
+                            needsPairing: false,
+                        });
                     } else if (mediaRes.status === "rejected") {
                         throw mediaRes.reason;
                     }
+                } else if (data.connected) {
+                    patchCache(key, { status: data, needsPairing: false });
                 } else if (!data.connected) {
+                    connectionCache.delete(key);
                     setLiveUrl("");
                     ticketAt = 0;
                 }
@@ -328,8 +540,12 @@ export function useCameraConnection(
                         cameraApi.privacy(cameraId),
                         cameraApi.motion(cameraId),
                         cameraApi.recordings(cameraId),
-                        cameraApi.fallDetection(cameraId),
-                        cameraApi.audioDetection(cameraId),
+                        cameraApi.fallDetection
+                            ? cameraApi.fallDetection(cameraId)
+                            : Promise.resolve(null),
+                        cameraApi.audioDetection
+                            ? cameraApi.audioDetection(cameraId)
+                            : Promise.resolve(null),
                         cameraApi.alarm
                             ? cameraApi.alarm(cameraId)
                             : Promise.resolve(null),
@@ -339,30 +555,44 @@ export function useCameraConnection(
                         if (privRes.status === "fulfilled") {
                             const enabled = privRes.value.data?.result?.enabled === "on";
                             setPrivacy(enabled);
+                            patchCache(key, { privacy: enabled });
                             useDeviceStore.getState().setCameraStatus?.(cameraId, { isSleep: enabled });
                         }
                         // Cập nhật trạng thái bật hoặc tắt tính năng phát hiện chuyển động của camera Tapo.
                         if (motRes.status === "fulfilled") {
-                            setMotion(motRes.value.data?.result?.enabled === "on");
+                            const enabled = motRes.value.data?.result?.enabled === "on";
+                            setMotion(enabled);
+                            patchCache(key, { motion: enabled });
                         }
                         // Chuyển danh sách bản ghi mới nhận được sang bộ xử lý theo dõi hoàn tất lưu clip.
                         if (recRes.status === "fulfilled") {
                             handleRecordingsUpdate(recRes.value.data);
+                            patchCache(key, { recordings: recRes.value.data });
                         }
                         // Cập nhật trạng thái, thống kê nhận diện té ngã AI và đồng bộ isAIProtect vào store.
-                        if (fallRes.status === "fulfilled") {
+                        if (fallRes.status === "fulfilled" && fallRes.value) {
                             setFallDetection(fallRes.value.data.enabled);
                             setFallStats(fallRes.value.data);
+                            patchCache(key, {
+                                fallDetection: fallRes.value.data.enabled,
+                                fallStats: fallRes.value.data,
+                            });
                             useDeviceStore.getState().setCameraStatus?.(cameraId, { isAIProtect: fallRes.value.data.enabled });
                         }
                         // Cập nhật trạng thái và thông số của tính năng phát hiện âm thanh bất thường YAMNet.
-                        if (audioRes.status === "fulfilled") {
+                        if (audioRes.status === "fulfilled" && audioRes.value) {
                             setAudioDetection(audioRes.value.data.enabled);
                             setAudioStats(audioRes.value.data);
+                            patchCache(key, {
+                                audioDetection: audioRes.value.data.enabled,
+                                audioStats: audioRes.value.data,
+                            });
                         }
                         // Đồng bộ trạng thái bật hay tắt của còi báo động trên camera về giao diện.
                         if (alarmRes.status === "fulfilled" && alarmRes.value) {
-                            setAlarm(Boolean(alarmRes.value.data?.enabled));
+                            const enabled = Boolean(alarmRes.value.data?.enabled);
+                            setAlarm(enabled);
+                            patchCache(key, { alarm: enabled });
                         }
                     });
                 } else if (pendingRecordSave.current) {
@@ -378,6 +608,7 @@ export function useCameraConnection(
             } catch (err) {
                 // Chỉ ghi nhận lỗi và xóa state kết nối khi phiên polling hiện tại chưa bị hủy bỏ
                 if (!cancelled) {
+                    connectionCache.delete(key);
                     setError(errorMessage(err));
                     setLiveUrl("");
                     setStatus(null);
@@ -539,14 +770,20 @@ export function useCameraConnection(
      * Chụp ảnh hiện tại và lưu lên AWS S3 để mọi thiết bị đều xem được ở mục Download.
      */
     async function captureSnapshot() {
-        const saved = await run(async () => {
-            await cameraApi.saveSnapshot(cameraId);
-        });
-        // Hiển thị thông báo đã chụp và lưu ảnh lên Cloud khi thao tác lưu snapshot thành công
-        if (saved) {
-            LocalizedAlert.alert("Chụp ảnh", "Đã chụp và lưu ảnh lên Cloud (mục Download).");
+        if (isCapturing) return false;
+        setIsCapturing(true);
+        try {
+            const saved = await run(async () => {
+                await cameraApi.saveSnapshot(cameraId);
+            });
+            // Hiển thị thông báo đã chụp và lưu ảnh lên Cloud khi thao tác lưu snapshot thành công
+            if (saved) {
+                LocalizedAlert.alert("Chụp ảnh", "Đã chụp và lưu ảnh lên Cloud (mục Download).");
+            }
+            return saved;
+        } finally {
+            setIsCapturing(false);
         }
-        return saved;
     }
     /**
      * Đảo trạng thái phát hiện chuyển động của Tapo.
@@ -666,13 +903,13 @@ export function useCameraConnection(
         if (isRecording || recordings.active) {
             const pending = pendingRecordSave.current;
             const elapsed = Math.max(1, recordingSeconds);
-            pendingRecordSave.current = null;
-            setIsRecording(false);
             return run(async () => {
                 const stopRes = await cameraApi.stopRecord(cameraId);
                 if (generation.current !== operationGeneration) return;
+                pendingRecordSave.current = null;
+                setIsRecording(false);
                 const targetFile = stopRes?.data?.file;
-                // Nếu backend trả về tên tệp vừa ghi thì gọi saveClip lưu lên Cloud; ngược lại thông báo chưa có tệp.
+                // Nếu backend trả về tên tệp vừa ghi thì gọi saveClip lưu lên Cloud; ngược lại báo lỗi cụ thể hoặc chưa có tệp.
                 if (targetFile && cameraApi.saveClip) {
                     await cameraApi.saveClip(
                         {
@@ -690,9 +927,10 @@ export function useCameraConnection(
                         );
                     }
                 } else if (generation.current === operationGeneration) {
+                    const errMsg = (stopRes?.data as { error?: string } | undefined)?.error;
                     LocalizedAlert.alert(
                         "Ghi hình",
-                        "Đã dừng quay nhưng chưa có tệp video để lưu.",
+                        errMsg || "Đã dừng quay nhưng chưa có tệp video để lưu.",
                     );
                 }
                 // Làm mới danh sách bản ghi sau khi dừng quay và bỏ qua lỗi để giữ thông báo thành công.
@@ -748,6 +986,7 @@ export function useCameraConnection(
         needsPairing,
         recordings,
         isRecording: isRecording || Boolean(recordings.active),
+        isCapturing,
         recordingSeconds,
         refresh,
         pair,

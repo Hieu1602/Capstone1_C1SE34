@@ -21,17 +21,19 @@ LOG = logging.getLogger(__name__)
 
 class Recorder:
     """FFmpeg sao chép video RTSP sang MP4, không encode lại, không cần GPU."""
-    def __init__(self, url: str, directory: Path):
+    def __init__(self, url: str, directory: Path, frame_source=None):
         """Chuẩn bị bộ ghi RTSP và thư mục lưu MP4.
 
         Args:
             url: URL RTSP riêng tư của camera.
             directory: Thư mục lưu MP4.
+            frame_source: Hàm trả về frame numpy BGR hiện tại để dự phòng khi RTSP đạt giới hạn kết nối.
 
         Returns:
             Không có. Tác động: tạo thư mục nếu chưa tồn tại.
         """
         self.url, self.directory = url, directory
+        self.frame_source = frame_source
         directory.mkdir(parents=True, exist_ok=True)
         # Giữ tác vụ để chặn ghi chồng và hủy khi dịch vụ dừng.
         self.task = None
@@ -40,6 +42,8 @@ class Recorder:
         self.active = None
         self.process = None
         self.stopping = False
+        self._is_raw_pipe = False
+        self._prefer_frame_source = False
         self.cleanup_task = None
         self._sd_syncing = False
 
@@ -137,6 +141,56 @@ class Recorder:
         self.task = asyncio.create_task(self._record(name, seconds, target_url))
         return name
 
+    async def _record_from_frames(self, temporary: Path, seconds: int) -> bool:
+        """Ghi hình dự phòng trực tiếp từ luồng frame đã giải mã của driver (không mở thêm kết nối RTSP)."""
+        if not callable(self.frame_source):
+            return False
+        first = None
+        for _ in range(40):
+            if self.stopping:
+                return False
+            first = self.frame_source()
+            if first is not None and getattr(first, "size", 0) > 0:
+                break
+            await asyncio.sleep(0.05)
+        if first is None or getattr(first, "size", 0) == 0:
+            return False
+
+        h, w = first.shape[:2]
+        process = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-hide_banner", "-loglevel", "error",
+            "-use_wallclock_as_timestamps", "1",
+            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", "15",
+            "-i", "pipe:0", "-c:v", "libx264", "-preset", "ultrafast",
+            "-pix_fmt", "yuv420p", "-vsync", "vfr", "-movflags", "+faststart", "-f", "mp4", "-y", str(temporary),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        )
+        self.process = process
+        self._is_raw_pipe = True
+        started = time.monotonic()
+        interval = 1.0 / 15.0
+        try:
+            while not self.stopping and (time.monotonic() - started) < seconds:
+                frame = self.frame_source()
+                if frame is not None and getattr(frame, "size", 0) > 0:
+                    if frame.shape[0] != h or frame.shape[1] != w:
+                        import cv2
+                        frame = cv2.resize(frame, (w, h))
+                    if process.stdin and not process.stdin.is_closing():
+                        process.stdin.write(frame.tobytes())
+                        await process.stdin.drain()
+                await asyncio.sleep(interval)
+        finally:
+            if process.stdin and not process.stdin.is_closing():
+                try:
+                    process.stdin.close()
+                except Exception:
+                    pass
+        self._is_raw_pipe = False
+        code = await asyncio.wait_for(process.wait(), timeout=15)
+        return (code == 0 or self.stopping) and temporary.exists() and temporary.stat().st_size > 0
+
     async def _record(self, name: str, seconds: int, url: str | None = None):
         # File tạm không được liệt kê/tải xuống cho tới khi MP4 hoàn tất.
         """Chạy FFmpeg sao chép video, chỉ công bố MP4 khi hoàn tất.
@@ -150,25 +204,44 @@ class Recorder:
             Không có. Tác động: tạo tiến trình/tệp; dọn tiến trình và tệp tạm cả khi hủy.
         """
         target_url = url or self.url
-        if not target_url:
+        if not target_url and not callable(self.frame_source):
             self.error = "Chưa có nguồn URL camera để ghi hình"
             return
         temporary = self.directory / (name + ".part")
         process = None
         self.stopping = False
-        # Bắt lỗi chạy FFmpeg ghi luồng RTSP sang tệp tạm và trả thông báo chung nhằm che giấu URL chứa mật khẩu camera.
+        # Bắt lỗi chạy FFmpeg ghi luồng RTSP sang tệp tạm và dự phòng qua frame_source nếu RTSP bị giới hạn kết nối.
         try:
-            process = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-hide_banner", "-loglevel", "error",
-                "-rtsp_transport", "tcp", "-timeout", "5000000", "-i", target_url,
-                "-t", str(seconds), "-map", "0:v:0", "-an", "-c:v", "copy",
-                "-movflags", "+faststart", "-f", "mp4", "-y", str(temporary),
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-            )
-            self.process = process
-            code = await asyncio.wait_for(process.wait(), seconds + 20)
-            ok = (code == 0 or self.stopping) and temporary.exists() and temporary.stat().st_size > 0
+            ok = False
+            if target_url and not (self._prefer_frame_source and callable(self.frame_source)):
+                try:
+                    process = await asyncio.create_subprocess_exec(
+                        "ffmpeg", "-hide_banner", "-loglevel", "error",
+                        "-rtsp_transport", "tcp", "-timeout", "1500000", "-i", target_url,
+                        "-t", str(seconds), "-map", "0:v:0", "-an", "-c:v", "copy",
+                        "-movflags", "+faststart", "-f", "mp4", "-y", str(temporary),
+                        stdin=asyncio.subprocess.PIPE,
+                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    self.process = process
+                    code = await asyncio.wait_for(process.wait(), seconds + 20)
+                    ok = (code == 0 or self.stopping) and temporary.exists() and temporary.stat().st_size > 0
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    ok = False
+                finally:
+                    if process and process.returncode is None:
+                        process.kill()
+                        await process.wait()
+                    process = None
+                    self.process = None
+
+            if not ok and not self.stopping and callable(self.frame_source):
+                self._prefer_frame_source = True
+                temporary.unlink(missing_ok=True)
+                ok = await self._record_from_frames(temporary, seconds)
+
             # Kiểm tra quá trình ghi FFmpeg thành công và tệp tạm có dữ liệu trước khi đổi tên sang MP4 chính thức.
             if not ok:
                 raise RuntimeError("record failed")
@@ -180,9 +253,9 @@ class Recorder:
             self.error = "Ghi hình thất bại; kiểm tra RTSP, kết nối và dung lượng ổ đĩa"
             LOG.warning(self.error)
         finally:
-            if process and process.returncode is None:
-                process.kill()
-                await process.wait()
+            if self.process and self.process.returncode is None:
+                self.process.kill()
+                await self.process.wait()
             self.process = None
             self.stopping = False
             temporary.unlink(missing_ok=True)
@@ -194,7 +267,7 @@ class Recorder:
             return None
         name = self.active
         self.stopping = True
-        if self.process and self.process.returncode is None:
+        if self.process and self.process.returncode is None and not self._is_raw_pipe:
             if self.process.stdin:
                 # Gửi lệnh 'q' qua stdin để FFmpeg đóng MP4 chuẩn, bỏ qua ngoại lệ nếu pipe đã đóng.
                 try:

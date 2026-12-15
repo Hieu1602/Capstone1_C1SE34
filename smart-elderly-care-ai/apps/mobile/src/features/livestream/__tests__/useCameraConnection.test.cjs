@@ -100,6 +100,13 @@ function createHarness(overrides = {}, cameraId, quality = "auto") {
             Linking: { openURL: async (url) => opened.push(url) },
         },
         "@react-navigation/native": { useIsFocused: () => focused },
+        "@react-native-async-storage/async-storage": {
+            __esModule: true,
+            default: overrides.storage || {
+                getItem: async () => null,
+                setItem: async () => {},
+            },
+        },
         axios: { isAxiosError: () => false },
         "../../../services/camera": { cameraApi: api },
         "../../../store/useDeviceStore": {
@@ -109,6 +116,9 @@ function createHarness(overrides = {}, cameraId, quality = "auto") {
         },
         "../../../i18n/LocalizedComponents": {
             LocalizedAlert: { alert: (...args) => alerts.push(args) },
+        },
+        "../../../services/deviceService": {
+            devicesApi: { updateDeviceConfig: async () => {} },
         },
     };
     const exports = {};
@@ -151,6 +161,13 @@ function createHarness(overrides = {}, cameraId, quality = "auto") {
         blur() {
             focused = false;
             return render();
+        },
+        focus() {
+            focused = true;
+            return render();
+        },
+        prefetch(id = cameraId, q = quality) {
+            return exports.prefetchCameraConnection(id, q);
         },
         background() {
             appStateListener("background");
@@ -336,4 +353,74 @@ test("backgrounding clears the stream and prevents a pending media ticket from o
     assert.equal(await opening, false);
     assert.equal(h.opened.length, 0);
     assert.equal((await h.settle()).liveUrl, "");
+});
+
+test("re-focusing restores cached stream immediately without re-requesting ticket", async () => {
+    let mediaCalls = 0;
+    const h = createHarness(
+        {
+            media: async () => {
+                mediaCalls++;
+                return `https://camera.test/live-${mediaCalls}.mjpg`;
+            },
+        },
+        "camera-1",
+    );
+    h.render();
+    let connection = await h.settle();
+    assert.equal(connection.liveUrl, "https://camera.test/live-1.mjpg");
+    assert.equal(mediaCalls, 1);
+
+    h.blur();
+    connection = await h.settle();
+    assert.equal(connection.liveUrl, "");
+
+    h.focus();
+    connection = h.render();
+    assert.equal(connection.liveUrl, "https://camera.test/live-1.mjpg");
+    assert.equal(connection.loading, false);
+    connection = await h.settle();
+    assert.equal(mediaCalls, 1);
+    assert.equal(connection.liveUrl, "https://camera.test/live-1.mjpg");
+});
+
+test("prefetchCameraConnection warms cache so initial mount is ready immediately", async () => {
+    let mediaCalls = 0;
+    const h = createHarness(
+        {
+            media: async () => {
+                mediaCalls++;
+                return "https://camera.test/prefetched.mjpg";
+            },
+        },
+        "camera-1",
+    );
+    h.prefetch("camera-1", "auto");
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    const initial = h.render();
+    assert.equal(initial.liveUrl, "https://camera.test/prefetched.mjpg");
+    assert.equal(initial.loading, false);
+    await h.settle();
+    assert.equal(mediaCalls, 1);
+});
+
+test("overlay preference is preserved across remounts", async () => {
+    const store = new Map();
+    const storage = {
+        getItem: async (k) => (store.has(k) ? store.get(k) : null),
+        setItem: async (k, v) => {
+            store.set(k, v);
+        },
+    };
+    const h1 = createHarness({ storage }, "camera-1");
+    let conn1 = h1.render();
+    assert.equal(conn1.overlay, false);
+    conn1.setOverlay(true);
+    conn1 = await h1.settle();
+    assert.equal(conn1.overlay, true);
+
+    const h2 = createHarness({ storage }, "camera-1");
+    h2.render();
+    const conn2 = await h2.settle();
+    assert.equal(conn2.overlay, true);
 });

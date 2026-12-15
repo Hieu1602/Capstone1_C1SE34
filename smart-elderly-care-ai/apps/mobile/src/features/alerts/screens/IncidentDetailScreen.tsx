@@ -26,7 +26,7 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
   LOW_SPO2: '💨 SpO₂ thấp',
   HIGH_TEMPERATURE: '🌡️ Nhiệt độ cao',
   EMERGENCY_SOUND: '📢 Âm thanh khẩn cấp',
-  ACOUSTIC_DISTRESS: '📢 Âm thanh kêu cứu YAMNet',
+  ACOUSTIC_DISTRESS: '📢 Âm thanh kêu cứu',
   INACTIVITY: '⏱️ Không có hoạt động',
 };
 
@@ -326,19 +326,6 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
 
         {/* Info Card */}
         <View style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
-          {incident.confidence != null && (
-            <>
-              <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: colors.textMuted }]}>Độ tin cậy AI</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <Ionicons name="sparkles" size={14} color="#EF4444" style={{ marginRight: 4 }} />
-                  <Text style={[styles.rowValue, { color: '#EF4444', fontWeight: '700' }]}>{(incident.confidence * 100).toFixed(0)}% (AI)</Text>
-                </View>
-              </View>
-              <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
-            </>
-          )}
-
           <View style={styles.row}>
             <Text style={[styles.rowLabel, { color: colors.textMuted }]}>Thời gian ghi nhận</Text>
             <Text style={[styles.rowValue, { color: colors.textPrimary }]}>{new Date(incident.created_at).toLocaleString('vi-VN')}</Text>

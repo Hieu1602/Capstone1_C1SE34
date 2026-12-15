@@ -109,7 +109,7 @@ export const HomeStatusBanner: React.FC<EmergencyBannerProps> = ({
           <View style={{ flex: 1, marginLeft: 10 }}>
             <Text style={styles.emergencyBannerTitle}>🚨 CẢNH BÁO KHẨN CẤP ĐANG KÍCH HOẠT</Text>
             <Text style={styles.emergencyBannerMessage} numberOfLines={2}>
-              {activeEmergency?.message || 'Phát hiện sự cố té ngã (YOLO-Pose AI). Cần kiểm tra video và xác nhận xử lý ngay!'}
+              {activeEmergency?.message || 'Phát hiện sự cố té ngã qua camera AI. Cần kiểm tra video và xác nhận xử lý ngay!'}
             </Text>
           </View>
           <TouchableOpacity style={styles.emergencyActionBtn} onPress={onNavigateToEmergency} activeOpacity={0.8}>

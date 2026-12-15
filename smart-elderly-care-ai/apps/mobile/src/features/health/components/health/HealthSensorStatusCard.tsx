@@ -138,7 +138,7 @@ export const HealthSensorStatusCard: React.FC<HealthSensorStatusCardProps> = ({
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.statusItemTitle, isDarkMode && { color: colors.textPrimary }]}>
-            Nhận diện âm thanh YAMNet
+            Nhận diện âm thanh AI
           </Text>
           <Text style={[styles.statusItemSub, isDarkMode && { color: colors.textSecondary }]}>
             Môi trường: {acousticStatus}

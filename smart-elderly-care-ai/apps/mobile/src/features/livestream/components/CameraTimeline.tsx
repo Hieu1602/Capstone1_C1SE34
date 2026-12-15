@@ -24,12 +24,16 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Modal,
     NativeScrollEvent,
     NativeSyntheticEvent,
+    PanResponder,
+    Platform,
     ScrollView,
     StyleSheet,
     TouchableOpacity,
     View,
+    useWindowDimensions,
 } from "react-native";
 import { LocalizedAlert, LocalizedText as Text } from "../../../i18n/LocalizedComponents";
 import {
@@ -49,12 +53,110 @@ import {
     playbackPosition,
     recordingAtProgress,
 } from "../services/archivePlayback";
+import { useCameraFullscreen } from "../hooks/useCameraFullscreen";
+import { cameraViewport } from "../services/cameraViewport";
 import ArchivePlayer from "./ArchivePlayer";
+
+const SPEED_OPTIONS = [1, 1.5, 2, 0.5];
 
 /** Bề rộng (px) đại diện cho 1 giờ trên thanh thời gian theo 7 mức thu phóng (`0.5×` -> `4×`). */
 const HOUR_WIDTHS = [50, 75, 100, 150, 225, 300, 400];
 /** Khoảng chia vạch (tính bằng phút) tương ứng với từng mức thu phóng trong `HOUR_WIDTHS`. */
 const TICK_MINUTES_BY_ZOOM = [60, 60, 60, 30, 15, 10, 5];
+
+interface CachedPlaybackState {
+    coverage: ArchiveCoverage[];
+    session?: HlsSession;
+    selected?: HlsRecording;
+    uri: string;
+    startAt: number;
+    playhead: Date;
+    cachedAt: number;
+}
+
+const playbackCache = new Map<string, CachedPlaybackState>();
+const playbackPrefetchInFlight = new Map<string, Promise<void>>();
+
+const playbackCacheKey = (cameraId: string | undefined, dayStart: string) =>
+    `${cameraId || "__default__"}:${dayStart}`;
+
+const hasValidCachedPlayback = (cached?: CachedPlaybackState) =>
+    Boolean(
+        cached &&
+            cached.coverage.length > 0 &&
+            cached.uri &&
+            cached.session &&
+            cached.session.expires_at * 1000 > Date.now() + 60_000,
+    );
+
+/**
+ * Nạp trước coverage + phiên HLS hôm nay vào cache khi đang ở màn hình chi tiết camera,
+ * giúp mở tab Xem lại hiển thị ngay mà không phải chờ tải từ thẻ nhớ SD.
+ */
+export function prefetchCameraPlayback(cameraId?: string) {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const range = localDayWindow(today);
+    const key = playbackCacheKey(cameraId, range.start);
+    if (
+        hasValidCachedPlayback(playbackCache.get(key)) ||
+        playbackPrefetchInFlight.has(key) ||
+        !cameraApi.coverage ||
+        !cameraApi.hls
+    ) {
+        return;
+    }
+    const task = cameraApi
+        .coverage(range.start, range.end, cameraId)
+        .then(async ({ data }) => {
+            const latest = data.items[data.items.length - 1];
+            if (!latest) return;
+    const target = new Date(
+        Math.max(
+            new Date(latest.start).getTime(),
+            new Date(latest.end).getTime() - 30_000,
+        ),
+    );
+    const start = new Date(
+        Math.max(new Date(range.start).getTime(), target.getTime()),
+    );
+    const end = new Date(
+        Math.min(
+            new Date(range.end).getTime(),
+            start.getTime() + 10 * 60_000,
+        ),
+    );
+    try {
+        const loaded = await cameraApi.hls(
+            start.toISOString(),
+            end.toISOString(),
+            cameraId,
+        );
+        let pos = playbackPosition(loaded.items, target);
+        if (!pos && loaded.items.length > 0) {
+            pos = { item: loaded.items[0], seconds: 0 };
+        }
+        if (!pos) return;
+        const actual = recordingAtProgress(loaded.items, pos.seconds)!.time;
+        playbackCache.set(key, {
+            coverage: data.items,
+            session: loaded,
+            selected: pos.item,
+            uri: loaded.url,
+            startAt: pos.seconds,
+            playhead: actual,
+            cachedAt: Date.now(),
+        });
+    } catch {
+        // Bỏ qua lỗi prefetch nền để không ảnh hưởng luồng chính
+    }
+        })
+        .catch(() => {})
+        .finally(() => {
+            playbackPrefetchInFlight.delete(key);
+        });
+    playbackPrefetchInFlight.set(key, task);
+}
 
 /**
  * So sánh hai đối tượng `Date` xem có rơi vào cùng một ngày/tháng/năm theo giờ địa phương không.
@@ -90,27 +192,40 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
     // Lấy màu theme hiện tại và khởi tạo mốc ngày/giờ ban đầu là thời điểm hiện tại.
     const { colors } = useTheme();
     const initial = new Date();
-    // Ngày đang được chọn để xem lại (mốc 00:00:00 địa phương).
-    const [day, setDay] = useState(
-        () =>
-            new Date(
-                initial.getFullYear(),
-                initial.getMonth(),
-                initial.getDate(),
-            ),
+    const initialDay = new Date(
+        initial.getFullYear(),
+        initial.getMonth(),
+        initial.getDate(),
     );
+    const initialRange = localDayWindow(initialDay);
+    const initialCached = playbackCache.get(
+        playbackCacheKey(cameraId, initialRange.start),
+    );
+    const initialValid = hasValidCachedPlayback(initialCached);
+    // Ngày đang được chọn để xem lại (mốc 00:00:00 địa phương).
+    const [day, setDay] = useState(() => initialDay);
     // Mốc thời gian hiện tại của kim chỉ trên trục timeline.
-    const [playhead, setPlayhead] = useState(initial);
+    const [playhead, setPlayhead] = useState(
+        initialValid ? initialCached!.playhead : initial,
+    );
     // Danh sách các khoảng thời gian có bản ghi trong ngày (dùng vẽ dải màu xanh trên thước).
-    const [coverage, setCoverage] = useState<ArchiveCoverage[]>([]);
+    const [coverage, setCoverage] = useState<ArchiveCoverage[]>(
+        initialValid ? initialCached!.coverage : [],
+    );
     // Bản ghi cụ thể đang nằm dưới vị trí kim chỉ (dùng cho nút tải clip).
-    const [selected, setSelected] = useState<HlsRecording>();
+    const [selected, setSelected] = useState<HlsRecording | undefined>(
+        initialValid ? initialCached!.selected : undefined,
+    );
     // URL luồng phát HLS/video hiện tại truyền cho ArchivePlayer.
-    const [uri, setUri] = useState("");
+    const [uri, setUri] = useState(initialValid ? initialCached!.uri : "");
     // Vị trí bắt đầu phát (tính bằng giây) bên trong phiên HLS hiện tại.
-    const [startAt, setStartAt] = useState(0);
+    const [startAt, setStartAt] = useState(
+        initialValid ? initialCached!.startAt : 0,
+    );
     // Phiên phát HLS gồm danh sách clip, URL và thời điểm hết hạn token.
-    const [session, setSession] = useState<HlsSession>();
+    const [session, setSession] = useState<HlsSession | undefined>(
+        initialValid ? initialCached!.session : undefined,
+    );
     // Số phiên bản tua để báo ArchivePlayer nhảy tới startAt mới mỗi lần seek.
     const [seekVersion, setSeekVersion] = useState(0);
     // Cờ báo người dùng đang kéo thước timeline bằng tay (tạm dừng video trong lúc kéo).
@@ -120,15 +235,93 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
     // Chỉ số mức thu phóng hiện tại trong HOUR_WIDTHS (mặc định index 2 -> 100px/giờ = 1×).
     const [zoomIndex, setZoomIndex] = useState(2);
     // Cờ đang tải vùng phủ bản ghi hoặc phiên phát HLS.
-    const [busy, setBusy] = useState(true);
+    const [busy, setBusy] = useState(!initialValid);
     // Cờ người dùng chủ động bấm tạm dừng trình phát.
     const [userPaused, setUserPaused] = useState(false);
     // Cờ đang gửi yêu cầu lưu/tải xuống đoạn video đang chọn.
     const [downloading, setDownloading] = useState(false);
     // Thông báo lỗi khi không có bản ghi hoặc không tải được video.
     const [error, setError] = useState("");
+    const { width: winWidth, height: winHeight } = useWindowDimensions();
+    const [modalSize, setModalSize] = useState({ width: winWidth, height: winHeight });
+    const fullscreen = useCameraFullscreen(true);
+    const [landscapeMuted, setLandscapeMuted] = useState(false);
+    const [playbackRate, setPlaybackRate] = useState(1);
+    const [landscapeViewport, setLandscapeViewport] = useState(0);
+    const [capturingSnap, setCapturingSnap] = useState(false);
+    const dragStartOffsetRef = useRef(0);
+    const dragCtxRef = useRef({
+        day,
+        dayWidth: 2400,
+        needsRotate: false,
+        playhead,
+        seek: (_v: Date): Promise<unknown> => Promise.resolve(),
+    });
+    const landscapePan = useRef(
+        PanResponder.create({
+            onStartShouldSetPanResponder: () => true,
+            onMoveShouldSetPanResponder: (_, g) =>
+                Math.abs(g.dx) > 2 || Math.abs(g.dy) > 2,
+            onPanResponderGrant: () => {
+                clearTimeout(scrollSeekTimer.current);
+                setDragging(true);
+                const ctx = dragCtxRef.current;
+                dragStartOffsetRef.current =
+                    (secondsFromLocalMidnight(ctx.playhead) / DAY_SECONDS) *
+                    ctx.dayWidth;
+            },
+            onPanResponderMove: (_, gesture) => {
+                const ctx = dragCtxRef.current;
+                const delta = ctx.needsRotate ? gesture.dy : gesture.dx;
+                const nextOffset = Math.max(
+                    0,
+                    Math.min(ctx.dayWidth - 0.01, dragStartOffsetRef.current - delta),
+                );
+                const seconds = (nextOffset / ctx.dayWidth) * DAY_SECONDS;
+                programmaticScrollAtRef.current = Date.now();
+                landscapeTimeline.current?.scrollTo({ x: nextOffset, animated: false });
+                timeline.current?.scrollTo({ x: nextOffset, animated: false });
+                const now = Date.now();
+                if (now - dragUiAtRef.current >= 50) {
+                    dragUiAtRef.current = now;
+                    setPlayhead(timeAtSeconds(ctx.day, seconds));
+                }
+            },
+            onPanResponderRelease: (_, gesture) => {
+                const ctx = dragCtxRef.current;
+                const delta = ctx.needsRotate ? gesture.dy : gesture.dx;
+                const nextOffset = Math.max(
+                    0,
+                    Math.min(ctx.dayWidth - 0.01, dragStartOffsetRef.current - delta),
+                );
+                const target = timeAtSeconds(
+                    ctx.day,
+                    (nextOffset / ctx.dayWidth) * DAY_SECONDS,
+                );
+                setDragging(false);
+                setPlayhead(target);
+                void ctx.seek(target);
+            },
+            onPanResponderTerminate: (_, gesture) => {
+                const ctx = dragCtxRef.current;
+                const delta = ctx.needsRotate ? gesture.dy : gesture.dx;
+                const nextOffset = Math.max(
+                    0,
+                    Math.min(ctx.dayWidth - 0.01, dragStartOffsetRef.current - delta),
+                );
+                const target = timeAtSeconds(
+                    ctx.day,
+                    (nextOffset / ctx.dayWidth) * DAY_SECONDS,
+                );
+                setDragging(false);
+                setPlayhead(target);
+                void ctx.seek(target);
+            },
+        }),
+    ).current;
     // Ref trỏ tới ScrollView ngang của thước thời gian để cuộn lập trình.
     const timeline = useRef<React.ElementRef<typeof ScrollView>>(null);
+    const landscapeTimeline = useRef<React.ElementRef<typeof ScrollView>>(null);
     // Bộ đếm chống race condition cho request tải coverage và request tua/nạp HLS.
     const coverageRequest = useRef(0);
     const playbackRequest = useRef(0);
@@ -159,16 +352,47 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
     // Cuộn thanh dòng thời gian camera đến vị trí tương ứng với mốc thời gian.
     function scrollTo(value: Date, animated = false) {
         programmaticScrollAtRef.current = Date.now();
-        timeline.current?.scrollTo({
-            x: (secondsFromLocalMidnight(value) / DAY_SECONDS) * dayWidth,
-            animated,
-        });
+        const x = (secondsFromLocalMidnight(value) / DAY_SECONDS) * dayWidth;
+        timeline.current?.scrollTo({ x, animated });
+        landscapeTimeline.current?.scrollTo({ x, animated });
     }
 
     // Tải dữ liệu vùng phủ bản ghi camera trong khoảng thời gian của ngày đang chọn.
-    async function loadCoverage() {
+    async function loadCoverage(force = false) {
         const current = ++coverageRequest.current;
         const playbackVersion = playbackRequest.current;
+        const key = playbackCacheKey(cameraId, dayRange.start);
+        const cached = !force ? playbackCache.get(key) : undefined;
+        const canReuse = hasValidCachedPlayback(cached);
+        if (canReuse && cached) {
+            setCoverage(cached.coverage);
+            setSession(cached.session);
+            setSelected(cached.selected);
+            setUri(cached.uri);
+            setStartAt(cached.startAt);
+            setPlayhead(cached.playhead);
+            setBusy(false);
+            setError("");
+            scrollTo(cached.playhead);
+            // Làm mới danh sách vùng phủ ở nền để cập nhật thêm các đoạn mới quay mà không ngắt phát lại.
+            cameraApi
+                .coverage(dayRange.start, dayRange.end, cameraId)
+                .then(({ data }) => {
+                    if (current === coverageRequest.current && data.items.length > 0) {
+                        setCoverage(data.items);
+                        const prev = playbackCache.get(key);
+                        if (prev) {
+                            playbackCache.set(key, {
+                                ...prev,
+                                coverage: data.items,
+                                cachedAt: Date.now(),
+                            });
+                        }
+                    }
+                })
+                .catch(() => {});
+            return;
+        }
         setCoverage([]);
         setBusy(true);
         setError("");
@@ -191,7 +415,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                         ),
                     );
                     scrollTo(target);
-                    await seek(target);
+                    await seek(target, false, data.items);
                 }
                 // Hiển thị thông báo chưa có bản ghi khi API trả về danh sách vùng phủ rỗng trong ngày.
                 if (!latest) setError("Chưa có bản ghi trong ngày này.");
@@ -206,7 +430,11 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
     }
 
     // Tua trình phát video lưu trữ đến mốc thời gian chỉ định trên dòng thời gian.
-    async function seek(value: Date, refresh = false) {
+    async function seek(
+        value: Date,
+        refresh = false,
+        coverageOverride?: ArchiveCoverage[],
+    ) {
         const current = ++playbackRequest.current;
         setError("");
         setPlayhead(value);
@@ -227,7 +455,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         // Nạp phiên phát HLS mới nếu ngoài vùng đệm hiện tại, tính vị trí tua và đồng bộ thanh thời gian.
         try {
             if (!isCurrentChunk || !loaded) {
-                // Yêu cầu nạp phiên HLS mới kéo dài tối đa 30 phút tính từ mốc thời gian cần xem (giới hạn trong ngày).
+                // Yêu cầu nạp phiên HLS mới kéo dài tối đa 10 phút tính từ mốc thời gian cần xem để tải nhanh hơn.
                 setBusy(true);
                 const start = new Date(
                     Math.max(
@@ -238,7 +466,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                 const end = new Date(
                     Math.min(
                         new Date(dayRange.end).getTime(),
-                        start.getTime() + 30 * 60_000,
+                        start.getTime() + 10 * 60_000,
                     ),
                 );
                 loaded = await cameraApi.hls(
@@ -272,7 +500,18 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                 )!.time;
                 setPlayhead(actual);
                 scrollTo(actual);
+                playbackCache.set(playbackCacheKey(cameraId, dayRange.start), {
+                    coverage: coverageOverride ?? coverage,
+                    session: loaded,
+                    selected: position.item,
+                    uri: loaded.url,
+                    startAt: position.seconds,
+                    playhead: actual,
+                    cachedAt: Date.now(),
+                });
+                return true;
             }
+            return true;
         } catch {
             // Chỉ xóa lựa chọn và báo lỗi tải video cho yêu cầu tua mới nhất để tránh ghi đè UI.
             if (current === playbackRequest.current) {
@@ -282,6 +521,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                     "Không tải được video tại thời điểm này. Hãy chọn thời gian khác hoặc thử lại.",
                 );
             }
+            return false;
         } finally {
             if (current === playbackRequest.current) setBusy(false);
         }
@@ -360,8 +600,8 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
 
     // Cuộn thanh dòng thời gian về đúng vị trí playhead khi kích thước khung, ngày hoặc mức thu phóng thay đổi.
     useEffect(() => {
-        if (viewport) requestAnimationFrame(() => scrollTo(playhead));
-    }, [viewport, day.getTime(), zoomIndex]);
+        if (viewport || landscapeViewport) requestAnimationFrame(() => scrollTo(playhead));
+    }, [viewport, landscapeViewport, day.getTime(), zoomIndex]);
 
     // Đặt timer tự động làm mới phiên phát HLS trước khi URL hết hạn 60 giây để tránh gián đoạn xem.
     useEffect(() => {
@@ -386,60 +626,135 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
         month: "short",
         year: "numeric",
     });
+    const shortDateLabel = `${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    const vp = cameraViewport(
+        modalSize.width || winWidth,
+        modalSize.height || winHeight,
+        false,
+    );
+    const needsRotate = vp.rotated;
+    const lsWidth = vp.width;
+    const lsHeight = vp.height;
+    dragCtxRef.current = { day, dayWidth, needsRotate, playhead, seek };
+
+    const handlePlayerProgress = (seconds: number) => {
+        if (busy || dragging || !session) return;
+        // Bỏ qua sự kiện tiến trình cũ hoặc 0s ngay sau khi tua để thanh timeline không giật lùi.
+        if (Date.now() < seekGuardUntilRef.current) {
+            const pre = preSeekSecRef.current;
+            if (pre !== null && Math.abs(seconds - seekTargetSecRef.current) > 2.5) {
+                return;
+            }
+            seekGuardUntilRef.current = 0;
+        }
+        lastReportedSecRef.current = seconds;
+        const position = recordingAtProgress(session.items, seconds);
+        if (!position) return;
+        // Cập nhật bản ghi đang chọn nếu player vừa phát nối tiếp sang đoạn tiếp theo.
+        if (position.item.id !== selectedRef.current?.id) {
+            setSelected(position.item);
+        }
+        // Chỉ cập nhật UI và cuộn thanh thời gian khi kim lệch >= 800ms để giảm số lần re-render.
+        if (Math.abs(position.time.getTime() - playheadRef.current.getTime()) >= 800) {
+            setPlayhead(position.time);
+            scrollTo(position.time);
+        }
+    };
+
+    const handlePlayerEnd = () => {
+        // Khi phát hết đoạn cuối của phiên HLS 30 phút hiện tại, tự động nạp tiếp đoạn kế tiếp.
+        const last = session?.items[session.items.length - 1];
+        if (!busy && !dragging && last)
+            void seek(new Date(new Date(last.started_at).getTime() + last.duration * 1000));
+    };
+
+    const handlePlayerError = () =>
+        setError("Video chưa tải được hoặc liên kết đã hết hạn.");
+
+    const cycleSpeed = () =>
+        setPlaybackRate(
+            (r) => SPEED_OPTIONS[(SPEED_OPTIONS.indexOf(r) + 1) % SPEED_OPTIONS.length],
+        );
+
+    const captureLandscapeSnapshot = async () => {
+        if (capturingSnap) return;
+        setCapturingSnap(true);
+        try {
+            await cameraApi.saveSnapshot(cameraId);
+            LocalizedAlert.alert("Đã chụp ảnh", "Ảnh chụp màn hình đã được lưu.");
+        } catch {
+            LocalizedAlert.alert("Lỗi", "Không thể chụp ảnh lúc này.");
+        } finally {
+            setCapturingSnap(false);
+        }
+    };
+
+    const handleTimelineScrollBeginDrag = () => {
+        // Khi người dùng bắt đầu chạm kéo thước, hủy timer tua cũ và tạm dừng phát video.
+        clearTimeout(scrollSeekTimer.current);
+        setDragging(true);
+    };
+
+    const handleTimelineScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        // Bỏ qua sự kiện onScroll ngay sau khi code vừa tự động cuộn để tránh vòng lặp tua ngược.
+        if (Date.now() - programmaticScrollAtRef.current < 180) return;
+        const offset = event.nativeEvent.contentOffset.x;
+        const seconds = Math.max(
+            0,
+            Math.min(DAY_SECONDS - 0.001, (offset / dayWidth) * DAY_SECONDS),
+        );
+        if (!dragging) setDragging(true);
+        // Giới hạn tần suất cập nhật đồng hồ playhead trên UI mỗi 80ms trong lúc kéo.
+        const now = Date.now();
+        if (now - dragUiAtRef.current >= 80) {
+            dragUiAtRef.current = now;
+            setPlayhead(timeAtSeconds(day, seconds));
+        }
+        // Debounce 220ms sau khi ngừng cuộn mới gọi API seek (hữu ích cả trên Web/wheel scroll).
+        clearTimeout(scrollSeekTimer.current);
+        scrollSeekTimer.current = setTimeout(() => {
+            setDragging(false);
+            void seek(timeAtSeconds(day, seconds));
+        }, 220);
+    };
+
+    const handleTimelineScrollEndDrag = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        // Khi nhả tay kéo (không quán tính), chờ 150ms phòng onMomentumScrollBegin sẽ chạy tiếp.
+        const offset = event.nativeEvent.contentOffset.x;
+        scrollSeekTimer.current = setTimeout(() => {
+            setDragging(false);
+            void seek(timeAtSeconds(day, (offset / dayWidth) * DAY_SECONDS));
+        }, 150);
+    };
 
     return (
         <View style={styles.container}>
             {/* Khung trình phát video lưu trữ (ArchivePlayer) hoặc màn hình chờ/chưa có video */}
-            {uri && selected ? (
-                <ArchivePlayer
-                    uri={uri}
-                    hls={uri.includes(".m3u8")}
-                    startAt={startAt}
-                    seekVersion={seekVersion}
-                    paused={busy || dragging || userPaused}
-                    onProgress={(seconds) => {
-                        if (busy || dragging || !session) return;
-                        // Bỏ qua sự kiện tiến trình cũ hoặc 0s ngay sau khi tua để thanh timeline không giật lùi.
-                        if (Date.now() < seekGuardUntilRef.current) {
-                            const pre = preSeekSecRef.current;
-                            if (pre !== null && Math.abs(seconds - seekTargetSecRef.current) > 2.5) {
-                                return;
-                            }
-                            seekGuardUntilRef.current = 0;
-                        }
-                        lastReportedSecRef.current = seconds;
-                        const position = recordingAtProgress(
-                            session.items,
-                            seconds,
-                        );
-                        if (!position) return;
-                        // Cập nhật bản ghi đang chọn nếu player vừa phát nối tiếp sang đoạn tiếp theo.
-                        if (position.item.id !== selectedRef.current?.id) {
-                            setSelected(position.item);
-                        }
-                        // Chỉ cập nhật UI và cuộn thanh thời gian khi kim lệch >= 800ms để giảm số lần re-render.
-                        if (Math.abs(position.time.getTime() - playheadRef.current.getTime()) >= 800) {
-                            setPlayhead(position.time);
-                            scrollTo(position.time);
-                        }
-                    }}
-                    onEnd={() => {
-                        // Khi phát hết đoạn cuối của phiên HLS 30 phút hiện tại, tự động nạp tiếp đoạn kế tiếp.
-                        const last = session?.items[session.items.length - 1];
-                        if (!busy && !dragging && last)
-                            void seek(
-                                new Date(
-                                    new Date(last.started_at).getTime() +
-                                        last.duration * 1000,
-                                ),
-                            );
-                    }}
-                    onError={() =>
-                        setError(
-                            "Video chưa tải được hoặc liên kết đã hết hạn.",
-                        )
-                    }
-                />
+            {uri && selected && !fullscreen.fullscreen ? (
+                <View style={styles.playerWrap}>
+                    <ArchivePlayer
+                        uri={uri}
+                        hls={uri.includes(".m3u8")}
+                        startAt={startAt}
+                        seekVersion={seekVersion}
+                        paused={busy || dragging || userPaused}
+                        playbackRate={playbackRate}
+                        onFullscreen={fullscreen.open}
+                        onProgress={handlePlayerProgress}
+                        onEnd={handlePlayerEnd}
+                        onError={handlePlayerError}
+                    />
+                    {Platform.OS !== "web" && (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Xem toàn màn hình ngang"
+                            onPress={fullscreen.open}
+                            style={styles.portraitExpandBtn}
+                        >
+                            <Ionicons name="expand-outline" size={18} color="#FFF" />
+                        </TouchableOpacity>
+                    )}
+                </View>
             ) : (
                 <View style={styles.emptyPlayer}>
                     {busy ? (
@@ -593,50 +908,9 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                             contentContainerStyle={{
                                 paddingHorizontal: viewport / 2,
                             }}
-                            onScrollBeginDrag={() => {
-                                // Khi người dùng bắt đầu chạm kéo thước, hủy timer tua cũ và tạm dừng phát video.
-                                clearTimeout(scrollSeekTimer.current);
-                                setDragging(true);
-                            }}
-                            onScroll={(event) => {
-                                // Bỏ qua sự kiện onScroll ngay sau khi code vừa tự động cuộn để tránh vòng lặp tua ngược.
-                                if (Date.now() - programmaticScrollAtRef.current < 180) return;
-                                const offset = event.nativeEvent.contentOffset.x;
-                                const seconds = Math.max(
-                                    0,
-                                    Math.min(
-                                        DAY_SECONDS - 0.001,
-                                        (offset / dayWidth) * DAY_SECONDS,
-                                    ),
-                                );
-                                if (!dragging) setDragging(true);
-                                // Giới hạn tần suất cập nhật đồng hồ playhead trên UI mỗi 80ms trong lúc kéo.
-                                const now = Date.now();
-                                if (now - dragUiAtRef.current >= 80) {
-                                    dragUiAtRef.current = now;
-                                    setPlayhead(timeAtSeconds(day, seconds));
-                                }
-                                // Debounce 220ms sau khi ngừng cuộn mới gọi API seek (hữu ích cả trên Web/wheel scroll).
-                                clearTimeout(scrollSeekTimer.current);
-                                scrollSeekTimer.current = setTimeout(() => {
-                                    setDragging(false);
-                                    void seek(timeAtSeconds(day, seconds));
-                                }, 220);
-                            }}
-                            onScrollEndDrag={(event) => {
-                                // Khi nhả tay kéo (không quán tính), chờ 150ms phòng onMomentumScrollBegin sẽ chạy tiếp.
-                                const offset =
-                                    event.nativeEvent.contentOffset.x;
-                                scrollSeekTimer.current = setTimeout(() => {
-                                    setDragging(false);
-                                    void seek(
-                                        timeAtSeconds(
-                                            day,
-                                            (offset / dayWidth) * DAY_SECONDS,
-                                        ),
-                                    );
-                                }, 150);
-                            }}
+                            onScrollBeginDrag={handleTimelineScrollBeginDrag}
+                            onScroll={handleTimelineScroll}
+                            onScrollEndDrag={handleTimelineScrollEndDrag}
                             onMomentumScrollBegin={() =>
                                 clearTimeout(scrollSeekTimer.current)
                             }
@@ -879,7 +1153,7 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                         <TouchableOpacity
                             accessibilityRole="button"
                             onPress={() => {
-                                void loadCoverage();
+                                void loadCoverage(true);
                             }}
                             style={styles.retryButton}
                         >
@@ -948,6 +1222,229 @@ export default function CameraTimeline({ cameraId }: { cameraId?: string }) {
                         Thử lại
                     </Text>
                 </TouchableOpacity>
+            )}
+            {/* Giao diện Playback toàn màn hình ngang tùy chỉnh */}
+            {fullscreen.fullscreen && (
+                <Modal
+                    visible
+                    presentationStyle="fullScreen"
+                    supportedOrientations={[
+                        "portrait",
+                        "landscape",
+                        "landscape-left",
+                        "landscape-right",
+                    ]}
+                    animationType="fade"
+                    statusBarTranslucent
+                    onRequestClose={fullscreen.close}
+                >
+                    <View
+                        style={styles.lsRoot}
+                        onLayout={({ nativeEvent: { layout } }) =>
+                            setModalSize({
+                                width: layout.width,
+                                height: layout.height,
+                            })
+                        }
+                    >
+                        <View
+                            style={[
+                                styles.lsStage,
+                                {
+                                    position: "absolute",
+                                    width: lsWidth,
+                                    height: lsHeight,
+                                    left: vp.left,
+                                    top: vp.top,
+                                    transform: [
+                                        { rotate: needsRotate ? "90deg" : "0deg" },
+                                    ],
+                                },
+                            ]}
+                        >
+                        {uri && selected ? (
+                            <View style={[styles.lsVideoBox, { width: lsWidth, height: lsHeight }]}>
+                                <ArchivePlayer
+                                    uri={uri}
+                                    hls={uri.includes(".m3u8")}
+                                    startAt={startAt}
+                                    seekVersion={seekVersion}
+                                    paused={busy || dragging || userPaused}
+                                    controls={false}
+                                    fill
+                                    muted={landscapeMuted}
+                                    playbackRate={playbackRate}
+                                    onProgress={handlePlayerProgress}
+                                    onEnd={handlePlayerEnd}
+                                    onError={handlePlayerError}
+                                />
+                            </View>
+                        ) : (
+                            <View style={styles.lsVideoBox} />
+                        )}
+                        {/* Nút quay lại góc trên bên trái */}
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Thoát toàn màn hình"
+                            onPress={fullscreen.close}
+                            style={styles.lsBackBtn}
+                        >
+                            <Ionicons name="chevron-back" size={26} color="#FFF" />
+                        </TouchableOpacity>
+                        {/* Thanh công cụ nổi bên phải: Chụp ảnh & Tải xuống đoạn đang chọn */}
+                        <View style={styles.lsSidePill}>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Chụp ảnh"
+                                onPress={() => void captureLandscapeSnapshot()}
+                                disabled={capturingSnap}
+                                style={styles.lsPillBtn}
+                            >
+                                {capturingSnap ? (
+                                    <ActivityIndicator size="small" color="#FFF" />
+                                ) : (
+                                    <Ionicons name="camera" size={22} color="#FFF" />
+                                )}
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Tải xuống đoạn video"
+                                onPress={() => void downloadSelected()}
+                                disabled={!selected || downloading}
+                                style={styles.lsPillBtn}
+                            >
+                                {downloading ? (
+                                    <ActivityIndicator size="small" color="#FFF" />
+                                ) : (
+                                    <Ionicons name="videocam" size={22} color="#FFF" />
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                        {/* Cụm điều khiển & thước thời gian phía dưới */}
+                        <View style={styles.lsBottomWrap}>
+                            <View style={styles.lsControlRow}>
+                                <View style={styles.lsControlGroup}>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={userPaused ? "Phát video" : "Tạm dừng video"}
+                                        onPress={() => setUserPaused((p) => !p)}
+                                        style={styles.lsIconBtn}
+                                    >
+                                        <Ionicons
+                                            name={userPaused ? "play" : "pause"}
+                                            size={22}
+                                            color="#FFF"
+                                        />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={landscapeMuted ? "Bật âm thanh" : "Tắt âm thanh"}
+                                        onPress={() => setLandscapeMuted((m) => !m)}
+                                        style={styles.lsIconBtn}
+                                    >
+                                        <Ionicons
+                                            name={landscapeMuted ? "volume-mute" : "volume-high"}
+                                            size={22}
+                                            color="#FFF"
+                                        />
+                                    </TouchableOpacity>
+                                </View>
+                                <View style={styles.lsTimePillWrap}>
+                                    <View style={styles.lsTimePill}>
+                                        <Text style={styles.lsTimePillText}>
+                                            {formatTime(playhead)}
+                                        </Text>
+                                    </View>
+                                    <View style={styles.lsTimeCaret} />
+                                </View>
+                                <View style={styles.lsControlGroup}>
+                                    <Text style={styles.lsDateText}>{shortDateLabel}</Text>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Đổi tốc độ phát"
+                                        onPress={cycleSpeed}
+                                        style={styles.lsSpeedBtn}
+                                    >
+                                        <Text style={styles.lsSpeedText}>
+                                            {playbackRate === 1 ? "Tốc độ" : `${playbackRate}×`}
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+                            <View
+                                {...landscapePan.panHandlers}
+                                onLayout={(e) => setLandscapeViewport(e.nativeEvent.layout.width)}
+                                style={styles.lsTimelineViewport}
+                            >
+                                <ScrollView
+                                    ref={landscapeTimeline}
+                                    horizontal
+                                    scrollEnabled={false}
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={{
+                                        paddingHorizontal: landscapeViewport / 2,
+                                    }}
+                                >
+                                    <View style={[styles.lsTimeline, { width: dayWidth }]}>
+                                        <View style={styles.lsTickRow}>
+                                            {Array.from(
+                                                { length: 25 },
+                                                (_, hour) => (
+                                                    <Text
+                                                        key={hour}
+                                                        style={[
+                                                            styles.lsHourText,
+                                                            {
+                                                                left:
+                                                                    (hour / 24) * dayWidth -
+                                                                    16,
+                                                            },
+                                                        ]}
+                                                    >
+                                                        {`${String(hour).padStart(2, "0")}:00`}
+                                                    </Text>
+                                                ),
+                                            )}
+                                        </View>
+                                        <View style={styles.lsBandRow}>
+                                            {coverage.map((band, index) => {
+                                                const start = Math.max(
+                                                    0,
+                                                    new Date(band.start).getTime() - midnight,
+                                                );
+                                                const end = Math.min(
+                                                    86_400_000,
+                                                    new Date(band.end).getTime() - midnight,
+                                                );
+                                                return (
+                                                    <View
+                                                        key={`ls-${band.start}-${index}`}
+                                                        style={[
+                                                            styles.lsCoverage,
+                                                            {
+                                                                left: (start / 86_400_000) * dayWidth,
+                                                                width: Math.max(
+                                                                    2,
+                                                                    ((end - start) / 86_400_000) *
+                                                                        dayWidth,
+                                                                ),
+                                                            },
+                                                        ]}
+                                                    />
+                                                );
+                                            })}
+                                        </View>
+                                    </View>
+                                </ScrollView>
+                                <View pointerEvents="none" style={styles.lsPlayhead}>
+                                    <View style={styles.lsPlayheadTip} />
+                                    <View style={styles.lsPlayheadLine} />
+                                </View>
+                            </View>
+                        </View>
+                        </View>
+                    </View>
+                </Modal>
             )}
         </View>
     );
@@ -1125,5 +1622,185 @@ const styles = StyleSheet.create({
         fontSize: 24,
         fontWeight: "700",
         fontVariant: ["tabular-nums"],
+    },
+    playerWrap: {
+        position: "relative",
+        width: "100%",
+    },
+    portraitExpandBtn: {
+        position: "absolute",
+        right: 10,
+        bottom: 10,
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: "rgba(0,0,0,0.55)",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    lsRoot: {
+        flex: 1,
+        backgroundColor: "#000",
+    },
+    lsStage: {
+        backgroundColor: "#000",
+    },
+    lsVideoBox: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        width: "100%",
+        height: "100%",
+        justifyContent: "center",
+        backgroundColor: "#000",
+    },
+    lsBackBtn: {
+        position: "absolute",
+        top: 16,
+        left: 16,
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(0,0,0,0.35)",
+    },
+    lsSidePill: {
+        position: "absolute",
+        right: 16,
+        top: "50%",
+        marginTop: -56,
+        backgroundColor: "rgba(28,28,30,0.78)",
+        borderRadius: 26,
+        paddingVertical: 10,
+        paddingHorizontal: 10,
+        gap: 18,
+        alignItems: "center",
+    },
+    lsPillBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    lsBottomWrap: {
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: "rgba(0,0,0,0.45)",
+    },
+    lsControlRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: 16,
+        paddingTop: 8,
+        paddingBottom: 4,
+    },
+    lsControlGroup: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+    },
+    lsIconBtn: {
+        padding: 4,
+    },
+    lsTimePillWrap: {
+        alignItems: "center",
+    },
+    lsTimePill: {
+        backgroundColor: "rgba(38,38,40,0.88)",
+        borderRadius: 16,
+        paddingHorizontal: 14,
+        paddingVertical: 5,
+    },
+    lsTimePillText: {
+        color: "#FFF",
+        fontSize: 13,
+        fontWeight: "600",
+        fontVariant: ["tabular-nums"],
+    },
+    lsTimeCaret: {
+        width: 0,
+        height: 0,
+        borderLeftWidth: 5,
+        borderRightWidth: 5,
+        borderTopWidth: 5,
+        borderLeftColor: "transparent",
+        borderRightColor: "transparent",
+        borderTopColor: "rgba(38,38,40,0.88)",
+    },
+    lsDateText: {
+        color: "#FFF",
+        fontSize: 13,
+        fontWeight: "500",
+        fontVariant: ["tabular-nums"],
+    },
+    lsSpeedBtn: {
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+    },
+    lsSpeedText: {
+        color: "#FFF",
+        fontSize: 13,
+        fontWeight: "500",
+    },
+    lsTimelineViewport: {
+        height: 60,
+        justifyContent: "center",
+    },
+    lsTimeline: {
+        height: 60,
+    },
+    lsTickRow: {
+        height: 18,
+        position: "relative",
+        justifyContent: "center",
+    },
+    lsHourText: {
+        position: "absolute",
+        color: "rgba(255,255,255,0.65)",
+        fontSize: 10,
+        fontVariant: ["tabular-nums"],
+        width: 34,
+        textAlign: "center",
+    },
+    lsBandRow: {
+        height: 42,
+        backgroundColor: "#3A3F45",
+        position: "relative",
+    },
+    lsCoverage: {
+        position: "absolute",
+        top: 0,
+        bottom: 0,
+        backgroundColor: "#E3F2FD",
+    },
+    lsPlayhead: {
+        position: "absolute",
+        left: "50%",
+        top: 14,
+        bottom: 0,
+        marginLeft: -1,
+        alignItems: "center",
+    },
+    lsPlayheadTip: {
+        width: 0,
+        height: 0,
+        borderLeftWidth: 4,
+        borderRightWidth: 4,
+        borderTopWidth: 5,
+        borderLeftColor: "transparent",
+        borderRightColor: "transparent",
+        borderTopColor: "#FFF",
+    },
+    lsPlayheadLine: {
+        flex: 1,
+        width: 2,
+        backgroundColor: "#FFF",
     },
 });

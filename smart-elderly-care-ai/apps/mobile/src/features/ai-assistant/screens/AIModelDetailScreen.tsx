@@ -45,8 +45,8 @@ export default function AIModelDetailScreen({ navigation }: any) {
               <Ionicons name="body" size={24} color="#0284C7" />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <LocalizedText style={styles.modelTitle}>YOLO-Pose 17 Khớp Xương</LocalizedText>
-              <LocalizedText style={styles.modelStatusText}>Trạng thái: 32 FPS</LocalizedText>
+              <LocalizedText style={styles.modelTitle}>Nhận Diện Tư Thế 17 Khớp Xương</LocalizedText>
+              <LocalizedText style={styles.modelStatusText}>Phân tích hình ảnh thời gian thực</LocalizedText>
             </View>
           </View>
           <LocalizedText style={styles.modelDesc}>
@@ -61,12 +61,12 @@ export default function AIModelDetailScreen({ navigation }: any) {
               <Ionicons name="thermometer" size={24} color="#D97706" />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <LocalizedText style={styles.modelTitle}>Ma Trận Nhiệt AMG8833</LocalizedText>
-              <LocalizedText style={styles.modelStatusText}>Độ phân giải: 8x8 IR Grid • Tần số: 10 Hz</LocalizedText>
+              <LocalizedText style={styles.modelTitle}>Cảm Biến Nhiệt Không Tiếp Xúc</LocalizedText>
+              <LocalizedText style={styles.modelStatusText}>Đo nhiệt độ hồng ngoại liên tục</LocalizedText>
             </View>
           </View>
           <LocalizedText style={styles.modelDesc}>
-            Định vị vùng trán kết hợp từ YOLO-Pose và ánh xạ nhiệt độ hồng ngoại để phát hiện sớm các cơn sốt cao bất thường không cần tiếp xúc.
+            Định vị vùng trán kết hợp từ AI nhận diện tư thế và cảm biến nhiệt độ hồng ngoại để phát hiện sớm các cơn sốt cao bất thường không cần tiếp xúc.
           </LocalizedText>
         </View>
 
@@ -77,8 +77,8 @@ export default function AIModelDetailScreen({ navigation }: any) {
               <Ionicons name="mic" size={24} color="#9333EA" />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <LocalizedText style={styles.modelTitle}>Phân Tích Âm Thanh YAMNet</LocalizedText>
-              <LocalizedText style={styles.modelStatusText}>Lớp phân loại: Tiếng ngã đập mạnh, Kêu cứu, La hét</LocalizedText>
+              <LocalizedText style={styles.modelTitle}>Phân Tích Âm Thanh Khẩn Cấp</LocalizedText>
+              <LocalizedText style={styles.modelStatusText}>Nhận diện: Tiếng ngã đập mạnh, Kêu cứu, La hét</LocalizedText>
             </View>
           </View>
           <LocalizedText style={styles.modelDesc}>
@@ -94,7 +94,7 @@ export default function AIModelDetailScreen({ navigation }: any) {
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <LocalizedText style={[styles.modelTitle, { color: '#15803D' }]}>Hợp Nhất Đa Cảm Biến</LocalizedText>
-              <LocalizedText style={styles.modelStatusText}>Độ chính xác: TPR ≥ 95% • Báo giả: FPR &lt; 2%</LocalizedText>
+              <LocalizedText style={styles.modelStatusText}>Kết hợp đa nguồn giảm tối đa báo động giả</LocalizedText>
             </View>
           </View>
           <LocalizedText style={styles.modelDesc}>

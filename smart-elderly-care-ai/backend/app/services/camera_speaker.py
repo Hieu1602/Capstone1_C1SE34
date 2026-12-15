@@ -120,6 +120,7 @@ def build_medication_reminder_text(
     gender: Optional[str] = None,
     is_repeat: bool = False,
     hour: Optional[int] = None,
+    is_pre_reminder: bool = False,
 ) -> str:
     """
     Ghép danh sách các thuốc cùng cữ giờ thành một câu nhắc nhở tiếng Việt thân thiện để phát ra loa.
@@ -150,11 +151,17 @@ def build_medication_reminder_text(
     if is_repeat:
         return (
             f"Nhắc lại nhẹ cho {salutation}. "
-            f"Cụ vẫn chưa xác nhận đã uống thuốc cữ {spoken_time}: {med_list}. "
-            f"Cụ nhớ uống thuốc với nước ấm để đảm bảo sức khỏe nhé."
+            f"Vẫn chưa thấy ghi nhận uống thuốc cữ {spoken_time}: {med_list}. "
+            f"Nếu cụ chưa uống thì nhớ uống với nước ấm để đảm bảo sức khỏe nhé."
         )
 
     greeting = build_time_greeting(hour)
+    if is_pre_reminder:
+        return (
+            f"{greeting} {salutation}. "
+            f"Còn khoảng 15 phút nữa là đến {spoken_time}, giờ uống thuốc: {med_list}. "
+            f"Cụ chuẩn bị sẵn thuốc và nước ấm nhé."
+        )
     return (
         f"{greeting} {salutation}. "
         f"Đã đến {spoken_time}, mời cụ uống thuốc: {med_list}. "

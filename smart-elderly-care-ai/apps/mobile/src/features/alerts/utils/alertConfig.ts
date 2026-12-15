@@ -93,7 +93,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
   },
   ACOUSTIC_DISTRESS: {
     title: 'Phát hiện âm thanh kêu cứu',
-    badgeText: 'Âm thanh YAMNet',
+    badgeText: 'Âm thanh AI',
     badgeBg: '#F3E8FF',
     badgeColor: '#7C3AED',
     iconName: 'mic',
@@ -109,6 +109,16 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     iconName: 'person',
     iconColor: '#10B981',
     iconBg: '#DCFCE7',
+    isCritical: false,
+  },
+  ELDERLY_OUT_OF_VIEW: {
+    title: 'Rời khỏi tầm nhìn camera',
+    badgeText: 'NGOÀI VÙNG CAMERA',
+    badgeBg: '#FEF3C7',
+    badgeColor: '#D97706',
+    iconName: 'eye-off-outline',
+    iconColor: '#D97706',
+    iconBg: '#FEF3C7',
     isCritical: false,
   },
   APPOINTMENT_SCHEDULED: {
@@ -537,9 +547,16 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
         status: isImpact ? 'warning' : 'danger',
       });
     }
+  } else if (type === 'ELDERLY_OUT_OF_VIEW') {
+    metrics.push({
+      label: 'Camera AI',
+      value: 'Ngoài tầm nhìn',
+      icon: 'eye-off-outline',
+      status: 'warning',
+    });
   } else if (type === 'ACOUSTIC_DISTRESS') {
     metrics.push({
-      label: 'AI YAMNet',
+      label: 'Âm thanh AI',
       value: 'Tiếng kêu cứu',
       icon: 'mic',
       status: 'danger',
@@ -590,8 +607,11 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   } else if (isFall) {
     rootCause = 'Camera AI phân tích tư thế khung xương phát hiện người bị ngã xuống sàn đột ngột và duy trì trạng thái bất động.';
     doctorAdvice = 'Đến kiểm tra ngay tại vị trí cụ ngã! Không vội vàng xốc nách đỡ cụ đứng dậy ngay nếu nghi ngờ gãy xương đùi hoặc chấn thương cổ/lưng.';
+  } else if (type === 'ELDERLY_OUT_OF_VIEW') {
+    rootCause = 'Người cao tuổi đang được nhận diện khuôn mặt và theo dõi đã di chuyển ra ngoài vùng quan sát của camera.';
+    doctorAdvice = 'Kiểm tra lại góc xoay camera hoặc quan sát các khu vực lân cận để đảm bảo người cao tuổi vẫn an toàn.';
   } else if (type === 'ACOUSTIC_DISTRESS') {
-    rootCause = 'Mô hình AI YAMNet phân tích và nhận diện tín hiệu âm thanh có tần số tương ứng tiếng kêu cứu, la hét hoặc rên rỉ đau đớn.';
+    rootCause = 'Hệ thống AI phân tích và nhận diện tín hiệu âm thanh có tần số tương ứng tiếng kêu cứu, la hét hoặc rên rỉ đau đớn.';
     doctorAdvice = 'Bật camera giám sát ngay lập tức hoặc gọi điện thoại trực tiếp cho cụ hoặc người nhà ở gần để xác minh tình huống khẩn cấp.';
   } else if (type === 'LOW_BATTERY' || type === 'DEVICE_BATTERY_DEAD') {
     rootCause = 'Vòng đeo tay BLE thông minh sắp hoặc đã cạn kiệt dung lượng pin, có nguy cơ làm gián đoạn theo dõi sinh tồn liên tục.';

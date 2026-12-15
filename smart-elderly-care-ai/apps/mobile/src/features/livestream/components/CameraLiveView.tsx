@@ -11,7 +11,7 @@
  *     3. Các trường hợp còn lại: hiển thị thông báo trạng thái phù hợp kèm nút thoát chế độ riêng tư hoặc kết nối lại.
  *   + Khi luồng hình gặp lỗi (`handleMediaError`), đánh dấu URL lỗi và tự động làm mới kết nối sau 3 giây nếu camera đang active và không bật riêng tư.
  */
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
     ActivityIndicator,
     Platform,
@@ -56,6 +56,33 @@ export function CameraLiveView({
     const [failed, setFailed] = useState("");
     // URL phát trực tiếp hiện tại từ hook kết nối
     const uri = connection.liveUrl;
+    const webViewRef = useRef<any>(null);
+    // Giữ HTML ban đầu ổn định để đổi ticket không remount WebView gây chớp đen.
+    const webViewBaseUri = useRef("");
+    const canStream =
+        !connection.needsPairing &&
+        Boolean(connection.active && uri && !paused && connection.privacy !== true && failed !== uri);
+
+    if (!canStream) {
+        webViewBaseUri.current = "";
+    } else if (!webViewBaseUri.current) {
+        webViewBaseUri.current = uri;
+    }
+
+    // Cập nhật src ảnh trực tiếp trong WebView khi gia hạn ticket mà không tạo lại WebView.
+    useEffect(() => {
+        if (
+            Platform.OS !== "web" &&
+            canStream &&
+            uri &&
+            webViewBaseUri.current &&
+            uri !== webViewBaseUri.current
+        ) {
+            webViewRef.current?.injectJavaScript(
+                `(function(){var i=document.getElementById('cam');if(i){i.src=${JSON.stringify(uri)};}})();true;`,
+            );
+        }
+    }, [canStream, uri]);
 
     // Xóa trạng thái URL video lỗi mỗi khi kết nối camera hoạt động lại hoặc đổi sang ticket mới.
     useEffect(() => {
@@ -189,14 +216,14 @@ export function CameraLiveView({
                         }}
                     />
                 ) : (
-                    // Nhúng thẻ <img> vào WebView với key={uri} để tự làm mới khi đổi ticket; escape ký tự đặc biệt tránh lỗi HTML
+                    // Giữ WebView ổn định và cập nhật img.src khi đổi ticket; escape ký tự đặc biệt tránh lỗi HTML.
                     <WebView
-                        key={uri}
+                        ref={webViewRef}
                         originWhitelist={["*"]}
                         scrollEnabled={false}
                         mixedContentMode="always"
                         source={{
-                            html: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><style>html,body{margin:0;background:black;height:100%;overflow:hidden}img{width:100%;height:100%;object-fit:contain}</style><img src="${uri.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" onerror="window.ReactNativeWebView.postMessage('error')">`,
+                            html: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><style>html,body{margin:0;background:black;height:100%;overflow:hidden}img{width:100%;height:100%;object-fit:contain}</style><img id="cam" src="${webViewBaseUri.current.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" onerror="window.ReactNativeWebView.postMessage('error')">`,
                         }}
                         onMessage={(event) => {
                             if (event.nativeEvent.data === "error")

@@ -177,7 +177,7 @@ export default function CameraAiCareSettings({
                 </View>
 
                 <Text style={[styles.description, { color: colors.textSecondary }]}>
-                    Mô hình YOLOv8-Pose liên tục phân tích tư thế cơ thể người cao tuổi
+                    AI liên tục phân tích tư thế cơ thể người cao tuổi
                     qua camera. Khi phát hiện té ngã, camera tự động cắt video 5s và
                     phát chuông cảnh báo khẩn cấp đến điện thoại người thân.
                 </Text>
@@ -260,7 +260,7 @@ export default function CameraAiCareSettings({
                         </View>
                         <View style={styles.headerInfo}>
                             <Text style={[styles.title, textStyle]}>
-                                Nhận diện âm thanh YAMNet
+                                Nhận diện âm thanh bất thường
                             </Text>
                             <View style={styles.badgeRow}>
                                 <View
@@ -286,7 +286,7 @@ export default function CameraAiCareSettings({
                     </View>
 
                     <Text style={[styles.description, { color: colors.textSecondary }]}>
-                        Mô hình YAMNet phân tích liên tục âm thanh từ micro camera để phát
+                        AI phân tích liên tục âm thanh từ micro camera để phát
                         hiện tiếng va đập mạnh, đổ vỡ hoặc tiếng kêu cứu, la hét và gửi
                         cảnh báo khẩn cấp tức thì.
                     </Text>
@@ -302,7 +302,7 @@ export default function CameraAiCareSettings({
                         <Text style={{ color: colors.textSecondary }}>Phân loại gần nhất:</Text>
                         <Text style={[styles.statValue, { color: "#8B5CF6" }]}>
                             {audioStats?.last_class
-                                ? `${audioStats.last_category === "IMPACT" ? "Va đập" : "Kêu cứu"} (${audioStats.last_class})`
+                                ? (audioStats.last_category === "IMPACT" ? "Va đập" : "Kêu cứu")
                                 : "Chưa có"}
                         </Text>
                     </View>
@@ -344,8 +344,8 @@ export default function CameraAiCareSettings({
                                     ]}
                                 >
                                     {isAudioEnabled
-                                        ? "Tắt nhận diện âm thanh YAMNet"
-                                        : "Bật nhận diện âm thanh YAMNet"}
+                                        ? "Tắt nhận diện âm thanh"
+                                        : "Bật nhận diện âm thanh"}
                                 </Text>
                             </>
                         )}

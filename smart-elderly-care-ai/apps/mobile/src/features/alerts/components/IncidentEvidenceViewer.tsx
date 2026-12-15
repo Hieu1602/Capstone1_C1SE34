@@ -58,12 +58,6 @@ export const IncidentEvidenceViewer: React.FC<IncidentEvidenceViewerProps> = ({
   <View style={styles.videoSection}>
     <View style={styles.evidenceHeader}>
       <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Bằng chứng hình ảnh / clip sự cố</Text>
-      {incident.confidence != null && (
-        <View style={styles.confidenceBadge}>
-          <Ionicons name="shield-checkmark" size={13} color="#EF4444" style={{ marginRight: 4 }} />
-          <Text style={styles.confidenceBadgeText}>Độ tin cậy: {(incident.confidence * 100).toFixed(0)}%</Text>
-        </View>
-      )}
     </View>
 
     <View style={[styles.tabSelector, { backgroundColor: isDarkMode ? '#1E293B' : '#E2E8F0' }]}>
@@ -93,18 +87,15 @@ export const IncidentEvidenceViewer: React.FC<IncidentEvidenceViewerProps> = ({
           <Image source={{ uri: evidenceImg }} style={styles.evidenceImage} resizeMode="cover" onError={onImageError} />
           <View style={styles.evidenceOverlayHeader}>
             <View style={styles.recDot} />
-            <Text style={styles.evidenceOsdText}>REC ● TRÍCH XUẤT BUFFER</Text>
+            <Text style={styles.evidenceOsdText}>REC ● BẰNG CHỨNG SỰ CỐ</Text>
             <Text style={[styles.evidenceOsdText, { marginLeft: 'auto' }]}>{incident.device_id || 'CAM-01'}</Text>
           </View>
 
           <View style={styles.evidenceOverlayFooter}>
             <View style={styles.aiTag}>
               <Ionicons name="scan-outline" size={13} color="#FFF" style={{ marginRight: 4 }} />
-              <Text style={styles.aiTagText}>YOLO-Pose AI • Bằng chứng sự cố</Text>
+              <Text style={styles.aiTagText}>AI Giám sát • Bằng chứng sự cố</Text>
             </View>
-            {incident.confidence != null && (
-              <Text style={styles.evidenceOsdText}>Độ tin cậy: {(incident.confidence * 100).toFixed(0)}%</Text>
-            )}
           </View>
         </View>
       ) : (

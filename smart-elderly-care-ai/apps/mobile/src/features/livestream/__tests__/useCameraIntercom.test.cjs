@@ -89,18 +89,33 @@ function harness(control = true) {
         setSpeakerEnabled(enabled) {
             this.speaker = enabled;
         }
+        setSpeakerVolume(volume) {
+            this.volume = volume;
+        }
+        setOnState(cb) {
+            this.options.onState = cb;
+        }
+        isAlive() {
+            return !this.closed;
+        }
     }
     const modules = {
         react,
+        "react-native": { Alert: { alert: () => {} } },
         axios: { isAxiosError: () => false },
         "../../../services/camera": { cameraApi: {} },
-        "../services/intercomPlatform": { createIntercomPlatform: () => ({}) },
+        "../services/intercomPlatform": {
+            createIntercomPlatform: () => ({}),
+            isIntercomSupported: () => true,
+        },
         "../services/intercomSession": { IntercomSession: Session },
     };
     const exports = {};
     vm.runInNewContext(source, {
         exports,
         Error,
+        setTimeout,
+        clearTimeout,
         require: (name) => {
             assert.ok(name in modules, name);
             return modules[name];
@@ -152,10 +167,11 @@ test("backgrounding and privacy changes stop active audio", () => {
     ]) {
         const h = harness();
         h.render().toggleCall();
-        h.sessions[0].options.onState("connected");
+        const callSession = h.sessions.at(-1);
+        callSession.options.onState("connected");
         change(h.connection);
         h.render();
-        assert.equal(h.sessions[0].closed, true);
+        assert.equal(callSession.closed, true);
         assert.equal(h.render().mode, null);
         assert.equal(h.render().speakerEnabled, false);
     }
@@ -163,33 +179,60 @@ test("backgrounding and privacy changes stop active audio", () => {
 
 test("viewer can listen but cannot create a microphone session", () => {
     const h = harness(false);
+    const before = h.sessions.length;
     h.render().toggleCall();
-    assert.equal(h.sessions.length, 0);
+    assert.equal(h.sessions.length, before);
     assert.equal(h.render().state, "error");
     h.render().toggleSpeaker();
-    assert.equal(h.sessions[0].options.mode, "listen");
-    assert.equal(h.sessions[0].mic, false);
+    const listenSession = h.sessions.at(-1);
+    assert.equal(listenSession.options.mode, "listen");
+    assert.equal(listenSession.mic, false);
     h.render().toggleSpeaker();
-    assert.equal(h.sessions[0].closed, true);
+    assert.equal(listenSession.closed, true);
 });
 
 test("revoking manage permission closes the transmitting session", () => {
     const h = harness();
     h.render().toggleCall();
+    const callSession = h.sessions.at(-1);
     h.connection.status.can_control = false;
     h.render();
-    assert.equal(h.sessions[0].closed, true);
+    assert.equal(callSession.closed, true);
     assert.equal(h.render().micEnabled, false);
 });
 
 test("mic and speaker toggles affect the live call independently", () => {
     const h = harness();
     h.render().toggleCall();
+    const callSession = h.sessions.at(-1);
     h.render().toggleMic();
-    assert.equal(h.sessions[0].mic, false);
-    assert.equal(h.sessions[0].speaker, true);
+    assert.equal(callSession.mic, false);
+    assert.equal(callSession.speaker, true);
     h.render().toggleSpeaker();
-    assert.equal(h.sessions[0].speaker, false);
+    assert.equal(callSession.speaker, false);
     h.render().toggleCall();
-    assert.equal(h.sessions[0].closed, true);
+    assert.equal(callSession.closed, true);
+});
+
+test("listen session is parked muted on blur and adopted immediately on re-focus", () => {
+    const h = harness();
+    const listenSession = h.sessions[0];
+    listenSession.options.onState("connected");
+    assert.equal(h.render().state, "connected");
+    assert.equal(listenSession.speaker, true);
+
+    h.connection.active = false;
+    h.render();
+    const blurred = h.render();
+    assert.equal(listenSession.closed, false);
+    assert.equal(listenSession.speaker, false);
+    assert.equal(blurred.state, "idle");
+
+    h.connection.active = true;
+    h.render();
+    const resumed = h.render();
+    assert.equal(h.sessions.length, 1);
+    assert.equal(listenSession.speaker, true);
+    assert.equal(resumed.state, "connected");
+    assert.equal(resumed.mode, "listen");
 });

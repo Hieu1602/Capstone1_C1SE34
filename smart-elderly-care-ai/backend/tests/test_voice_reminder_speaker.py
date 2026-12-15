@@ -262,6 +262,62 @@ class VoiceReminderSchedulerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c3, 1)
             self.assertIn("Nhắc lại nhẹ", spoken_texts[1])
 
+    async def test_scheduler_speaks_15_minutes_before_dose(self):
+        """Kiểm thử bộ lập lịch phát loa nhắc chuẩn bị thuốc trước 15 phút và không lặp lại trong cùng cửa sổ."""
+        svc = VoiceReminderSchedulerService()
+        vn_tz = timezone(timedelta(hours=7))
+        patient_id = uuid4()
+        rx = SimpleNamespace(
+            id=uuid4(),
+            patient_id=patient_id,
+            medication_name="Thuốc A",
+            dosage="1 viên",
+            instructions="",
+            schedule_times=["08:00"],
+        )
+        profile = SimpleNamespace(id=patient_id, full_name="Ông An", gender="MALE", house_id=uuid4())
+        cam = SimpleNamespace(id=uuid4(), config=SimpleNamespace(has_two_way_audio=True, is_sleep=False))
+        redis_store: dict[str, str] = {}
+        fake_redis = SimpleNamespace(
+            get=AsyncMock(side_effect=lambda k: redis_store.get(k)),
+            set=AsyncMock(side_effect=lambda k, v, ex=None: redis_store.__setitem__(k, v)),
+            keys=AsyncMock(return_value=[]),
+        )
+        def _fake_execute(stmt):
+            sql = str(stmt).lower()
+            if "from prescriptions" in sql:
+                items = [rx]
+            elif "from elderly_profiles" in sql:
+                items = [profile]
+            else:
+                items = []
+            return SimpleNamespace(
+                scalars=lambda _items=items: SimpleNamespace(all=lambda _i=_items: _i),
+                scalar_one_or_none=lambda: None,
+            )
+
+        fake_db = AsyncMock()
+        fake_db.execute.side_effect = _fake_execute
+        session_cm = AsyncMock()
+        session_cm.__aenter__.return_value = fake_db
+        spoken_texts: list[str] = []
+
+        async def fake_speak(_dev, text, force=False):
+            spoken_texts.append(text)
+            return {"ok": True}
+
+        with patch("app.services.scheduler.voice_reminder_scheduler.AsyncSessionFactory", return_value=session_cm), \
+             patch.object(svc, "_get_redis_safe", new=AsyncMock(return_value=fake_redis)), \
+             patch("app.services.scheduler.voice_reminder_scheduler.find_camera_for_patient", new=AsyncMock(return_value=cam)), \
+             patch("app.services.scheduler.voice_reminder_scheduler.speak_to_camera", side_effect=fake_speak):
+            c1 = await svc.process_due_voice_reminders(now_vn=datetime(2026, 11, 25, 7, 45, tzinfo=vn_tz))
+            c2 = await svc.process_due_voice_reminders(now_vn=datetime(2026, 11, 25, 7, 46, tzinfo=vn_tz))
+            self.assertEqual(c1, 1)
+            self.assertEqual(c2, 0)
+            self.assertEqual(len(spoken_texts), 1)
+            self.assertIn("15 phút", spoken_texts[0])
+            self.assertIn("Thuốc A", spoken_texts[0])
+
     async def test_scheduler_skips_already_taken_dose(self):
         """Kiểm thử bộ lập lịch không phát loa khi liều thuốc tương ứng đã được đánh dấu `taken=True` trong Redis."""
         svc = VoiceReminderSchedulerService()

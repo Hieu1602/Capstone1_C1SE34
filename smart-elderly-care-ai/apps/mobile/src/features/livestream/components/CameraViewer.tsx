@@ -22,6 +22,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import {
+    ActivityIndicator,
     Animated,
     Modal,
     Platform,
@@ -52,6 +53,8 @@ import CameraVolumeSlider from "./CameraVolumeSlider";
 
 /** Kiểu dữ liệu trả về từ hook `useCameraConnection`. */
 type Connection = ReturnType<typeof useCameraConnection>;
+
+let cachedCameraSources: CameraSource[] | null = null;
 
 /** Props đầu vào cho khung xem video trực tiếp `CameraViewer`. */
 interface Props {
@@ -115,7 +118,9 @@ export default function CameraViewer({
         null,
     );
     // Danh sách nguồn camera khả dụng để thêm vào các ô trống của lưới.
-    const [sources, setSources] = useState<CameraSource[]>([]);
+    const [sources, setSources] = useState<CameraSource[]>(
+        () => cachedCameraSources ?? [],
+    );
     // Cờ đang tải danh sách nguồn camera và chuỗi lỗi (nếu có).
     const [loading, setLoading] = useState(false);
     const [sourceError, setSourceError] = useState("");
@@ -212,7 +217,7 @@ export default function CameraViewer({
     // Tải danh sách nguồn camera từ backend, fallback về store nội bộ và loại bỏ kết quả của request cũ.
     const loadSources = () => {
         const request = ++sourceRequest.current;
-        setLoading(true);
+        if (!cachedCameraSources) setLoading(true);
         setSourceError("");
 
         // Chuẩn bị danh sách camera cục bộ từ Zustand store làm phương án dự phòng khi backend trả rỗng hoặc lỗi.
@@ -228,12 +233,16 @@ export default function CameraViewer({
                 if (sourceRequest.current !== request) return;
                 // Nếu backend trả về danh sách nguồn hợp lệ thì chuẩn hóa tên; ngược lại dùng danh sách thiết bị cục bộ.
                 if (Array.isArray(data) && data.length > 0) {
-                    setSources(data.map((s) => ({ ...s, name: s.name.replace(/^Camera\s+Camera\s+/i, "Camera ") })));
+                    const normalized = data.map((s) => ({ ...s, name: s.name.replace(/^Camera\s+Camera\s+/i, "Camera ") }));
+                    cachedCameraSources = normalized;
+                    setSources(normalized);
                 } else {
-                    setSources(localCameras.map((cam) => ({
+                    const fallback = localCameras.map((cam) => ({
                         id: cam.id,
                         name: cam.name.replace(/^Camera\s+Camera\s+/i, "Camera "),
-                    })));
+                    }));
+                    cachedCameraSources = fallback;
+                    setSources(fallback);
                 }
             })
             .catch(() => {
@@ -342,19 +351,25 @@ export default function CameraViewer({
         label: string,
         onPress: () => void,
         selected = false,
+        busy = false,
     ) => (
         <Pressable
             accessibilityRole="button"
             accessibilityLabel={label}
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, busy }}
+            disabled={busy}
             onPress={onPress}
             style={styles.tool}
         >
-            <CameraControlIcon
-                name={icon}
-                size={25}
-                color={selected ? "#ff7a00" : "#FFF"}
-            />
+            {busy ? (
+                <ActivityIndicator size="small" color="#FFF" />
+            ) : (
+                <CameraControlIcon
+                    name={icon}
+                    size={25}
+                    color={selected ? "#ff7a00" : "#FFF"}
+                />
+            )}
         </Pressable>
     );
     // Chuẩn hóa danh sách 4 ô (chế độ lưới) hoặc mảng 1 phần tử (chế độ xem đơn).
@@ -562,16 +577,22 @@ export default function CameraViewer({
     // Nhóm nút thao tác nhanh bên cạnh phải trong chế độ toàn màn hình: chụp ảnh, ghi hình, PTZ, nói và gọi thoại.
     const actions = (
         <>
-            {tool("camera", "Chụp ảnh", () => {
-                void connection.captureSnapshot();
-            })}
+            {tool(
+                "camera",
+                "Chụp ảnh",
+                () => {
+                    void connection.captureSnapshot();
+                },
+                false,
+                connection.isCapturing,
+            )}
             {tool(
                 "videocam",
                 "Ghi hình",
                 () => {
                     void connection.record();
                 },
-                !!connection.recordings.active,
+                connection.isRecording,
             )}
             {tool(
                 "move",
