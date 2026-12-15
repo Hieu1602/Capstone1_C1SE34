@@ -75,6 +75,7 @@ def get_mqtt_client():
             "topics": {
                 "telemetry": f"care/{device_id}/telemetry",
                 "alert": f"care/{device_id}/alert",
+                "heartbeat": f"care/{device_id}/heartbeat",
             },
         })
         client.connect()
@@ -122,9 +123,11 @@ class CameraFallDetector:
         self.get_active_driver_fn = None
         self.frame_buffer = deque(maxlen=125)  # Lưu tối đa 125 khung hình gần nhất
         self._frame_times = deque(maxlen=125)  # Mốc monotonic từng khung hình để tính FPS thực tế khi xuất clip
-        self.inference_fps = max(1.0, float(os.getenv("AI_INFERENCE_FPS", "10.0")))
+        self.inference_fps = max(1.0, float(os.getenv("AI_INFERENCE_FPS", "25.0")))
         self.inference_interval = 1.0 / self.inference_fps
         self._last_infer_time = 0.0
+        self._last_heartbeat_time = 0.0
+        self._sent_floor_updates: set[str] = set()
         self.task = None
         self.sync_task = None
 
@@ -321,8 +324,20 @@ class CameraFallDetector:
         while True:
             # Bắt CancelledError để dừng vòng lặp nhận diện ngã và giữ tác vụ không sập khi đọc frame hoặc suy luận AI lỗi.
             try:
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(0.003)
                 active_cam = self.get_active_driver_fn() if self.get_active_driver_fn else self.camera
+                cam_connected = bool(active_cam and hasattr(active_cam, "is_connected") and active_cam.is_connected())
+                if self.mqtt and getattr(self.mqtt, "is_connected", False) and (time.monotonic() - getattr(self, "_last_heartbeat_time", 0.0)) >= 30.0:
+                    self._last_heartbeat_time = time.monotonic()
+                    try:
+                        ctx = self._sensor_context(cam_connected=cam_connected)
+                        self.mqtt.publish_heartbeat({
+                            "camera_device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
+                            "status": "unknown_offline" if ctx["camera_state"] == "UNKNOWN_OFFLINE" else "online",
+                            **ctx,
+                        })
+                    except Exception:
+                        pass
                 if not active_cam:
                     continue
                 if hasattr(active_cam, "get_frame_id"):
@@ -362,10 +377,89 @@ class CameraFallDetector:
                     self.check_elderly_out_of_view(res)
                     if res.is_fall_detected:
                         await self._on_fall(res, frame)
+                    await self._check_unrecovered_floor(res)
             except asyncio.CancelledError:
                 break
             except Exception as exc:
                 LOG.error("Lỗi trong vòng lặp nhận diện té ngã: %s", exc)
+
+    def _sensor_context(self, cam_connected: Optional[bool] = None) -> dict[str, Any]:
+        """Trả về trạng thái ON / OFF_BY_USER / UNKNOWN_OFFLINE của Camera Vision và Mic YAMNet."""
+        cam_enabled = bool(getattr(self, "enabled", True))
+        if cam_connected is None:
+            active_cam = self.get_active_driver_fn() if getattr(self, "get_active_driver_fn", None) else getattr(self, "camera", None)
+            cam_connected = bool(active_cam.is_connected()) if (active_cam and hasattr(active_cam, "is_connected")) else True
+        if not cam_enabled:
+            cam_active = False
+            cam_state = "OFF_BY_USER"
+        elif not cam_connected:
+            cam_active = False
+            cam_state = "UNKNOWN_OFFLINE"
+        else:
+            cam_active = True
+            cam_state = "ON"
+        ad = getattr(self, "audio_detector", None)
+        if ad is None:
+            audio_active = False
+            audio_state = "UNKNOWN_OFFLINE"
+        elif not getattr(ad, "enabled", False):
+            audio_active = False
+            audio_state = "OFF_BY_USER"
+        elif getattr(ad, "classifier", None) is None:
+            audio_active = False
+            audio_state = "UNKNOWN_OFFLINE"
+        else:
+            audio_active = True
+            audio_state = "ON"
+        return {
+            "camera_active": cam_active,
+            "camera_state": cam_state,
+            "audio_active": audio_active,
+            "audio_state": audio_state,
+        }
+
+    async def _check_unrecovered_floor(self, res: Any) -> None:
+        """Gửi bản tin cập nhật cùng event_id khi người ngã vẫn chưa đứng dậy sau >= 15s để nâng cấp SUPPRESSED."""
+        if not self.mqtt:
+            return
+        tracks = getattr(res, "tracks", None) or []
+        for t in tracks:
+            ev_id = getattr(t, "active_fall_event_id", None)
+            if not ev_id or ev_id in self._sent_floor_updates:
+                continue
+            unrec = float(getattr(t, "unrecovered_floor_sec", 0.0) or 0.0)
+            if unrec < 15.0:
+                continue
+            immobile = float(getattr(t, "immobile_duration_sec", 0.0) or 0.0)
+            state_val = getattr(getattr(t, "posture_state", None), "value", str(getattr(t, "posture_state", "FALLEN")))
+            self._sent_floor_updates.add(ev_id)
+            if len(self._sent_floor_updates) > 50:
+                self._sent_floor_updates = set(list(self._sent_floor_updates)[-25:])
+            payload = {
+                "id": ev_id,
+                "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
+                "alert_type": "FALL_DETECTED",
+                "alert_level": "HIGH",
+                "timestamp": time.time(),
+                "update_floor_duration": True,
+                "unrecovered_floor_sec": round(unrec, 1),
+                "immobile_sec": round(immobile, 1),
+                "notes": json.dumps({
+                    "patient_id": getattr(t, "elderly_id", None),
+                    "patient_name": getattr(t, "person_name", None),
+                    "sensor_context": self._sensor_context(),
+                    "vision": {
+                        "posture_state": state_val,
+                        "unrecovered_floor_sec": round(unrec, 1),
+                        "immobile_sec": round(immobile, 1),
+                    },
+                }, ensure_ascii=False),
+            }
+            try:
+                self.mqtt.publish_alert(payload)
+                LOG.warning("[CAMERA AI] Chưa đứng dậy %.1fs sau ngã (ID=%s) -> gửi cập nhật nâng cấp.", unrec, ev_id)
+            except Exception as exc:
+                LOG.debug("Lỗi gửi cập nhật thời gian nằm sàn: %s", exc)
 
     def check_elderly_out_of_view(self, res: Any, now: Optional[float] = None) -> Optional[dict]:
         """Phát thông báo khi người cao tuổi đang được tracking khuôn mặt rời khỏi tầm nhìn camera."""
@@ -541,6 +635,15 @@ class CameraFallDetector:
         self.last_fall_time = now
         self.fall_count += 1
         event_id = uuid.uuid4().hex
+        if fallen_track is not None:
+            fallen_track.active_fall_event_id = event_id
+        unrec_sec = float(getattr(fallen_track, "unrecovered_floor_sec", 0.0) or 0.0) if fallen_track else 0.0
+        immob_sec = float(getattr(fallen_track, "immobile_duration_sec", 0.0) or 0.0) if fallen_track else 0.0
+        posture_str = (
+            getattr(getattr(fallen_track, "posture_state", None), "value", str(getattr(fallen_track, "posture_state", "FALLEN")))
+            if fallen_track
+            else "FALLEN"
+        )
         LOG.warning(">>> [CAMERA AI] Phát hiện té ngã! ID: %s <<<", event_id)
 
         # Định dạng thông báo cảnh báo rõ ràng (không đưa % thô gây hiểu nhầm lên thanh thông báo; điểm số vẫn lưu trong notes)
@@ -596,6 +699,9 @@ class CameraFallDetector:
                 patient_name=patient_name,
                 face_sim=face_sim,
                 is_patient_matched=is_elderly,
+                unrecovered_floor_sec=unrec_sec,
+                immobile_sec=immob_sec,
+                posture_state=posture_str,
             )
 
     @staticmethod
@@ -650,6 +756,9 @@ class CameraFallDetector:
         patient_name=None,
         face_sim=None,
         is_patient_matched=False,
+        unrecovered_floor_sec: float = 0.0,
+        immobile_sec: float = 0.0,
+        posture_state: str = "FALLEN",
     ):
         if not self.mqtt:
             return
@@ -660,6 +769,12 @@ class CameraFallDetector:
                 "patient_name": patient_name,
                 "face_similarity": round(float(face_sim), 2) if face_sim else None,
                 "is_patient_matched": bool(is_patient_matched),
+                "sensor_context": self._sensor_context(),
+                "vision": {
+                    "posture_state": posture_state,
+                    "unrecovered_floor_sec": round(float(unrecovered_floor_sec), 1),
+                    "immobile_sec": round(float(immobile_sec), 1),
+                },
             }
             sources = ["camera", "face_reid"]
             audio = recent_audio_event(getattr(self, "audio_detector", None), timestamp)
@@ -836,9 +951,45 @@ class CameraAudioDetector:
         keyword = getattr(event, "keyword", None)
         transcript = getattr(event, "transcript", None)
 
-        # Không gửi thông báo độc lập cho tiếng va đập (chỉ giữ trong recent_events để xác nhận khi có camera té ngã)
+        # Tiếng va đập gửi ở chế độ fusion_only (cooldown 15s) để Backend ghép với Đồng hồ/Camera; không ghi DB đơn lẻ.
         if event.category == "IMPACT":
-            LOG.info("[YAMNet] Bỏ qua cảnh báo độc lập tiếng va đập %s (chỉ dùng xác nhận té ngã).", event.class_name)
+            last_imp = getattr(self, "last_impact_time", 0.0)
+            if now - last_imp < 15.0:
+                return
+            self.last_impact_time = now
+            mqtt = getattr(self.fall_detector, "mqtt", None)
+            if mqtt:
+                vi_desc = vi_labels.get(event.class_name, event.class_name)
+                sensor_ctx = (
+                    self.fall_detector._sensor_context()
+                    if hasattr(self.fall_detector, "_sensor_context")
+                    else {"camera_active": bool(getattr(self.fall_detector, "enabled", False)), "audio_active": True}
+                )
+                try:
+                    mqtt.publish_alert({
+                        "id": str(uuid.uuid4()),
+                        "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
+                        "alert_type": "ACOUSTIC_IMPACT",
+                        "alert_level": "MEDIUM",
+                        "fusion_only": True,
+                        "confidence": float(event.confidence),
+                        "timestamp": now,
+                        "message": f"Phát hiện tiếng va đập mạnh: {vi_desc}",
+                        "sources": ["yamnet_audio"],
+                        "notes": json.dumps({
+                            "category": "IMPACT",
+                            "class_name": event.class_name,
+                            "vi_label": vi_desc,
+                            "keyword": keyword,
+                            "transcript": transcript,
+                            "audio_url": getattr(event, "audio_url", None),
+                            "sensor_context": sensor_ctx,
+                        }, ensure_ascii=False),
+                        **({"audio_url": event.audio_url} if getattr(event, "audio_url", None) else {}),
+                        **({"audio_path": event.audio_path} if getattr(event, "audio_path", None) else {}),
+                    })
+                except Exception as exc:
+                    LOG.debug("[YAMNet] Lỗi gửi ACOUSTIC_IMPACT fusion_only: %s", exc)
             return
 
         # Cảnh báo âm thanh độc lập chỉ phát khi bắt được từ khóa khẩn cấp tiếng Việt HOẶC tiếng hét mạnh lặp >= 2 lần trong 6s
@@ -876,6 +1027,11 @@ class CameraAudioDetector:
         event_id = str(uuid.uuid4())
         mqtt = getattr(self.fall_detector, "mqtt", None)
         if mqtt:
+            sensor_ctx = (
+                self.fall_detector._sensor_context()
+                if hasattr(self.fall_detector, "_sensor_context")
+                else {"camera_active": bool(getattr(self.fall_detector, "enabled", False)), "audio_active": True}
+            )
             payload = {
                 "id": event_id,
                 "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
@@ -892,6 +1048,7 @@ class CameraAudioDetector:
                     "keyword": keyword,
                     "transcript": transcript,
                     "audio_url": getattr(event, "audio_url", None),
+                    "sensor_context": sensor_ctx,
                 }, ensure_ascii=False),
             }
             if getattr(event, "audio_url", None):

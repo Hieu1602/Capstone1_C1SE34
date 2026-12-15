@@ -5,6 +5,7 @@ TỔNG QUAN FILE: kinematics.py (edge/src/ai/vision)
 - Luồng dữ liệu: Nhận chuỗi `FrameKeypointSnapshot` từ 17 keypoint COCO -> tính góc nghiêng cột sống, vận tốc hạ hông, tỷ lệ W/H & mức dịch chuyển -> xuất `PostureState` (kèm fallback Random Forest ML nếu có).
 """
 
+import json
 import logging
 import math
 from pathlib import Path
@@ -12,7 +13,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -54,6 +55,55 @@ class FrameKeypointSnapshot:
     hip_center_y: float
     spine_angle_deg: float
     aspect_ratio: float
+    frame_height: int = 720
+
+
+def compute_seq_frame_features(
+    kps: List[Tuple[float, float, float]],
+    bbox: Tuple[float, float, float, float],
+    frame_h: int,
+    prev: Optional[dict],
+    dt: float,
+) -> Tuple[np.ndarray, dict]:
+    """Trích xuất vector 12 đặc trưng động học chuẩn hóa bất biến độ phân giải cho 1 frame chuỗi thời gian."""
+    x1, y1, x2, y2 = bbox
+    w = max(1.0, x2 - x1)
+    h = max(1.0, y2 - y1)
+    ar = w / h
+    body_h = KinematicFallEngine.estimate_body_height(kps, bbox)
+    ang = KinematicFallEngine.calculate_spine_angle(kps)
+    _, hip_y = KinematicFallEngine.get_hip_center(kps)
+    if hip_y <= 0:
+        hip_y = (y1 + y2) / 2.0
+
+    l_sh, r_sh = kps[5], kps[6]
+    l_hip, r_hip = kps[11], kps[12]
+    l_knee, r_knee = kps[13], kps[14]
+    sh_x = (l_sh[0] + r_sh[0]) / 2.0
+    sh_y = (l_sh[1] + r_sh[1]) / 2.0
+    hip_x = (l_hip[0] + r_hip[0]) / 2.0
+    torso_len = float(np.hypot(sh_x - hip_x, sh_y - hip_y)) / (h + 1e-5)
+
+    norm_hip_y = (hip_y - y1) / h
+    nose_y = kps[0][1] if len(kps) > 0 else y1
+    head_hip = (hip_y - nose_y) / (h + 1e-5)
+    knee_y = (l_knee[1] + r_knee[1]) / 2.0
+    hip_knee = (knee_y - hip_y) / (h + 1e-5)
+    leg_spread = abs(l_knee[0] - r_knee[0]) / (abs(l_sh[0] - r_sh[0]) + 1e-5)
+
+    hip_vel = ((hip_y - prev["hip_y"]) / body_h) / max(dt, 1e-3) if prev else 0.0
+    d_ar = ar - prev["ar"] if prev else 0.0
+    d_ang = (ang - prev["ang"]) / 90.0 if prev else 0.0
+    d_h = (h - prev["h"]) / max(prev["h"], 1.0) if prev else 0.0
+    cy_norm = ((y1 + y2) * 0.5) / max(float(frame_h), y2, 1.0)
+
+    vec = np.array([
+        ar, norm_hip_y, ang / 90.0, torso_len, hip_vel,
+        head_hip, hip_knee, leg_spread, d_ar, d_ang, d_h, cy_norm,
+    ], dtype=np.float32)
+    return np.nan_to_num(vec, nan=0.0, posinf=5.0, neginf=-5.0), {
+        "hip_y": hip_y, "ar": ar, "ang": ang, "h": h,
+    }
 
 
 class KinematicFallEngine:
@@ -79,29 +129,47 @@ class KinematicFallEngine:
         self.immobility_alert_sec: float = cfg.get("immobility_alert_sec", 15.0)
         # Ngưỡng dịch chuyển keypoint trung bình để xác định có cử động (pixel)
         self.motion_energy_threshold: float = cfg.get("motion_energy_threshold", 8.0)
+        # Ngã khuỵu chậm: biên độ hạ hông tích lũy tối thiểu (tỷ lệ chiều cao cơ thể) và độ gần mặt sàn đứng
+        self.slow_collapse_min_drop_ratio: float = cfg.get("slow_collapse_min_drop_ratio", 0.38)
+        self.slow_collapse_window_sec: float = cfg.get("slow_collapse_window_sec", 2.8)
 
-        # Mô hình Machine Learning (Random Forest) nếu có
+        # Mô hình Machine Learning (Random Forest / Ensemble) và Sequence ONNX (Conv1D+GRU) nếu có
         self.classifier_model_path: Optional[str] = cfg.get(
             "classifier_model", "src/ai/vision/models/fall_classifier.pkl"
         )
         self.ml_classifier = None
         self._load_ml_model()
 
+        self.seq_model_path: Optional[str] = cfg.get(
+            "seq_classifier_model", "src/ai/vision/models/fall_seq.onnx"
+        )
+        self.seq_session: Any = None
+        self._seq_input_name: Optional[str] = None
+        self._seq_meta: Dict[str, Any] = {}
+        self._seq_mean: Optional[np.ndarray] = None
+        self._seq_std: Optional[np.ndarray] = None
+        self._load_seq_model()
+
+    @staticmethod
+    def _resolve_model_path(path_str: Optional[str]) -> Optional[Path]:
+        if not path_str:
+            return None
+        p = Path(path_str)
+        if p.is_file():
+            return p
+        edge_root = Path(__file__).resolve().parents[2]
+        edge_p = edge_root / path_str
+        if edge_p.is_file():
+            return edge_p
+        alt_p = Path(__file__).resolve().parent / "models" / Path(path_str).name
+        if alt_p.is_file():
+            return alt_p
+        return None
+
     def _load_ml_model(self) -> None:
         """Tìm tệp model phân loại té ngã ML (`fall_classifier.pkl`) và nạp qua `joblib` nếu tồn tại."""
-        if not self.classifier_model_path:
-            return
-        p = Path(self.classifier_model_path)
-        if not p.is_file():
-            edge_root = Path(__file__).resolve().parents[2]
-            edge_p = edge_root / self.classifier_model_path
-            if edge_p.is_file():
-                p = edge_p
-            else:
-                alt_p = Path(__file__).resolve().parent / "models" / Path(self.classifier_model_path).name
-                if alt_p.is_file():
-                    p = alt_p
-        if p.is_file():
+        p = self._resolve_model_path(self.classifier_model_path)
+        if p is not None:
             # Bắt lỗi thiếu joblib hoặc file model ML hỏng để vẫn chạy phát hiện ngã bằng quy tắc động học.
             try:
                 import joblib
@@ -109,6 +177,84 @@ class KinematicFallEngine:
                 logger.info("[KinematicFallEngine] Đã tải mô hình ML phân loại té ngã: %s", p)
             except Exception as e:
                 logger.warning("[KinematicFallEngine] Không thể nạp mô hình ML: %s", e)
+
+    def _load_seq_model(self) -> None:
+        """Tìm và nạp model chuỗi thời gian ONNX (`fall_seq.onnx` + `fall_seq_meta.json`) nếu tồn tại."""
+        p = self._resolve_model_path(self.seq_model_path)
+        if p is None:
+            return
+        meta_path = p.with_name(f"{p.stem}_meta.json")
+        if not meta_path.is_file():
+            return
+        try:
+            import os
+            import onnxruntime as ort  # type: ignore
+
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            mean = np.asarray(meta["mean"], dtype=np.float32).reshape(1, 1, -1)
+            std = np.maximum(np.asarray(meta["std"], dtype=np.float32).reshape(1, 1, -1), 1e-4)
+
+            sess_options = ort.SessionOptions()
+            sess_options.intra_op_num_threads = max(1, int(os.getenv("AI_NUM_THREADS", "2")))
+            sess_options.inter_op_num_threads = 1
+            sess = ort.InferenceSession(str(p), sess_options=sess_options, providers=["CPUExecutionProvider"])
+            self.seq_session = sess
+            self._seq_input_name = sess.get_inputs()[0].name
+            self._seq_meta = meta
+            self._seq_mean = mean
+            self._seq_std = std
+            logger.info("[KinematicFallEngine] Đã tải mô hình chuỗi ONNX: %s", p)
+        except Exception as e:
+            logger.warning("[KinematicFallEngine] Không thể nạp mô hình chuỗi ONNX: %s", e)
+            self.seq_session = None
+
+    def _predict_seq_fall_prob(self, history: deque) -> Optional[float]:
+        """Suy luận xác suất té ngã theo chuỗi thời gian từ cửa sổ `seq_len` snapshot ~15fps."""
+        if self.seq_session is None or self._seq_input_name is None or self._seq_mean is None or self._seq_std is None:
+            return None
+        seq_len = int(self._seq_meta.get("seq_len", 24))
+        target_fps = float(self._seq_meta.get("target_fps", 15.0))
+        min_dt = 0.85 / max(target_fps, 1.0)
+
+        snaps = list(history)
+        if len(snaps) < seq_len:
+            return None
+
+        picked: List[FrameKeypointSnapshot] = []
+        last_t: Optional[float] = None
+        for s in reversed(snaps):
+            if len(s.keypoints) < 15:
+                continue
+            if last_t is None or (last_t - s.timestamp) >= min_dt:
+                picked.append(s)
+                last_t = s.timestamp
+                if len(picked) == seq_len:
+                    break
+        if len(picked) < seq_len:
+            valid = [s for s in snaps if len(s.keypoints) >= 15]
+            if len(valid) < seq_len:
+                return None
+            picked_seq = valid[-seq_len:]
+        else:
+            picked_seq = list(reversed(picked))
+
+        try:
+            vecs: List[np.ndarray] = []
+            prev_state: Optional[dict] = None
+            prev_t = picked_seq[0].timestamp
+            for s in picked_seq:
+                v, prev_state = compute_seq_frame_features(
+                    s.keypoints, s.bbox, s.frame_height, prev_state, s.timestamp - prev_t
+                )
+                prev_t = s.timestamp
+                vecs.append(v)
+            arr = np.stack(vecs, axis=0)[np.newaxis, :, :]
+            norm_arr = ((arr - self._seq_mean) / self._seq_std).astype(np.float32)
+            out = self.seq_session.run(None, {self._seq_input_name: norm_arr})[0]
+            return float(np.asarray(out).reshape(-1)[0])
+        except Exception as e:
+            logger.debug("Lỗi suy luận chuỗi ONNX: %s", e)
+            return None
 
     @staticmethod
     def calculate_spine_angle(kps: List[Tuple[float, float, float]]) -> float:
@@ -167,12 +313,15 @@ class KinematicFallEngine:
         """Ước tính chiều cao cơ thể theo keypoints hoặc bounding box."""
         h_bbox = bbox[3] - bbox[1]
         if len(kps) >= 17:
-            # Khoảng cách từ vai đến hông + hông đến cổ chân
-            sh_y = (kps[5][1] + kps[6][1]) / 2.0
-            hip_y = (kps[11][1] + kps[12][1]) / 2.0
-            ank_y = (kps[15][1] + kps[16][1]) / 2.0
-            if ank_y > hip_y > sh_y:
-                return max(h_bbox * 0.8, (ank_y - sh_y) * 1.2)
+            sh_pts = [kps[i][1] for i in (5, 6) if kps[i][2] > 0.2]
+            hip_pts = [kps[i][1] for i in (11, 12) if kps[i][2] > 0.2]
+            ank_pts = [kps[i][1] for i in (15, 16) if kps[i][2] > 0.2]
+            if sh_pts and hip_pts and ank_pts:
+                sh_y = sum(sh_pts) / len(sh_pts)
+                hip_y = sum(hip_pts) / len(hip_pts)
+                ank_y = sum(ank_pts) / len(ank_pts)
+                if ank_y > hip_y > sh_y:
+                    return max(h_bbox * 0.8, (ank_y - sh_y) * 1.2)
         return max(h_bbox, 50.0)
 
     @staticmethod
@@ -242,6 +391,32 @@ class KinematicFallEngine:
                 return True
 
         return False
+
+    def _is_slow_knee_collapse(self, history: deque, curr_snap: FrameKeypointSnapshot) -> bool:
+        """Phát hiện ngã chậm kiểu khuỵu gối ở người cao tuổi (không có pha rơi tốc độ cao nhưng hạ sát sàn đứng)."""
+        if len(history) < 5:
+            return False
+        now = curr_snap.timestamp
+        upright_snaps = [
+            s for s in list(history)[:-1]
+            if 0.6 <= (now - s.timestamp) <= self.slow_collapse_window_sec
+            and s.aspect_ratio < 0.95
+            and (s.bbox[3] - s.bbox[1]) >= 40.0
+        ]
+        if not upright_snaps:
+            return False
+        standing_ref = max(upright_snaps, key=lambda s: s.bbox[3] - s.bbox[1])
+        stand_h = max(self.estimate_body_height(standing_ref.keypoints, standing_ref.bbox), 50.0)
+        total_drop_ratio = (curr_snap.hip_center_y - standing_ref.hip_center_y) / stand_h
+        if total_drop_ratio < self.slow_collapse_min_drop_ratio:
+            return False
+        # Chỉ tính ngã sàn khi hông hạ xuống gần mực mặt sàn lúc đang đứng (khác với nằm lên giường/sofa cao).
+        floor_y = standing_ref.bbox[3]
+        if len(standing_ref.keypoints) >= 17:
+            ankles = [standing_ref.keypoints[i][1] for i in (15, 16) if standing_ref.keypoints[i][2] > 0.3]
+            if ankles:
+                floor_y = max(floor_y, max(ankles))
+        return curr_snap.hip_center_y >= (floor_y - 0.30 * stand_h)
 
     def analyze_track(
         self,
@@ -358,6 +533,8 @@ class KinematicFallEngine:
             except Exception as e:
                 logger.debug("Lỗi trích xuất đặc trưng ML: %s", e)
 
+        seq_fall_prob: Optional[float] = self._predict_seq_fall_prob(history)
+
         # 4. Máy trạng thái phân loại ADL & Fall Detection
         new_state = current_state
         is_fall_event = False
@@ -366,7 +543,7 @@ class KinematicFallEngine:
         if current_state == PostureState.LYING:
             # Khi đã ở tư thế nằm, chuẩn hóa vận tốc theo chiều dài cơ thể để tránh bbox dẹt làm nhiễu dv
             eff_drop_v = drop_velocity * (body_h / max(body_h, w, 1.0))
-            if eff_drop_v >= self.drop_velocity_threshold and is_low_posture:
+            if (eff_drop_v >= self.drop_velocity_threshold or self._is_slow_knee_collapse(history, curr_snap)) and is_low_posture:
                 new_state = PostureState.FALLING
             elif not is_low_posture and curr_snap.spine_angle_deg < 45.0:
                 knee_angle = self.calculate_knee_angle(curr_snap.keypoints)
@@ -376,12 +553,16 @@ class KinematicFallEngine:
                     new_state = PostureState.STANDING
 
         elif current_state in (PostureState.STANDING, PostureState.SITTING, PostureState.DRINKING):
-            # A. Kiểm tra nguy cơ té ngã (kết hợp Động học và Machine Learning)
-            # Nhánh ML vẫn phải đi kèm pha rơi xuống (drop_velocity >= 0.35) để tránh báo nhầm khi nằm ngủ.
+            # A. Kiểm tra nguy cơ té ngã (kết hợp Động học, ML khung hình và mô hình chuỗi ONNX)
+            # Nhánh ML khung hình vẫn phải đi kèm pha rơi xuống (drop_velocity >= 0.35) để tránh báo nhầm khi nằm ngủ.
             is_ml_fall = ml_fall_prob is not None and ml_fall_prob >= 0.65
+            seq_thresh = float(self._seq_meta.get("threshold", 0.65))
+            is_seq_fall = seq_fall_prob is not None and seq_fall_prob >= seq_thresh
             if is_low_posture and (
                 drop_velocity >= self.drop_velocity_threshold
                 or (is_ml_fall and drop_velocity >= 0.35)
+                or self._is_slow_knee_collapse(history, curr_snap)
+                or is_seq_fall
             ):
                 new_state = PostureState.FALLING
             elif is_low_posture and aspect_ratio > 1.4 and drop_velocity > 0.45:
@@ -434,9 +615,10 @@ class KinematicFallEngine:
             if now - state_enter_time >= 2.0:
                 new_state = PostureState.STANDING
 
-        # Độ tin cậy tính toán dựa trên độ rõ ràng của góc và tỷ lệ khung hình
+        # Độ tin cậy tính toán dựa trên độ rõ ràng của góc, tỷ lệ khung hình, ML khung hình và mô hình chuỗi
         confidence = min(1.0, max(0.0, (curr_snap.spine_angle_deg / 90.0) * 0.5 + min(aspect_ratio, 2.0) * 0.25))
-        if ml_fall_prob is not None:
-            confidence = 0.5 * confidence + 0.5 * ml_fall_prob
+        probs = [p for p in (ml_fall_prob, seq_fall_prob) if p is not None]
+        if probs:
+            confidence = 0.5 * confidence + 0.5 * (sum(probs) / len(probs))
 
         return new_state, confidence, is_fall_event, is_stroke_alert

@@ -56,6 +56,15 @@ class MQTTClient:
             self._client = mqtt.Client(client_id=self.client_id)
             self._client.username_pw_set(self.username, self.password)
 
+            hb_topic = self._topics.get("heartbeat")
+            if hb_topic:
+                self._client.will_set(
+                    hb_topic,
+                    json.dumps({"device_id": self._device_id, "status": "unknown_offline"}, ensure_ascii=False),
+                    qos=1,
+                    retain=False,
+                )
+
             if self.use_tls:
                 import ssl
                 self._client.tls_set(tls_version=ssl.PROTOCOL_TLS)
@@ -121,14 +130,16 @@ class MQTTClient:
         }
         return self._publish(topic, payload, qos=2)  # QoS 2 cho alert
 
-    def publish_heartbeat(self) -> bool:
-        """Gửi heartbeat định kỳ để cloud biết hub còn online."""
+    def publish_heartbeat(self, extra: Optional[Dict[str, Any]] = None) -> bool:
+        """Gửi heartbeat định kỳ để cloud biết hub/camera và mic còn online."""
         topic = self._resolve_topic("heartbeat")
-        payload = {
+        payload: Dict[str, Any] = {
             "device_id": self._device_id,
-            "timestamp":  time.time(),
+            "timestamp": time.time(),
             "status": "online",
         }
+        if extra:
+            payload.update(extra)
         return self._publish(topic, payload, qos=0)
 
     # Tuần tự hóa và gửi payload JSON lên topic MQTT khi đã kết nối.

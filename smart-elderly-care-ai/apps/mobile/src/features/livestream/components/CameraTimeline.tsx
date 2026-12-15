@@ -111,10 +111,12 @@ export function prefetchCameraPlayback(cameraId?: string) {
         .then(async ({ data }) => {
             const latest = data.items[data.items.length - 1];
             if (!latest) return;
+    const latestEndMs = new Date(latest.end).getTime();
+    const backMs = Date.now() - latestEndMs < 90_000 ? 90_000 : 30_000;
     const target = new Date(
         Math.max(
             new Date(latest.start).getTime(),
-            new Date(latest.end).getTime() - 30_000,
+            latestEndMs - backMs,
         ),
     );
     const start = new Date(

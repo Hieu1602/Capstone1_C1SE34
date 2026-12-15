@@ -102,6 +102,36 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     iconBg: '#FEE2E2',
     isCritical: true,
   },
+  DEVICE_OFFLINE: {
+    title: 'Camera giám sát mất kết nối',
+    badgeText: 'Mất kết nối',
+    badgeBg: '#FEF3C7',
+    badgeColor: '#D97706',
+    iconName: 'videocam-off',
+    iconColor: '#D97706',
+    iconBg: '#FEF3C7',
+    isCritical: false,
+  },
+  DEVICE_DISCONNECTED: {
+    title: 'Thiết bị giám sát mất kết nối',
+    badgeText: 'Mất kết nối',
+    badgeBg: '#FEF3C7',
+    badgeColor: '#D97706',
+    iconName: 'wifi-outline',
+    iconColor: '#D97706',
+    iconBg: '#FEF3C7',
+    isCritical: false,
+  },
+  DEVICE_ONLINE: {
+    title: 'Camera giám sát đã trực tuyến',
+    badgeText: 'Trực tuyến',
+    badgeBg: '#DCFCE7',
+    badgeColor: '#16A34A',
+    iconName: 'checkmark-circle',
+    iconColor: '#16A34A',
+    iconBg: '#DCFCE7',
+    isCritical: false,
+  },
   FALL_DETECTED: {
     title: 'CẢNH BÁO TÉ NGÃ KHẨN CẤP',
     badgeText: 'CỰC KỲ NGUY HIỂM',
@@ -680,6 +710,9 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   } else if (type === 'LOW_BATTERY' || type === 'DEVICE_BATTERY_DEAD') {
     rootCause = 'Vòng đeo tay BLE thông minh sắp hoặc đã cạn kiệt dung lượng pin, có nguy cơ làm gián đoạn theo dõi sinh tồn liên tục.';
     doctorAdvice = 'Cắm sạc ngay cho vòng đeo tay để không bỏ sót các biến cố sức khỏe của cụ già.';
+  } else if (type === 'DEVICE_OFFLINE' || type === 'DEVICE_DISCONNECTED') {
+    rootCause = 'Camera AI giám sát (tích hợp hình ảnh và âm thanh) bị mất kết nối mạng hoặc nguồn điện quá 5 phút. Hệ thống tự chuyển sang chế độ theo dõi bằng các cảm biến còn lại.';
+    doctorAdvice = 'Kiểm tra lại nguồn điện, Wi-Fi hoặc dây mạng tại khu vực đặt camera để khôi phục giám sát hình ảnh và âm thanh.';
   }
 
   return {
@@ -692,6 +725,31 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   };
 }
 
+/** Giai đoạn của thông báo nhắc lịch uống thuốc: trước 15 phút (`PRE15`), đúng giờ (`ON_TIME`), hoặc nhắc lại sau 15 phút (`REPEAT`). */
+export type MedicationReminderStage = 'PRE15' | 'ON_TIME' | 'REPEAT';
+
+/** Xác định giai đoạn của thông báo `MEDICATION_REMINDER` từ `notes` hoặc `message`. */
+export function getMedicationReminderStage(
+  item?: { notes?: string | null; note?: string | null; message?: string | null } | null
+): MedicationReminderStage {
+  const notes = String(item?.notes || item?.note || '');
+  const message = String(item?.message || '');
+  if (notes.includes('PRE15') || message.startsWith('Sắp đến giờ uống thuốc')) {
+    return 'PRE15';
+  }
+  if (notes.includes('REPEAT') || message.startsWith('Nhắc lại')) {
+    return 'REPEAT';
+  }
+  return 'ON_TIME';
+}
+
+/** Trả về nhãn nút xác nhận chuẩn cho từng giai đoạn nhắc uống thuốc. */
+export function getMedicationReminderActionLabel(
+  item?: { notes?: string | null; note?: string | null; message?: string | null } | null
+): 'Đã rõ' | 'Đã Uống Thuốc' {
+  return getMedicationReminderStage(item) === 'PRE15' ? 'Đã rõ' : 'Đã Uống Thuốc';
+}
+
 /** Trả về cấu hình hiển thị (`AlertConfig`) tương ứng với `alertType`, có xử lý phân biệt té ngã mức cao và lịch khám chờ duyệt. */
 export function getAlertConfig(alertType: string, notes?: string, message?: string, alertLevel?: string): AlertConfig {
   if (
@@ -700,6 +758,28 @@ export function getAlertConfig(alertType: string, notes?: string, message?: stri
       (notes?.includes('APPOINTMENT_REQUESTED') || message?.includes('đã đặt lịch khám')))
   ) {
     return ALERT_CONFIG_MAP.APPOINTMENT_REQUESTED;
+  }
+
+  if (alertType === 'MEDICATION_REMINDER') {
+    const stage = getMedicationReminderStage({ notes, message });
+    if (stage === 'PRE15') {
+      return {
+        ...ALERT_CONFIG_MAP.MEDICATION_REMINDER,
+        title: 'Sắp đến giờ uống thuốc',
+        badgeText: 'Sắp uống thuốc',
+      };
+    }
+    if (stage === 'REPEAT') {
+      return {
+        ...ALERT_CONFIG_MAP.MEDICATION_REMINDER,
+        title: 'Nhắc lại giờ uống thuốc',
+        badgeText: 'Nhắc lại',
+      };
+    }
+    return {
+      ...ALERT_CONFIG_MAP.MEDICATION_REMINDER,
+      title: 'Đến giờ uống thuốc',
+    };
   }
 
   return (

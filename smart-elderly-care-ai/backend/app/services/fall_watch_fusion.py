@@ -9,6 +9,7 @@ from app.services.vitals import fall_watch_fusion as _impl
 # Re-export tường minh để bộ kiểm tra kiểu tĩnh (Pyrefly/Pylance) nhận diện thuộc tính
 from app.services.vitals.fall_watch_fusion import (
     BASELINE_WINDOW_SEC,
+    DEFAULT_SENSOR_MATRIX_CONFIG,
     HIGH_FALL_DELAY_SEC,
     HIGH_IMPACT_FALL_DELAY_SEC,
     HR_DELTA_THRESHOLD,
@@ -19,11 +20,15 @@ from app.services.vitals.fall_watch_fusion import (
     WATCH_FRESH_SEC,
     apply_to_alert,
     assess_watch,
+    evaluate_fall_matrix,
+    fuse_acoustic_with_watch,
     fuse_fall_with_watch,
+    get_sensor_matrix_config,
 )
 
 __all__ = [
     "BASELINE_WINDOW_SEC",
+    "DEFAULT_SENSOR_MATRIX_CONFIG",
     "HIGH_FALL_DELAY_SEC",
     "HIGH_IMPACT_FALL_DELAY_SEC",
     "HR_DELTA_THRESHOLD",
@@ -34,7 +39,10 @@ __all__ = [
     "WATCH_FRESH_SEC",
     "apply_to_alert",
     "assess_watch",
+    "evaluate_fall_matrix",
+    "fuse_acoustic_with_watch",
     "fuse_fall_with_watch",
+    "get_sensor_matrix_config",
 ]
 
 sys.modules[__name__] = _impl

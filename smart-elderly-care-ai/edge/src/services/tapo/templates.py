@@ -227,9 +227,9 @@ PAGE = """<!doctype html>
             <select id="ai-fps" onchange="setAiFps(this.value)" title="FPS AI té ngã" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:4px 7px;font-size:12px">
               <option value="2">AI: 2 FPS</option>
               <option value="5">AI: 5 FPS</option>
-              <option value="10" selected>AI: 10 FPS</option>
+              <option value="10">AI: 10 FPS</option>
               <option value="15">AI: 15 FPS</option>
-              <option value="25">AI: 25 FPS</option>
+              <option value="25" selected>AI: 25 FPS</option>
             </select>
           </div>
         </div>

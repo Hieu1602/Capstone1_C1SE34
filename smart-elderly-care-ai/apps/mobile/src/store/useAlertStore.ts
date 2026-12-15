@@ -146,6 +146,36 @@ const DEFAULT_SNOOZE: AlarmSnoozeInfo = {
   syncAll: true,
 };
 
+const REMINDER_DEDUP_TYPES = new Set(['MEDICATION_REMINDER', 'HYDRATION_REMINDER']);
+const DEVICE_STATUS_DEDUP_TYPES = new Set(['DEVICE_OFFLINE', 'DEVICE_DISCONNECTED']);
+const DEVICE_STATUS_DEDUP_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * Tạo khóa chống trùng lặp theo ngày (UTC+7) cho thông báo nhắc uống thuốc / uống nước.
+ * Trả về `null` với các loại cảnh báo khác.
+ */
+export const getReminderDedupKey = (incident: Pick<Incident, 'alert_type' | 'created_at' | 'notes' | 'note' | 'message'>): string | null => {
+  if (!REMINDER_DEDUP_TYPES.has(incident.alert_type)) return null;
+  const createdMs = Date.parse(incident.created_at || '');
+  const vnDay = Number.isFinite(createdMs)
+    ? new Date(createdMs + 7 * 3600 * 1000).toISOString().slice(0, 10)
+    : 'unknown-day';
+  const notes = (incident.notes || incident.note || '').trim();
+  const detail = notes.includes('TIME:') ? '' : (incident.message || '').trim();
+  return `${incident.alert_type}|${vnDay}|${notes}|${detail}`;
+};
+
+const isSameDeviceStatusWithinWindow = (a: Incident, b: Incident): boolean => {
+  if (!DEVICE_STATUS_DEDUP_TYPES.has(a.alert_type) || a.alert_type !== b.alert_type) return false;
+  const devA = (a.device_id || '').toLowerCase();
+  const devB = (b.device_id || '').toLowerCase();
+  if (devA && devB && devA !== devB) return false;
+  const tsA = Date.parse(a.created_at || '');
+  const tsB = Date.parse(b.created_at || '');
+  if (!Number.isFinite(tsA) || !Number.isFinite(tsB)) return true;
+  return Math.abs(tsA - tsB) <= DEVICE_STATUS_DEDUP_WINDOW_MS;
+};
+
 /** Cảnh báo khẩn cấp: chỉ tắt bằng thao tác "Đã xử lý" rõ ràng, không bằng "đã đọc" */
 export const isUrgentIncident = (inc?: { alert_level?: string | null } | null) =>
   inc?.alert_level === 'HIGH' || inc?.alert_level === 'CRITICAL';
@@ -187,11 +217,38 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
           (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         );
         const seen = new Set<string>();
-        const unique = merged.filter((item: Incident) => {
-          if (!item.id || seen.has(item.id)) return false;
+        const seenReminders = new Map<string, number>();
+        const seenDeviceAlerts = new Map<string, number[]>();
+        const unique: Incident[] = [];
+        for (const item of merged) {
+          if (!item.id || seen.has(item.id)) continue;
           seen.add(item.id);
-          return true;
-        });
+          const remKey = getReminderDedupKey(item);
+          if (remKey) {
+            const existingIdx = seenReminders.get(remKey);
+            if (existingIdx !== undefined) {
+              if (item.is_acknowledged && !unique[existingIdx].is_acknowledged) {
+                unique[existingIdx] = item;
+              }
+              continue;
+            }
+            seenReminders.set(remKey, unique.length);
+          }
+          if (DEVICE_STATUS_DEDUP_TYPES.has(item.alert_type)) {
+            const devKey = `${item.alert_type}|${(item.device_id || '').toLowerCase()}`;
+            const indices = seenDeviceAlerts.get(devKey) || [];
+            const dupIdx = indices.find((idx) => isSameDeviceStatusWithinWindow(unique[idx], item));
+            if (dupIdx !== undefined) {
+              if (item.is_acknowledged && !unique[dupIdx].is_acknowledged) {
+                unique[dupIdx] = item;
+              }
+              continue;
+            }
+            indices.push(unique.length);
+            seenDeviceAlerts.set(devKey, indices);
+          }
+          unique.push(item);
+        }
         set({ incidents: unique });
         return unique;
       }
@@ -214,9 +271,21 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
       if (state.incidents.some((i) => i.id === incident.id)) {
         return state;
       }
-      // 2. Chống trùng lặp theo nhóm sinh hiệu/thiết bị trong vòng 30 giây
+      // 2. Chống trùng lặp nhắc thuốc / uống nước hoặc mất kết nối camera cùng thiết bị trong 60 phút
+      const remKey = getReminderDedupKey(incident);
+      if (remKey && state.incidents.some((i) => getReminderDedupKey(i) === remKey)) {
+        return state;
+      }
+      if (
+        DEVICE_STATUS_DEDUP_TYPES.has(incident.alert_type) &&
+        state.incidents.some((i) => isSameDeviceStatusWithinWindow(i, incident))
+      ) {
+        return state;
+      }
+      // 3. Chống trùng lặp theo nhóm sinh hiệu/thiết bị trong vòng 30 giây
       const now = Date.now();
       const isDuplicateRecent = state.incidents.some((i) => {
+        if (remKey) return false;
         if (i.device_id && incident.device_id && i.device_id !== incident.device_id) return false;
         const diffMs = Math.abs(now - new Date(i.created_at).getTime());
         if (diffMs > 30000) return false;

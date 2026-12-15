@@ -13,6 +13,75 @@ import unicodedata
 from typing import Tuple
 
 
+# Thuật ngữ chuyên môn y tế, sức khỏe, chăm sóc người cao tuổi, sinh hiệu và hồ sơ bệnh án (dùng để kiểm tra phạm vi câu hỏi)
+MEDICAL_DOMAIN_TERMS = frozenset({
+    # Sức khỏe chung, khám chữa bệnh, hệ thống y tế
+    "sức khỏe", "y tế", "y khoa", "bệnh", "triệu chứng", "dấu hiệu", "nguyên nhân", "biến chứng",
+    "chẩn đoán", "điều trị", "chữa", "phòng ngừa", "phòng bệnh", "sơ cứu", "cấp cứu", "khẩn cấp",
+    "bác sĩ", "điều dưỡng", "y tá", "bệnh viện", "phòng khám", "trạm y tế", "khám", "tái khám",
+    "lịch khám", "lịch hẹn", "hồ sơ", "bệnh án", "tiền sử", "bệnh nền", "vượt ngưỡng", "cảnh báo",
+    "sự cố", "tư vấn sức khỏe", "chăm sóc", "lão khoa", "người cao tuổi", "người già",
+    # Thuốc, tiêm chủng, sinh hiệu, thiết bị
+    "thuốc", "đơn thuốc", "kê đơn", "liều", "uống thuốc", "tác dụng phụ", "tiêm", "vắc xin", "vacxin",
+    "vaccine", "tiêm chủng", "tiêm phòng", "kháng sinh", "giảm đau", "hạ sốt", "an thần", "lợi tiểu",
+    "đông máu", "huyết khối", "insulin", "canxi", "vitamin", "kali", "natri",
+    "nhịp tim", "huyết áp", "spo2", "oxy", "thân nhiệt", "nhiệt độ", "đường huyết", "mỡ máu",
+    "cholesterol", "sinh hiệu", "chỉ số", "xét nghiệm", "siêu âm", "x-quang", "đo lại",
+    "vòng đeo tay", "vòng tay", "đồng hồ thông minh", "máy đo", "nhiệt kế",
+    # Triệu chứng & bộ phận cơ thể
+    "đau", "nhức", "mỏi", "sốt", "ho", "cảm", "cúm", "viêm", "nhiễm", "nhiễm trùng", "sưng",
+    "ngứa", "nổi mẩn", "dị ứng", "loét", "tì đè", "chảy máu", "bầm", "vết thương",
+    "khó thở", "hụt hơi", "tức ngực", "hồi hộp", "chóng mặt", "hoa mắt", "choáng", "ngất", "xỉu",
+    "té", "ngã", "gãy xương", "bong gân", "mất ngủ", "khó ngủ", "buồn nôn", "nôn", "tiêu chảy",
+    "táo bón", "đầy hơi", "ợ chua", "khó tiêu", "trào ngược", "sặc", "khó nuốt", "nuốt nghẹn",
+    "biếng ăn", "chán ăn", "sụt cân", "suy nhược", "mệt", "mệt mỏi", "tê", "yếu liệt", "liệt",
+    "méo miệng", "nói ngọng", "lú lẫn", "sảng", "sa sút trí tuệ", "trí nhớ", "run", "phù",
+    "tiểu đêm", "bí tiểu", "tiểu buốt", "tiểu rắt", "ù tai", "nghẹt mũi", "sổ mũi", "khàn tiếng",
+    "tím tái", "hạ thân nhiệt", "sốc nhiệt", "say nắng", "khò khè", "đầu", "mắt", "tai", "mũi",
+    "họng", "răng", "cổ", "vai gáy", "lưng", "ngực", "tim", "phổi", "dạ dày", "bao tử", "gan",
+    "thận", "bụng", "đại tràng", "khớp", "xương", "gối", "cột sống", "não", "mạch máu",
+    # Bệnh lý phổ biến & theo mùa/vùng
+    "tiểu đường", "đái tháo đường", "tăng huyết áp", "tụt huyết áp", "đột quỵ", "tai biến",
+    "nhồi máu", "suy tim", "rung nhĩ", "copd", "hen", "viêm phổi", "gout", "gút", "thoái hóa",
+    "loãng xương", "parkinson", "alzheimer", "trầm cảm", "sốt xuất huyết", "dengue", "sốt rét",
+    "sốt mò", "whitmore", "zona", "lao", "bụi mịn", "nồm ẩm", "xâm nhập mặn", "vàng da",
+    # Dinh dưỡng & sinh hoạt bảo vệ sức khỏe người già
+    "dinh dưỡng", "thực phẩm", "ăn kiêng", "kiêng", "kỵ", "bồi bổ", "tập thể dục", "dưỡng sinh",
+    "thái cực quyền", "tắm rửa", "vệ sinh", "nên ăn", "không nên ăn", "không nên kết hợp",
+    "115", "911", "112", "119",
+})
+
+UNACCENTED_MEDICAL_DOMAIN_TERMS = frozenset({
+    "suc khoe", "y te", "y khoa", "trieu chung", "dau hieu", "cap cuu", "so cuu", "benh",
+    "thuoc", "don thuoc", "uong thuoc", "bac si", "benh vien", "phong kham", "lich kham",
+    "tai kham", "ho so", "benh an", "tien su", "vuot nguong", "canh bao", "su co",
+    "nhip tim", "huyet ap", "duong huyet", "mo mau", "than nhiet", "nhiet do", "sinh hieu",
+    "chi so", "spo2", "te nga", "bi nga", "chong mat", "dau dau", "dau bung", "dau nguc",
+    "dau lung", "dau khop", "dau rang", "dau mat", "mo mat", "kho tho", "tuc nguc",
+    "dot quy", "tai bien", "tieu duong", "suy tim", "tao bon", "tieu chay", "mat ngu",
+    "kho ngu", "buon non", "sot xuat huyet", "viem phoi", "tiem chung", "vac xin",
+    "nguoi gia", "nguoi cao tuoi", "cham soc", "dinh duong", "thuc pham", "an kieng",
+    "kieng an", "do lai", "vong tay", "dong ho", "sot", "ho",
+    # Tiếng Anh
+    "health", "medical", "medicine", "medication", "drug", "pill", "dose", "symptom",
+    "disease", "pain", "ache", "fever", "cough", "dizzy", "fall", "heart", "blood pressure",
+    "sugar", "diabetes", "stroke", "spo2", "oxygen", "temperature", "vitals", "doctor",
+    "hospital", "clinic", "appointment", "profile", "elderly", "senior", "caregiver",
+    "diet", "nutrition", "sleep", "emergency", "vaccine", "allergy",
+})
+
+FOLLOWUP_CARE_CUES = frozenset({
+    "ngoài ra", "kèm", "thêm", "uống", "ăn", "kiêng", "bao lâu", "mấy ngày", "mấy lần",
+    "làm sao", "làm gì", "có sao không", "nguy hiểm", "đi viện", "đo lại", "xử lý", "chữa",
+    "also", "what about", "how long", "should", "can i",
+})
+
+
+def _strip_accents(text: str) -> str:
+    clean = text.lower().replace("đ", "d")
+    return "".join(c for c in unicodedata.normalize("NFD", clean) if unicodedata.category(c) != "Mn")
+
+
 # Từ khóa kỹ thuật / công nghệ / chế tạo / robot / giải trí ngoài phạm vi y tế
 NON_MEDICAL_KEYWORDS = [
     # Công nghệ, lập trình
@@ -295,6 +364,70 @@ class ResponseGuard:
         # Nếu có từ khóa y tế đi kèm (ví dụ: "chức năng đo nhịp tim"), coi là hợp lệ
         has_medical = any(med in q for med in MEDICAL_KEYWORDS)
         return not has_medical
+
+    @classmethod
+    def is_medical_or_care_query(
+        cls,
+        question: str,
+        normalized_q: str = "",
+        has_resolved_entities: bool = False,
+        matched_patient: bool = False,
+        chat_history: list | None = None,
+    ) -> bool:
+        """Xác định câu hỏi có thực sự liên quan đến chuyên môn y tế, sinh hiệu, chăm sóc hoặc hồ sơ người cao tuổi không."""
+        if has_resolved_entities or matched_patient:
+            return True
+
+        q = (question or "").strip().lower()
+        norm = (normalized_q or "").strip().lower()
+        combined = f"{q} {norm}".strip()
+        if not combined:
+            return False
+
+        # Kiểm tra từ khóa y tế có dấu theo ranh giới từ/cụm từ
+        for term in MEDICAL_DOMAIN_TERMS:
+            if re.search(rf"(?<!\w){re.escape(term)}(?!\w)", combined):
+                return True
+
+        # Kiểm tra biến thể không dấu & tiếng Anh
+        combined_unacc = _strip_accents(combined)
+        for term in UNACCENTED_MEDICAL_DOMAIN_TERMS:
+            if re.search(rf"(?<!\w){re.escape(term)}(?!\w)", combined_unacc):
+                return True
+
+        # Câu hỏi tiếp nối hợp lệ ngay sau một lượt hỏi y tế trước đó
+        if chat_history:
+            has_prior_medical = any(
+                m.get("sender") == "user"
+                and m.get("text")
+                and m.get("text").strip().lower() != q
+                and cls.is_medical_or_care_query(m.get("text", ""), chat_history=None)
+                for m in chat_history[-4:]
+            )
+            if has_prior_medical and any(
+                re.search(rf"(?<!\w){re.escape(cue)}(?!\w)", combined)
+                for cue in FOLLOWUP_CARE_CUES
+            ):
+                return True
+
+        return False
+
+    @staticmethod
+    def format_non_medical_response(language: str = "vi") -> str:
+        """Phản hồi khi câu hỏi nằm ngoài chuyên môn y tế hoặc trợ lý chưa hiểu rõ ý định y khoa."""
+        if language == "en":
+            return (
+                "Hello, I am **SmartCare AI Medical Assistant**.\n\n"
+                "I did not clearly understand your message, or it falls outside my medical expertise. "
+                "Please ask a question related to health, symptoms, medications, elderly care, "
+                "or vital signs so I can assist you accurately."
+            )
+        return (
+            "Dạ, tôi là **Trợ lý Y tế AI SmartCare**.\n\n"
+            "Tôi chưa rõ câu hỏi của bạn hoặc nội dung này không thuộc chuyên môn y tế. "
+            "Bạn vui lòng đặt câu hỏi liên quan đến **y tế, triệu chứng bệnh lý, dùng thuốc, "
+            "dinh dưỡng hoặc sinh hiệu/hồ sơ người cao tuổi** để tôi hỗ trợ chính xác nhé!"
+        )
 
     @staticmethod
     def format_out_of_scope_response(language: str = "vi") -> str:

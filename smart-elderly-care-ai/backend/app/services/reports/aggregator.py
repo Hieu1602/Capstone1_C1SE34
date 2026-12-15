@@ -170,6 +170,7 @@ class ReportAggregatorMixin:
             select(Incident)
             .where(
                 Incident.alert_type.notin_(list(cls.NON_ALERT_INCIDENT_TYPES)),
+                Incident.alert_level != "SUPPRESSED",
             )
             .order_by(Incident.created_at.desc())
         )

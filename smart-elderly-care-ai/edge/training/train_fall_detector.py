@@ -43,9 +43,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.ai.vision.pose_detector import PoseDetector
 try:
-    from edge.training.fall_dataset import list_videos
+    from edge.training.fall_dataset import get_fall_intervals_sec, list_videos
 except ImportError:
-    from fall_dataset import list_videos  # type: ignore[import-not-found]
+    from fall_dataset import get_fall_intervals_sec, list_videos  # type: ignore[import-not-found]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("FallTrainer")
@@ -169,6 +169,9 @@ def extract_features_from_dataset(
             continue
 
         fps = cap.get(cv2.CAP_PROP_FPS) or 15.0
+        intervals, src_fmt = get_fall_intervals_sec(video_path, fps) if label == 1 else ([], "generic")
+        first_t0 = min((t0 for t0, _ in intervals), default=0.0)
+        last_t1 = max((t1 for _, t1 in intervals), default=0.0)
         frame_idx = 0
         prev_hip_y = None
         extracted_count = 0
@@ -181,6 +184,10 @@ def extract_features_from_dataset(
             frame_idx += 1
             if frame_idx % sample_stride != 0:
                 continue
+
+            t = (frame_idx - 1) / fps
+            if label == 1 and intervals and src_fmt == "imvia" and t > last_t1 + 2.0:
+                break
 
             # Chạy PoseDetector
             raw_out = pose_detector._infer_onnx(pose_detector._preprocess(frame))
@@ -199,10 +206,14 @@ def extract_features_from_dataset(
             prev_hip_y = hip_y
 
             if feat is not None:
+                if label == 1 and intervals and t < first_t0:
+                    sample_label, sample_cat = 0, "pre_fall"
+                else:
+                    sample_label, sample_cat = label, category
                 x_list.append(feat)
-                y_list.append(label)
+                y_list.append(sample_label)
                 video_sources.append(str(rel_name))
-                categories.append(category)
+                categories.append(sample_cat)
                 extracted_count += 1
 
         cap.release()
@@ -337,8 +348,8 @@ def train_and_evaluate(
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="Huấn luyện mô hình Phát hiện Té ngã (GMDCSA-24 + video tự quay)")
-    parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/GMDCSA-24", "data/raw/custom"],
+    parser = argparse.ArgumentParser(description="Huấn luyện mô hình Phát hiện Té ngã (GMDCSA-24 + UBFC-ImViA + video tự quay)")
+    parser.add_argument("--dataset-dir", nargs="+", default=["data/raw/GMDCSA-24", "data/raw/UBFC-ImViA-Fall-Detection", "data/raw/custom"],
                         help="Các thư mục dataset (bỏ qua thư mục không tồn tại)")
     parser.add_argument("--model-path", type=str, default="edge/src/ai/vision/models/yolov8n-pose.onnx", help="Đường dẫn YOLOv8-pose ONNX")
     parser.add_argument("--output-model", type=str, default="edge/src/ai/vision/models/fall_classifier.pkl", help="Đường dẫn xuất file mô hình")

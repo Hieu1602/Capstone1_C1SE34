@@ -449,7 +449,7 @@ class AlertsWebSocket {
         thumbnail_url: null,
         is_acknowledged: false,
         created_at: incData.created_at || new Date().toISOString(),
-        notes: incData.patient_id ? `PATIENT:${incData.patient_id}` : null,
+        notes: incData.notes || (incData.patient_id ? `PATIENT:${incData.patient_id}` : null),
       };
 
       store.addIncident(newIncident);
@@ -593,18 +593,25 @@ class AlertsWebSocket {
         thumbnail_url: null,
         is_acknowledged: false,
         created_at: incData.created_at || new Date().toISOString(),
-        notes: incData.patient_id ? `PATIENT:${incData.patient_id}` : null,
+        notes: incData.notes || (incData.patient_id ? `PATIENT:${incData.patient_id}` : null),
       };
       store.addIncident(newIncident);
       store.fetchReminders?.(incData.patient_id).catch(() => { });
 
       notificationService.triggerEmergencyNotification({
         title:
-          aType === 'MEDICATION_REMINDER'
-            ? '💊 ĐẾN GIỜ UỐNG THUỐC'
+          incData.title ||
+          (aType === 'MEDICATION_REMINDER'
+            ? String(newIncident.notes || '').includes('PRE15') ||
+              String(newIncident.message || '').startsWith('Sắp đến giờ uống thuốc')
+              ? '⏰ SẮP ĐẾN GIỜ UỐNG THUỐC'
+              : String(newIncident.notes || '').includes('REPEAT') ||
+                  String(newIncident.message || '').startsWith('Nhắc lại')
+                ? '💊 NHẮC LẠI GIỜ UỐNG THUỐC'
+                : '💊 ĐẾN GIỜ UỐNG THUỐC'
             : aType === 'HYDRATION_REMINDER'
               ? '💧 ĐẾN GIỜ UỐNG NƯỚC'
-              : '💊 ĐƠN THUỐC & LỊCH UỐNG THUỐC MỚI',
+              : '💊 ĐƠN THUỐC & LỊCH UỐNG THUỐC MỚI'),
         body: newIncident.message,
         data: {
           incident_id: newIncident.id,
@@ -629,7 +636,7 @@ class AlertsWebSocket {
         thumbnail_url: null,
         is_acknowledged: false,
         created_at: incData.created_at || new Date().toISOString(),
-        notes: incData.patient_id ? `PATIENT:${incData.patient_id}` : null,
+        notes: incData.notes || (incData.patient_id ? `PATIENT:${incData.patient_id}` : null),
       };
       store.addIncident(newIncident);
 
@@ -718,6 +725,12 @@ class AlertsWebSocket {
             return '🪫 Vòng đeo tay thông minh đã cạn pin (0%) và ngắt kết nối!';
           case 'LOW_BATTERY':
             return '🔋 Cảnh báo: Pin đồng hồ thông minh sắp hết (< 20%)!';
+          case 'DEVICE_OFFLINE':
+            return 'Camera AI giám sát (hình ảnh và âm thanh) mất kết nối ngoài ý muốn (> 5 phút). Hệ thống tự chuyển sang chế độ các cảm biến còn lại.';
+          case 'DEVICE_DISCONNECTED':
+            return 'Thiết bị giám sát tạm thời mất kết nối.';
+          case 'DEVICE_ONLINE':
+            return 'Camera AI giám sát đã kết nối trực tuyến trở lại.';
           case 'HIGH_HEART_RATE':
             return '💓 Cảnh báo: Nhịp tim đo được từ vòng đeo tay tăng cao bất thường!';
           case 'LOW_HEART_RATE':
@@ -760,9 +773,25 @@ class AlertsWebSocket {
 
       store.addIncident(newIncident);
 
+      const isDeviceConnectivityAlert =
+        alertType === 'DEVICE_OFFLINE' ||
+        alertType === 'DEVICE_DISCONNECTED' ||
+        alertType === 'DEVICE_ONLINE';
+
       if (isBatteryAlert) {
         notificationService.triggerEmergencyNotification({
           title: alertType === 'DEVICE_BATTERY_DEAD' ? '🪫 ĐỒNG HỒ ĐÃ HẾT PIN' : '🔋 CẢNH BÁO PIN ĐỒNG HỒ YẾU',
+          body: newIncident.message,
+          data: { incident_id: newIncident.id, alert_type: newIncident.alert_type },
+        });
+      } else if (isDeviceConnectivityAlert) {
+        notificationService.triggerEmergencyNotification({
+          title:
+            alertType === 'DEVICE_ONLINE'
+              ? '✅ CAMERA GIÁM SÁT ĐÃ TRỰC TUYẾN'
+              : alertType === 'DEVICE_DISCONNECTED'
+                ? '🔌 THIẾT BỊ GIÁM SÁT MẤT KẾT NỐI'
+                : '📷 CAMERA GIÁM SÁT MẤT KẾT NỐI',
           body: newIncident.message,
           data: { incident_id: newIncident.id, alert_type: newIncident.alert_type },
         });

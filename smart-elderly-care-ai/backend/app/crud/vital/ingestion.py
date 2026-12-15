@@ -296,6 +296,22 @@ class VitalIngestionMixin:
                     temp = obj.skin_temp_max
                     activity = str(data.get("activity_state") or data.get("activity") or "").lower()
                     is_exercising = bool(data.get("is_exercising")) or any(k in activity for k in ["vận động", "đi lại", "chạy", "tập", "exercise", "walk"])
+                    steps_val = data.get("steps") if data.get("steps") is not None else (raw_payload.get("steps") if isinstance(raw_payload, dict) else None)
+                    if steps_val is not None:
+                        try:
+                            from app.services.redis import redis_service
+                            import time as _time_steps
+
+                            cur_steps = int(steps_val)
+                            now_st = _time_steps.time()
+                            prev_st = await redis_service.get_json_key(f"secai:watch_steps:{uuid_val}")
+                            if prev_st and 0 < (now_st - float(prev_st.get("ts", 0))) <= 90:
+                                steps_delta = cur_steps - int(prev_st.get("steps", cur_steps))
+                                if steps_delta >= 15 and (spo2 is None or spo2 >= 92):
+                                    is_exercising = True
+                            await redis_service.set_json_key(f"secai:watch_steps:{uuid_val}", {"steps": cur_steps, "ts": now_st}, ttl=180)
+                        except Exception:
+                            pass
 
                     # 2. KIỂM TRA TỔ HỢP ĐA YẾU TỐ (MULTI-VITAL SYNDROMES) - ƯU TIÊN CAO NHẤT
                     # A. Tam chứng nguy kịch: Sốt cao + Tim nhanh + SpO2 tụt
@@ -509,12 +525,13 @@ class VitalIngestionMixin:
                         except Exception as e_sm:
                             logger.warning(f"[CRUDVital] Lỗi VitalStateMachine: {e_sm}")
 
-                # 4. Cảnh báo té ngã từ vòng đeo tay
+                # 4. Cảnh báo té ngã từ vòng đeo tay (bằng chứng bình thường chỉ hạ HIGH + recheck, không bỏ qua)
                 if obj.fall_detected and not is_stale:
+                    has_vital_abn = any(a[0] not in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD") for a in alerts_to_create)
                     alerts_to_create.append((
                         "FALL_DETECTED",
-                        "CRITICAL",
-                        f"Khẩn cấp: Phát hiện sự cố té ngã từ thiết bị {dev_name}!",
+                        "CRITICAL" if has_vital_abn else "HIGH",
+                        f"Khẩn cấp: Phát hiện sự cố té ngã từ thiết bị {dev_name}!" if has_vital_abn else f"Nghi ngờ té ngã từ thiết bị {dev_name}! Đang đối chiếu thêm sinh hiệu.",
                         2
                     ))
 
@@ -578,6 +595,66 @@ class VitalIngestionMixin:
                         alerts_to_create = [
                             a for a in alerts_to_create if a[0] in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")
                         ]
+
+                # Hợp nhất 2 chiều ngược (Watch đến muộn trong 15s -> nâng SUPPRESSED fall; hoặc Watch -> ACOUSTIC_IMPACT 20s)
+                if alerts_to_create and dev and dev.house_id:
+                    abnormal_vitals_now = [a for a in alerts_to_create if a[0] not in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")]
+                    if abnormal_vitals_now:
+                        try:
+                            import time as _t_fuse
+                            from app.services.redis import redis_service
+                            from app.services.mqtt.mqtt_handlers import dispatch_incident_notifications
+                            from app.services.vitals.fall_watch_fusion import evaluate_fall_matrix
+
+                            house_key = str(dev.house_id)
+                            pending = await redis_service.get_json_key(f"secai:pending_fall:{house_key}")
+                            if pending and (_t_fuse.time() - float(pending.get("server_ts", 0))) <= 15.0:
+                                lock_key = f"secai:fusion:lock:{house_key}:{pending['incident_id']}"
+                                if await redis_service.acquire_fusion_lock(lock_key, ttl=15):
+                                    p_inc = await db.get(Incident, UUID(str(pending["incident_id"])))
+                                    if p_inc and p_inc.alert_level == "SUPPRESSED":
+                                        promo_payload = {
+                                            "alert_level": p_inc.alert_level,
+                                            "confidence": getattr(p_inc, "confidence", 0.7),
+                                            "message": p_inc.message,
+                                            "sources": json.loads(p_inc.sources) if isinstance(p_inc.sources, str) else ["camera"],
+                                            "notes": p_inc.notes,
+                                        }
+                                        watch_eval = {
+                                            "heart_rate": hr,
+                                            "spo2": obj.spo2,
+                                            "abnormal": True,
+                                            "fall_detected": bool(obj.fall_detected),
+                                            "reasons": [abnormal_vitals_now[0][2]],
+                                        }
+                                        evaluate_fall_matrix(promo_payload, watch_eval, watch_device_id=str(uuid_val))
+                                        p_inc.alert_level = promo_payload["alert_level"]
+                                        p_inc.message = promo_payload["message"]
+                                        p_inc.notes = promo_payload["notes"]
+                                        p_inc.sources = json.dumps(promo_payload["sources"], ensure_ascii=False)
+                                        p_inc.confidence = promo_payload.get("confidence")
+                                        p_inc.is_acknowledged = False
+                                        await db.flush()
+                                        await redis_service.delete_key(f"secai:pending_fall:{house_key}")
+                                        await dispatch_incident_notifications(db, p_inc, {"_house_id": house_key}, trigger_side_effects=True)
+                                        alerts_to_create = [a for a in alerts_to_create if a[0] in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")]
+                            else:
+                                recent_imp = await redis_service.get_json_key(f"secai:recent_impact:{house_key}")
+                                if recent_imp and (_t_fuse.time() - float(recent_imp.get("server_ts", 0))) <= 20.0:
+                                    lock_key = f"secai:fusion:lock:{house_key}:impact"
+                                    if await redis_service.acquire_fusion_lock(lock_key, ttl=15):
+                                        await redis_service.delete_key(f"secai:recent_impact:{house_key}")
+                                        imp_label = (recent_imp.get("audio") or {}).get("vi_label") or "Tiếng va đập mạnh"
+                                        alerts_to_create = [
+                                            a for a in alerts_to_create if a[0] in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")
+                                        ] + [(
+                                            "FALL_DETECTED",
+                                            "CRITICAL",
+                                            f"🚨 CẢNH BÁO TÉ NGÃ: {imp_label} | Đồng hồ {dev_name} xác nhận bất thường ({abnormal_vitals_now[0][2]})",
+                                            2,
+                                        )]
+                        except Exception as rev_err:
+                            logger.debug("[CRUDVital] Reverse fusion skipped: %s", rev_err)
 
                 for alert_type, alert_level, alert_msg, dedup_mins in alerts_to_create:
                     # 1. Chống lặp thông báo PIN (LOW_BATTERY / DEVICE_BATTERY_DEAD):

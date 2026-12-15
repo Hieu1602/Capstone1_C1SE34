@@ -205,6 +205,7 @@ async def check_user_deletion_guards(db: AsyncSession, target_user: User, curren
         .where(
             Device.owner_id == target_user.id,
             Incident.is_acknowledged == False,
+            Incident.alert_level != "SUPPRESSED",
         )
         .limit(1)
     )
