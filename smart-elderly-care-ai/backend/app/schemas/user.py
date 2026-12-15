@@ -125,7 +125,6 @@ class UserUpdate(BaseModel):
     alert_sound_enabled: Optional[bool] = None
     critical_alert_enabled: Optional[bool] = None
     two_factor_enabled: Optional[bool] = None
-    camera_face_enabled: Optional[bool] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -237,7 +236,6 @@ class UserOut(UserBase):
     alert_sound_enabled: bool = True
     critical_alert_enabled: bool = True
     two_factor_enabled: bool = False
-    camera_face_enabled: bool = False
     location_enabled: bool = True
     location_latitude: Optional[float] = None
     location_longitude: Optional[float] = None

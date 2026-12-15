@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional, Union
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -106,6 +107,11 @@ class VitalIngestionMixin:
         if found_id:
             return found_id
 
+        # Bộ thiết bị chưa có chủ vẫn phát tín hiệu: không được tự gắn nó vào nhà người khác.
+        from app.services.device_kits import find_kit
+        if await find_kit(db, clean_str):
+            return None
+
         # Tự động tạo bản ghi Device riêng biệt để đáp ứng ràng buộc khóa ngoại (Foreign Key)
         try:
             from app.models.house import House
@@ -160,6 +166,8 @@ class VitalIngestionMixin:
         uuid_val = None
         if raw_dev:
             uuid_val = await self.resolve_device_uuid(db, raw_dev)
+            if uuid_val is None:
+                raise HTTPException(409, "Thiết bị chưa được kích hoạt; bỏ qua dữ liệu.")
             data["device_id"] = uuid_val
 
         # Tách các trường pin và phụ trợ không thuộc bảng vital_signs

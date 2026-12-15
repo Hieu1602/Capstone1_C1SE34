@@ -36,6 +36,14 @@ from app.api.rest.endpoints.care.devices import register_device
 from app.crud.crud_device import crud_device
 from app.crud.crud_house import crud_house
 from app.schemas.device import DeviceConfigBase, DeviceConfigUpdate, DeviceCreate
+from app.services import device_kits
+
+
+@pytest.fixture(autouse=True)
+def no_kit():
+    """Các test trong file này dùng thiết bị lẻ, không thuộc bộ thiết bị nào."""
+    with patch.object(device_kits, "find_kit", AsyncMock(return_value=None)):
+        yield
 
 
 # Kiểm tra đăng ký thiết bị đầu tiên tự tạo nhà và gán quyền chủ.

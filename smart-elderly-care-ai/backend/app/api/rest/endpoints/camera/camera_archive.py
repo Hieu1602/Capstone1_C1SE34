@@ -134,6 +134,10 @@ async def ingest(body: RecordingMetadata, authorization: str = Header(default=""
     # Trả lỗi 404 nếu thiết bị không tồn tại, không phải camera hoặc chưa gắn nhà.
     if not device or device.device_type != "CAMERA" or not device.house_id:
         raise HTTPException(404, "Camera is not assigned to a house")
+    # Đoạn quay từ thời chủ cũ gửi lên muộn: nhận để camera ngừng gửi lại nhưng không lưu cho chủ mới.
+    history_from = getattr(device, "history_from", None)
+    if history_from and body.started_at < history_from:
+        return {"id": str(body.id)}
     existing = await db.get(CameraRecording, body.id)
     # Đảm bảo tính bất biến của bản ghi: trả về ID nếu trùng khớp, khác dữ liệu báo 409.
     if existing:
@@ -244,6 +248,12 @@ async def coverage(start: AwareDatetime, end: AwareDatetime,
     # Giới hạn truy vấn dải thời gian có video tối đa 24 giờ, vượt quá trả lỗi 400.
     if end <= start or end - start > timedelta(days=1):
         raise HTTPException(400, "Use a time range up to 24 hours")
+    # Thẻ nhớ có thể còn video của chủ cũ: chỉ cho xem từ lúc chủ hiện tại nhận thiết bị.
+    history_from = getattr(context[1][0], "history_from", None)
+    if history_from:
+        start = max(start, history_from)
+        if end <= start:
+            return {"items": []}
     # Ưu tiên lấy dải bản ghi trực tiếp từ thẻ nhớ MicroSD của camera qua upstream
     import time as _time
     from app.api.rest.endpoints.camera.camera_hls import _edge_unreachable_until

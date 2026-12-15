@@ -358,7 +358,7 @@ class PersonTracker:
             track.elderly_id = None
             track.person_name = "Khách / Người nhà"
             track.face_similarity = 0.0
-        # Người thân vừa tắt công tắc, gỡ ảnh hoặc rời nhà: trở lại nhãn khách.
+        # Người thân vừa gỡ ảnh hoặc rời nhà: trở lại nhãn khách.
         if track.relative_id is not None and track.relative_id not in self.face_manager.enrolled_relatives:
             track.relative_id = None
             track.relative_similarity = 0.0

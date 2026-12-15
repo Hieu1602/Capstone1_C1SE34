@@ -35,6 +35,7 @@ from typing import Optional, Union, List, Any
 from app.api.deps import get_current_admin, get_current_user
 from app.core.config import settings
 from app.core.audit import record_audit_log
+from app.services import device_kits
 from app.core.database import get_db
 
 from app.core.security import hash_password, verify_password
@@ -496,6 +497,9 @@ async def delete_my_account(
     target_name = current_user.full_name
     target_phone = current_user.phone or ""
     uid = current_user.id
+
+    # 3.0 Cất riêng dữ liệu và giải phóng mã vạch của bộ thiết bị cho chủ mới
+    await device_kits.archive_user(db, uid)
 
     # 3.1 Dọn dẹp nhà do user sở hữu (khi không còn thành viên nào khác)
     for house in owned_houses:

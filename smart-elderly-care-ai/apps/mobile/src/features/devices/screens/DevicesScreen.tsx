@@ -17,6 +17,7 @@ import { useAuthStore } from '../../../store/useAuthStore';
 import { LocalizedAlert, LocalizedText } from '../../../i18n/LocalizedComponents';
 import { DeviceQrScannerModal } from '../components/devices/DeviceQrScannerModal';
 import { ScannedDevice } from '../utils/deviceQr';
+import { claimKitByCode, removeDeviceWithAlert } from '../utils/deviceKit';
 import { GroupActionModal } from '../components/devices/GroupActionModal';
 import { DeleteGroupConfirmModal } from '../components/devices/DeleteGroupConfirmModal';
 import { DeleteDeviceConfirmModal } from '../components/devices/DeleteDeviceConfirmModal';
@@ -46,7 +47,6 @@ export default function DevicesScreen({ navigation, route }: any) {
     house,
     iotDevices,
     addIoTDevice,
-    removeIoTDevice,
     deviceGroups,
     updateDeviceGroup,
     removeDeviceGroup,
@@ -146,10 +146,11 @@ export default function DevicesScreen({ navigation, route }: any) {
 
   // Helper phân loại thiết bị ngoại vi
   const checkIsCamera = (dev: IoTDeviceItem) =>
-    dev.type === 'camera' ||
-    dev.name.toLowerCase().includes('camera') ||
-    dev.name.includes('SECA') ||
-    dev.name.includes('Ranger');
+    dev.type !== 'hub' &&
+    (dev.type === 'camera' ||
+      dev.name.toLowerCase().includes('camera') ||
+      dev.name.includes('SECA') ||
+      dev.name.includes('Ranger'));
 
   // Phân loại thiết bị có phải đồng hồ hoặc vòng đeo tay thông minh dựa trên type, device_type và tên thiết bị.
   const checkIsWatch = (dev: IoTDeviceItem) => {
@@ -182,6 +183,8 @@ export default function DevicesScreen({ navigation, route }: any) {
       );
       return;
     }
+    // Mã của bộ thiết bị: kích hoạt cả bộ (hoặc đã báo lý do từ chối) thì dừng, không thêm lẻ.
+    if ((await claimKitByCode(deviceId)) !== 'not_kit') return;
     // Chuyển hướng sang màn hình AddDevice kèm dữ liệu quét được để cấu hình RTSP nếu thiết bị quét là camera.
     if (type === 'camera') {
       navigation.navigate('AddDevice', {
@@ -237,8 +240,8 @@ export default function DevicesScreen({ navigation, route }: any) {
   const handleConfirmDeleteDevice = () => {
     if (!deviceToDelete) return;
     const target = deviceToDelete;
-    removeIoTDevice(target.id);
     setDeviceToDelete(null);
+    void removeDeviceWithAlert(target.id);
   };
 
   // Xử lý điều hướng khi nhấn vào thiết bị

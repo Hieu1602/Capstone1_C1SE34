@@ -6,7 +6,7 @@ TỔNG QUAN FILE: device.py (schemas)
 """
 
 from datetime import datetime
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -92,6 +92,28 @@ class DeviceCreate(DeviceBase):
     """Schema Pydantic tạo mới thiết bị gắn với `house_id` và cấu hình ban đầu tùy chọn."""
     house_id: Optional[UUID] = None
     config: Optional[Union[DeviceConfigBase, DeviceConfigUpdate]] = None
+
+
+class KitClaim(BaseModel):
+    """Mã vạch người dùng quét để kích hoạt bộ thiết bị."""
+    code: str = Field(min_length=6, max_length=100)
+
+
+class KitMember(BaseModel):
+    """Một thiết bị trong bộ do quản trị viên khai báo."""
+    device_id: str = Field(min_length=3, max_length=100)
+    name: str = Field(min_length=1, max_length=150)
+    device_type: Literal["CAMERA", "SMARTBAND", "EDGE_HUB"]
+    sub_title: Optional[str] = Field(default=None, max_length=255)
+    mac_address: Optional[str] = Field(default=None, max_length=50)
+    stream_url: Optional[str] = Field(default=None, max_length=512)
+
+
+class KitCreate(BaseModel):
+    """Khai báo bộ thiết bị dùng chung một mã vạch."""
+    code: str = Field(min_length=6, max_length=100)
+    name: str = Field(min_length=1, max_length=150)
+    members: List[KitMember] = Field(min_length=1, max_length=10)
 
 
 class DeviceUpdate(BaseModel):

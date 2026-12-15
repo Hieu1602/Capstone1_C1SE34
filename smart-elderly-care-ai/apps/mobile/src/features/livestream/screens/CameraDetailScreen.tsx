@@ -60,6 +60,7 @@ import {
 import { devicesApi } from "../../../services/deviceService";
 import { StepCameraRtspConfig } from "../../devices/components/add-device/StepCameraRtspConfig";
 import { DeleteDeviceConfirmModal } from "../../devices/components/devices/DeleteDeviceConfirmModal";
+import { removeDeviceWithAlert } from "../../devices/utils/deviceKit";
 import QuickActionBar from "../components/QuickActionBar";
 import FunctionGrid from "../components/FunctionGrid";
 import CameraControlPanel, {
@@ -138,19 +139,16 @@ export default function CameraDetailScreen({ navigation, route }: Props) {
 
     // Camera viền cam là đích chung của PTZ, ghi hình, snapshot và đàm thoại.
     const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
-    const removeIoTDevice = useDeviceStore((state) => state.removeIoTDevice);
     // Đóng bảng tùy chọn hiện tại và mở modal xác nhận xóa thiết bị camera đang xem
     const handleDeleteCamera = () => {
         setSheet(null);
         setShowDeleteModal(true);
     };
     // Xóa thiết bị camera khỏi danh sách IoT theo ID đang chọn rồi đóng modal và quay lại
-    const handleConfirmDeleteCamera = () => {
+    const handleConfirmDeleteCamera = async () => {
         const targetId = selectedCameraId || route?.params?.cameraId;
-        if (targetId) {
-            removeIoTDevice(targetId);
-        }
         setShowDeleteModal(false);
+        if (targetId && !(await removeDeviceWithAlert(targetId))) return;
         navigation.goBack();
     };
 

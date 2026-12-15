@@ -74,6 +74,9 @@ class Device(Base):
         DateTime(timezone=True), nullable=True, index=True
     )
 
+    # Chủ hiện tại chỉ được xem video từ mốc này (đặt khi nhận bộ thiết bị cũ của người khác)
+    history_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     # ---- Foreign Keys ----
     # 1. Người sở hữu thiết bị
     owner_id: Mapped[uuid.UUID] = mapped_column(

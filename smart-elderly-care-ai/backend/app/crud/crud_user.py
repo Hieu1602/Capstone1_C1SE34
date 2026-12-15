@@ -147,6 +147,9 @@ class CRUDUser:
         user = await self.get_by_id(db, user_id)
         if not user:
             return False
+        # Cất riêng dữ liệu nhà/thiết bị trước khi xóa dây chuyền, và giải phóng mã vạch cho chủ mới.
+        from app.services import device_kits
+        await device_kits.archive_user(db, user.id)
         await db.delete(user)
         await db.flush()
         return True
