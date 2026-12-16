@@ -287,8 +287,9 @@ export default function CameraAiCareSettings({
 
                     <Text style={[styles.description, { color: colors.textSecondary }]}>
                         AI phân tích liên tục âm thanh từ micro camera để phát
-                        hiện tiếng va đập mạnh, đổ vỡ hoặc tiếng kêu cứu, la hét và gửi
-                        cảnh báo khẩn cấp tức thì.
+                        hiện tiếng va đập, kêu cứu, la hét. Chỉ báo khẩn cấp khi camera
+                        cũng thấy té ngã hoặc đồng hồ đo bất thường. Nghe kêu cứu mà
+                        camera không thấy ai thì chỉ gửi lời nhờ bạn kiểm tra.
                     </Text>
 
                     {/* Báo rõ khi micro không hoạt động, tránh tưởng là vẫn đang nghe */}

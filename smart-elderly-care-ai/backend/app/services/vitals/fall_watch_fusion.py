@@ -20,6 +20,7 @@ WATCH_FRESH_SEC = 120
 HR_DELTA_THRESHOLD = 20
 SPO2_DROP_THRESHOLD = 3
 BASELINE_WINDOW_SEC = 300
+HELP_CHECK_COOLDOWN_SEC = 300
 
 DEFAULT_SENSOR_MATRIX_CONFIG = {
     # Camera: dưới 10 giây chỉ đánh giá, 10-14 giây báo mức HIGH, từ 15 giây báo CRITICAL và đếm ngược gọi cấp cứu.
@@ -146,6 +147,12 @@ def _audio_evidence_text(audio_meta: Optional[dict]) -> str:
     return f"Âm thanh xác nhận: {label}"
 
 
+def _steady_watch_text(watch: dict) -> str:
+    """Chỉ số đồng hồ lúc té ngã khi chưa có gì bất thường, để người nhận biết ngay tình trạng của cụ."""
+    spo2 = f", SpO2 {watch['spo2']}%" if watch.get("spo2") else ""
+    return f"Đồng hồ đang ổn định: nhịp tim {watch['heart_rate']} bpm{spo2}"
+
+
 def evaluate_fall_matrix(
     payload: dict,
     watch: Optional[dict],
@@ -218,7 +225,7 @@ def evaluate_fall_matrix(
             payload["alert_level"] = "HIGH"
             payload["confidence"] = max(float(payload.get("confidence") or 0), 0.85)
         if not non_elderly:
-            details.append("Chỉ số từ đồng hồ đang ổn định" if has_watch_hr else "Không có dữ liệu nhịp tim từ đồng hồ")
+            details.append(_steady_watch_text(watch) if has_watch_hr else "Không có dữ liệu nhịp tim từ đồng hồ")
         if audio_fragment and "Âm thanh xác nhận:" not in base_msg:
             details.append(audio_fragment)
     elif unrecovered_floor_sec >= float(cfg["unrecovered_floor_sec"]):
@@ -230,6 +237,8 @@ def evaluate_fall_matrix(
             details.append(f"Nằm bất động trên sàn {int(round(immobile_sec))} giây")
         else:
             details.append(f"Chưa đứng dậy sau {int(round(unrecovered_floor_sec))} giây")
+        if watch_normal:
+            details.append(_steady_watch_text(watch))
     else:
         # Còn trong 10s đánh giá và thiếu cả sinh hiệu bất thường lẫn âm thanh xác nhận -> lưu SUPPRESSED (có thể nâng muộn)
         suppressed = True
@@ -422,14 +431,54 @@ async def fuse_fall_with_watch(session, payload: dict) -> bool:
     )
 
 
+async def _help_check_sent_recently(house_id: Optional[str], event_id: object) -> bool:
+    """Mỗi nhà tối đa một lời nhờ kiểm tra trong HELP_CHECK_COOLDOWN_SEC giây."""
+    from app.services.redis import redis_service
+
+    if not house_id or not hasattr(redis_service, "get_json_key"):
+        return False
+    key = f"secai:help_check:{house_id}"
+    last = await redis_service.get_json_key(key)
+    # Mọi worker đều xử lý cùng một sự kiện nên trùng mã thì không tính là lần trước.
+    if last and last.get("id") != str(event_id):
+        return True
+    await redis_service.set_json_key(key, {"id": str(event_id)}, ttl=HELP_CHECK_COOLDOWN_SEC)
+    return False
+
+
+async def _upgrade_pending_fall(payload: dict, notes: dict, house_id: Optional[str], category: str, matrix_cfg: dict) -> bool:
+    """Camera vừa thấy té ngã trong cam_mic_window_sec giây: gắn âm thanh này vào sự cố đó để nâng mức tại chỗ."""
+    from app.services.redis import redis_service
+
+    if not house_id or not hasattr(redis_service, "get_json_key"):
+        return False
+    pending = await redis_service.get_json_key(f"secai:pending_fall:{house_id}")
+    if not pending or time.time() - float(pending.get("server_ts", 0.0)) > float(matrix_cfg["cam_mic_window_sec"]):
+        return False
+    payload["upgrade_pending_incident_id"] = pending.get("incident_id")
+    payload["pending_audio_meta"] = {
+        "class_name": notes.get("class_name"),
+        "vi_label": notes.get("vi_label"),
+        "category": category,
+        "keyword": notes.get("keyword"),
+        "transcript": notes.get("transcript"),
+        "audio_url": notes.get("audio_url") or payload.get("audio_url"),
+    }
+    payload["suppressed"] = True
+    payload["skip_db_audit"] = True
+    return True
+
+
 async def fuse_acoustic_with_watch(session, payload: dict) -> bool:
     """
     Hợp nhất âm thanh (ACOUSTIC_IMPACT fusion_only hoặc ACOUSTIC_DISTRESS) với Đồng hồ & Camera.
     - ACOUSTIC_IMPACT đơn lẻ khi không có Đồng hồ/Camera đồng thuận -> cache Redis 20s & bỏ qua (skip_db_audit=True).
     - ACOUSTIC_IMPACT + Đồng hồ bất thường -> nâng cấp thành FALL_DETECTED CRITICAL.
-    - ACOUSTIC_DISTRESS + Đồng hồ bất thường hoặc kèm IMPACT gần đó -> nâng lên CRITICAL.
+    - ACOUSTIC_DISTRESS + camera vừa thấy té ngã hoặc đồng hồ bất thường -> CRITICAL.
+    - ACOUSTIC_DISTRESS khi camera không thấy ai -> HELP_CALL_CHECK (nhờ kiểm tra); camera thấy người vẫn bình thường -> lưu SUPPRESSED.
     """
     from app.services.redis import redis_service
+    from app.services.vitals.alert_texts import help_check_message
 
     house_id_str, watch_result, watch_device_id, _, matrix_cfg = await _resolve_house_watch_and_config(session, payload)
     if house_id_str:
@@ -463,23 +512,10 @@ async def fuse_acoustic_with_watch(session, payload: dict) -> bool:
                 await redis_service.delete_key(f"secai:recent_impact:{house_id_str}")
             return True
 
-        # Kiểm tra pending_fall của Camera trong ±cam_mic_window_sec để nâng cấp tại chỗ
-        if house_id_str and hasattr(redis_service, "get_json_key"):
-            pending = await redis_service.get_json_key(f"secai:pending_fall:{house_id_str}")
-            if pending and (now_srv - float(pending.get("server_ts", 0.0))) <= float(matrix_cfg["cam_mic_window_sec"]):
-                payload["upgrade_pending_incident_id"] = pending.get("incident_id")
-                payload["pending_audio_meta"] = {
-                    "class_name": notes.get("class_name"),
-                    "vi_label": notes.get("vi_label"),
-                    "category": "IMPACT",
-                    "keyword": notes.get("keyword"),
-                    "transcript": notes.get("transcript"),
-                    "audio_url": notes.get("audio_url") or payload.get("audio_url"),
-                }
-                payload["suppressed"] = True
-                payload["skip_db_audit"] = True
-                return False
+        if await _upgrade_pending_fall(payload, notes, house_id_str, "IMPACT", matrix_cfg):
+            return False
 
+        if house_id_str and hasattr(redis_service, "get_json_key"):
             await redis_service.set_json_key(
                 f"secai:recent_impact:{house_id_str}",
                 {
@@ -501,28 +537,38 @@ async def fuse_acoustic_with_watch(session, payload: dict) -> bool:
         payload["skip_db_audit"] = True
         return False
 
-    # ACOUSTIC_DISTRESS: giữ HIGH mặc định; nâng CRITICAL nếu có IMPACT gần đó hoặc Watch bất thường
-    has_recent_impact = False
-    confirmed = ""
-    if house_id_str and hasattr(redis_service, "get_json_key"):
-        recent_imp = await redis_service.get_json_key(f"secai:recent_impact:{house_id_str}")
-        if recent_imp and (now_srv - float(recent_imp.get("server_ts", 0.0))) <= float(matrix_cfg["cam_mic_window_sec"]):
-            has_recent_impact = True
-            await redis_service.delete_key(f"secai:recent_impact:{house_id_str}")
-
-    if watch_abnormal or has_recent_impact:
+    # ACOUSTIC_DISTRESS: chỉ báo khi có nguồn khác xác nhận, vì trẻ con la đùa hay TV cũng có thể tạo ra câu "cứu tôi".
+    # Tiếng va đập không tính là nguồn khác: nó cũng do chính micro nghe được.
+    if watch_abnormal:
         payload["alert_level"] = "CRITICAL"
-        reasons = []
-        if has_recent_impact:
-            reasons.append("tiếng va đập mạnh")
-        if watch_abnormal:
-            reasons.extend(watch_result.get("reasons") or ["sinh hiệu bất thường"])
-            payload["sources"] = list(dict.fromkeys(list(payload.get("sources") or []) + ["smartband"]))
-        confirmed = f"Kèm theo {', '.join(reasons)}"
+        reasons = watch_result.get("reasons") or ["sinh hiệu bất thường"]
+        payload["sources"] = list(dict.fromkeys(list(payload.get("sources") or []) + ["smartband"]))
         notes["fusion"] = {"confirmations": reasons, "watch": watch_result, "watch_device_id": watch_device_id, "suppressed": False}
         payload["notes"] = json.dumps(notes, ensure_ascii=False)
-    payload["message"] = _readable(
-        payload.get("message") or "Micro nghe thấy tiếng kêu cứu", confirmed, advice=DISTRESS_ADVICE
-    )
-    payload["suppressed"] = False
-    return True
+        payload["message"] = _readable(
+            payload.get("message") or "Micro nghe thấy tiếng kêu cứu", f"Kèm theo {', '.join(reasons)}", advice=DISTRESS_ADVICE
+        )
+        payload["suppressed"] = False
+        return True
+
+    if await _upgrade_pending_fall(payload, notes, house_id_str, "DISTRESS", matrix_cfg):
+        return False
+
+    # Camera không thấy ai (hoặc đang tắt/mất kết nối) nên không thể xác nhận: nhờ gia đình kiểm tra nhẹ nhàng, không còi, không tự gọi.
+    camera_off = (notes.get("sensor_context") or {}).get("camera_active") is False
+    if (camera_off or notes.get("person_in_view") is False) and not await _help_check_sent_recently(house_id_str, payload.get("id")):
+        notes["fusion"] = {"confirmations": [], "watch": watch_result, "watch_device_id": watch_device_id, "suppressed": False}
+        payload.update(
+            alert_type="HELP_CALL_CHECK",
+            alert_level="MEDIUM",
+            message=help_check_message(notes.get("transcript") or notes.get("keyword"), camera_off),
+            notes=json.dumps(notes, ensure_ascii=False),
+            suppressed=False,
+        )
+        return True
+
+    # Camera thấy người mà không ai té ngã (vd trẻ con la đùa): lưu để tra lại, không đẩy thông báo.
+    notes["fusion"] = {"confirmations": [], "watch": watch_result, "watch_device_id": watch_device_id, "suppressed": True, "suppression_reason": "mic_only"}
+    payload["notes"] = json.dumps(notes, ensure_ascii=False)
+    payload["suppressed"] = True
+    return False

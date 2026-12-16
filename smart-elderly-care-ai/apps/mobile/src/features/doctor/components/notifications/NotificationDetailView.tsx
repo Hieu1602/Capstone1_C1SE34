@@ -8,6 +8,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { PatientCardData } from '../types';
+import { IncidentEvidence } from '../../../alerts/components/IncidentEvidence';
 import {
   UnifiedNotification,
   formatDate,
@@ -250,6 +251,10 @@ export const NotificationDetailView: React.FC<NotificationDetailViewProps> = ({
               </View>
             </View>
           </View>
+        )}
+
+        {item.type === 'INCIDENT' && item.rawIncident && (
+          <IncidentEvidence incident={item.rawIncident} isDarkMode={isDarkMode} colors={colors} />
         )}
 
         {/* Khuyến nghị chuyên môn Bác sĩ */}

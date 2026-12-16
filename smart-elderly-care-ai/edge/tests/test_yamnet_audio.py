@@ -487,6 +487,43 @@ class FalsePositiveFilterRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(standalone), 2)
         self.assertIn("cứu tôi với", standalone[1]["message"])
 
+        # Trong thời gian chờ vẫn gửi nếu camera đang thấy người nằm sàn, để xác nhận cú ngã
+        cry = AudioAlertEvent(370.0, "Từ khóa: cứu tôi", 0.90, "DISTRESS", keyword="cứu tôi")
+        await det._handle_audio_event(cry, CLASS_VI_LABELS, now=370.0)
+        self.assertEqual(len([p for p in published if not p.get("fusion_only")]), 2)
+        det.fall_detector._open_falls = {"fall-1": {}}
+        await det._handle_audio_event(cry, CLASS_VI_LABELS, now=370.0)
+        self.assertEqual(len([p for p in published if not p.get("fusion_only")]), 3)
+
+    async def test_cry_alert_carries_photo_clip_and_recording(self):
+        """Cảnh báo kêu cứu phải kèm ảnh, clip đúng mã sự cố và đoạn ghi âm."""
+        import json
+        import tempfile
+        import threading
+        from types import SimpleNamespace
+        from src.ai.audio.sound_classifier import CLASS_VI_LABELS, AudioAlertEvent
+        from src.services.tapo.detectors import CameraAudioDetector, CameraFallDetector
+
+        published = []
+        with tempfile.TemporaryDirectory() as tmp:
+            fall = CameraFallDetector(None, SimpleNamespace(directory=Path(tmp)))
+            fall.mqtt = SimpleNamespace(publish_alert=published.append)
+            fall.frame_buffer.extend(np.full((48, 64, 3), i, np.uint8) for i in range(20))
+            det = CameraAudioDetector.__new__(CameraAudioDetector)
+            det.fall_detector, det.last_event_time, det.event_count = fall, 0.0, 0
+            event = AudioAlertEvent(500.0, "Từ khóa: cứu tôi", 0.9, "DISTRESS", keyword="cứu tôi", audio_url="/recordings/audio_1.wav")
+            await det._handle_audio_event(event, CLASS_VI_LABELS, now=500.0)
+            for thread in threading.enumerate():
+                if thread is not threading.current_thread() and getattr(thread, "_target", None) == fall._save_clip:
+                    thread.join(20)
+
+            alert = published[0]
+            for field in ("thumbnail_url", "video_clip_url"):
+                self.assertIn(alert["id"], alert[field])
+                self.assertGreater((Path(tmp) / Path(alert[field]).name).stat().st_size, 0)
+            notes = json.loads(alert["notes"])
+            self.assertEqual((notes["audio_url"], notes["person_in_view"]), ("/recordings/audio_1.wav", False))
+
     def test_distress_ml_does_not_spoof_scream_from_speech_clapping_or_singing(self):
         clf = SoundClassifier({"alert_confidence_threshold": 0.25})
         cases = [

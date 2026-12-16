@@ -26,6 +26,7 @@ _LABELS = {
     "FALL_DETECTED": ("Phát hiện té ngã",) * 2,
     "AI_FALL_DETECTED": ("Phát hiện té ngã",) * 2,
     "ACOUSTIC_DISTRESS": ("Nghe thấy tiếng kêu cứu",) * 2,
+    "HELP_CALL_CHECK": ("Có tiếng gọi, nhờ bạn kiểm tra",) * 2,
     "DEVICE_BATTERY_DEAD": ("Vòng đeo đã hết pin",) * 2,
     "LOW_BATTERY": ("Vòng đeo sắp hết pin",) * 2,
     "OUT_OF_RANGE_NO_PHONE": ("Vòng đeo ngoài vùng kết nối",) * 2,
@@ -38,11 +39,16 @@ AWAY_ONLY_TYPES = frozenset({"ELDERLY_OUT_OF_VIEW", "STRANGER_DETECTED"})
 # Việc trong nhà và thiết bị: chỉ gia đình nhận, bác sĩ không nhận.
 FAMILY_ONLY_TYPES = AWAY_ONLY_TYPES | {
     "PERSON_DETECTED", "LOW_BATTERY", "DEVICE_BATTERY_DEAD", "DEVICE_OFFLINE", "DEVICE_DISCONNECTED", "DEVICE_ONLINE",
-    "OUT_OF_RANGE_NO_PHONE",
+    "OUT_OF_RANGE_NO_PHONE", "HELP_CALL_CHECK",
 }
 # Ai té ngã, theo `person_role` mà camera gửi kèm.
 _FALL_LABELS = {"elderly": "Người cao tuổi té ngã", "relative": "Người thân té ngã", "guest": "Khách té ngã"}
-_BATTERY_ICONS = {"DEVICE_BATTERY_DEAD": "🪫", "LOW_BATTERY": "🔋"}
+_SOFT_ICONS = {"DEVICE_BATTERY_DEAD": "🪫", "LOW_BATTERY": "🔋", "HELP_CALL_CHECK": "👂"}
+
+
+def is_health_alert(alert_type: Optional[str]) -> bool:
+    """Cảnh báo sức khỏe của người cao tuổi (té ngã, sinh hiệu, kêu cứu), không phải việc trong nhà hay thiết bị."""
+    return alert_type in _LABELS and alert_type not in FAMILY_ONLY_TYPES
 
 
 def alert_label(alert_type: Optional[str], level: Optional[str] = None) -> str:
@@ -50,17 +56,41 @@ def alert_label(alert_type: Optional[str], level: Optional[str] = None) -> str:
     return _LABELS.get(alert_type or "", ("Có cảnh báo cần kiểm tra",) * 2)[level == "CRITICAL"]
 
 
+def parse_notes(notes: object) -> tuple[dict, str]:
+    """(Bằng chứng JSON, phần chữ nối sau nó) của `notes`; notes chữ tự do trả ({}, chính nó)."""
+    if not isinstance(notes, str):
+        return (notes if isinstance(notes, dict) else {}), ""
+    try:
+        # raw_decode vì notes có thể đã nối thêm thẻ leo thang hoặc ghi chú xử lý phía sau JSON.
+        data, end = json.JSONDecoder().raw_decode(notes)
+    except ValueError:
+        return {}, notes
+    return (data, notes[end:].strip()) if isinstance(data, dict) else ({}, notes)
+
+
 def fall_person(notes: object) -> tuple[Optional[str], Optional[str]]:
     """(`elderly`/`relative`/`guest`, tên) của người té ngã; (None, None) khi camera không phân biệt được."""
-    try:
-        # raw_decode vì notes có thể đã nối thêm thẻ leo thang phía sau JSON.
-        data = json.JSONDecoder().raw_decode(notes)[0] if isinstance(notes, str) else (notes or {})
-        role, name = data.get("person_role"), data.get("patient_name")
-    except (ValueError, AttributeError):
-        return None, None
+    data = parse_notes(notes)[0]
+    role, name = data.get("person_role"), data.get("patient_name")
     if role not in _FALL_LABELS:
         return None, None
     return role, None if role == "guest" or not name else str(name).removeprefix("Người thân: ")
+
+
+def alert_snapshot(notes: object) -> dict:
+    """Người gặp sự cố và chỉ số đồng hồ lúc đó, lấy từ bằng chứng camera lưu trong notes."""
+    data = parse_notes(notes)[0]
+    role, _ = fall_person(notes)
+    watch = (data.get("fusion") or {}).get("watch") or {}
+    if role in ("guest", "relative"):
+        watch = {}  # đồng hồ là của người cao tuổi, không phải của họ
+    name = None if role == "guest" else data.get("patient_name")
+    return {
+        "elderly_id": data.get("patient_id") if role not in ("guest", "relative") else None,
+        "patient_name": str(name).removeprefix("Người thân: ") if name else None,
+        "heart_rate": watch.get("heart_rate") or None,
+        "spo2": watch.get("spo2") or None,
+    }
 
 
 def alert_title(alert_type: str, level: Optional[str] = None, notes: object = None) -> str:
@@ -68,8 +98,8 @@ def alert_title(alert_type: str, level: Optional[str] = None, notes: object = No
     label = alert_label(alert_type, level)
     if "FALL_DETECTED" in (alert_type or ""):
         label = _FALL_LABELS.get(fall_person(notes)[0], label)
-    if alert_type in _BATTERY_ICONS:
-        return f"{_BATTERY_ICONS[alert_type]} {label}"
+    if alert_type in _SOFT_ICONS:
+        return f"{_SOFT_ICONS[alert_type]} {label}"
     return f"🚨 Khẩn cấp: {label}" if level == "CRITICAL" else f"⚠️ {label}"
 
 
@@ -92,6 +122,13 @@ def away_message(alert_type: str, name: Optional[str] = None) -> str:
     if alert_type == "STRANGER_DETECTED":
         return "Camera thấy một người không khớp khuôn mặt nào đã đăng ký. Nhà đang ở chế độ Xa, hãy xem camera ngay."
     return f"{wearer_label(name) if name else 'Cụ'} đã ra khỏi khung hình camera. Nhà đang ở chế độ Xa, hãy xem camera hoặc gọi hỏi thăm cụ."
+
+
+def help_check_message(heard: Optional[str], camera_off: bool) -> str:
+    """Lời nhờ kiểm tra khi micro nghe tiếng gọi mà camera không xác nhận được."""
+    sound = f'tiếng giống "{heard}"' if heard else "tiếng kêu"
+    seen = "camera đang không xem được hình" if camera_off else "camera không thấy ai"
+    return f"Micro nghe {sound} nhưng {seen}. Bạn gọi hỏi thăm cụ giúp nhé, rồi bấm xác nhận nếu cụ vẫn ổn."
 
 
 def wearer_label(full_name: Optional[str], device_name: Optional[str] = None) -> str:

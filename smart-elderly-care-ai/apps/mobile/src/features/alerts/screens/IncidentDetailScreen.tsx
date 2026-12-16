@@ -39,6 +39,7 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
   HIGH_TEMPERATURE: '🌡️ Nhiệt độ cao',
   EMERGENCY_SOUND: '📢 Âm thanh khẩn cấp',
   ACOUSTIC_DISTRESS: '📢 Âm thanh kêu cứu',
+  HELP_CALL_CHECK: '👂 Có tiếng gọi, nhờ bạn kiểm tra',
   INACTIVITY: '⏱️ Không có hoạt động',
 };
 

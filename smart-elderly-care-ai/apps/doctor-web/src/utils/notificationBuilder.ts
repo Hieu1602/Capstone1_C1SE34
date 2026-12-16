@@ -191,6 +191,40 @@ export function parseTitleAndBody(
   return { title: text.slice(0, 50), desc: text };
 }
 
+/** Đoạn ghi âm và câu nghe được trong `notes` (dòng đầu là JSON, các dòng sau là ghi chú xử lý). */
+export function getAudioEvidence(notes?: string | null): { url?: string; heard?: string } | null {
+  try {
+    const data = JSON.parse((notes || '').split('\n')[0]);
+    const node = data.audio || data;
+    const heard = node.transcript || node.keyword || node.vi_label;
+    return node.audio_url || heard ? { url: node.audio_url || undefined, heard: heard || undefined } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Nhịp tim và SpO2 lúc xảy ra sự cố: số backend lưu kèm -> số trong câu cảnh báo.
+ * Chỉ số đang đo của bệnh nhân chỉ dùng cho sự cố trong 5 phút gần đây, để không gán số hiện tại cho sự cố cũ.
+ */
+export function resolveIncidentVitals(
+  inc: Incident,
+  pat?: { is_online?: boolean; heart_rate?: number; spo2?: number }
+): { heartRate?: number; spo2?: number } {
+  const msg = inc.message || '';
+  const hrText = msg.match(/(?<![\d+-])(\d{2,3})\s*(?:bpm|nhịp\/phút)/i);
+  const spo2Text = msg.match(/(?:spo2|oxy)[:\s]*(\d{2,3})\s*%|(\d{2,3})\s*%\s*(?:spo2|oxy)/i);
+  const live = pat?.is_online && Date.now() - Date.parse(inc.created_at) <= 5 * 60 * 1000 ? pat : undefined;
+  const pick = (...values: (number | string | null | undefined)[]) => {
+    const found = values.map(Number).find((v) => v > 0);
+    return found ? Math.round(found) : undefined;
+  };
+  return {
+    heartRate: pick(inc.heart_rate, hrText?.[1], live?.heart_rate),
+    spo2: pick(inc.spo2, spo2Text?.[1] || spo2Text?.[2], live?.spo2),
+  };
+}
+
 // Định dạng thời gian thông báo sang chuỗi giờ phút 24 giờ tiếng Việt.
 export function formatNotificationTime(str?: string): string {
   if (!str) return '--:--';
@@ -355,17 +389,6 @@ export function buildNotificationItems(
     const timeOnly = formatNotificationTime(inc.created_at);
     const repeatCount = inc.repeat_count || 1;
     const repeatBadge = inc.repeat_badge || (repeatCount > 1 ? `Lặp lại ${repeatCount} lần trong 15 phút qua` : undefined);
-    const hrFromText = msg.match(/(\d{2,3})\s*(?:bpm|nhịp\/phút)/i);
-    const spo2FromText = msg.match(/(?:spo2|oxy)[:\s]*(\d{2,3})\s*%|(\d{2,3})\s*%\s*(?:spo2|oxy)/i);
-    const parsedSpo2 = spo2FromText ? Number(spo2FromText[1] || spo2FromText[2]) : undefined;
-    const resolvedHr =
-      (inc.heart_rate && inc.heart_rate > 0 ? Math.round(inc.heart_rate) : undefined) ??
-      (hrFromText ? Number(hrFromText[1]) : undefined) ??
-      (pat?.is_online && pat.heart_rate && pat.heart_rate > 0 ? pat.heart_rate : undefined);
-    const resolvedSpo2 =
-      (inc.spo2 && inc.spo2 > 0 ? Math.round(inc.spo2) : undefined) ??
-      (parsedSpo2 && parsedSpo2 > 0 ? parsedSpo2 : undefined) ??
-      (pat?.is_online && pat.spo2 && pat.spo2 > 0 ? pat.spo2 : undefined);
 
     list.push({
       id: `inc_${inc.id}`,
@@ -392,8 +415,7 @@ export function buildNotificationItems(
       repeatCount,
       repeatBadge,
       patientAddress: pat?.house_address || pat?.house_name,
-      heartRate: resolvedHr,
-      spo2: resolvedSpo2,
+      ...resolveIncidentVitals(inc, pat),
       alertLevel: inc.alert_level,
       alertType: inc.alert_type,
     });

@@ -74,6 +74,12 @@ const formatAcknowledgedBy = (item: any): string => {
 const supportsWindowChart = (alertType?: string): boolean =>
   Boolean(
     alertType?.includes('HEART') ||
+      alertType?.includes('_HR_') ||
+      alertType?.includes('ARRHYTHMIA') ||
+      alertType?.includes('FALL_DETECTED') ||
+      alertType === 'HIGH_FEVER' ||
+      alertType === 'FEVER_TACHYCARDIA' ||
+      alertType === 'CARDIO_COLLAPSE' ||
       alertType === 'TACHYCARDIA' ||
       alertType === 'BRADYCARDIA' ||
       alertType?.includes('SPO2') ||
@@ -312,7 +318,9 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                     <Text style={styles.confirmHandledBtnText}>
                       {item.alert_type === 'MEDICATION_REMINDER'
                         ? getMedicationReminderActionLabel(item)
-                        : 'Xác nhận đã nhận & xử lý'}
+                        : item.alert_type === 'HELP_CALL_CHECK'
+                          ? 'Đã kiểm tra, cụ vẫn ổn'
+                          : 'Xác nhận đã nhận & xử lý'}
                     </Text>
                   </>
                 )}

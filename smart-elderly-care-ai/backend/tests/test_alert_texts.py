@@ -41,7 +41,7 @@ def test_family_only_alerts_never_reach_doctors():
     from app.services.vitals.alert_texts import alert_audience, alert_recipients
 
     family, doctor = SimpleNamespace(role="member"), SimpleNamespace(role="doctor")
-    for alert_type in ("ELDERLY_OUT_OF_VIEW", "STRANGER_DETECTED", "LOW_BATTERY", "DEVICE_OFFLINE"):
+    for alert_type in ("ELDERLY_OUT_OF_VIEW", "STRANGER_DETECTED", "HELP_CALL_CHECK", "LOW_BATTERY", "DEVICE_OFFLINE"):
         assert alert_recipients([family, doctor], alert_type) == [family]
     assert alert_recipients([family, doctor], "HIGH_HEART_RATE") == [family, doctor]
     assert alert_audience("FALL_DETECTED", '{"person_role": "elderly"}') == "all"
