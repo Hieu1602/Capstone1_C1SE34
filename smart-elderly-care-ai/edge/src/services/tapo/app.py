@@ -76,6 +76,18 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
     camera = camera or CameraDriver({})
     camera_pool: dict[str, CameraDriver] = {}
 
+    def drop_duplicate_drivers() -> None:
+        """Camera đổi IP khiến driver mặc định và driver trong pool cùng đọc 1 camera: chiếm hết 2 phiên RTSP của Tapo."""
+        cur_src = getattr(camera, "source", None)
+        if not camera_pool or not isinstance(cur_src, str) or not camera.is_connected():
+            return
+        host = urlparse(cur_src).hostname
+        for key, driver in list(camera_pool.items()):
+            if host and isinstance(driver.source, str) and urlparse(driver.source).hostname == host:
+                camera_pool.pop(key, None)
+                threading.Thread(target=driver.stop, daemon=True).start()
+                LOG.info("[Camera] Bỏ luồng đọc trùng tới %s", host)
+
     # Lấy hoặc tạo CameraDriver theo URL nguồn, ưu tiên dùng lại driver cùng IP để tránh vượt giới hạn phiên RTSP.
     def get_camera_driver(src: str | None = None) -> CameraDriver:
         if not src:
@@ -97,6 +109,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
     # Tìm driver camera đang kết nối trong pool cho AI và stream, fallback về driver mặc định nếu chưa có nguồn nào active.
     def get_active_driver() -> CameraDriver:
+        drop_duplicate_drivers()
         for d in list(camera_pool.values()):
             if d.is_connected():
                 return d
@@ -1155,6 +1168,8 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         return web.json_response({
             "enabled": audio_detector.enabled,
             "model_loaded": audio_detector.classifier is not None,
+            "receiving": audio_detector.receiving,
+            "keyword_ready": bool(getattr(audio_detector.classifier, "keyword_ready", False)),
             "detected": time.time() - audio_detector.last_event_time < 15.0 if audio_detector.last_event_time else False,
             "last_event": audio_detector.last_event_time if audio_detector.last_event_time else None,
             "event_count": audio_detector.event_count,
@@ -1420,6 +1435,15 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
 
         async with _speaker_lock:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+                # IP lưu trong hệ thống có thể đã cũ: đổi sang IP camera đang chạy trước khi gọi, khỏi chờ lỗi rồi mới dò lại.
+                if isinstance(tapo_src, str) and tapo_src.startswith("tapo://") and "@" in tapo_src:
+                    from src.drivers.tapo import is_port_open
+                    saved_auth, saved_host = tapo_src.rsplit("@", 1)
+                    if not await asyncio.to_thread(is_port_open, saved_host, 8800, 0.5):
+                        live = await _resolve_live_camera_host()
+                        if live and live != saved_host:
+                            LOG.info("[Speaker] IP đã lưu %s không trả lời, dùng %s", saved_host, live)
+                            tapo_src = f"{saved_auth}@{live}"
                 streams = await _release_competing_tapo_streams(session, keep_stream=dst)
                 if isinstance(tapo_src, str) and tapo_src.startswith("tapo://"):
                     await session.put("http://tapo-audio:1984/api/streams", params={"name": dst, "src": tapo_src})
@@ -1549,6 +1573,8 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         _, text = await asyncio.to_thread(spotter.transcribe_waveform, np.frombuffer(pcm, np.float32))
         return web.json_response({"text": (text or "").capitalize()})
 
+    recent_speech: dict[int, float] = {}
+
     async def speaker_play(request):
         """Nhận audio base64 (MP3) và phát qua loa camera thông qua go2rtc (tapo-audio)."""
         import base64
@@ -1578,7 +1604,18 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             volume = max(0, min(100, int(payload.get("volume", 100))))
         except (TypeError, ValueError):
             volume = 100
-        return await _dispatch_speaker_audio(audio_bytes, dst=dst, tapo_src=tapo_src, volume=volume, hold=True)
+        # Hai máy chủ dùng chung dữ liệu (máy nhà và AWS) cùng nhắc một cữ thuốc: câu sau sẽ cắt ngang câu trước.
+        # So theo độ dài: Google TTS trả nội dung tệp khác nhau mỗi lần nhưng cùng một câu luôn cùng số byte.
+        clip_key = len(audio_bytes)
+        now = time.monotonic()
+        if not payload.get("force") and now - recent_speech.get(clip_key, float("-inf")) < 120:
+            return web.json_response({"ok": True, "duplicate": True, "dst": dst})
+        recent_speech[clip_key] = now
+        try:
+            return await _dispatch_speaker_audio(audio_bytes, dst=dst, tapo_src=tapo_src, volume=volume, hold=True)
+        except BaseException:
+            recent_speech.pop(clip_key, None)  # phát hỏng thì cho phép gửi lại
+            raise
 
     async def speaker_test(request):
         """Tạo âm chuông MP3 bằng ffmpeg và phát thử ra loa camera."""

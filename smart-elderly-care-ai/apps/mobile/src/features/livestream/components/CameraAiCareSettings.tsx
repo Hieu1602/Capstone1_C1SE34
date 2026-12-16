@@ -291,6 +291,15 @@ export default function CameraAiCareSettings({
                         cảnh báo khẩn cấp tức thì.
                     </Text>
 
+                    {/* Báo rõ khi micro không hoạt động, tránh tưởng là vẫn đang nghe */}
+                    {isAudioEnabled && connected && (audioStats?.receiving === false || audioStats?.keyword_ready === false) && (
+                        <Text style={[styles.description, { color: "#DC2626" }]}>
+                            {audioStats.receiving === false
+                                ? "Camera không gửi âm thanh nên chưa nghe được tiếng kêu cứu. Hãy rút điện camera 10 giây rồi cắm lại."
+                                : "Chưa nghe được câu \"cứu tôi\": bộ nhận giọng nói chưa được cài trên máy camera."}
+                        </Text>
+                    )}
+
                     {/* Thống kê số lần phát hiện âm thanh bất thường và phân loại mới nhất */}
                     <View style={[styles.statRow, { borderBottomColor: colors.border }]}>
                         <Text style={{ color: colors.textSecondary }}>Âm thanh bất thường:</Text>

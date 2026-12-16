@@ -242,6 +242,11 @@ class SoundClassifier:
         results.sort(key=lambda x: x[1], reverse=True)
         return results, distress_prob
 
+    @property
+    def keyword_ready(self) -> bool:
+        """True khi bộ nghe câu kêu cứu tiếng Việt đã nạp được."""
+        return self._keyword_spotter is not None and self._keyword_spotter.ready
+
     def classify(self, audio_chunk: np.ndarray) -> List[tuple]:
         """Phân loại đoạn âm thanh PCM 16kHz mono float32 -> list (class_name, score)."""
         results, _ = self._classify_with_distress(audio_chunk)
@@ -292,6 +297,23 @@ class SoundClassifier:
         veto_thresh = float(self._distress_meta.get("veto_threshold", 0.25))
         confirm_thresh = float(self._distress_meta.get("confirm_threshold", 0.70))
         distress_triggered = False
+
+        # Nghe từ khóa trước mọi nhánh khác và với mọi tiếng đủ to: tiếng kêu to sát micro hay bị YAMNet xếp nhầm
+        # ("Crowd", "Burping", "Thump") nên không được chờ điểm "Speech". Mỗi giây chỉ tốn ~50 ms.
+        if not is_media and self._keyword_spotter is not None and self._keyword_spotter.ready:
+            kw = self._keyword_spotter.detect(waveform, now=now)
+            if kw:
+                win = self._keyword_spotter.last_audio_window
+                clip = win if win is not None and win.size > 0 else self._build_clip_snapshot(waveform)
+                return AudioAlertEvent(
+                    now,
+                    f"Từ khóa: {kw}",
+                    0.90,
+                    "DISTRESS",
+                    clip,
+                    transcript=self._keyword_spotter.last_transcript,
+                    keyword=kw,
+                )
 
         for class_name, score in results[:10]:
             if class_name not in self.alert_classes:
@@ -353,21 +375,6 @@ class SoundClassifier:
                         now, best_distress[0], best_distress[1], "DISTRESS", clip, transcript=tr, keyword=kw
                     )
 
-        if not is_media and self._keyword_spotter is not None and self._keyword_spotter.ready:
-            if top_class == "Speech" or scores.get("Speech", 0.0) >= self.speech_gate_threshold:
-                kw = self._keyword_spotter.detect(waveform, now=now)
-                if kw:
-                    win = self._keyword_spotter.last_audio_window
-                    clip = win if win is not None and win.size > 0 else self._build_clip_snapshot(waveform)
-                    return AudioAlertEvent(
-                        now,
-                        f"Từ khóa: {kw}",
-                        0.90,
-                        "DISTRESS",
-                        clip,
-                        transcript=self._keyword_spotter.last_transcript,
-                        keyword=kw,
-                    )
         return None
 
     async def start(self, on_alert: Callable[[AudioAlertEvent], None]) -> None:

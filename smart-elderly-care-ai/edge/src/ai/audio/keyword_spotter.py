@@ -4,7 +4,7 @@ TỔNG QUAN FILE: keyword_spotter.py (edge/src/ai/audio/)
 ================================================================================
 - Vai trò: Nhận diện từ khóa kêu cứu tiếng Việt chạy hoàn toàn ngoại tuyến (Offline ASR)
   trên thiết bị Edge Hub bằng mô hình `sherpa-onnx` Zipformer.
-- Nguyên tắc tiết kiệm CPU: Chỉ chạy khi bộ phân loại âm thanh YAMNet phát hiện có giọng nói;
+- Nguyên tắc tiết kiệm CPU: Chỉ chạy khi âm thanh đủ to và không phải TV/nhạc;
   nếu thiếu thư viện hoặc thiếu file model sẽ tự vô hiệu hóa an toàn mà không làm sập Edge Hub.
 ================================================================================
 """
@@ -144,7 +144,7 @@ class VietnameseKeywordSpotter:
             logger.info("[KeywordSpotter] Zipformer tiếng Việt sẵn sàng (%d từ khóa).", len(self.keywords))
             return True
         except Exception as exc:  # noqa: BLE001
-            logger.warning("[KeywordSpotter] Không nạp được sherpa-onnx (%s) — chỉ chạy YAMNet.", exc)
+            logger.error("[KeywordSpotter] Không nạp được sherpa-onnx (%s): KHÔNG nghe được câu \"cứu tôi\", cần build lại image camera.", exc)
             self._recognizer = None
             return False
 

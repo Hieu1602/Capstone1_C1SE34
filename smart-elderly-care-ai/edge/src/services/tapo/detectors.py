@@ -435,7 +435,7 @@ class CameraFallDetector:
         elif not getattr(ad, "enabled", False):
             audio_active = False
             audio_state = "OFF_BY_USER"
-        elif getattr(ad, "classifier", None) is None:
+        elif getattr(ad, "classifier", None) is None or not getattr(ad, "receiving", True):
             audio_active = False
             audio_state = "UNKNOWN_OFFLINE"
         else:
@@ -959,6 +959,9 @@ class CameraFallDetector:
                 pass
 
 
+AUDIO_LOST_SEC = 30.0
+
+
 class CameraAudioDetector:
     """Phân tích âm thanh RTSP camera theo thời gian thực bằng YAMNet (Va đập & Kêu cứu)."""
 
@@ -976,6 +979,8 @@ class CameraAudioDetector:
         self.last_confidence: float | None = None
         # Sự kiện âm thanh gần đây (cả khi bị debounce) để camera dùng xác nhận té ngã.
         self.recent_events: deque = deque(maxlen=20)
+        self._last_chunk_at = time.monotonic()
+        self._deaf_warned_at = float("-inf")
         self.task = None
         self._proc = None
         self.classifier = None
@@ -994,6 +999,20 @@ class CameraAudioDetector:
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self._loop())
 
+    @property
+    def receiving(self) -> bool:
+        """False khi quá AUDIO_LOST_SEC giây không có tiếng nào từ camera (dù hình vẫn chạy)."""
+        return time.monotonic() - self._last_chunk_at < AUDIO_LOST_SEC
+
+    def _warn_if_deaf(self, cam) -> None:
+        """Ghi log mỗi 5 phút khi camera còn hình mà không gửi tiếng, để lỗi không bị im lặng bỏ qua."""
+        now = time.monotonic()
+        if self.receiving or now - self._deaf_warned_at < 300 or not cam.is_connected():
+            return
+        self._deaf_warned_at = now
+        LOG.error("[Audio] Camera có hình nhưng KHÔNG gửi âm thanh %.0f giây: không nghe được tiếng kêu cứu. "
+                  "Hãy khởi động lại camera.", now - self._last_chunk_at)
+
     # Vòng lặp bất đồng bộ giám sát và phân loại luồng âm thanh từ camera.
     async def _loop(self):
         import numpy as np
@@ -1003,14 +1022,21 @@ class CameraAudioDetector:
             # Bắt CancelledError để thoát vòng lặp âm thanh YAMNet và nghỉ 1 giây thử lại khi đọc hoặc phân loại chunk gặp lỗi.
             try:
                 if not self.enabled or not self.classifier:
+                    self._last_chunk_at = time.monotonic()  # vừa bật lại thì tính từ lúc bật
                     await asyncio.sleep(1.0)
                     continue
 
-                pop_fn = getattr(self.camera, "pop_audio_chunk", None)
+                # Nghe đúng camera đang có hình, giống bộ phát hiện té ngã.
+                active_fn = getattr(self.fall_detector, "get_active_driver_fn", None)
+                cam = active_fn() if active_fn else self.camera
+                pop_fn = getattr(cam, "pop_audio_chunk", None)
                 raw = pop_fn() if pop_fn else None
                 if not raw:
+                    if pop_fn:
+                        self._warn_if_deaf(cam)
                     await asyncio.sleep(0.15)
                     continue
+                self._last_chunk_at = time.monotonic()
 
                 waveform = np.frombuffer(raw, dtype=np.float32)
                 # Toàn bộ luật lọc báo giả nằm trong SoundClassifier.classify_emergency.
