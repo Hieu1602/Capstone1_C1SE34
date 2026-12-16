@@ -12,6 +12,10 @@ from app.core.i18n import normalize_language, translate_text
 
 logger = logging.getLogger(__name__)
 
+HEART_RATE_TYPES = frozenset({
+    "HIGH_HEART_RATE", "LOW_HEART_RATE", "SUDDEN_HR_SPIKE", "SUDDEN_HR_DROP", "ARRHYTHMIA_SUSPECT", "ARRHYTHMIA_RECURRENT",
+})
+
 
 class FCMService:
     """
@@ -116,8 +120,12 @@ class FCMService:
 
             # Phân loại kênh thông báo: Báo động nguy hiểm (emergency_alerts_v6) vs Thông báo thường ting ting (smartcare_normal_v6)
             alert_type = str((data or {}).get("alert_type") or (data or {}).get("type") or "").upper()
+            # Nhịp tim vượt ngưỡng nhưng chưa tới mức khẩn cấp thì dùng kênh thường (khớp `isMildHeartRateAlert` trên app)
+            alert_level = str((data or {}).get("alert_level") or "").upper()
+            is_mild_heart_rate = alert_type in HEART_RATE_TYPES and alert_level not in ("", "CRITICAL")
             is_emergency = (
                 not force_normal_channel
+                and not is_mild_heart_rate
                 and (
                     alert_type in (
                         "FALL_DETECTED",

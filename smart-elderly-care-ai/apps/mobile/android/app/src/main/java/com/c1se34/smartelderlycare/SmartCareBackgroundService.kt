@@ -369,7 +369,7 @@ class SmartCareBackgroundService : Service() {
                         val alertType = item.optString("alert_type", "")
                         val alertLevel = item.optString("alert_level", "LOW")
                         val message = item.optString("message", "Thông báo mới từ SmartCare AI")
-                        val isEmergency = !isHighFall(alertType, alertLevel) && (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
+                        val isEmergency = !isHighFall(alertType, alertLevel) && !isMildHeartRate(alertType, alertLevel) && (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
                             alertType != "LOW_BATTERY" && alertType != "DEVICE_BATTERY_DEAD"
 
                         if (id.isNotBlank()) {
@@ -406,7 +406,7 @@ class SmartCareBackgroundService : Service() {
                     val alertLevel = item.optString("alert_level", "LOW")
                     val message = item.optString("message", "Thông báo mới từ SmartCare AI")
 
-                    val isEmergency = !isHighFall(alertType, alertLevel) && (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
+                    val isEmergency = !isHighFall(alertType, alertLevel) && !isMildHeartRate(alertType, alertLevel) && (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
                         alertType != "LOW_BATTERY" && alertType != "DEVICE_BATTERY_DEAD"
 
                     if (!isAck && isEmergency && !isDoctor) {
@@ -448,6 +448,12 @@ class SmartCareBackgroundService : Service() {
     /** Té ngã mức HIGH (nằm sàn 10-14 giây): chỉ thông báo, chưa hú còi và chưa hẹn giờ gọi. */
     private fun isHighFall(alertType: String, alertLevel: String) =
         alertType.contains("FALL_DETECTED") && alertLevel != "CRITICAL"
+
+    /** Nhịp tim vượt ngưỡng nhưng chưa tới mức khẩn cấp: chỉ thông báo (khớp `isMildHeartRateAlert` ở vitalAlertTitle.ts). */
+    private fun isMildHeartRate(alertType: String, alertLevel: String) =
+        alertLevel != "CRITICAL" && alertType in setOf(
+            "HIGH_HEART_RATE", "LOW_HEART_RATE", "SUDDEN_HR_SPIKE", "SUDDEN_HR_DROP", "ARRHYTHMIA_SUSPECT", "ARRHYTHMIA_RECURRENT"
+        )
 
     /** Mức HIGH dùng khóa riêng để khi lên CRITICAL vẫn báo được lần nữa (khớp `claimKey` ở notificationService.ts). */
     private fun claimKey(id: String, alertType: String, alertLevel: String) =
@@ -634,7 +640,8 @@ class SmartCareBackgroundService : Service() {
             alertType.startsWith("HOUSE_") || alertType == "MEMBER_ADDED" -> "🏠 Thành viên gia đình"
             alertType == "SYSTEM_NOTIFICATION" -> "📢 Thông báo từ ban quản trị"
             alertType in setOf(
-                "FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE", "HIGH_HEART_RATE", "LOW_HEART_RATE", "LOW_SPO2", "EXERTION_HYPOXIA"
+                "FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE", "HIGH_HEART_RATE", "LOW_HEART_RATE", "LOW_SPO2", "EXERTION_HYPOXIA",
+                "SUDDEN_HR_SPIKE", "SUDDEN_HR_DROP", "ARRHYTHMIA_SUSPECT", "ARRHYTHMIA_RECURRENT"
             ) -> vitalAlertTitle(alertType, alertLevel, notes)
             alertType == "SOS_EMERGENCY" || alertType == "EMERGENCY_SOS" -> "🆘 Có người cần hỗ trợ khẩn cấp"
             else -> "🔔 Thông báo từ SmartCare AI"

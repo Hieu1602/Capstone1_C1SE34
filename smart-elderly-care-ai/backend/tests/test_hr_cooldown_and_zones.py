@@ -42,6 +42,7 @@ class HeartRateCooldownAndZonesTests(unittest.IsolatedAsyncioTestCase):
         prev_incident=None,
         is_exercising: bool = False,
         fall_detected: bool = False,
+        recurrent: dict | None = None,
         now: datetime | None = None,
     ):
         now_dt = now or datetime.now(timezone.utc)
@@ -105,7 +106,7 @@ class HeartRateCooldownAndZonesTests(unittest.IsolatedAsyncioTestCase):
             patch("app.core.database.get_redis", AsyncMock(side_effect=RuntimeError("no redis"))),
             patch("app.services.escalation_service.check_recent_stood_down", return_value=False),
             patch("app.services.escalation_service.schedule_auto_escalation", mock_esc),
-            patch("app.services.vitals.vital_state_machine.vital_state_machine.process_sample", AsyncMock(return_value=None)),
+            patch("app.services.vitals.vital_state_machine.vital_state_machine.process_sample", AsyncMock(return_value=recurrent)),
         ):
             await crud_vital.create(db, data=payload)
         return captured_incidents, mock_esc
@@ -222,6 +223,30 @@ class HeartRateCooldownAndZonesTests(unittest.IsolatedAsyncioTestCase):
                 win_rows=[(hr, now - timedelta(seconds=50)), (hr, now - timedelta(seconds=25))],
             )
             self.assertEqual([a["alert_level"] for a in alerts], [level], (margins, hr))
+
+    async def test_only_above_110_plus_15_escalates(self) -> None:
+        now = datetime.now(timezone.utc)
+        cfg = SimpleNamespace(
+            device_id=uuid4(), hr_threshold_low=50, hr_threshold_high=110, spo2_threshold_low=90,
+            hr_critical_margin_low=5, hr_critical_margin_high=15,
+        )
+        for hr, levels in ((110, []), (114, ["HIGH"]), (125, ["HIGH"]), (126, ["CRITICAL"])):
+            alerts, esc = await self._run_create(
+                hr=hr, spo2=98, cfg=cfg, now=now,
+                prev_rows=[(hr, now - timedelta(seconds=25), 98)],
+                win_rows=[(hr, now - timedelta(seconds=50)), (hr, now - timedelta(seconds=25))],
+            )
+            self.assertEqual([a["alert_level"] for a in alerts], levels, hr)
+            self.assertEqual(esc.called, levels == ["CRITICAL"], hr)
+
+        # Nhịp tim cao lặp lại: chỉ leo thang khi đỉnh cơn vượt 125 hoặc kèm oxy máu thấp
+        for peak, low_spo2, level in ((120, False, "HIGH"), (126, False, "CRITICAL"), (121, True, "CRITICAL")):
+            alerts, esc = await self._run_create(
+                hr=90, spo2=98, cfg=cfg, now=now, prev_rows=[], win_rows=[],
+                recurrent={"level": 2, "reason": "nhịp tim tăng cao lặp lại 3 lần", "peak_hr": peak, "low_spo2": low_spo2},
+            )
+            self.assertEqual([a["alert_level"] for a in alerts], [level], peak)
+            self.assertEqual(esc.called, level == "CRITICAL", peak)
 
     async def test_lower_threshold_critical_boundary_at_45(self) -> None:
         now = datetime.now(timezone.utc)
