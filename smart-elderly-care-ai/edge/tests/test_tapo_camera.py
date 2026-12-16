@@ -72,6 +72,30 @@ class ConfigurationTests(unittest.TestCase):
             self.assertFalse(old_file.exists())
             self.assertTrue(new_file.exists())
 
+    # Clip/ảnh/ghi âm của cảnh báo giữ 30 ngày và bị xóa sau cùng khi đầy dung lượng.
+    def test_cleanup_keeps_alert_evidence_longer(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            rec = Recorder("rtsp://mock", Path(tmp_dir))
+
+            def make(name, days):
+                path = Path(tmp_dir) / name
+                path.write_bytes(b"x" * 60)
+                stamp = time.time() - days * 86400
+                os.utime(path, (stamp, stamp))
+                return path
+
+            evidence = make("bf9eae43-9331-4a59-9098-449edfbd8285.mp4", 5)
+            kept = [evidence, make("63471b25ed834cfe8f635d04a73e796e.jpg", 5), make("audio_322c966952a3.wav", 5)]
+            expired = [make("SD_c_1797391320_51s.mp4", 5), make("7c0f7deeb817496f9b013d4f791aa2ea.mp4", 31), make("audio_1.wav", 31)]
+            self.assertEqual(rec.cleanup_old_recordings(retention_hours=48), 3)
+            self.assertTrue(all(p.exists() for p in kept))
+            self.assertFalse(any(p.exists() for p in expired))
+
+            newer_normal = make("SD_new.mp4", 0)
+            rec.cleanup_old_recordings(retention_hours=48, max_bytes=80)
+            self.assertTrue(evidence.exists())
+            self.assertFalse(newer_normal.exists())
+
     # Kiểm tra xóa tệp ghi hình cũ nhất khi tổng dung lượng vượt giới hạn.
     def test_cleanup_old_recordings_by_size(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -183,22 +207,25 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         """Camera mặc định đổi IP trùng với driver trong pool: chỉ giữ 1 luồng đọc (Tapo chỉ cho 2 phiên RTSP)."""
         from src.services.tapo import app as tapo_app
         detector = Mock(close=AsyncMock(), get_active_driver_fn=None)
-        self.camera.source = "rtsp://u:p@10.0.0.9:554/stream1"
-        pooled = Mock(source="rtsp://u:p@10.0.0.6:554/stream1")
+        self.camera.source = "rtsp://u:p@10.0.0.6:554/stream1"
+        saved = "rtsp://u:p@10.0.0.9:554/stream1"  # IP cũ còn lưu trong hệ thống
+        pooled = Mock(source=saved)
         pooled.is_connected.return_value = True
         pooled.get_latest_frame.return_value = np.zeros((32, 32, 3), dtype=np.uint8)
-        with patch.object(tapo_app, 'CameraDriver', return_value=pooled), \
+        with patch.object(tapo_app, 'CameraDriver', return_value=pooled) as made, \
                 patch.dict(os.environ, {'CAMERA_HTTP_USERNAME': 'viewer', 'CAMERA_HTTP_PASSWORD': 'secret'}):
             app = create_app(self.camera, self.control, self.recorder, detector)
             client = TestClient(TestServer(app))
             await client.start_server()
             try:
-                await client.get('/snapshot.jpg', params={'src': pooled.source}, auth=self.auth)
+                await client.get('/snapshot.jpg', params={'src': saved}, auth=self.auth)
                 self.assertIs(detector.get_active_driver_fn(), pooled)
-                self.camera.source = pooled.source
+                pooled.source = self.camera.source  # driver tự dò ra IP mới, trùng camera mặc định
                 self.assertIs(detector.get_active_driver_fn(), self.camera)
                 await asyncio.sleep(0.1)
                 pooled.stop.assert_called_once()
+                await client.get('/snapshot.jpg', params={'src': saved}, auth=self.auth)
+                self.assertEqual(made.call_count, 1)
             finally:
                 await client.close()
 

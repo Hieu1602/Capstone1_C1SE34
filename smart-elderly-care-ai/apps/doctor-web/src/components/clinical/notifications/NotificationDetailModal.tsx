@@ -27,6 +27,7 @@ import {
 import type { Incident, SystemNotification } from '../../../types';
 import { getReadAt, NOTIFS_SYNC_EVENT } from '../../../utils/notificationSync';
 import { formatEventTime } from '../../../utils/appointmentHistory';
+import { IncidentEvidence } from './IncidentEvidence';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 
 /** Cấu trúc thông báo chuẩn hóa gộp cảnh báo y tế, lịch hẹn, lời mời và thông báo hệ thống. */
@@ -398,7 +399,11 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500 dark:text-slate-400">Thiết bị giám sát:</span>
                     <span className="font-semibold text-slate-700 dark:text-slate-300">
-                      Cảm biến Smartband theo dõi
+                      {notif.alertType?.includes('FALL_DETECTED') || notif.alertType === 'ACOUSTIC_DISTRESS'
+                        ? notif.heartRate || notif.spo2
+                          ? 'Camera AI + vòng đeo'
+                          : 'Camera AI'
+                        : 'Vòng đeo'}
                     </span>
                   </div>
                 )}
@@ -419,7 +424,7 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
                       <Heart className="h-3.5 w-3.5 text-rose-500 animate-pulse" /> Nhịp tim
                     </span>
                     <span className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-400 bg-rose-100/80 px-1.5 py-0.5 rounded">
-                      Realtime
+                      {notif.heartRate ? 'Lúc xảy ra' : 'Chưa đo'}
                     </span>
                   </div>
                   <p className="mt-1 text-xl font-extrabold text-rose-700 dark:text-rose-300">
@@ -444,6 +449,11 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
                 </div>
               </div>
             </div>
+          )}
+
+          {/* Ảnh, clip, ghi âm: chỉ có ở sự cố do camera/micro ghi nhận */}
+          {notif.rawIncident && /FALL_DETECTED|ACOUSTIC_DISTRESS/.test(notif.alertType || '') && (
+            <IncidentEvidence incident={notif.rawIncident} />
           )}
 
           {/* Hướng dẫn xử lý lâm sàng (chỉ hiển thị cho cảnh báo y khoa, ẩn khi là thông báo Admin) */}

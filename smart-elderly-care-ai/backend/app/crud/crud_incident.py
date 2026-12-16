@@ -9,13 +9,20 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from uuid import UUID
 import json
+import logging
 import re
 
-from sqlalchemy import select, or_, and_
+from sqlalchemy import and_, extract, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.incident import Incident
+
+logger = logging.getLogger(__name__)
+
+# Chỉ coi là "chỉ số lúc xảy ra sự cố" nếu đo trong khoảng này quanh thời điểm đó.
+VITALS_BEFORE = timedelta(minutes=5)
+VITALS_AFTER = timedelta(minutes=2)
 
 
 class CRUDIncident:
@@ -307,6 +314,9 @@ class CRUDIncident:
         raw_incidents = list(result.scalars().all())
 
         if not is_doctor:
+            from app.services.vitals.alert_texts import is_health_alert
+
+            await self._hydrate_incident_context(db, [i for i in raw_incidents if is_health_alert(i.alert_type)], [])
             return raw_incidents
 
         # Cooldown 15–30 phút & Gom nhóm các cảnh báo lặp lại liên tiếp cho Bác sĩ
@@ -346,10 +356,10 @@ class CRUDIncident:
 
         top_incidents = grouped_incidents[:limit]
         await self._attach_device_owner(db, top_incidents)
-        await self._hydrate_doctor_incident_context(db, top_incidents, appointment_invite_types)
+        await self._hydrate_incident_context(db, top_incidents, appointment_invite_types)
         return top_incidents
 
-    async def _hydrate_doctor_incident_context(
+    async def _hydrate_incident_context(
         self,
         db: AsyncSession,
         incidents: List[Incident],
@@ -358,12 +368,13 @@ class CRUDIncident:
         """Bổ sung elderly_id, patient_name và snapshot sinh hiệu (HR/SpO2) tại thời điểm phát hiện."""
         if not incidents:
             return
-        # Bắt lỗi khi bổ sung ngữ cảnh bệnh nhân và sinh hiệu từ DB hoặc Redis cho danh sách sự cố bác sĩ
+        # Bắt lỗi khi bổ sung ngữ cảnh bệnh nhân và sinh hiệu từ DB hoặc Redis cho danh sách sự cố
         try:
             from app.models.device import Device, DeviceType
             from app.models.elderly_profile import ElderlyProfile
             from app.models.vital_sign import VitalSign
             from app.services.redis import redis_service
+            from app.services.vitals.alert_texts import alert_snapshot
             from app.services.vitals.fall_watch_fusion import is_non_elderly_fall
 
             dev_ids = {inc.device_id for inc in incidents if getattr(inc, "device_id", None)}
@@ -414,16 +425,21 @@ class CRUDIncident:
                         band_by_house.setdefault(b_house_id, []).append(b_id)
 
             clinical_items: list[tuple[Incident, list[UUID]]] = []
-            all_vital_dev_ids: set[UUID] = set()
-            min_ts: Optional[datetime] = None
-            max_ts: Optional[datetime] = None
 
             for inc in incidents:
+                snapshot = alert_snapshot(inc.notes)
+                if snapshot["patient_name"]:
+                    setattr(inc, "patient_name", snapshot["patient_name"])
                 if is_non_elderly_fall(inc.notes):
-                    continue  # khách/người thân ngã: không gắn tên và nhịp tim của bệnh nhân
+                    continue  # khách/người thân ngã: không gắn hồ sơ và nhịp tim của bệnh nhân
                 info = dev_info.get(inc.device_id, {})
                 h_id = info.get("house_id")
                 ep_id = getattr(inc, "elderly_id", None) or info.get("elderly_id")
+                if not ep_id and snapshot["elderly_id"]:
+                    try:
+                        ep_id = UUID(str(snapshot["elderly_id"]))
+                    except ValueError:
+                        pass
 
                 if not ep_id and inc.notes:
                     m_pat = re.search(r"PATIENT:([0-9a-fA-F-]{36})", inc.notes)
@@ -460,15 +476,21 @@ class CRUDIncident:
                     continue
 
                 raw_text = f"{inc.message or ''} {inc.notes or ''}"
-                m_hr = re.search(r"(\d{2,3})\s*(?:bpm|nhịp/phút)", raw_text, re.IGNORECASE)
+                # Bỏ qua mức biến động ("+25 bpm") và mức nền ("nền 70 bpm"): chỉ lấy nhịp tim đo được.
+                m_hr = re.search(r"(?<!nền )(?<![\d+-])(\d{2,3})\s*(?:bpm|nhịp/phút)", raw_text, re.IGNORECASE)
                 m_spo2 = re.search(
                     r"(?:spo2|oxy)[:\s]*(\d{2,3})\s*%|(\d{2,3})\s*%\s*(?:spo2|oxy)",
                     raw_text,
                     re.IGNORECASE,
                 )
-                if m_hr:
+                # Chỉ số đồng hồ camera lưu kèm lúc té ngã chính xác hơn số dò trong câu chữ.
+                if snapshot["heart_rate"]:
+                    setattr(inc, "heart_rate", int(snapshot["heart_rate"]))
+                elif m_hr:
                     setattr(inc, "heart_rate", int(m_hr.group(1)))
-                if m_spo2:
+                if snapshot["spo2"]:
+                    setattr(inc, "spo2", int(snapshot["spo2"]))
+                elif m_spo2:
                     val_s = m_spo2.group(1) or m_spo2.group(2)
                     if val_s:
                         setattr(inc, "spo2", int(val_s))
@@ -481,79 +503,60 @@ class CRUDIncident:
                     cand_devs.extend(band_by_elderly[ep_id])
                 if info.get("device_type") == DeviceType.SMARTBAND and inc.device_id not in cand_devs:
                     cand_devs.append(inc.device_id)
-                if h_id and band_by_house.get(h_id):
-                    for d_id in band_by_house[h_id]:
-                        if d_id not in cand_devs:
-                            cand_devs.append(d_id)
+                # Không biết người gặp sự cố đeo vòng nào thì chỉ lấy khi nhà có đúng một vòng, không đoán.
+                if not cand_devs and len(band_by_house.get(h_id, [])) == 1:
+                    cand_devs.extend(band_by_house[h_id])
 
                 if cand_devs and inc.created_at:
                     clinical_items.append((inc, cand_devs))
-                    all_vital_dev_ids.update(cand_devs)
-                    t_start = inc.created_at - timedelta(minutes=30)
-                    t_end = inc.created_at + timedelta(minutes=2)
-                    min_ts = t_start if min_ts is None or t_start < min_ts else min_ts
-                    max_ts = t_end if max_ts is None or t_end > max_ts else max_ts
 
-            if clinical_items and all_vital_dev_ids and min_ts and max_ts:
-                vs_rows = (
-                    await db.execute(
-                        select(VitalSign.device_id, VitalSign.time, VitalSign.heart_rate, VitalSign.spo2)
-                        .where(
-                            VitalSign.device_id.in_(list(all_vital_dev_ids)),
-                            VitalSign.time >= min_ts,
-                            VitalSign.time <= max_ts,
-                        )
-                        .order_by(VitalSign.time.desc())
-                        .limit(300)
+            if not clinical_items:
+                return
+
+            # Mỗi sự cố lấy riêng các mẫu đo sát nó nhất, gộp trong một câu lệnh để sự cố cũ không bị sự cố mới lấn chỗ.
+            nearest = []
+            for idx, (inc, cand_devs) in enumerate(clinical_items):
+                inc_t = inc.created_at if inc.created_at.tzinfo else inc.created_at.replace(tzinfo=timezone.utc)
+                nearest.append(select(
+                    select(literal(idx).label("idx"), VitalSign.time, VitalSign.heart_rate, VitalSign.spo2)
+                    .where(
+                        VitalSign.device_id.in_(cand_devs),
+                        VitalSign.time >= inc_t - VITALS_BEFORE,
+                        VitalSign.time <= inc_t + VITALS_AFTER,
+                        or_(VitalSign.heart_rate > 0, VitalSign.spo2 > 0),
                     )
-                ).all()
-                vs_by_dev: dict[UUID, list[tuple[datetime, Optional[int], Optional[int]]]] = {}
-                for v_dev, v_time, v_hr, v_spo2 in vs_rows:
-                    vs_by_dev.setdefault(v_dev, []).append((v_time, v_hr, v_spo2))
+                    .order_by(func.abs(extract("epoch", VitalSign.time - inc_t)))
+                    .limit(10)
+                    .subquery()
+                ))
+            samples: dict[int, list] = {}
+            for idx, v_time, v_hr, v_spo2 in (await db.execute(union_all(*nearest))).all():
+                samples.setdefault(idx, []).append((v_time, v_hr, v_spo2))
 
-                now_utc = datetime.now(timezone.utc)
-                for inc, cand_devs in clinical_items:
-                    inc_t = inc.created_at
-                    if inc_t.tzinfo is None:
-                        inc_t = inc_t.replace(tzinfo=timezone.utc)
-                    best_hr = getattr(inc, "heart_rate", None)
-                    best_spo2 = getattr(inc, "spo2", None)
-                    best_diff: Optional[float] = None
-                    t_lo = inc_t - timedelta(minutes=30)
-                    t_hi = inc_t + timedelta(minutes=2)
+            now_utc = datetime.now(timezone.utc)
+            for idx, (inc, cand_devs) in enumerate(clinical_items):
+                inc_t = inc.created_at if inc.created_at.tzinfo else inc.created_at.replace(tzinfo=timezone.utc)
+                rows = sorted(samples.get(idx, []), key=lambda r: abs((r[0] - inc_t).total_seconds()))
+                best_hr = getattr(inc, "heart_rate", None) or next((int(r[1]) for r in rows if (r[1] or 0) > 0), None)
+                best_spo2 = getattr(inc, "spo2", None) or next((int(r[2]) for r in rows if (r[2] or 0) > 0), None)
 
+                if (best_hr is None or best_spo2 is None) and abs((now_utc - inc_t).total_seconds()) <= 180:
                     for d_id in cand_devs:
-                        for v_time, v_hr, v_spo2 in vs_by_dev.get(d_id, []):
-                            vt = v_time if v_time.tzinfo else v_time.replace(tzinfo=timezone.utc)
-                            if not (t_lo <= vt <= t_hi):
-                                continue
-                            if (v_hr is None or v_hr <= 0) and (v_spo2 is None or v_spo2 <= 0):
-                                continue
-                            diff = abs((inc_t - vt).total_seconds())
-                            if best_diff is None or diff < best_diff:
-                                best_diff = diff
-                                if best_hr is None and v_hr and v_hr > 0:
-                                    best_hr = int(v_hr)
-                                if best_spo2 is None and v_spo2 and v_spo2 > 0:
-                                    best_spo2 = int(v_spo2)
+                        cached_vs = await redis_service.get_latest_vitals(str(d_id))
+                        if cached_vs and cached_vs.get("bracelet_connected") is not False:
+                            if best_hr is None and cached_vs.get("heart_rate"):
+                                best_hr = int(cached_vs["heart_rate"])
+                            if best_spo2 is None and cached_vs.get("spo2"):
+                                best_spo2 = int(cached_vs["spo2"])
+                            if best_hr is not None and best_spo2 is not None:
+                                break
 
-                    if (best_hr is None or best_spo2 is None) and abs((now_utc - inc_t).total_seconds()) <= 180:
-                        for d_id in cand_devs:
-                            cached_vs = await redis_service.get_latest_vitals(str(d_id))
-                            if cached_vs and cached_vs.get("bracelet_connected") is not False:
-                                if best_hr is None and cached_vs.get("heart_rate"):
-                                    best_hr = int(cached_vs["heart_rate"])
-                                if best_spo2 is None and cached_vs.get("spo2"):
-                                    best_spo2 = int(cached_vs["spo2"])
-                                if best_hr is not None and best_spo2 is not None:
-                                    break
-
-                    if best_hr is not None:
-                        setattr(inc, "heart_rate", best_hr)
-                    if best_spo2 is not None:
-                        setattr(inc, "spo2", best_spo2)
-        except Exception:
-            pass
+                if best_hr is not None:
+                    setattr(inc, "heart_rate", best_hr)
+                if best_spo2 is not None:
+                    setattr(inc, "spo2", best_spo2)
+        except Exception as exc:
+            logger.warning("[Incidents] Không bổ sung được tên/chỉ số cho danh sách sự cố: %s", exc)
 
     async def create(self, db: AsyncSession, data: dict) -> Incident:
         """Lưu bản ghi sự cố mới vào cơ sở dữ liệu và xóa cache sự cố trên Redis."""
@@ -588,10 +591,10 @@ class CRUDIncident:
         incident = await self.get(db, incident_id)
         if not incident:
             return None
-        from datetime import datetime, timezone
+        from app.services.vitals.alert_texts import parse_notes
+
         incident.is_acknowledged = True
         existing_notes = incident.notes or ""
-        import re
         preserved_tags = []
         user_tag_match = re.search(r'(USER:[0-9a-fA-F-]+)', existing_notes)
         apt_tag_match = re.search(r'(APT:[0-9a-fA-F-]+)', existing_notes)
@@ -608,7 +611,10 @@ class CRUDIncident:
         for stage_tag in ("PRE15", "REPEAT", "APPOINTMENT_REQUESTED"):
             if stage_tag in existing_notes:
                 preserved_tags.append(stage_tag)
-        if notes:
+        if notes and parse_notes(existing_notes)[0]:
+            # Giữ nguyên bằng chứng camera (ai té, chỉ số đồng hồ), chỉ ghi thêm lời xử lý phía sau.
+            incident.notes = existing_notes if existing_notes.endswith(notes) else f"{existing_notes}\n{notes}"
+        elif notes:
             missing = [tag for tag in preserved_tags if tag not in notes]
             incident.notes = f"{'|'.join(missing)} | {notes}" if missing else notes
         incident.acknowledged_at = datetime.now(timezone.utc)
@@ -629,8 +635,11 @@ class CRUDIncident:
         incident = await self.get(db, incident_id)
         if not incident:
             return None
+        from app.services.vitals.alert_texts import parse_notes
+
         incident.is_acknowledged = False
-        incident.notes = notes
+        evidence = parse_notes(incident.notes)[0]
+        incident.notes = f"{json.dumps(evidence, ensure_ascii=False)}\n{notes or ''}".strip() if evidence else notes
         incident.acknowledged_at = None
         incident.acknowledged_by = None
         await db.flush()

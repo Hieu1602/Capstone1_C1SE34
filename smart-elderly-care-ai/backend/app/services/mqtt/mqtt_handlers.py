@@ -20,8 +20,12 @@ _LEVEL_RANK = {"SUPPRESSED": 0, "HIGH": 1, "CRITICAL": 2}
 
 def _carry_evidence(payload: dict, old_notes: object, old_sources: object) -> None:
     """Bản cập nhật thời gian nằm sàn mang theo bằng chứng đã lưu (âm thanh, khuôn mặt) để xét mức và không bị mất."""
+    from app.services.vitals.alert_texts import parse_notes
+
     try:
-        payload["notes"] = json.dumps({**json.loads(old_notes or "{}"), **json.loads(payload.get("notes") or "{}")}, ensure_ascii=False)
+        # Bản cập nhật mất dấu khuôn mặt gửi tên rỗng: không để nó xóa người đã nhận ra ở bản đầu.
+        new = {k: v for k, v in json.loads(payload.get("notes") or "{}").items() if v is not None}
+        payload["notes"] = json.dumps({**parse_notes(old_notes)[0], **new}, ensure_ascii=False)
         payload["sources"] = list(dict.fromkeys([*json.loads(old_sources or "[]"), *(payload.get("sources") or ["camera"])]))
     except (ValueError, TypeError):
         pass
@@ -86,9 +90,11 @@ async def dispatch_incident_notifications(
         if trigger_side_effects and is_escalatable:
             schedule_auto_escalation(incident.id, escalation_delay)
 
-        from app.services.vitals.alert_texts import alert_audience
+        from app.services.vitals.alert_texts import alert_audience, alert_snapshot
 
         audience = alert_audience(incident.alert_type, incident.notes)
+        snapshot = alert_snapshot(incident.notes)
+        snapshot["patient_name"] = snapshot["patient_name"] or payload.get("patient_name")
         ws_data = {
             "type": "incident_alert",
             "audience": audience,
@@ -100,7 +106,7 @@ async def dispatch_incident_notifications(
             "thumbnail_url": incident.thumbnail_url,
             "device_id": str(incident.device_id),
             "notes": incident.notes,
-            "patient_name": payload.get("patient_name"),
+            **snapshot,
             "escalation_seconds": escalation_delay if is_escalatable else None,
         }
         await manager.broadcast_to_device(str(incident.device_id), ws_data)
@@ -131,7 +137,7 @@ async def dispatch_incident_notifications(
                     "alert_level": incident.alert_level,
                     "message": incident.message,
                     "notes": incident.notes,
-                    "patient_name": payload.get("patient_name"),
+                    **snapshot,
                     "video_clip_url": incident.video_clip_url,
                     "thumbnail_url": incident.thumbnail_url,
                     "created_at": incident.created_at.isoformat() if getattr(incident, "created_at", None) else None,
@@ -150,7 +156,7 @@ async def dispatch_incident_notifications(
         logger.warning("[Lifespan] WS broadcast warning: %s", ws_err)
 
     if trigger_side_effects and (
-        incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL", "ACOUSTIC_DISTRESS", "ELDERLY_OUT_OF_VIEW")
+        incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL", "ACOUSTIC_DISTRESS", "ELDERLY_OUT_OF_VIEW", "HELP_CALL_CHECK")
         or incident.alert_level in ("HIGH", "CRITICAL")
     ):
         try:
@@ -555,10 +561,10 @@ def create_mqtt_handlers(
                             pending_uuid = UUID(str(pending_id))
                             inc_row = await crud_incident.get(session, pending_uuid)
                             if inc_row and inc_row.alert_level == "SUPPRESSED" and won_lock:
-                                try:
-                                    n_obj = json.loads(inc_row.notes) if isinstance(inc_row.notes, str) else {}
-                                except (ValueError, TypeError):
-                                    n_obj = {}
+                                from app.services.vitals.alert_texts import parse_notes
+
+                                n_obj = parse_notes(inc_row.notes)[0]
+                                old_fusion = n_obj.get("fusion") or {}
                                 n_obj["audio"] = payload.get("pending_audio_meta")
                                 promo_payload = {
                                     "alert_level": inc_row.alert_level,
@@ -567,7 +573,7 @@ def create_mqtt_handlers(
                                     "sources": json.loads(inc_row.sources) if isinstance(inc_row.sources, str) else ["camera"],
                                     "notes": json.dumps(n_obj, ensure_ascii=False),
                                 }
-                                evaluate_fall_matrix(promo_payload, None)
+                                evaluate_fall_matrix(promo_payload, old_fusion.get("watch"), old_fusion.get("watch_device_id"))
                                 inc_row.alert_level = promo_payload["alert_level"]
                                 inc_row.message = promo_payload["message"]
                                 inc_row.notes = promo_payload["notes"]
@@ -579,8 +585,11 @@ def create_mqtt_handlers(
                                 await dispatch_incident_notifications(session, inc_row, payload, trigger_side_effects=True)
                             return
 
-                        if payload.get("skip_db_audit") or not confirmed:
+                        if payload.get("skip_db_audit"):
                             return
+                        if not confirmed:
+                            payload["alert_level"] = "SUPPRESSED"
+                            payload["is_acknowledged"] = True
 
                     event_uuid: UUID | None = None
                     if payload.get("id"):
@@ -652,7 +661,8 @@ def create_mqtt_handlers(
 
                     # Nếu là bản ghi SUPPRESSED: đặt pending_fall lên Redis 15s (nếu worker thắng tạo) và kết thúc êm (không WS/FCM)
                     if incident.alert_level == "SUPPRESSED" or payload.get("alert_level") == "SUPPRESSED":
-                        if created_by_this_worker and payload.get("_house_id"):
+                        # Chỉ cú ngã mới chờ nguồn khác xác nhận; tiếng kêu đơn lẻ không được tính là cú ngã đang chờ.
+                        if created_by_this_worker and payload.get("_house_id") and "FALL_DETECTED" in incident.alert_type:
                             await redis_service.set_json_key(
                                 f"secai:pending_fall:{payload['_house_id']}",
                                 {

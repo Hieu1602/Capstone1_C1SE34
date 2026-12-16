@@ -283,7 +283,9 @@ class GuestFallTests(unittest.IsolatedAsyncioTestCase):
         from src.services.tapo.detectors import CameraFallDetector
 
         mqtt = create_autospec(MQTTClient, instance=True)  # gọi hàm không tồn tại sẽ lỗi như khi chạy thật
-        det = CameraFallDetector(camera_driver=None, recorder=None, mqtt=mqtt)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        det = CameraFallDetector(camera_driver=None, recorder=SimpleNamespace(directory=Path(folder.name)), mqtt=mqtt)
         det.enabled = True
         # Ở nhà: không báo, và không làm mất lượt báo sau khi chuyển sang chế độ Xa.
         home = SimpleNamespace(tracks=[SimpleNamespace(is_elderly=True, elderly_id="e1", person_name="Cu An")])
@@ -292,10 +294,12 @@ class GuestFallTests(unittest.IsolatedAsyncioTestCase):
         mqtt.publish_alert.assert_not_called()
         det.house_away = True
         seen = SimpleNamespace(tracks=[SimpleNamespace(is_elderly=True, elderly_id="e1", person_name="Cu An", face_similarity=0.7)])
-        det.check_elderly_out_of_view(seen, now=100.0)
+        det.check_elderly_out_of_view(seen, now=100.0, frame=np.zeros((48, 64, 3), np.uint8))
         det.check_elderly_out_of_view(SimpleNamespace(tracks=[]), now=200.0)
         mqtt.publish_alert.assert_called_once()
         self.assertEqual(mqtt.publish_alert.call_args.args[0]["alert_type"], "ELDERLY_OUT_OF_VIEW")
+        # Kèm ảnh cuối cùng còn thấy cụ
+        self.assertTrue((Path(folder.name) / Path(mqtt.publish_alert.call_args.args[0]["thumbnail_url"]).name).is_file())
 
     async def test_stranger_reported_once_and_only_in_away_mode(self):
         from src.services.mqtt_client import MQTTClient

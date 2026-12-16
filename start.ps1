@@ -28,6 +28,8 @@ $WebDir = "$AiDir\apps\web"
 $DoctorWebDir = "$AiDir\apps\doctor-web"
 $EdgeDir = "$AiDir\edge"
 $DockerComposeFile = "$AiDir\docker-compose.yml"
+$CameraComposeFile = "$AiDir\docker-compose.camera.yml"
+$ComposeArgs = @("-f", $DockerComposeFile, "-f", $CameraComposeFile)
 
 # ------------------------------------------------------------------------------
 # 1. TIM KIEM PYTHON RUNTIME HOAC UV CHO BACKEND
@@ -167,6 +169,25 @@ function Start-DockerServices {
 function Start-BackendService {
     Write-Info "Dang khoi dong Cloud Backend FastAPI..."
 
+    # Backend dang chay bang Docker thi cap nhat chinh container do; mo them uvicorn se dung cong 8000 va van chay ban cu.
+    $backendContainer = docker ps -aq --filter "name=^elderly_care_backend$" 2>$null
+    if ($backendContainer) {
+        docker compose @ComposeArgs up -d --build backend
+        if ($LASTEXITCODE -eq 0) { docker compose @ComposeArgs restart backend }
+        if ($LASTEXITCODE -ne 0) {
+            Write-ErrorMsg "Loi khi khoi dong lai backend (Docker)!"
+            return
+        }
+        Write-Success "Da khoi dong lai Backend FastAPI (Docker) tren port 8000."
+        $extra = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty OwningProcess -Unique |
+            Where-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName -like "python*" }
+        if ($extra) {
+            Write-Warn "Con backend Python chay song song tren port 8000 (PID: $($extra -join ', ')). Hay dong cua so do, neu khong nhac thuoc se bi lap."
+        }
+        return
+    }
+
     $pyCmd = Get-PythonCommand
     if (-not $pyCmd) {
         Write-ErrorMsg "Khong tim thay moi truong Python hoac venv tai: $BackendVenvPy"
@@ -186,6 +207,31 @@ function Start-BackendService {
     Write-Success "Da mo tien trinh Backend FastAPI tren port 8000."
     Write-Host "     - API Docs (Swagger UI)       : http://localhost:8000/api/docs" -ForegroundColor Yellow
     Write-Host "     - Health Check                : http://localhost:8000/health" -ForegroundColor Gray
+    Write-Host ""
+}
+
+# ------------------------------------------------------------------------------
+# 5b. KHOI DONG DICH VU CAMERA (TE NGA, NGHE KEU CUU, LOA)
+# ------------------------------------------------------------------------------
+function Start-CameraService {
+    Write-Info "Dang cai lai va khoi dong dich vu Camera (te nga, nghe keu cuu, loa)..."
+    if (-not (Test-Prerequisites)) { return }
+
+    $services = @("tapo-audio", "tapo-camera")
+    if (Test-Path "$env:USERPROFILE\.ssh\elderly-care-new") { $services += "camera-tunnel" }
+    # --build de thu vien moi trong requirements.camera.txt (vd sherpa-onnx nghe "cuu toi") duoc cai vao image.
+    docker compose @ComposeArgs up -d --build @services
+    if ($LASTEXITCODE -ne 0) {
+        Write-ErrorMsg "Loi khi khoi dong dich vu Camera!"
+        return
+    }
+
+    docker compose @ComposeArgs exec -T tapo-camera python -c "import sherpa_onnx"
+    if ($LASTEXITCODE -eq 0) {
+        Write-Success "Dich vu Camera san sang, da co bo nghe cau keu cuu (http://127.0.0.1:8090)."
+    } else {
+        Write-Warn "Camera da chay nhung THIEU bo nghe cau keu cuu (sherpa-onnx)."
+    }
     Write-Host ""
 }
 
@@ -386,6 +432,12 @@ function Show-SystemStatus {
     $backendColor = if ($backendOk) { "Green" } else { "Red" }
     Write-Host ("  {0,-28} : {1}" -f "FastAPI Backend (:8000)", $backendStatus) -ForegroundColor $backendColor
 
+    # Camera Service
+    $camOk = Test-PortListening -Port 8090
+    $camStatus = if ($camOk) { "[ONLINE] -> http://127.0.0.1:8090" } else { "[OFFLINE]" }
+    $camColor = if ($camOk) { "Green" } else { "Red" }
+    Write-Host ("  {0,-28} : {1}" -f "Camera Service (:8090)", $camStatus) -ForegroundColor $camColor
+
     # Web Admin Portal
     $webOk = Test-PortListening -Port 3000
     $webStatus = if ($webOk) { "[ONLINE] -> http://localhost:3000" } else { "[OFFLINE]" }
@@ -417,7 +469,7 @@ function Stop-AllServices {
     # Tat Docker containers
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         Write-Info "Dang tat Docker containers..."
-        docker compose -f "$DockerComposeFile" down 2>$null
+        docker compose @ComposeArgs down 2>$null
         Write-Success "Da dung Docker containers."
     }
 
@@ -469,6 +521,8 @@ function Start-AllServices {
     Start-BackendService
     Start-Sleep -Seconds 2
 
+    Start-CameraService
+
     Start-WebService
     Start-Sleep -Seconds 2
 
@@ -510,6 +564,7 @@ switch ($Target.ToLower()) {
     "all"        { Start-AllServices; exit }
     "docker"     { Start-DockerServices; exit }
     "backend"    { Start-BackendService; exit }
+    "camera"     { Start-CameraService; exit }
     "web"        { Start-WebService; exit }
     "doctor"     { Start-DoctorWebService; exit }
     "doctor-web" { Start-DoctorWebService; exit }
@@ -533,7 +588,7 @@ do {
 
     Write-Host "  CHON TAC VU BAN MUON THUC HIEN:" -ForegroundColor Yellow
     Write-Host "  ------------------------------------------------------------------------------" -ForegroundColor DarkGray
-    Write-Host "  [1] Khoi dong TOAN BO (Docker + Backend + Web Admin + Doctor Web + Mobile Web)" -ForegroundColor Green
+    Write-Host "  [1] Khoi dong TOAN BO (Docker + Backend + Camera + Web Admin + Doctor Web + Mobile Web)" -ForegroundColor Green
     Write-Host "  [2] Khoi dong Ha tang (Docker: TimescaleDB, Redis, EMQX)" -ForegroundColor Cyan
     Write-Host "  [3] Khoi dong Cloud Backend FastAPI (localhost:8000)" -ForegroundColor Cyan
     Write-Host "  [4] Khoi dong Web Admin Portal (localhost:3000)" -ForegroundColor Cyan
@@ -541,6 +596,7 @@ do {
     Write-Host "  [6] Khoi dong Mobile App (localhost:8081)" -ForegroundColor Cyan
     Write-Host "  [7] Khoi dong Edge Hub AI (Kiem tra Camera / Cam bien)" -ForegroundColor Cyan
     Write-Host "  [12] Khoi dong Edge Hub ket noi Dong ho BLE (Xiaomi Band 7)" -ForegroundColor Green
+    Write-Host "  [13] Cai lai + khoi dong lai dich vu Camera (te nga, nghe keu cuu, loa)" -ForegroundColor Green
     Write-Host "  ------------------------------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host "  [8] Kiem tra trang thai he thong (Health Check)" -ForegroundColor White
     Write-Host "  [9] Chay Unit Tests Backend (pytest)" -ForegroundColor White
@@ -550,7 +606,7 @@ do {
     Write-Host "  ------------------------------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host ""
 
-    $choice = Read-Host "  Nhap lua chon cua ban (0-12)"
+    $choice = Read-Host "  Nhap lua chon cua ban (0-13)"
 
     switch ($choice) {
         "1"  { Start-AllServices; Write-Host "Nhan Enter de tiep tuc..."; [void][System.Console]::ReadLine() }
@@ -565,7 +621,8 @@ do {
         "10" { Open-WebLinks; Write-Host "Nhan Enter de tiep tuc..."; [void][System.Console]::ReadLine() }
         "11" { Stop-AllServices; Write-Host "Nhan Enter de tiep tuc..."; [void][System.Console]::ReadLine() }
         "12" { Start-EdgeWatchService; Write-Host "Nhan Enter de tiep tuc..."; [void][System.Console]::ReadLine() }
+        "13" { Start-CameraService; Write-Host "Nhan Enter de tiep tuc..."; [void][System.Console]::ReadLine() }
         "0"  { Write-Host "`nTam biet!`n"; break }
-        default { Write-Warn "Lua chon khong hop le, vui long chon tu 0 den 12."; Start-Sleep -Seconds 2 }
+        default { Write-Warn "Lua chon khong hop le, vui long chon tu 0 den 13."; Start-Sleep -Seconds 2 }
     }
 } while ($choice -ne "0")

@@ -175,13 +175,9 @@ async def _recheck_high_fall_with_watch(session, incident) -> tuple[bool, str]:
         SPO2_LOW,
     )
 
-    fusion = {}
-    # Phân tích JSON ghi chú sự cố để lấy ID đồng hồ ghép nối và bỏ qua nếu sai định dạng.
-    try:
-        notes_obj = json.loads(incident.notes) if isinstance(incident.notes, str) else (incident.notes or {})
-        fusion = notes_obj.get("fusion") or {}
-    except (ValueError, TypeError):
-        pass
+    from app.services.vitals.alert_texts import parse_notes
+
+    fusion = parse_notes(incident.notes)[0].get("fusion") or {}
 
     watch_id_str = fusion.get("watch_device_id")
     target_device_id = UUID(watch_id_str) if watch_id_str else incident.device_id

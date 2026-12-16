@@ -19,6 +19,11 @@ from aiohttp import web
 LOG = logging.getLogger(__name__)
 
 
+def is_evidence(path: Path) -> bool:
+    """Clip của cảnh báo được đặt tên bằng UUID sự cố."""
+    return bool(re.fullmatch(r"[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}", path.stem))
+
+
 class Recorder:
     """FFmpeg sao chép video RTSP sang MP4, không encode lại, không cần GPU."""
     def __init__(self, url: str, directory: Path, frame_source=None):
@@ -66,14 +71,22 @@ class Recorder:
         cutoff = time.time() - (retention_hours * 3600)
         # Bắt lỗi đọc hoặc xóa tệp MP4 cũ quá hạn và vượt dung lượng tối đa để vòng lặp dọn dẹp không bị dừng.
         try:
+            # Bằng chứng của cảnh báo (tên là mã sự cố, hoặc audio_*.wav) giữ lâu hơn bản ghi thường.
+            evidence_cutoff = time.time() - float(os.getenv("EVIDENCE_RETENTION_DAYS", "30")) * 86400
+            for path in (*self.directory.glob("*.jpg"), *self.directory.glob("audio_*.wav")):
+                if path.stat().st_mtime < evidence_cutoff:
+                    path.unlink(missing_ok=True)
+                    deleted_count += 1
+
             mp4_files = [p for p in self.directory.glob("*.mp4") if p.is_file() and p.name != self.active]
-            mp4_files.sort(key=lambda p: p.stat().st_mtime)
+            # Khi đầy dung lượng thì xóa bản ghi thường trước, bằng chứng sau cùng.
+            mp4_files.sort(key=lambda p: (is_evidence(p), p.stat().st_mtime))
 
             remaining = []
             for path in mp4_files:
                 # Kiểm tra thời gian sửa đổi để xóa bản ghi hết hạn, bỏ qua lỗi OSError khi tệp đang bận hoặc đã mất.
                 try:
-                    if path.stat().st_mtime < cutoff:
+                    if path.stat().st_mtime < (evidence_cutoff if is_evidence(path) else cutoff):
                         path.unlink(missing_ok=True)
                         deleted_count += 1
                         LOG.info("Dọn dẹp bản ghi camera hết hạn: %s", path.name)
