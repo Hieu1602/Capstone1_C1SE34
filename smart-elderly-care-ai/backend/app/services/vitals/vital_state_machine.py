@@ -274,7 +274,8 @@ class VitalStateMachine:
             reason = f"nhịp tim tăng cao lặp lại {count} lần trong 60 phút dù đang nghỉ. Hãy theo dõi thêm và báo cho bác sĩ."
 
         # Nâng cấp mức 2 nếu đa sinh hiệu cùng bất thường (HR vọt cao + SpO2 tụt)
-        if ep.multi_vital_abnormal or (ep.peak_hr >= 120 and ep.min_spo2 and ep.min_spo2 < 90):
+        low_spo2 = bool(ep.multi_vital_abnormal or (ep.peak_hr >= 120 and ep.min_spo2 and ep.min_spo2 < 90))
+        if low_spo2:
             level = max(level, 2)
             reason = f"nhịp tim lên tới {ep.peak_hr} bpm kèm oxy máu SpO2 {ep.min_spo2}%. Hãy đến kiểm tra ngay; gọi 115 nếu cụ khó thở."
 
@@ -295,6 +296,7 @@ class VitalStateMachine:
             "window_episodes": count,
             "duration_sec": ep.duration_sec,
             "peak_hr": ep.peak_hr,
+            "low_spo2": low_spo2,
             "timestamp": ep.end_ts,
         }
 

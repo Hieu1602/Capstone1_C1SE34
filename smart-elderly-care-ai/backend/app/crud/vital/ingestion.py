@@ -594,9 +594,13 @@ class VitalIngestionMixin:
                                 hr_low_limit=hr_low_limit,
                             )
                             if st_alert:
+                                # Lặp lại nhiều lần mà chưa lần nào vượt mức khẩn cấp và oxy máu ổn thì chỉ báo, không tự gọi.
+                                is_urgent = st_alert["level"] >= 2 and (
+                                    st_alert.get("low_spo2") or st_alert["peak_hr"] > hr_critical_high
+                                )
                                 alerts_to_create.append((
                                     "ARRHYTHMIA_RECURRENT" if st_alert["level"] >= 2 else "ARRHYTHMIA_SUSPECT",
-                                    "CRITICAL" if st_alert["level"] >= 2 else "HIGH",
+                                    "CRITICAL" if is_urgent else "HIGH",
                                     f"{who}: {st_alert['reason']}",
                                     15  # Cooldown 15 phút
                                 ))

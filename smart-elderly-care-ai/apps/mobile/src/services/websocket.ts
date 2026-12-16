@@ -36,7 +36,7 @@ import { useHealthStore } from '../store/useHealthStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useEscalationStore } from '../store/useEscalationStore';
 import { notificationService } from './notificationService';
-import { getFallCallDelay, getFallLabel, getVitalAlertTitle } from '../features/alerts/utils/vitalAlertTitle';
+import { getFallCallDelay, getFallLabel, getVitalAlertTitle, isMildHeartRateAlert } from '../features/alerts/utils/vitalAlertTitle';
 import { dialEmergencyNumber, EMERGENCY_TEST_PHONE, isDoctorSession } from './emergency';
 import { handleReadsWsMessage } from '../features/doctor/components/notifications/notificationReadSync';
 
@@ -860,7 +860,8 @@ class AlertsWebSocket {
       } else {
         // Cảnh báo sinh hiệu: Nhịp tim, SpO2, Sốt cao, Loạn nhịp
         const alertTitle = getVitalAlertTitle(alertType, newIncident.alert_level);
-        const isCriticalVital =
+        const isMildHeartRate = isMildHeartRateAlert(alertType, newIncident.alert_level);
+        const isCriticalVital = !isMildHeartRate && (
           alertType === 'HIGH_HEART_RATE' ||
           alertType === 'LOW_HEART_RATE' ||
           alertType === 'LOW_SPO2' ||
@@ -868,7 +869,8 @@ class AlertsWebSocket {
           alertType === 'CARDIO_COLLAPSE' ||
           alertType === 'EXERTION_HYPOXIA' ||
           alertType === 'FEVER_TACHYCARDIA' ||
-          Boolean(incData.escalation_seconds);
+          Boolean(incData.escalation_seconds)
+        );
 
         const activateSirenIfFamily = () => {
           if (!isDoctorSession()) {
@@ -876,7 +878,7 @@ class AlertsWebSocket {
           }
         };
 
-        if (['HIGH_HEART_RATE', 'LOW_HEART_RATE', 'LOW_SPO2', 'CRITICAL_TRIAD', 'CARDIO_COLLAPSE'].includes(alertType)) {
+        if (!isMildHeartRate && ['HIGH_HEART_RATE', 'LOW_HEART_RATE', 'LOW_SPO2', 'CRITICAL_TRIAD', 'CARDIO_COLLAPSE'].includes(alertType)) {
           activateSirenIfFamily();
         }
 
@@ -896,7 +898,7 @@ class AlertsWebSocket {
         notificationService.triggerEmergencyNotification({
           title: alertTitle,
           body: newIncident.message,
-          data: { incident_id: newIncident.id, alert_type: newIncident.alert_type },
+          data: { incident_id: newIncident.id, alert_type: newIncident.alert_type, alert_level: newIncident.alert_level },
         });
       }
     }
