@@ -8,6 +8,7 @@ Unit tests cho YAMNet ONNX SoundClassifier (Va đập & Kêu cứu).
 
 from pathlib import Path
 import sys
+import time
 import unittest
 from unittest.mock import MagicMock
 
@@ -181,6 +182,39 @@ class VietnameseKeywordSpotterTests(unittest.TestCase):
         self.assertIsNotNone(ev)
         self.assertEqual(ev.category, "DISTRESS")
         self.assertEqual(ev.class_name, "Từ khóa: cứu tôi")
+
+    def test_keyword_heard_when_yamnet_mislabels_the_shout(self):
+        """Hét sát micro bị YAMNet xếp "Crowd"/"Thump" vẫn phải nghe ra "cứu tôi"."""
+        for label in ("Crowd", "Thump, thud"):
+            clf = SoundClassifier()
+            clf._class_names = [label, "Speech"]
+            clf._ort_input_name = "waveform"
+            clf._ort_session = MagicMock()
+            clf._ort_session.run.return_value = [np.array([[0.9, 0.04]], dtype=np.float32)]
+            spotter = VietnameseKeywordSpotter({"vi_keywords": ["cứu tôi"]})
+            spotter._recognizer = object()
+            setattr(spotter, "_transcribe", lambda buf: "CỨU TÔI")
+            clf._keyword_spotter = spotter
+            ev = clf.classify_emergency(LOUD, now=11.0)
+            self.assertEqual((ev.category, ev.keyword), ("DISTRESS", "cứu tôi"), label)
+
+    def test_silent_camera_mic_is_reported_not_active(self):
+        """Camera còn hình mà không gửi tiếng thì phải báo, không được coi là đang nghe."""
+        from src.services.tapo import detectors as d
+        cam = MagicMock()
+        cam.is_connected.return_value = True
+        ad = d.CameraAudioDetector.__new__(d.CameraAudioDetector)
+        ad.enabled, ad.classifier = True, object()
+        ad._last_chunk_at, ad._deaf_warned_at = time.monotonic(), float("-inf")
+        fall = d.CameraFallDetector.__new__(d.CameraFallDetector)
+        fall.enabled, fall.camera, fall.get_active_driver_fn, fall.audio_detector = True, cam, None, ad
+        self.assertTrue(fall._sensor_context()["audio_active"])
+        ad._last_chunk_at -= d.AUDIO_LOST_SEC + 1
+        self.assertFalse(fall._sensor_context()["audio_active"])
+        with self.assertLogs(d.LOG, "ERROR") as logs:
+            ad._warn_if_deaf(cam)
+            ad._warn_if_deaf(cam)
+        self.assertEqual(len(logs.output), 1)
 
     # Kiểm thử đầu cuối mô hình Zipformer tiếng Việt với file wav mẫu nếu thư mục model tồn tại trên máy.
     def test_real_zipformer_end_to_end_if_model_present(self):

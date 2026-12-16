@@ -64,6 +64,10 @@ export interface FallDetectionStatus {
 export interface AudioDetectionStatus {
     enabled: boolean;
     model_loaded: boolean;
+    /** false khi camera có hình nhưng không gửi tiếng */
+    receiving?: boolean;
+    /** false khi bộ nghe câu "cứu tôi" chưa được cài trên máy camera */
+    keyword_ready?: boolean;
     detected: boolean;
     last_event: number | null;
     event_count: number;

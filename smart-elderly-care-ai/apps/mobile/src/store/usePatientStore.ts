@@ -185,12 +185,6 @@ interface PatientState {
 }
 
 /**
- * Tập hợp các khóa chống trùng lặp ở cấp module (`YYYY-MM-DD_id_HH:MM`).
- * Đảm bảo mỗi cữ thuốc đến giờ chỉ bắn thông báo "ting ting" một lần trong phiên chạy app.
- */
-const notifiedMedDueIds = new Set<string>();
-
-/**
  * Zustand Store quản lý hồ sơ người cao tuổi, bệnh án và lịch nhắc uống thuốc.
  * Dùng `create<PatientState>()(...)` theo cú pháp TypeScript chuẩn của Zustand v4/v5.
  */
@@ -383,30 +377,28 @@ export const usePatientStore = create<PatientState>()((set, get) => ({
         };
         set({ todayReminders: normalized, isLoadingReminders: false });
 
-        // Bắn thông báo lên thanh thông báo Android (ting ting) khi có cữ thuốc đến giờ uống (±15 phút) chưa uống
+        // Dự phòng khi máy chủ không đẩy được: mỗi cữ giờ chỉ MỘT thông báo gộp mọi thuốc, nội dung và mốc giờ giống máy chủ.
+        // notificationService tự bỏ qua nếu máy chủ đã báo cữ này rồi.
         try {
           const { notificationService } = require('../services/notificationService');
-          const now = new Date();
-          const todayKey = normalized.date || now.toISOString().split('T')[0];
+          const namesByTime = new Map<string, string[]>();
           for (const med of meds) {
-            if (!med.taken && med.time) {
-              // Tách chuỗi `"HH:MM"` thành giờ và phút để tạo mốc thời gian trong ngày hôm nay.
-              const [h, m] = med.time.split(':').map((v: string) => parseInt(v, 10) || 0);
-              const medDate = new Date();
-              medDate.setHours(h, m, 0, 0);
-              // Tính độ lệch phút: âm là chưa tới giờ (tối đa sớm 15 phút), dương là đã qua giờ uống (tối đa trễ 60 phút).
-              const diffMin = Math.floor((now.getTime() - medDate.getTime()) / 60000);
-              const dedupKey = `${todayKey}_${med.id || med.name}_${med.time}`;
-              if (diffMin >= -15 && diffMin <= 60 && !notifiedMedDueIds.has(dedupKey)) {
-                notifiedMedDueIds.add(dedupKey);
-                notificationService.showTingTingNotification?.(
-                  `💊 Nhắc uống thuốc (${med.time})`,
-                  `Đã đến giờ uống thuốc "${med.name}" (${med.dose || '1 liều'}). Cụ nhớ uống thuốc đúng giờ nhé!`,
-                  { alert_type: 'MEDICATION_REMINDER', reminder_id: med.id }
-                );
-              }
-            }
+            if (!med.taken && med.time) namesByTime.set(med.time, [...(namesByTime.get(med.time) || []), med.name]);
           }
+          const now = new Date();
+          namesByTime.forEach((names, time) => {
+            const [h, m] = time.split(':').map((v: string) => parseInt(v, 10) || 0);
+            const due = new Date();
+            due.setHours(h, m, 0, 0);
+            const diffMin = Math.floor((now.getTime() - due.getTime()) / 60000);
+            const isPre = diffMin >= -15 && diffMin <= -10;
+            if (!isPre && !(diffMin >= 0 && diffMin <= 15)) return;
+            notificationService.showTingTingNotification?.(
+              isPre ? `⏰ Sắp đến giờ uống thuốc (${time})` : `💊 Đến giờ uống thuốc (${time})`,
+              `${names.join(', ')}. ${isPre ? 'Hãy chuẩn bị thuốc theo đơn.' : 'Sau khi cụ uống xong, hãy bấm xác nhận.'}`,
+              { alert_type: 'MEDICATION_REMINDER', patient_id: targetId }
+            );
+          });
         } catch {}
 
         return normalized;

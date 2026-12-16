@@ -96,6 +96,9 @@ function createStoreHarness(apiOverrides = {}) {
         patientApi: mockPatientApi,
       };
     }
+    if (id === '../services/notificationService' && apiOverrides.notificationService) {
+      return { notificationService: apiOverrides.notificationService };
+    }
     return require(id);
   };
 
@@ -201,6 +204,23 @@ test('clean empty state when no medications or prescriptions exist (zero fake da
   assert.equal(data.completed_medications, 0);
   assert.deepEqual(data.medications, []);
   assert.deepEqual(data.doctor_prescriptions, []);
+});
+
+test('medicines sharing one time produce a single grouped push', async () => {
+  const shown = [];
+  const now = new Date();
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const med = (id, name, taken = false) => ({ id, name, time, dose: '1 viên', taken });
+  const { usePatientStore } = createStoreHarness({
+    notificationService: { showTingTingNotification: (...args) => shown.push(args) },
+    remindersApi: {
+      getToday: async () => ({ data: { medications: [med('1', 'Kháng viêm'), med('2', 'thuốc sữa'), med('3', 'Đã uống', true)] } }),
+    },
+  });
+  await usePatientStore.getState().fetchReminders('patient-123');
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0][0], `💊 Đến giờ uống thuốc (${time})`);
+  assert.match(shown[0][1], /^Kháng viêm, thuốc sữa\. /);
 });
 
 test('markMedicationTaken optimistic update succeeds when server toggle succeeds', async () => {
