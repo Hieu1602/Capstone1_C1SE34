@@ -403,7 +403,7 @@ class CameraFallDetector:
                 else:
                     self.latest_result = res
                 if self.enabled and res:
-                    self.check_elderly_out_of_view(res)
+                    self.check_elderly_out_of_view(res, frame=frame)
                     self.check_stranger(res, frame)
                     if res.is_fall_detected:
                         await self._on_fall(res, frame)
@@ -448,6 +448,10 @@ class CameraFallDetector:
             "audio_state": audio_state,
         }
 
+    def person_in_view(self) -> bool:
+        """Camera đang thấy người (kể cả người vừa ngã bị mất dấu khi nằm); 5s dung sai vì khung xương hay rớt vài khung."""
+        return bool(self._open_falls) or time.monotonic() - self._last_pose_time <= 5.0
+
     def _person_role(self, track: Any, is_elderly: Optional[bool] = None) -> Optional[str]:
         """`elderly` / `relative` / `guest`; None khi nhà chưa đăng ký khuôn mặt người cao tuổi nên không phân biệt được."""
         if getattr(track, "is_elderly", False) if is_elderly is None else is_elderly:
@@ -482,10 +486,11 @@ class CameraFallDetector:
                 "track_id": t.track_id,
                 "sent": None,
             })
+            role = self._person_role(t)
+            # Nằm sàn hay che khuất mặt: giữ người đã nhận ra trước đó thay vì đổi thành khách/không rõ.
+            if role in ("elderly", "relative") or fall.get("role") not in ("elderly", "relative"):
+                fall.update(role=role, name=getattr(t, "person_name", None), patient_id=getattr(t, "elderly_id", None))
             fall.update(
-                role=self._person_role(t),
-                name=getattr(t, "person_name", None),
-                patient_id=getattr(t, "elderly_id", None),
                 posture=getattr(getattr(t, "posture_state", None), "value", "FALLEN"),
                 immobile=float(getattr(t, "immobile_duration_sec", 0.0) or 0.0),
             )
@@ -537,7 +542,24 @@ class CameraFallDetector:
             except Exception as exc:
                 LOG.warning("Lỗi gửi cập nhật thời gian nằm sàn: %s", exc)
 
-    def check_elderly_out_of_view(self, res: Any, now: Optional[float] = None) -> Optional[dict]:
+    def _attach_evidence(self, event_id: str, payload: dict, frame: Any = None, with_clip: bool = True) -> None:
+        """Gắn ảnh và clip hiện trường vào cảnh báo; thiếu bằng chứng vẫn phải báo được."""
+        try:
+            frames = list(self.frame_buffer)
+            frame = frame if frame is not None else (frames[-1] if frames else None)
+            thumb = self.recorder.directory / f"{event_id}.jpg"
+            if frame is not None and cv2.imwrite(str(thumb), frame, [cv2.IMWRITE_JPEG_QUALITY, 90]):
+                payload["thumbnail_url"], payload["thumbnail_path"] = f"/recordings/{thumb.name}", str(thumb)
+            if with_clip and frames:
+                clip = self.recorder.directory / f"{event_id}.mp4"
+                payload["video_clip_url"] = f"/recordings/{clip.name}"
+                # Nén clip mất vài giây: làm ở luồng riêng để không giữ chậm cảnh báo.
+                fps = self._compute_buffer_fps(list(self._frame_times))
+                threading.Thread(target=self._save_clip, args=(frames, clip, fps), daemon=True).start()
+        except Exception as exc:
+            LOG.warning("Không lưu được ảnh/clip bằng chứng %s: %s", event_id, exc)
+
+    def check_elderly_out_of_view(self, res: Any, now: Optional[float] = None, frame: Any = None) -> Optional[dict]:
         """Chế độ Xa: báo khi người cao tuổi đang được nhận diện rời khỏi khung hình camera."""
         if not self.enabled or res is None:
             return None
@@ -553,6 +575,7 @@ class CameraFallDetector:
                     "name": getattr(tr, "person_name", None) or "Người cao tuổi",
                     "last_seen": current_now,
                     "face_sim": float(getattr(tr, "face_similarity", 0.0) or 0.0),
+                    "frame": frame,  # khung hình cuối còn thấy cụ, dùng làm ảnh bằng chứng
                 }
 
         emitted: Optional[dict] = None
@@ -587,6 +610,9 @@ class CameraFallDetector:
                     ensure_ascii=False,
                 ),
             }
+            if info["frame"] is not None:
+                # Clip lúc này chỉ còn phòng trống nên chỉ kèm ảnh.
+                self._attach_evidence(payload["id"], payload, info["frame"], with_clip=False)
             emitted = payload
             LOG.info("[FaceReID] %s", payload["message"])
             if self.mqtt:
@@ -619,16 +645,13 @@ class CameraFallDetector:
             "sources": ["camera", "face_reid"],
             "notes": json.dumps({"event": "stranger"}),
         }
-        # Thiếu ảnh vẫn phải báo được.
+        self._attach_evidence(event_id, payload, frame)
         try:
-            thumb = self.recorder.directory / f"{event_id}.jpg"
-            if cv2.imwrite(str(thumb), frame, [cv2.IMWRITE_JPEG_QUALITY, 90]):
-                payload["thumbnail_url"], payload["thumbnail_path"] = f"/recordings/{thumb.name}", str(thumb)
             archive = getattr(self.camera, "archive", None)
             if archive:
                 archive.incident(event_id, list(self.frame_buffer))
         except Exception as exc:
-            LOG.warning("Không lưu được ảnh người lạ: %s", exc)
+            LOG.warning("Không đẩy được ảnh người lạ lên kho lưu trữ: %s", exc)
         try:
             self.mqtt.publish_alert(payload)
             LOG.warning("[FaceReID] Chế độ Xa: thấy người lạ (ID=%s).", event_id)
@@ -1134,7 +1157,8 @@ class CameraAudioDetector:
                 LOG.info("[YAMNet] Giữ %s (%.2f) để đối chiếu té ngã, không gửi thông báo độc lập.", event.class_name, float(event.confidence))
                 return
 
-        cooldown = getattr(self, "standalone_cooldown_sec", 120.0)
+        # Đang có người nằm sàn thì tiếng kêu là bằng chứng xác nhận, không để lần kêu trước đó chặn lại.
+        cooldown = 5.0 if getattr(self.fall_detector, "_open_falls", None) else getattr(self, "standalone_cooldown_sec", 120.0)
         if now - self.last_event_time < cooldown:
             return
         self.last_event_time = now
@@ -1177,35 +1201,22 @@ class CameraAudioDetector:
                     "transcript": transcript,
                     "audio_url": getattr(event, "audio_url", None),
                     "sensor_context": sensor_ctx,
+                    # Không thấy ai thì backend gửi lời nhờ kiểm tra nhẹ nhàng, vì cụ có thể đang ở ngoài khung hình.
+                    "person_in_view": self.fall_detector.person_in_view() if hasattr(self.fall_detector, "person_in_view") else None,
                 }, ensure_ascii=False),
             }
             if getattr(event, "audio_url", None):
                 payload["audio_url"] = event.audio_url
             if getattr(event, "audio_path", None):
                 payload["audio_path"] = event.audio_path
+            # Kèm ảnh và clip của đúng lúc nghe tiếng kêu để người nhận tự kiểm chứng.
+            if hasattr(self.fall_detector, "_attach_evidence"):
+                self.fall_detector._attach_evidence(event_id, payload)
             # Bắt lỗi phát cảnh báo âm thanh bất thường qua MQTT để tác vụ lưu clip và ảnh bằng chứng phía sau vẫn chạy.
             try:
                 mqtt.publish_alert(payload)
             except Exception as e:
                 LOG.error("[YAMNet] Lỗi gửi MQTT alert: %s", e)
-
-        if self.fall_detector is not None:
-            frames = list(self.fall_detector.frame_buffer)
-            clip_fps = self.fall_detector._compute_buffer_fps(list(self.fall_detector._frame_times))
-            if frames:
-                clip_name = f"{event_id}.mp4"
-                clip_path = self.fall_detector.recorder.directory / clip_name
-                thumb_name = f"{event_id}.jpg"
-                thumb_path = self.fall_detector.recorder.directory / thumb_name
-                # Lưu bất đồng bộ đoạn clip đệm và ảnh chụp khung hình cuối làm bằng chứng khi phát hiện âm thanh khẩn cấp.
-                async def _save_evidence():
-                    await asyncio.to_thread(self.fall_detector._save_clip, frames, clip_path, clip_fps)
-                    # Bắt lỗi ghi ảnh thumbnail bằng chứng sự kiện âm thanh để tránh phát sinh ngoại lệ bị bỏ rơi trong tác vụ nền.
-                    try:
-                        cv2.imwrite(str(thumb_path), frames[-1], [cv2.IMWRITE_JPEG_QUALITY, 90])
-                    except Exception:
-                        pass
-                asyncio.create_task(_save_evidence())
 
     # Hủy tác vụ phân tích âm thanh và kết thúc tiến trình con đang chạy.
     async def close(self):

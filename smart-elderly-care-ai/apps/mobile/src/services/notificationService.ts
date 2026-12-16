@@ -422,6 +422,7 @@ class NotificationService {
       'DEVICE_ONLINE',
       'ELDERLY_OUT_OF_VIEW',
       'STRANGER_DETECTED',
+      'HELP_CALL_CHECK',
     ];
 
     if (normalTypes.includes(alertType) || alertType.startsWith('APPOINTMENT_') || alertType.startsWith('HOUSE_') || alertType.startsWith('PRESCRIPTION_')) {

@@ -66,7 +66,7 @@ export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
   const alertType = String(alertItem?.alert_type || '').toUpperCase();
   const msg = String(alertItem?.message || '');
   const isSpo2 = alertType.includes('SPO2') || alertType.includes('HYPOXIA');
-  const isTemp = alertType.includes('TEMP');
+  const isTemp = alertType.includes('TEMP') || alertType === 'HIGH_FEVER';
   const isLowHr = alertType === 'BRADYCARDIA' || alertType === 'LOW_HEART_RATE';
 
   const metricLabel = isSpo2 ? 'SpO2 (%)' : isTemp ? 'Thân nhiệt (°C)' : 'Nhịp tim (bpm)';
@@ -100,12 +100,18 @@ export const AlertWindowChart: React.FC<AlertWindowChartProps> = ({
         const endMs = alertMs + 60_000;
         const vnDate = new Date(alertMs + 7 * 3600_000).toISOString().slice(0, 10);
 
-        let deviceId = alertItem?.device_id ? String(alertItem.device_id) : '';
+        // Té ngã do camera báo: lấy số đo từ vòng đeo của người đó, không phải từ camera.
+        const isCameraAlert = alertType.includes('FALL_DETECTED');
+        let deviceId = alertItem?.device_id && !isCameraAlert ? String(alertItem.device_id) : '';
         if (!deviceId && alertItem?.elderly_id) {
           const matched = iotDevices.find(
             (d: any) => String(d.elderly_id) === String(alertItem.elderly_id) && d.type !== 'CAMERA'
           );
           if (matched) deviceId = String(matched.id || matched.deviceId || '');
+        }
+        if (!deviceId && isCameraAlert) {
+          if (active) setPoints([]);
+          return;
         }
         if (!deviceId) deviceId = 'BLE_BAND_001';
 

@@ -117,7 +117,9 @@ export const AudioEvidenceCard: React.FC<AudioEvidenceCardProps> = ({
             />
           </View>
         )
-      ) : null}
+      ) : (
+        <Text style={[styles.loadingText, { color: subColor }]}>Không có đoạn ghi âm kèm theo</Text>
+      )}
     </View>
   );
 };

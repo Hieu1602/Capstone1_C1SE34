@@ -75,6 +75,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         raise ValueError("Phải cấu hình HTTP username/password")
     camera = camera or CameraDriver({})
     camera_pool: dict[str, CameraDriver] = {}
+    same_camera_srcs: set[str] = set()  # URL mang IP cũ nhưng thực ra là camera mặc định
 
     def drop_duplicate_drivers() -> None:
         """Camera đổi IP khiến driver mặc định và driver trong pool cùng đọc 1 camera: chiếm hết 2 phiên RTSP của Tapo."""
@@ -85,6 +86,7 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         for key, driver in list(camera_pool.items()):
             if host and isinstance(driver.source, str) and urlparse(driver.source).hostname == host:
                 camera_pool.pop(key, None)
+                same_camera_srcs.add(key)  # không nhớ thì lần gọi sau lại mở luồng trùng
                 threading.Thread(target=driver.stop, daemon=True).start()
                 LOG.info("[Camera] Bỏ luồng đọc trùng tới %s", host)
 
@@ -101,6 +103,8 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
         if isinstance(cur_src, str) and cur_src:
             if src == cur_src or (urlparse(src).hostname and urlparse(src).hostname == urlparse(cur_src).hostname):
                 return camera
+        if src in same_camera_srcs and camera.is_connected():
+            return camera
         if src not in camera_pool:
             driver = CameraDriver({"source": src})
             driver.start()
@@ -692,9 +696,11 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
             return web.json_response({"file": recorder.start(seconds, src), "status": "recording"}, status=202)
 
         ctrl = get_tapo_control(request.query.get("src"))
-        # Tạo tác vụ nền đồng bộ video thẻ SD và bỏ qua lỗi kết nối để không chặn trả về danh sách file.
+        # Tắt mặc định: log 16/12 cho thấy Tapo C200C ngừng gửi âm thanh RTSP đúng lúc mở phiên tải thẻ nhớ và không tự
+        # hồi phục, nên chỉ mở danh sách video cũng làm mất khả năng nghe kêu cứu. Xem lại theo yêu cầu vẫn tải bình thường.
+        sd_sync = os.getenv("SD_BACKGROUND_SYNC", "false").lower() == "true"
         try:
-            cl = ctrl.get_client()
+            cl = ctrl.get_client() if sd_sync else None
             if cl and not getattr(recorder, "_sd_syncing", False):
                 recorder._sd_syncing = True
                 # Chạy nền đồng bộ video từ thẻ nhớ SD và luôn mở lại cờ _sd_syncing khi kết thúc để tránh kẹt trạng thái.

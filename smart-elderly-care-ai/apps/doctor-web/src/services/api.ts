@@ -322,6 +322,15 @@ export const incidentsApi = {
     const res = await api.get(`/incidents/${id}`);
     return res.data;
   },
+  /** Đổi đường dẫn bằng chứng (ảnh/clip/ghi âm) thành link xem tạm thời; backend chặn nếu bác sĩ không có quyền xem camera. */
+  mediaUrl: async (rawUrl: string, cameraId?: string): Promise<string> => {
+    if (/^https?:/i.test(rawUrl)) return rawUrl;
+    const params = cameraId ? { camera_id: cameraId } : {};
+    const archiveId = rawUrl.match(/\/camera\/archive\/([0-9a-fA-F-]{36})\/playback/)?.[1];
+    if (archiveId) return (await api.get(`/camera/archive/${archiveId}/playback`, { params })).data.url;
+    const res = await api.post('/camera/ticket', { resource: rawUrl.replace(/^\//, '') }, { params });
+    return BASE_URL.replace(/\/$/, '') + res.data.path;
+  },
   acknowledge: async (id: string, notes?: string) => {
     const res = await api.post(`/incidents/${id}/acknowledge`, null, { params: { note: notes } });
     return res.data;

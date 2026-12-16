@@ -18,6 +18,21 @@ const { analyzeAlertDetails, getAlertConfig } = load('../utils/alertConfig.ts');
 const { getVitalAlertTitle, getFallCallDelay, VITAL_ALERT_LABELS } = load('../utils/vitalAlertTitle.ts');
 const { translateVitalAlert } = load('../../../i18n/vitalAlerts.ts');
 
+// Té ngã đã xử lý: backend nối ghi chú sau JSON; tên, chỉ số lúc ngã vẫn phải hiện và không lấy số đang đo hiện tại.
+test('cảnh báo té ngã hiện chỉ số đồng hồ lúc ngã', () => {
+  const notes = (role) => `{"person_role": "${role}", "audio": {"vi_label": "Tiếng va đập"}}\nTôi đã hỗ trợ`;
+  const fall = { alert_type: 'FALL_DETECTED', alert_level: 'CRITICAL', message: 'Phát hiện té ngã.', created_at: '2026-12-16T01:27:20Z' };
+  const live = { heart_rate: 120, spo2: 91, timestamp: Date.parse('2026-12-16T05:00:00Z') };
+  const values = (item, vitals = live) => Array.from(analyzeAlertDetails(item, vitals).metrics, (m) => m.value);
+
+  const stored = values({ ...fall, notes: notes('elderly'), heart_rate: 89, spo2: 99 });
+  assert.deepEqual(stored.slice(0, 3), ['89 bpm', '99%', 'Người cao tuổi té ngã']);
+  assert.ok(stored.includes('Tiếng va đập'));
+  assert.equal(values({ ...fall, notes: notes('elderly') })[0], 'Không có số đo');
+  assert.equal(values({ ...fall, notes: notes('elderly') }, { ...live, timestamp: Date.parse(fall.created_at) })[0], '120 bpm');
+  assert.equal(values({ ...fall, notes: notes('guest') }, { ...live, timestamp: Date.parse(fall.created_at) })[0], 'Khách té ngã');
+});
+
 // Câu thật do backend sinh ra (alert_texts.py, ingestion.py)
 const CASES = [
   ['HIGH_HEART_RATE', 'CRITICAL', 'Cụ Lan: nhịp tim 112 bpm, đã tới mức khẩn cấp (ngưỡng 110 bpm). Hãy đến kiểm tra ngay; gọi 115 nếu cụ đau ngực, khó thở hoặc lơ mơ.', ['112 bpm']],

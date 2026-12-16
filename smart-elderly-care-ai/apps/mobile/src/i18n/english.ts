@@ -511,6 +511,8 @@ const english: Record<string, string> = {
   'Cụ ra khỏi khung hình camera': 'Left the camera view',
   'Có người lạ trước camera': 'Stranger on camera',
   'NGƯỜI LẠ': 'STRANGER',
+  'Có tiếng gọi, nhờ bạn kiểm tra': 'Someone called out, please check',
+  'NHỜ KIỂM TRA': 'PLEASE CHECK',
   'Đã bật chế độ Xa': 'Away mode is on',
   'Sau khoảng 1 phút, camera sẽ báo khi cụ ra khỏi khung hình hoặc có người lạ. Té ngã và sức khỏe vẫn được theo dõi.': 'In about a minute, the camera will alert you when they leave the view or a stranger appears. Falls and health are still monitored.',
   'Không báo khi cụ ra khỏi khung hình hay nhà có khách. Té ngã và sức khỏe vẫn được theo dõi.': 'No alerts when they leave the camera view or you have visitors. Falls and health are still monitored.',

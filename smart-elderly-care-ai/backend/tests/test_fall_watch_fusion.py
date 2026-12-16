@@ -537,6 +537,55 @@ class SensorMatrix8StatesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p_pair["alert_level"], "CRITICAL")
         self.assertIn("smartband", p_pair["sources"])
 
+    async def test_cry_for_help_needs_camera_or_watch(self):
+        """Trẻ con la "cứu tôi": chỉ lưu, không báo. Có camera thấy té ngã hoặc đồng hồ bất thường mới báo."""
+        from app.models.device import Device
+        from app.services.redis import redis_service
+
+        camera = SimpleNamespace(id=uuid4(), house_id=uuid4())
+        watch = SimpleNamespace(id=uuid4(), elderly_id=None)
+
+        async def _run(hr, redis_keys, in_view=True):
+            async def _get(model, key):
+                return camera if model is Device else None
+
+            async def _json_key(key):
+                return next((v for k, v in redis_keys.items() if k in key), None)
+
+            session = SimpleNamespace(get=_get, execute=AsyncMock(side_effect=[
+                SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [watch])),
+                SimpleNamespace(all=lambda: []),
+            ]))
+            payload = {"device_id": camera.id, "alert_type": "ACOUSTIC_DISTRESS", "alert_level": "HIGH",
+                       "message": "Cảnh báo âm thanh (Kêu cứu): cứu tôi", "id": "cry-1", "notes": json.dumps({"keyword": "cứu tôi", "person_in_view": in_view})}
+            with patch.object(redis_service, "get_latest_vitals", AsyncMock(return_value=vitals(hr=hr))), \
+                 patch.object(redis_service, "get_json_key", _json_key), \
+                 patch.object(redis_service, "set_json_key", AsyncMock()), \
+                 patch.object(fusion.time, "time", return_value=NOW):
+                return await fusion.fuse_acoustic_with_watch(session, payload), payload
+
+        # Chỉ có micro, kể cả kèm tiếng va đập (cũng do micro nghe) -> lưu lại, không báo
+        sent, payload = await _run(80, {"recent_impact": {"server_ts": NOW - 2}})
+        self.assertFalse(sent)
+        self.assertNotIn("skip_db_audit", payload)
+        self.assertEqual(json.loads(payload["notes"])["fusion"]["suppression_reason"], "mic_only")
+
+        # Camera vừa thấy té ngã -> nâng mức chính sự cố té ngã đó; quá 10 giây thì không ghép
+        sent, payload = await _run(80, {"pending_fall": {"server_ts": NOW - 5, "incident_id": "fall-1"}})
+        self.assertEqual((sent, payload["upgrade_pending_incident_id"], payload["pending_audio_meta"]["category"]), (False, "fall-1", "DISTRESS"))
+        _, payload = await _run(80, {"pending_fall": {"server_ts": NOW - 11, "incident_id": "fall-1"}})
+        self.assertNotIn("upgrade_pending_incident_id", payload)
+
+        # Camera không thấy ai -> nhờ kiểm tra nhẹ nhàng, 5 phút một lần; cùng sự kiện ở worker khác thì không bị chặn
+        for recent, expected in ((None, True), ({"id": "cry-1"}, True), ({"id": "cry-0"}, False)):
+            sent, payload = await _run(80, {"help_check": recent} if recent else {}, in_view=False)
+            self.assertEqual(sent, expected)
+            self.assertEqual((payload["alert_type"], payload["alert_level"]) == ("HELP_CALL_CHECK", "MEDIUM"), expected)
+
+        # Đồng hồ bất thường -> báo khẩn cấp, kể cả khi ngoài khung hình
+        sent, payload = await _run(135, {}, in_view=False)
+        self.assertEqual((sent, payload["alert_level"]), (True, "CRITICAL"))
+
     async def test_crud_incident_list_hides_suppressed_by_default(self):
         """Điểm 6: crud_incident.list mặc định luôn lọc bỏ alert_level != 'SUPPRESSED', trừ khi include_suppressed=True."""
         from app.crud.crud_incident import crud_incident

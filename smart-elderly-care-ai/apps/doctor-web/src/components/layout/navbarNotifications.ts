@@ -15,6 +15,7 @@ import {
   DEVICE_OP_KEYWORDS,
   formatNotificationTime,
   parseTitleAndBody,
+  resolveIncidentVitals,
 } from '../../utils/notificationBuilder';
 import { appointmentDeepLink, extractAppointmentId, isAppointmentOverdue } from '../../utils/appointmentHelpers';
 import { toLocalYMD } from '../../utils/dateFilter';
@@ -189,11 +190,11 @@ export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Pro
       }
 
       const patIdx = patList.findIndex(
-        (p) => p.id === (inc as unknown as { elderly_id?: string }).elderly_id || (inc.notes && inc.notes.includes(p.id))
+        (p) => p.id === inc.elderly_id || (inc.notes && inc.notes.includes(p.id))
       );
       const matchedPat = patIdx >= 0 ? patList[patIdx] : undefined;
       const mrCode = patIdx >= 0 ? `MR-${String(patIdx + 1).padStart(3, '0')}` : undefined;
-      const pName = matchedPat?.name || (isHouseInvite ? 'Hộ gia đình mới' : undefined);
+      const pName = matchedPat?.name || inc.patient_name || (isHouseInvite ? 'Hộ gia đình mới' : undefined);
       const parsed = parseTitleAndBody(inc.message || '', type, inc.alert_type, inc.alert_level, pName, inc.notes);
       if (parsed.title) title = parsed.title;
       const repeatCount = inc.repeat_count || 1;
@@ -218,8 +219,7 @@ export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Pro
         repeatCount,
         repeatBadge,
         patientAddress: matchedPat?.house_address || matchedPat?.house_name,
-        heartRate: matchedPat?.heart_rate && matchedPat.heart_rate > 0 ? matchedPat.heart_rate : undefined,
-        spo2: matchedPat?.spo2 && matchedPat.spo2 > 0 ? matchedPat.spo2 : undefined,
+        ...resolveIncidentVitals(inc, matchedPat),
         alertLevel: inc.alert_level,
         alertType: inc.alert_type,
       });

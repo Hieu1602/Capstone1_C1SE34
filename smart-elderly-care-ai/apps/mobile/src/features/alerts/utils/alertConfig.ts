@@ -7,7 +7,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../theme/colors';
-import { getFallLabel } from './vitalAlertTitle';
+import { getFallLabel, isNonElderlyFall, parseNotesEvidence } from './vitalAlertTitle';
 
 /** Cấu hình hiển thị trực quan (tiêu đề, huy hiệu, biểu tượng và cờ nguy kịch) cho một loại cảnh báo. */
 export interface AlertConfig {
@@ -34,18 +34,12 @@ export interface AudioEvidence {
 /** Trích xuất bằng chứng âm thanh từ `item.notes` (tài liệu JSON) hoặc fallback regex trên `item.message`. */
 export function extractAudioEvidence(item: any): AudioEvidence | null {
   if (!item) return null;
-  let notesObj: any = null;
-  // Bắt lỗi JSON.parse nếu notes là chuỗi tự do cũ để không làm sập luồng hiển thị cảnh báo.
-  try {
-    notesObj = typeof item.notes === 'string' ? JSON.parse(item.notes) : item.notes;
-  } catch {
-    notesObj = null;
-  }
+  const notesObj: any = parseNotesEvidence(item.notes);
 
   const audioNode =
     notesObj?.audio && typeof notesObj.audio === 'object'
       ? notesObj.audio
-      : item.alert_type === 'ACOUSTIC_DISTRESS' && notesObj && typeof notesObj === 'object'
+      : ['ACOUSTIC_DISTRESS', 'HELP_CALL_CHECK'].includes(item.alert_type) && notesObj && typeof notesObj === 'object'
       ? notesObj
       : null;
 
@@ -251,6 +245,16 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     iconName: 'person-remove-outline',
     iconColor: '#D97706',
     iconBg: '#FEF3C7',
+    isCritical: false,
+  },
+  HELP_CALL_CHECK: {
+    title: 'Có tiếng gọi, nhờ bạn kiểm tra',
+    badgeText: 'NHỜ KIỂM TRA',
+    badgeBg: '#EFF6FF',
+    badgeColor: '#2563EB',
+    iconName: 'ear-outline',
+    iconColor: '#2563EB',
+    iconBg: '#DBEAFE',
     isCritical: false,
   },
   APPOINTMENT_SCHEDULED: {
@@ -527,6 +531,7 @@ export interface AlertAssessment {
 
 /** Ảnh chụp nhanh các chỉ số sinh hiệu mới nhất dùng bổ sung ngữ cảnh khi mở chi tiết cảnh báo. */
 export interface CurrentVitalsSnapshot {
+  timestamp?: number | null;
   heart_rate?: number | null;
   spo2?: number | null;
   skin_temp_max?: number | null;
@@ -581,14 +586,21 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
 
   const isFall = type === 'FALL_DETECTED' || type === 'AI_FALL_DETECTED';
   const hasNoWatch = /chưa có dữ liệu đồng hồ/i.test(msg);
-  const vitals = isFall && !hasNoWatch ? currentVitals : null;
+  // Chỉ mượn chỉ số đang đo khi nó sát lúc té ngã và người ngã là người đeo đồng hồ.
+  const gapMs = Math.abs(Number(currentVitals?.timestamp) - Date.parse(item.created_at || ''));
+  const isWearerFall = isFall && !isNonElderlyFall(item.notes || item.note);
+  const vitals = isWearerFall && !hasNoWatch && !(gapMs > 5 * 60 * 1000) ? currentVitals : null;
 
-  const hrVal = hrMatch
+  const hrVal = item.heart_rate > 0
+    ? Math.round(item.heart_rate)
+    : hrMatch
     ? parseInt(hrMatch[1], 10)
     : vitals?.heart_rate != null && vitals.heart_rate > 0
     ? Math.round(vitals.heart_rate)
     : null;
-  const spo2Val = spo2Match
+  const spo2Val = item.spo2 > 0
+    ? Math.round(item.spo2)
+    : spo2Match
     ? parseInt(spo2Match[1] || spo2Match[2], 10)
     : vitals?.spo2 != null && vitals.spo2 > 0
     ? Math.round(vitals.spo2)
@@ -652,6 +664,11 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
     });
   }
 
+  // Nói rõ đồng hồ không có số đo thay vì để trống, tránh hiểu nhầm là ứng dụng bị lỗi.
+  if (isWearerFall && hrVal === null && spo2Val === null) {
+    metrics.push({ label: 'Đồng hồ', value: 'Không có số đo', icon: 'watch-outline', status: 'warning' });
+  }
+
   // Khi phát hiện té ngã, chèn mục Camera AI trạng thái danger vào danh sách chỉ số cảnh báo
   if (isFall) {
     metrics.push({
@@ -680,14 +697,14 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
       icon: 'eye-off-outline',
       status: 'warning',
     });
-  } else if (type === 'ACOUSTIC_DISTRESS') {
+  } else if (type === 'ACOUSTIC_DISTRESS' || type === 'HELP_CALL_CHECK') {
     const audioEvidence = extractAudioEvidence(item);
     const spoken = audioEvidence?.transcript || audioEvidence?.keyword;
     metrics.push({
       label: 'Âm thanh AI',
       value: spoken ? `"${spoken}"` : audioEvidence?.viLabel || 'Tiếng kêu cứu',
       icon: 'mic',
-      status: 'danger',
+      status: type === 'HELP_CALL_CHECK' ? 'warning' : 'danger',
     });
   } else if (type === 'LOW_BATTERY' || type === 'DEVICE_BATTERY_DEAD') {
     metrics.push({
@@ -751,6 +768,9 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   } else if (type === 'ELDERLY_OUT_OF_VIEW') {
     rootCause = 'Người cao tuổi đang được nhận diện khuôn mặt và theo dõi đã di chuyển ra ngoài vùng quan sát của camera.';
     doctorAdvice = 'Kiểm tra lại góc xoay camera hoặc quan sát các khu vực lân cận để đảm bảo người cao tuổi vẫn an toàn.';
+  } else if (type === 'HELP_CALL_CHECK') {
+    rootCause = 'Micro nghe tiếng giống lời gọi giúp đỡ nhưng camera không xác nhận được. Có thể cụ đang ở ngoài khung hình, cũng có thể là tiếng TV hoặc trẻ con.';
+    doctorAdvice = 'Gọi hỏi thăm cụ hoặc nhờ người ở gần ghé xem. Nếu không liên lạc được, hãy đến kiểm tra; gọi 115 nếu cụ cần cấp cứu.';
   } else if (type === 'ACOUSTIC_DISTRESS') {
     rootCause = 'Micro của camera nghe thấy âm thanh giống tiếng kêu cứu, la hét hoặc rên đau.';
     doctorAdvice = 'Bật camera giám sát ngay lập tức hoặc gọi điện thoại trực tiếp cho cụ hoặc người nhà ở gần để xác minh tình huống khẩn cấp.';
