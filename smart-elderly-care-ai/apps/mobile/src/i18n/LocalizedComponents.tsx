@@ -31,6 +31,7 @@ import {
 import type { TextInputProps, TextProps } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import i18n from './config';
+import { translateVitalAlert } from './vitalAlerts';
 import { useThemeStore } from '../store/useThemeStore';
 
 /**
@@ -384,6 +385,12 @@ function localizeString(value: string, translate: (key: string, options?: any) =
     return value.replace(trimmed, `Emergency fall detected at ${fallCamMatch[1]}!`);
   }
 
+  const vitalAlert = translateVitalAlert(normalized);
+  if (vitalAlert) {
+    return value.replace(trimmed, vitalAlert);
+  }
+
+  // Câu nhịp tim kiểu cũ còn lưu trong lịch sử cảnh báo
   const highHrMatch = normalized.match(/^Nhịp tim đo được từ (.+?) tăng cao \((\d+\s*bpm)\)!?(.*)$/i);
   if (highHrMatch) {
     const devLabel = highHrMatch[1].trim() === 'Đồng hồ thông minh Smartband' ? 'Smartband Watch' : highHrMatch[1].trim();

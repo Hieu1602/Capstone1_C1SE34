@@ -408,6 +408,8 @@ export default function CameraAiCareSettings({
                 <Text style={[styles.description, { color: colors.textSecondary }]}>
                     Vẽ các khớp nối khung xương và khung nhận diện cơ thể trực tiếp
                     lên luồng video camera thời gian thực để quan sát hoạt động của AI.
+                    Xanh lá là người cao tuổi, xanh dương là người thân, xám là khách;
+                    viền đỏ là đang té ngã.
                 </Text>
 
                 <TouchableOpacity

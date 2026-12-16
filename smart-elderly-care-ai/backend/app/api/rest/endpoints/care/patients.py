@@ -10,7 +10,7 @@ TỔNG QUAN FILE: patients.py (backend/app/api/rest/endpoints/care/patients.py)
 from typing import Any, Dict, List, Optional
 from datetime import datetime, timezone
 import uuid
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Query, status, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Query, Response, status, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_current_user_optional
@@ -20,6 +20,7 @@ from app.crud.crud_house import crud_house
 from app.crud.crud_vital import crud_vital
 from app.models.user import User
 from app.services import appointment_history
+from app.services.vitals.alert_texts import wearer_label
 from app.schemas.patient import (
     ElderlyProfileCreate,
     PatientMedicalRecordOut,
@@ -338,7 +339,7 @@ async def _notify_doctors_medical_record_background(
             if not doctors:
                 return
 
-            notif_msg = f"📋 {updater_name} đã cập nhật hồ sơ bệnh án của cụ {patient_name}."
+            notif_msg = f"{updater_name} đã cập nhật hồ sơ bệnh án của {wearer_label(patient_name)}."
             if detail_parts:
                 notif_msg += f" ({'; '.join(detail_parts)})"
 
@@ -397,7 +398,7 @@ async def _notify_doctors_medical_record_background(
                         from app.services.notification.fcm_service import send_fcm_notification
                         await send_fcm_notification(
                             fcm_token=doc.fcm_token,
-                            title="Hồ sơ bệnh án được cập nhật",
+                            title="📋 Hồ sơ bệnh án được cập nhật",
                             body=notif_msg,
                             data={
                                 "type": "MEDICAL_RECORD_UPDATED",
@@ -621,6 +622,7 @@ async def _get_ingest_camera(device_id: uuid.UUID, authorization: str, db: Async
 
 @router.get("/enrolled-relatives")
 async def get_enrolled_relatives(
+    response: Response,
     device_id: uuid.UUID = Query(...),
     authorization: str = Header(default=""),
     db: AsyncSession = Depends(get_db),
@@ -634,6 +636,9 @@ async def get_enrolled_relatives(
     from app.models.house import House, HouseMember
 
     camera = await _get_ingest_camera(device_id, authorization, db)
+    # Camera gọi API này mỗi 60s nên gửi kèm chế độ nhà: chỉ chế độ Xa mới tìm người lạ / cụ ra khỏi khung hình.
+    house = await db.get(House, camera.house_id)
+    response.headers["X-House-Mode"] = str(getattr(house, "current_mode", None) or "HOME")
     owner = select(House.owner_id).where(House.id == camera.house_id)
     members = select(HouseMember.user_id).where(
         HouseMember.house_id == camera.house_id,
@@ -1052,7 +1057,7 @@ async def request_patient_appointment(
 
         req_user_name = current_user.full_name if current_user else "Người nhà"
         scheduled_str = format_vn_dt(root_apt.scheduled_at, "thời gian đã hẹn")
-        msg = f"🗓️ {req_user_name} đã đặt lịch khám cho cụ {target_profile.full_name} vào lúc {scheduled_str}."
+        msg = f"{req_user_name} đã đặt lịch khám cho {wearer_label(target_profile.full_name)} lúc {scheduled_str}."
 
         incident = None
         if dev_id:
@@ -1081,7 +1086,7 @@ async def request_patient_appointment(
                 "appointment_id": str(root_apt.id),
                 "data": {
                     "id": str(incident.id) if incident else None,
-                    "title": "🗓️ YÊU CẦU LỊCH KHÁM TỪ GIA ĐÌNH",
+                    "title": "🗓️ Gia đình yêu cầu lịch khám",
                     "appointment_id": str(root_apt.id),
                     "patient_id": str(target_profile.id),
                     "doctor_id": str(doctor_id) if doctor_id else None,
@@ -1097,7 +1102,7 @@ async def request_patient_appointment(
                 db=db,
                 target_house_id=None,
                 doctor_id=doctor_id,
-                title="🗓️ Yêu cầu lịch khám mới từ gia đình",
+                title="🗓️ Gia đình yêu cầu lịch khám",
                 body=msg,
                 data={
                     "type": "APPOINTMENT_REQUESTED",
@@ -1175,7 +1180,7 @@ async def update_patient_appointment(
     doctor_name = updated.doctor.full_name if updated.doctor else "Bác sĩ phụ trách"
     req_user_name = current_user.full_name if current_user else "Người nhà"
     scheduled_str = format_vn_dt(updated.scheduled_at, "thời gian đã hẹn")
-    notify_msg = f"🗓️ {req_user_name} đã dời lịch khám của {patient_name} sang {scheduled_str}."
+    notify_msg = f"{req_user_name} đã dời lịch khám của {wearer_label(patient_name)} sang {scheduled_str}."
 
     # Tìm thiết bị đại diện để lưu sự cố dời lịch và gửi thông báo nhưng bỏ qua nếu lỗi.
     try:
@@ -1302,7 +1307,10 @@ async def cancel_patient_appointment(
     doctor_name = cancelled.doctor.full_name if cancelled.doctor else "Bác sĩ phụ trách"
     req_user_name = current_user.full_name if current_user else "Người nhà"
     scheduled_str = format_vn_dt(cancelled.scheduled_at, "thời gian đã hẹn")
-    notify_msg = f"🗓️ {req_user_name} đã hủy lịch khám cho {patient_name} vào {scheduled_str}. Lý do: {cancelled.cancellation_reason}."
+    notify_msg = (
+        f"{req_user_name} đã hủy lịch khám của {wearer_label(patient_name)} lúc {scheduled_str}. "
+        f"Lý do: {(cancelled.cancellation_reason or reason).strip().rstrip('.')}."
+    )
 
     # Đánh dấu đã xử lý các cảnh báo đặt hoặc dời lịch liên quan và báo hủy qua WS, FCM.
     try:

@@ -232,6 +232,7 @@ test('alertConfig maps DEVICE_OFFLINE to Vietnamese title and badge', () => {
       require: (id) => {
         if (id === '@expo/vector-icons') return { Ionicons: {} };
         if (id === '../../../theme/colors') return { Colors: { primary: '#EA580C' } };
+        if (id === './vitalAlertTitle') return { getFallLabel: () => 'Phát hiện té ngã' };
         throw new Error(`Unexpected require: ${id}`);
       },
     },

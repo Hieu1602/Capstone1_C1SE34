@@ -59,6 +59,7 @@ from app.schemas.patient import (
     PatientMedicalRecordUpdate,
 )
 from app.services import appointment_history
+from app.services.vitals.alert_texts import doctor_label, wearer_label
 from app.services.prescription_policy import (
     ensure_can_access_patient,
     ensure_can_edit_prescriptions,
@@ -650,7 +651,7 @@ async def create_doctor_appointment(
 
     doctor_name = (
         (root_apt.doctor.full_name if root_apt.doctor else None)
-        or (current_user.full_name if current_user and current_user.role == "doctor" else "BS. Trần Văn Minh")
+        or (current_user.full_name if current_user and current_user.role == "doctor" else "Bác sĩ phụ trách")
     )
     patient_name = eld.full_name or appointment_in.patient_name or "Bệnh nhân người cao tuổi"
     target_house_id = root_apt.house_id or eld.house_id
@@ -659,10 +660,10 @@ async def create_doctor_appointment(
         getattr(appointment_in, "exam_type", None) or getattr(root_apt, "exam_type", None),
         root_apt.visit_type,
     )
-    notify_title = f"🗓️ Lịch khám mới từ Bác sĩ {doctor_name}"
+    notify_title = "🗓️ Lịch khám mới"
     notify_msg = (
-        f"Bác sĩ {doctor_name} đã lên lịch khám '{exam_label}' cho {patient_name} vào {scheduled_str}. "
-        f"Gia đình vui lòng mở ứng dụng để xác nhận đón tiếp."
+        f"{doctor_label(doctor_name)} đã hẹn khám cho {wearer_label(patient_name)} lúc {scheduled_str} ({exam_label}). "
+        "Gia đình vui lòng mở ứng dụng để xác nhận."
     )
 
     # Bắt và ghi log lỗi gửi thông báo sự cố, WebSocket và FCM để không làm hỏng API đặt lịch khám.
@@ -818,14 +819,14 @@ async def update_doctor_appointment(
     doctor_name = (
         updated.doctor.full_name
         if updated.doctor
-        else (current_user.full_name if current_user else "BS. Trần Văn Minh")
+        else (current_user.full_name if current_user else "Bác sĩ phụ trách")
     )
     doc_id = updated.doctor_id or doc_actor_id
     scheduled_str = format_vn_dt(updated.scheduled_at, "thời gian đã hẹn")
-    notify_title = f"🗓️ Lịch khám đã được dời bởi Bác sĩ {doctor_name}"
+    notify_title = "🗓️ Lịch khám đã đổi giờ"
     notify_msg = (
-        f"Bác sĩ {doctor_name} đã dời lịch khám cho {patient_name} sang {scheduled_str}. "
-        "Gia đình vui lòng xác nhận lại lịch mới."
+        f"{doctor_label(doctor_name)} đã dời lịch khám của {wearer_label(patient_name)} sang {scheduled_str}. "
+        "Gia đình vui lòng mở ứng dụng để xác nhận lịch mới."
     )
 
     # Xác nhận thông báo lịch cũ, tạo sự cố dời lịch và phát WebSocket, FCM kèm bắt lỗi không làm hỏng API.
@@ -968,7 +969,7 @@ async def confirm_doctor_appointment(
             resolved_inc_ids.append(str(inc.id))
 
         scheduled_str = format_vn_dt(confirmed.scheduled_at, "thời gian đã hẹn")
-        msg = f"✅ {doctor_name} đã xác nhận lịch khám của {patient_name} vào lúc {scheduled_str}."
+        msg = f"{doctor_label(doctor_name)} đã xác nhận lịch khám của {wearer_label(patient_name)} lúc {scheduled_str}."
 
         dev_id = await _resolve_device_id(db, target_house_id)
         confirm_inc_id = f"inc-doc-conf-{confirmed.id}"
@@ -1137,7 +1138,7 @@ async def complete_doctor_appointment(
                     "patient_id": str(completed.patient_id),
                     "patient_name": patient_name,
                     "doctor_name": doctor_name,
-                    "message": f"Buổi khám cho {patient_name} lúc {scheduled_str} đã hoàn tất.",
+                    "message": f"Buổi khám của {wearer_label(patient_name)} lúc {scheduled_str} đã hoàn tất.",
                 },
             }
         )
@@ -1213,8 +1214,12 @@ async def cancel_doctor_appointment(
     )
     doc_id = cancelled.doctor_id or (current_user.id if current_user else None)
     scheduled_str = format_vn_dt(cancelled.scheduled_at, "thời gian đã hẹn")
-    notify_title = f"🗓️ Lịch khám đã bị hủy bởi Bác sĩ {doctor_name}"
-    notify_msg = f"Lịch khám vào {scheduled_str} đã được Bác sĩ {doctor_name} hủy. Lý do: {cancelled.cancellation_reason}."
+    notify_title = "🗓️ Lịch khám đã hủy"
+    cancel_reason = (cancelled.cancellation_reason or "").strip().rstrip(".")
+    notify_msg = (
+        f"{doctor_label(doctor_name)} đã hủy lịch khám của {wearer_label(patient_name)} lúc {scheduled_str}."
+        + (f" Lý do: {cancel_reason}." if cancel_reason else "")
+    )
 
     # Cập nhật incident liên quan sang trạng thái hủy, xóa cache và gửi WebSocket/FCM tới gia đình, bắt lỗi đồng bộ.
     try:
@@ -1234,7 +1239,7 @@ async def cancel_doctor_appointment(
             inc.acknowledged_at = datetime.now(timezone.utc)
             inc.acknowledged_by = current_user.id if current_user else None
             inc.notes = f"APT:{apt_uuid}|CANCELLED|{cancelled.cancellation_reason}{by_doc_suffix}"
-            inc.message = f"🗓️ [ĐÃ HỦY] Lịch khám ngày {scheduled_str} đã bị Bác sĩ {doctor_name} hủy. Lý do: {cancelled.cancellation_reason}"
+            inc.message = notify_msg
         # Chỉ commit DB nếu có ít nhất một incident của lịch khám bị hủy được cập nhật nội dung và trạng thái.
         if related_incidents:
             await db.commit()

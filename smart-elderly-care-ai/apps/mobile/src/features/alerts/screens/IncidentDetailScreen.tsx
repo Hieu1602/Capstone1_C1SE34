@@ -18,13 +18,23 @@ import type { Incident } from '../../../store/useAlertStore';
 import { IncidentEvidenceViewer } from '../components/IncidentEvidenceViewer';
 import { AudioEvidenceCard } from '../components/AudioEvidenceCard';
 import { extractAudioEvidence } from '../utils/alertConfig';
+import { getFallLabel } from '../utils/vitalAlertTitle';
 import { IncidentConfirmModal } from '../components/IncidentConfirmModal';
 import { notificationService } from '../../../services/notificationService';
 
 const ALERT_TYPE_LABELS: Record<string, string> = {
-  FALL_DETECTED: '🤸 Cảnh báo té ngã khẩn cấp',
   ABNORMAL_HR: '💓 Nhịp tim bất thường',
-  HIGH_HEART_RATE: '💓 Nhịp tim tăng cao',
+  HIGH_HEART_RATE: '💓 Nhịp tim cao',
+  LOW_HEART_RATE: '💓 Nhịp tim thấp',
+  SUDDEN_HR_SPIKE: '💓 Nhịp tim tăng đột ngột',
+  SUDDEN_HR_DROP: '💓 Nhịp tim giảm đột ngột',
+  ARRHYTHMIA_SUSPECT: '💓 Nhịp tim cao lặp lại',
+  ARRHYTHMIA_RECURRENT: '💓 Nhịp tim cao lặp lại',
+  CRITICAL_TRIAD: '🚨 Sốt, tim nhanh và oxy máu thấp',
+  EXERTION_HYPOXIA: '💨 Oxy máu thấp kèm tim nhanh',
+  FEVER_TACHYCARDIA: '🌡️ Sốt kèm tim nhanh',
+  CARDIO_COLLAPSE: '🚨 Nhịp tim và oxy máu rất thấp',
+  HIGH_FEVER: '🌡️ Thân nhiệt cao',
   LOW_SPO2: '💨 SpO₂ thấp',
   HIGH_TEMPERATURE: '🌡️ Nhiệt độ cao',
   EMERGENCY_SOUND: '📢 Âm thanh khẩn cấp',
@@ -250,7 +260,9 @@ export default function IncidentDetailScreen({ route, navigation }: any) {
     );
   }
 
-  const typeLabel = ALERT_TYPE_LABELS[incident.alert_type] ?? incident.alert_type;
+  const typeLabel = incident.alert_type.includes('FALL_DETECTED')
+    ? `🤸 ${getFallLabel(incident.notes)}`
+    : ALERT_TYPE_LABELS[incident.alert_type] ?? incident.alert_type;
   const audioEvidence = extractAudioEvidence(incident);
 
   const activeFeedbackKey: 'ACKED' | 'REOPENED' | 'ERROR' | null =

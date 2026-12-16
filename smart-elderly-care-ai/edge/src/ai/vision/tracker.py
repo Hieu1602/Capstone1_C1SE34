@@ -5,6 +5,7 @@ TỔNG QUAN FILE: tracker.py (edge/src/ai/vision)
 - Luồng dữ liệu: Nhận danh sách bbox & 17 keypoint mỗi frame -> giữ ổn định ID qua từng frame, gọi `KinematicFallEngine` đánh giá ngã/đột quỵ và `FaceReIDManager` nhận diện người cao tuổi.
 """
 
+import logging
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -20,6 +21,12 @@ from .kinematics import (
     KinematicFallEngine,
     PostureState,
 )
+
+
+logger = logging.getLogger(__name__)
+
+# Điểm giống dưới mức này mới coi là người khác hẳn (ngưỡng nhận ra của SFace là 0.363).
+STRANGER_MAX_SIMILARITY = 0.25
 
 
 @dataclass
@@ -41,6 +48,7 @@ class TrackedPerson:
     unrecovered_floor_sec: float = 0.0
     immobile_duration_sec: float = 0.0
     active_fall_event_id: Optional[str] = None
+    _partial_view_logged_at: float = 0.0
 
     # Thống kê hoạt động hàng ngày (ADL - Activities of Daily Living)
     adl_stats: ADLStatistics = field(default_factory=ADLStatistics)
@@ -54,9 +62,11 @@ class TrackedPerson:
     elderly_id: Optional[str] = None
     face_similarity: float = 0.0
     face_checked_at: float = 0.0
-    # Người thân nhận ra qua ảnh đại diện: chỉ đổi nhãn, quy tắc báo động vẫn như khách
+    # Người thân nhận ra qua ảnh đại diện: báo té ngã kèm tên, nhưng không thành người cao tuổi
     relative_id: Optional[str] = None
     relative_similarity: float = 0.0
+    # Số lần liên tiếp thấy rõ mặt mà khác hẳn mọi khuôn mặt đã đăng ký (dùng cho cảnh báo người lạ)
+    stranger_hits: int = 0
 
     # ByteTrack: Kalman filter (cx, cy, w, h, vx, vy, vw, vh) và bbox dự đoán cho frame hiện tại
     kf: Any = field(default=None, repr=False)
@@ -306,6 +316,7 @@ class PersonTracker:
         if not force and (now - track.face_checked_at < 0.5):
             return
         face_crop = extract_face_roi(raw_frame, float_kps)
+        clear_face = face_crop is not None and self.face_manager.model == "sface"
         if face_crop is None and self.face_manager.model == "sface":
             face_crop = extract_head_bbox_roi(raw_frame, bbox)
         if face_crop is None:
@@ -322,12 +333,17 @@ class PersonTracker:
                 track.relative_similarity = 0.0
         # Người cao tuổi luôn được ưu tiên; chỉ khi không khớp mới thử người thân.
         if track.is_elderly or track.relative_similarity >= 0.6:
+            track.stranger_hits = 0
             return
         rel_id, rel_name, rel_score = self.face_manager.identify_relative(face_crop)
         if rel_id is not None and (track.relative_id is None or rel_score > track.relative_similarity + 0.05):
             track.relative_id = rel_id
             track.relative_similarity = rel_score
             track.person_name = f"Người thân: {rel_name}"
+        if track.relative_id is not None or max(score, rel_score) >= STRANGER_MAX_SIMILARITY:
+            track.stranger_hits = 0  # đã nhận ra hoặc còn lưỡng lự: không coi là người lạ
+        elif clear_face and score != 0.0:
+            track.stranger_hits += 1
 
     def _update_track(
         self,
@@ -397,6 +413,15 @@ class PersonTracker:
         if new_state != old_state:
             track.posture_state = new_state
             track.state_enter_time = now
+            if new_state in (PostureState.LYING, PostureState.FALLING, PostureState.FALLEN, PostureState.IMMOBILE):
+                logger.info(
+                    "[Tư thế] ID:%s (%s) %s -> %s, khung ngang/cao %.2f, nghiêng %.0f độ",
+                    track.track_id, track.person_name, old_state.value, new_state.value, w / h, spine_angle,
+                )
+        elif w / h >= 1.45 and now - track._partial_view_logged_at >= 10.0 and not self.kinematic_engine.body_visible(track.history):
+            # Để biết vì sao một cú ngã không được báo: camera quá gần hoặc bị che.
+            track._partial_view_logged_at = now
+            logger.info("[Tư thế] ID:%s đang nằm ngang nhưng camera không thấy đủ vai, hông và chân nên chưa xét té ngã.", track.track_id)
 
         # Theo dõi tổng thời gian chưa đứng dậy kể từ lúc ngã (tính cả lúc còn cử động/bò trên sàn).
         if new_state in (PostureState.FALLEN, PostureState.IMMOBILE):

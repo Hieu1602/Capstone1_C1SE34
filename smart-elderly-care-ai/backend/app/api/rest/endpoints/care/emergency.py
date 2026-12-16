@@ -169,7 +169,7 @@ async def trigger_emergency_sos(
         notification_result = await asyncio.to_thread(
             _send_sos_notifications,
             tokens,
-            "Cảnh báo SOS khẩn cấp",
+            "🆘 Có người cần hỗ trợ khẩn cấp",
             body,
             notification_data,
         )

@@ -304,15 +304,12 @@ def create_app(camera=None, control=None, recorder=None, fall_detector=None) -> 
                 r = getattr(fall_detector, "latest_result", None)
                 if r:
                     from src.ai.vision.utils import draw_pose
-                    face_mgr = getattr(fall_detector, "face_manager", None)
-                    has_enrolled = bool(face_mgr and getattr(face_mgr, "enrolled_elderly", None))
                     frame = draw_pose(
                         frame=frame.copy(),
                         keypoints=r.keypoints,
                         bboxes=r.bounding_boxes,
                         is_fall=r.is_fall_detected,
                         tracks=getattr(r, "tracks", None),
-                        has_enrolled_elderly=has_enrolled,
                     )
             except Exception as exc:
                 LOG.error("Lỗi vẽ skeleton: %s", exc)

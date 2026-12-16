@@ -82,6 +82,7 @@ class EnrolledFacesAuthTests(unittest.IsolatedAsyncioTestCase):
         user = SimpleNamespace(id=uuid4(), full_name="Con B", avatar_url="data:image/jpeg;base64,AA==")
         self.db.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [user]))
         response = await self.http.get(url, params=params, headers={"Authorization": f"Bearer {self.token}"})
+        self.assertEqual(response.headers["X-House-Mode"], "HOME")
         self.assertEqual(response.json(), [{"user_id": str(user.id), "full_name": "Con B", "face_image": user.avatar_url}])
         query = str(self.db.execute.call_args.args[0].compile(compile_kwargs={"literal_binds": True}))
         self.assertEqual(query.replace("-", "").count(self.camera.house_id.hex), 2)

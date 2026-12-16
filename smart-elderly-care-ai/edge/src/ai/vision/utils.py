@@ -180,7 +180,6 @@ def draw_pose(
     bboxes: List[Tuple[float, float, float, float]],
     is_fall: bool = False,
     tracks: Optional[List] = None,
-    has_enrolled_elderly: bool = False,
 ) -> np.ndarray:
     """
     Vẽ skeleton, bounding box và trạng thái tracking lên frame để hiển thị.
@@ -204,6 +203,10 @@ def draw_pose(
     color_fall     = (0, 0, 255)     # Red
     color_immobile = (0, 140, 255)   # Orange (Cảnh báo đột quỵ/bất động)
     color_kp       = (255, 200, 0)   # Cyan/Yellow
+    # Màu khung xương theo người (BGR); viền và nhãn chuyển đỏ/cam khi ngã nhưng khung xương vẫn giữ màu này.
+    color_elderly  = (0, 255, 128)   # Xanh lá: người cao tuổi
+    color_relative = (255, 144, 30)  # Xanh dương: người thân nhận ra qua ảnh đại diện
+    color_guest    = (210, 210, 210) # Xám sáng: khách / chưa nhận diện được
 
     def _box_iou(a: Tuple[float, float, float, float], b: Tuple[float, float, float, float]) -> float:
         ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
@@ -235,7 +238,7 @@ def draw_pose(
                 current_track = tracks[best_idx]
 
         # Xác định màu sắc và nhãn
-        color = color_normal
+        color = person_color = color_normal
         label = "Person"
 
         if current_track:
@@ -244,16 +247,14 @@ def draw_pose(
             track_id = getattr(current_track, "track_id", i + 1)
             is_elderly = getattr(current_track, "is_elderly", False)
             person_name = getattr(current_track, "person_name", f"ID:{track_id}")
-            is_guest = has_enrolled_elderly and not is_elderly
+            if is_elderly:
+                person_color = color_elderly
+            elif getattr(current_track, "relative_id", None):
+                person_color = color_relative
+            else:
+                person_color, person_name = color_guest, "Khách"
 
-            if is_guest:
-                # Khách / Người nhà: giữ nguyên tracking bình thường, không tô đỏ/cam và không phát cảnh báo
-                color = (255, 220, 50)
-                if state_val in ("FALLEN", "FALLING", "IMMOBILE"):
-                    label = f"ID:{track_id} [{person_name}] [Bỏ qua - Không phải NCT]"
-                else:
-                    label = f"ID:{track_id} [{person_name}] [{state_val}]"
-            elif state_val == "FALLEN" or getattr(current_track, "is_fall_alerted", False) or (is_fall and not tracks):
+            if state_val == "FALLEN" or getattr(current_track, "is_fall_alerted", False) or (is_fall and not tracks):
                 color = color_fall
                 label = f"[{person_name}] [FALL DETECTED!]"
             elif state_val == "FALLING":
@@ -263,13 +264,10 @@ def draw_pose(
             elif state_val == "IMMOBILE":
                 color = color_immobile
                 label = f"[{person_name}] [IMMOBILE / STROKE RISK]"
-            elif is_elderly:
-                color = (0, 255, 128)  # Xanh ngọc nổi bật cho Người cao tuổi
-                label = f"[{person_name}] [{state_val}]"
             else:
-                color = (255, 220, 50)  # Vàng cam cho Khách / Người nhà
-                label = f"ID:{track_id} [{person_name}] [{state_val}]"
-        elif is_fall and not has_enrolled_elderly:
+                color = person_color
+                label = f"[{person_name}] [{state_val}]" if is_elderly else f"ID:{track_id} [{person_name}] [{state_val}]"
+        elif is_fall and not tracks:
             color = color_fall
             label = "FALL DETECTED!"
 
@@ -304,7 +302,7 @@ def draw_pose(
                         by = float(kb.y) if hasattr(kb, "y") else float(kb[1])
                         pt_a = (int(ax), int(ay))
                         pt_b = (int(bx), int(by))
-                        cv2.line(output, pt_a, pt_b, color, 2)
+                        cv2.line(output, pt_a, pt_b, person_color, 2)
 
     return output
 

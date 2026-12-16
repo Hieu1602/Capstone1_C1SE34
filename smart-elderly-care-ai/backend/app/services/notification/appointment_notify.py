@@ -25,6 +25,7 @@ from app.models.elderly_profile import ElderlyProfile
 from app.models.house import House, HouseMember
 from app.models.incident import Incident
 from app.models.user import User
+from app.services.vitals.alert_texts import wearer_label
 
 logger = logging.getLogger("appointments.notify")
 
@@ -230,8 +231,7 @@ async def notify_doctor_appointment_confirmed(
 
     notify_title = "🗓️ Gia đình đã xác nhận lịch khám"
     notify_msg = (
-        f"Gia đình {patient_name} đã xác nhận đón tiếp Bác sĩ cho lịch khám '{exam_label}' "
-        f"vào {scheduled_str}. Hãy chuẩn bị dụng cụ y tế và hồ sơ bệnh án."
+        f"Gia đình {wearer_label(patient_name)} đã xác nhận lịch khám lúc {scheduled_str} ({exam_label})."
     )
 
     # 4. Tìm thiết bị để liên kết incident
@@ -324,7 +324,7 @@ async def notify_doctor_appointment_confirmed(
                     "id": inc_id or str(apt.id),
                     "appointment_id": str(apt.id),
                     "is_acknowledged": True,
-                    "message": "Gia đình đã xác nhận đón tiếp Bác sĩ",
+                    "message": "Gia đình đã xác nhận lịch khám",
                 },
             }
         )

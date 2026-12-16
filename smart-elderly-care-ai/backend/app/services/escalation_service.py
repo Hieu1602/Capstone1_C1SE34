@@ -3,7 +3,7 @@ TỔNG QUAN FILE: escalation_service.py (backend/app/services/escalation_service
 - Vai trò: Dịch vụ Leo thang Khẩn cấp Tự động (Auto-Escalation SOS v2) khi xảy ra sự cố nguy kịch hoặc té ngã.
 - Ai gọi: Bộ xử lý MQTT cảnh báo (`mqtt_handlers.py`) ngay sau khi tạo bản ghi `Incident` mức cao/nguy kịch.
 - Quy trình 3 bước theo thiết kế lâm sàng:
-  1. Chờ trong cửa sổ quy định (45s mặc định; 60s/90s cho té ngã `HIGH` hoặc 0s nếu tái phát trong 5 phút).
+  1. Chờ trong cửa sổ quy định (45s mặc định; 15/10/5s cho té ngã có 1/2/3 nguồn đồng thuận hoặc 0s nếu tái phát trong 5 phút).
   2. Chạy `recheck_vitals_recovery`: kiểm tra sinh hiệu 45s gần nhất hoặc dữ liệu đồng hồ đối chiếu.
      - Té ngã `CRITICAL` hoặc mất tín hiệu -> bắt buộc gọi Cloud VoIP (`place_cloud_emergency_call`) + bắn WebSocket.
      - Tự hồi phục ổn định -> chuyển sang `STOOD_DOWN`, hủy gọi và ghi nhận theo dõi 5 phút.
@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from uuid import UUID
@@ -25,30 +26,19 @@ logger = logging.getLogger("escalation_service")
 
 # Cấu hình thời gian chờ leo thang (chuẩn lâm sàng 45s, có thể ghi đè qua env ESCALATION_DELAY_SECONDS)
 DEFAULT_ESCALATION_DELAY_SECONDS = int(os.environ.get("ESCALATION_DELAY_SECONDS", "45"))
-HIGH_IMPACT_FALL_ESCALATION_DELAY_SECONDS = int(os.environ.get("HIGH_IMPACT_FALL_ESCALATION_DELAY_SECONDS", "60"))
-HIGH_FALL_ESCALATION_DELAY_SECONDS = int(os.environ.get("HIGH_FALL_ESCALATION_DELAY_SECONDS", "90"))
+# Camera chỉ báo CRITICAL sau 15s nằm sàn (đã báo HIGH từ giây 10), nên chờ xác nhận ngắn để giữ thời gian vàng.
+# Camera, đồng hồ và âm thanh cùng xác nhận thì độ tin cậy cao hơn nên chờ ngắn hơn: {số nguồn: giây chờ}.
+FALL_ESCALATION_DELAYS = {1: 15, 2: 10, 3: 5}
 
 
 def get_fall_escalation_delay(incident) -> int:
-    """
-    Tính số giây chờ trước khi kiểm tra lại (recheck) cho sự cố té ngã.
-
-    - incident: Bản ghi sự cố `Incident` cần tính thời gian chờ.
-    Trả về: `45`s cho té ngã `CRITICAL`; `60`s (có tiếng va đập `IMPACT`) hoặc `90`s cho té ngã `HIGH`.
-    """
-    if incident.alert_type not in ("FALL_DETECTED", "AI_FALL_DETECTED") or incident.alert_level == "CRITICAL":
+    """Số giây chờ người nhà xác nhận trước khi tự gọi: té ngã 15s / 10s / 5s theo 1 / 2 / 3 nguồn đồng thuận, sinh hiệu 45s."""
+    if incident.alert_type not in ("FALL_DETECTED", "AI_FALL_DETECTED"):
         return DEFAULT_ESCALATION_DELAY_SECONDS
-    # Đọc JSON ghi chú sự cố lấy thời gian chờ recheck từ watch fusion và bỏ qua nếu notes sai định dạng.
-    try:
-        notes_obj = json.loads(incident.notes) if isinstance(incident.notes, str) else (incident.notes or {})
-        delay = (notes_obj.get("fusion") or {}).get("recheck_delay_sec")
-        if delay:
-            return int(delay)
-        if (notes_obj.get("fusion") or {}).get("impact_audio"):
-            return HIGH_IMPACT_FALL_ESCALATION_DELAY_SECONDS
-    except (ValueError, TypeError):
-        pass
-    return HIGH_FALL_ESCALATION_DELAY_SECONDS
+    match = re.search(r'"sources_agreed":\s*([123])', incident.notes or "")
+    return FALL_ESCALATION_DELAYS[int(match.group(1)) if match else 1]
+
+
 ESCALATION_TARGET_PHONE = "0898230852"
 ESCALATION_TAG = "ESCALATED_AUTO_CALL"
 
@@ -105,6 +95,9 @@ async def recheck_vitals_recovery(session, incident) -> tuple[bool, str]:
     if incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED"):
         if incident.alert_level == "CRITICAL":
             return False, "Sự cố té ngã CRITICAL: Bắt buộc kích hoạt chuỗi khẩn cấp (Không hủy bằng sinh hiệu)."
+        from app.services.vitals.fall_watch_fusion import is_non_elderly_fall
+        if is_non_elderly_fall(incident.notes):
+            return False, "Người té ngã không đeo đồng hồ theo dõi và chưa có ai xác nhận an toàn."
         return await _recheck_high_fall_with_watch(session, incident)
 
     from app.models.vital_sign import VitalSign
@@ -165,8 +158,8 @@ async def recheck_vitals_recovery(session, incident) -> tuple[bool, str]:
             spo2 = v.spo2 or 0
             temp = v.skin_temp_max
             if hr > 100 or (spo2 > 0 and spo2 < 93) or (temp and temp >= 37.5):
-                return False, "Tam chứng nguy kịch chưa hồi phục hoàn toàn."
-        return True, "Tam chứng nguy kịch đã ổn định."
+                return False, "Thân nhiệt, nhịp tim hoặc oxy máu vẫn chưa trở lại an toàn."
+        return True, "Thân nhiệt, nhịp tim và oxy máu đã ổn định."
 
     return False, f"Sự cố {alert_type}: Duy trì leo thang an toàn."
 
@@ -252,7 +245,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
 
         # 1. BƯỚC RECHECK LÂM SÀNG
         if force_escalate:
-            is_recovered, reason = False, custom_reason or "Kích hoạt leo thang khẩn cấp cưỡng bức / Tái phát trong 5 phút"
+            is_recovered, reason = False, custom_reason or "Tình trạng bất thường vừa tái diễn hoặc cần hỗ trợ khẩn cấp."
         else:
             is_recovered, reason = await recheck_vitals_recovery(session, incident)
 
@@ -300,12 +293,35 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
         except Exception:
             pass
 
+        # Tên người gặp sự cố: thiết bị chưa gán hồ sơ (vd camera) thì gọi chung, không đọc tên giả.
+        patient_name = "Người cao tuổi trong nhà"
+        try:
+            from app.models.device import Device
+            from app.models.elderly_profile import ElderlyProfile
+            from app.services.vitals.alert_texts import fall_person, wearer_label
+            full_name = (await session.execute(
+                select(ElderlyProfile.full_name)
+                .join(Device, Device.elderly_id == ElderlyProfile.id)
+                .where(Device.id == incident.device_id)
+            )).scalar_one_or_none()
+            role, person = fall_person(incident.notes)
+            if role == "guest":
+                patient_name = "Một vị khách trong nhà"
+            elif role == "relative":
+                patient_name = f"Người thân {person}" if person else "Một người thân trong nhà"
+            elif role == "elderly" and person:
+                patient_name = wearer_label(person)
+            elif isinstance(full_name, str) and full_name.strip():
+                patient_name = wearer_label(full_name)
+        except Exception as e_name:
+            logger.warning("[Escalation] Không đọc được tên người gặp sự cố: %s", e_name)
+
         # Kích hoạt cuộc gọi qua Tổng đài VoIP Cloud Gateway
         try:
             from app.services.voip_service import place_cloud_emergency_call
             await place_cloud_emergency_call(
                 target_phone=ESCALATION_TARGET_PHONE,
-                patient_name="Cụ Nguyễn Văn A",
+                patient_name=patient_name,
                 reason=reason,
                 incident_id=str(incident.id),
             )
@@ -318,6 +334,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
             from app.models.house import House, HouseMember
             from app.models.user import User
             from app.services.notification.fcm_service import FCMService
+            from app.services.vitals.alert_texts import alert_label, alert_recipients
 
             house_users = []
             if incident.device_id:
@@ -339,7 +356,7 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
                     if user_ids:
                         stmt_users = select(User).where(User.id.in_(user_ids), User.is_active.is_(True))
                         u_res = await session.execute(stmt_users)
-                        house_users = list(u_res.scalars().all())
+                        house_users = alert_recipients(u_res.scalars().all(), incident.alert_type, incident.notes)
 
             # Chỉ khởi tạo FCMService và gửi cảnh báo đỏ leo thang khi có người dùng đủ điều kiện nhận.
             if any(
@@ -351,8 +368,8 @@ async def execute_escalation_decision(incident_id: str | UUID, force_escalate: b
                 fcm = FCMService()
                 fcm_res = fcm.send_alert_split_by_role(
                     users=house_users,
-                    title="🚨 BÁO ĐỘNG ĐỎ: TỰ ĐỘNG LEO THANG CẤP CỨU!",
-                    body=f"Sự cố {incident.alert_type} chưa có người phản hồi sau 45s. Hệ thống đã tự động gọi khẩn cấp tới {ESCALATION_TARGET_PHONE}!",
+                    title="🚨 Khẩn cấp: Chưa có ai xác nhận sự cố",
+                    body=f"{patient_name}: {alert_label(incident.alert_type, incident.alert_level).lower()}, chưa có người thân xác nhận. Hệ thống đang gọi số {ESCALATION_TARGET_PHONE}; hãy đến kiểm tra ngay.",
                     data={
                         "type": "INCIDENT_ESCALATED",
                         "incident_id": str(incident.id),

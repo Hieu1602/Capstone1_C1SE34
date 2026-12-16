@@ -268,15 +268,15 @@ class VitalStateMachine:
         # Phân cấp theo tần suất tái diễn khi nghỉ ngơi
         if count >= 3 and ep.mostly_resting:
             level = 2
-            reason = f"Cảnh báo tái diễn: {count} cơn loạn nhịp trong 60 phút (Khuyến nghị đo ECG khẩn cấp)"
+            reason = f"nhịp tim tăng cao lặp lại {count} lần trong 60 phút dù đang nghỉ. Hãy liên hệ bác sĩ sớm để được đo điện tim."
         elif count >= 2 and ep.mostly_resting:
             level = 1
-            reason = f"Nghi ngờ loạn nhịp tái diễn: {count} cơn trong 60 phút (Khuyến nghị theo dõi Holter)"
+            reason = f"nhịp tim tăng cao lặp lại {count} lần trong 60 phút dù đang nghỉ. Hãy theo dõi thêm và báo cho bác sĩ."
 
         # Nâng cấp mức 2 nếu đa sinh hiệu cùng bất thường (HR vọt cao + SpO2 tụt)
         if ep.multi_vital_abnormal or (ep.peak_hr >= 120 and ep.min_spo2 and ep.min_spo2 < 90):
             level = max(level, 2)
-            reason = f"Bất thường đa sinh hiệu: Tim {ep.peak_hr} bpm kèm Oxy tụt {ep.min_spo2}%"
+            reason = f"nhịp tim lên tới {ep.peak_hr} bpm kèm oxy máu SpO2 {ep.min_spo2}%. Hãy đến kiểm tra ngay; gọi 115 nếu cụ khó thở."
 
         if level == 0:
             return None
@@ -310,7 +310,7 @@ class VitalStateMachine:
                 return {
                     "elder_id": elder_id,
                     "level": 1,
-                    "reason": f"Cơn nhịp tim cao kéo dài liên tục {int(ep_duration / 60)} phút lúc nghỉ ngơi",
+                    "reason": f"nhịp tim cao liên tục {int(ep_duration / 60)} phút dù đang nghỉ. Hãy đến xem cụ thế nào và báo cho bác sĩ.",
                     "window_episodes": 1,
                     "duration_sec": ep_duration,
                     "peak_hr": st["ep_peak"],

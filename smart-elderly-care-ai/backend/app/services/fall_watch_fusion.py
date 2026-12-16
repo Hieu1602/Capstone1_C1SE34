@@ -10,8 +10,6 @@ from app.services.vitals import fall_watch_fusion as _impl
 from app.services.vitals.fall_watch_fusion import (
     BASELINE_WINDOW_SEC,
     DEFAULT_SENSOR_MATRIX_CONFIG,
-    HIGH_FALL_DELAY_SEC,
-    HIGH_IMPACT_FALL_DELAY_SEC,
     HR_DELTA_THRESHOLD,
     HR_HIGH,
     HR_LOW,
@@ -29,8 +27,6 @@ from app.services.vitals.fall_watch_fusion import (
 __all__ = [
     "BASELINE_WINDOW_SEC",
     "DEFAULT_SENSOR_MATRIX_CONFIG",
-    "HIGH_FALL_DELAY_SEC",
-    "HIGH_IMPACT_FALL_DELAY_SEC",
     "HR_DELTA_THRESHOLD",
     "HR_HIGH",
     "HR_LOW",
