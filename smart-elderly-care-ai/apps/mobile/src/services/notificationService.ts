@@ -32,6 +32,7 @@
 
 import { Platform, NativeModules, Vibration, PermissionsAndroid, Alert, Linking } from 'react-native';
 import { isDoctorSession } from './emergency';
+import { isMildHeartRateAlert } from '../features/alerts/utils/vitalAlertTitle';
 
 /** Module native viết bằng Java/Kotlin (Android) để phát còi báo động, kiểm tra quyền và chạy service nền. */
 const { NativeNotificationModule } = NativeModules;
@@ -385,6 +386,8 @@ class NotificationService {
     if ((alertType === 'FALL_DETECTED' || alertType === 'AI_FALL_DETECTED') && alertLevel && alertLevel !== 'CRITICAL') {
       return false;
     }
+
+    if (isMildHeartRateAlert(alertType, alertLevel)) return false;
 
     // 1. Danh sách thông báo bình thường chắc chắn chỉ kêu "ting ting" nhẹ trên thanh thông báo Android (không hú còi báo động)
     const normalTypes = [

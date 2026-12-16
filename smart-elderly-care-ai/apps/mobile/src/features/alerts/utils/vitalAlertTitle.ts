@@ -59,6 +59,13 @@ export function getFallCallDelay(notes?: string | null): number {
   return [15, 10, 5][agreed - 1];
 }
 
+const HEART_RATE_TYPES = ['HIGH_HEART_RATE', 'LOW_HEART_RATE', 'SUDDEN_HR_SPIKE', 'SUDDEN_HR_DROP', 'ARRHYTHMIA_SUSPECT', 'ARRHYTHMIA_RECURRENT'];
+
+/** Nhịp tim vượt ngưỡng nhưng chưa tới mức khẩn cấp: chỉ báo nhẹ, không hú còi, không đếm ngược, không tự gọi. */
+export function isMildHeartRateAlert(alertType: string, alertLevel?: string | null): boolean {
+  return HEART_RATE_TYPES.includes(alertType) && Boolean(alertLevel) && alertLevel !== 'CRITICAL';
+}
+
 /** Trả về tiêu đề phân biệt mức khẩn cấp với mức cần chú ý; té ngã thì nêu ai té. */
 export function getVitalAlertTitle(alertType: string, alertLevel?: string, notes?: string | null): string {
   let label = alertType.includes('FALL_DETECTED')
