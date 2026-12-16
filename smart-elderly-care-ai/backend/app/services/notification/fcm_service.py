@@ -192,7 +192,11 @@ class FCMService:
                     badge="/favicon.ico",
                     vibrate=[200, 100, 200] if priority == "high" else [100],
                     require_interaction=True if priority == "high" else False,
-                    tag=str((data or {}).get("incident_id") or (data or {}).get("id") or "seca-notification"),
+                    # Kèm mức để lần nâng HIGH -> CRITICAL của cùng sự cố hiện thành thông báo mới (khớp DoctorLayout.tsx).
+                    tag=":".join(filter(None, [
+                        str((data or {}).get("incident_id") or (data or {}).get("id") or "seca-notification"),
+                        (data or {}).get("alert_level"),
+                    ])),
                 ),
                 fcm_options=messaging.WebpushFCMOptions(
                     link=str(webpush_link),

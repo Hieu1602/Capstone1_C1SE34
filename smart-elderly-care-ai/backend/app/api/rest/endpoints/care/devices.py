@@ -36,6 +36,7 @@ from app.schemas.device import (
 from app.schemas.house import HouseCreate
 from app.services import device_kits
 from app.services.redis import redis_service
+from app.services.vitals.alert_texts import wearer_label
 
 router = APIRouter()
 
@@ -375,7 +376,7 @@ async def update_device_config(
 
             updater_name = current_user.full_name or "Chủ nhà"
             notif_msg = (
-                f"⚙️ {updater_name} đã điều chỉnh ngưỡng an toàn sinh hiệu cho cụ {elderly_name} "
+                f"{updater_name} đã điều chỉnh ngưỡng cảnh báo sinh hiệu cho {wearer_label(elderly_name)} "
                 f"({format_thresholds_summary(current_thresholds)})."
             )
 

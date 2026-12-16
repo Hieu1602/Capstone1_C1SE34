@@ -37,6 +37,7 @@ from app.schemas.doctor import (
     ThresholdsUpdate,
 )
 from app.schemas.patient import MedicalCondition, PatientMedicalRecordUpdate
+from app.services.vitals.alert_texts import doctor_label, wearer_label
 from app.services.vitals.vital_thresholds import serialize_thresholds
 
 from app.crud.doctor.helpers import (
@@ -631,16 +632,16 @@ class DoctorPatientsMixin:
 
                 changes = []
                 if obj_in.doctor_notes is not None or obj_in.next_appointment is not None:
-                    changes.append("lời dặn dò & lịch tái khám")
+                    changes.append("lời dặn và lịch tái khám")
                 if obj_in.conditions is not None:
                     changes.append(f"bệnh lý nền ({len(obj_in.conditions)} bệnh)")
                 if obj_in.drug_allergies is not None or obj_in.food_allergies is not None or obj_in.dietary_notes is not None:
-                    changes.append("dị ứng & chế độ dinh dưỡng")
+                    changes.append("dị ứng và chế độ ăn")
                 if not changes:
                     changes.append("hồ sơ y tế")
 
                 doc_display = doctor_name or "Bác sĩ phụ trách"
-                notif_msg = f"🩺 {doc_display} đã cập nhật {', '.join(changes)} cho cụ {elderly.full_name}."
+                notif_msg = f"{doctor_label(doc_display)} đã cập nhật {', '.join(changes)} của {wearer_label(elderly.full_name)}."
 
                 if device_id:
                     new_incident = Incident(

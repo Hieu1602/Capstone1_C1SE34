@@ -268,8 +268,18 @@ export const useAlertStore = create<AlertState>()((set, _get) => ({
   addIncident: (incident: Incident) =>
     set((state) => {
       // 1. Chống trùng lặp theo ID
-      if (state.incidents.some((i) => i.id === incident.id)) {
-        return state;
+      const existing = state.incidents.find((i) => i.id === incident.id);
+      if (existing) {
+        // Té ngã báo mức HIGH ở giây 10 được nâng lên CRITICAL ở giây 15 bằng cùng ID: cập nhật tại chỗ.
+        if (incident.alert_level !== 'CRITICAL' || existing.alert_level === 'CRITICAL' || existing.is_acknowledged) return state;
+        return {
+          incidents: state.incidents.map((i) =>
+            i.id === incident.id
+              ? { ...i, alert_level: 'CRITICAL', message: incident.message, notes: incident.notes ?? i.notes }
+              : i
+          ),
+          sirenActive: true,
+        };
       }
       // 2. Chống trùng lặp nhắc thuốc / uống nước hoặc mất kết nối camera cùng thiết bị trong 60 phút
       const remKey = getReminderDedupKey(incident);

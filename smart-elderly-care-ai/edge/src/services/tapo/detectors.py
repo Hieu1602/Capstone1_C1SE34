@@ -87,8 +87,15 @@ def get_mqtt_client():
 
 
 AUDIO_FALL_WINDOW_SEC = 10.0  # va đập xảy ra lúc ngã, camera xác nhận sau >= 1.0s nằm thấp
-OUT_OF_VIEW_GRACE_SEC = float(os.getenv("OUT_OF_VIEW_GRACE_SEC", "3.0"))
-OUT_OF_VIEW_COOLDOWN_SEC = float(os.getenv("OUT_OF_VIEW_COOLDOWN_SEC", "60.0"))
+# Chờ đủ lâu để mất dấu vài giây (quay lưng, bị che) không thành thông báo; nhắc lại tối đa 10 phút/lần.
+# Thời gian nằm sàn sau ngã: dưới 10s chỉ đánh giá, 10-14s báo HIGH, từ 15s báo CRITICAL (backend đếm ngược gọi cấp cứu).
+FLOOR_ALERT_SEC = 10.0
+FLOOR_CRITICAL_SEC = 15.0
+FLOOR_LOST_SEC = 60.0
+OUT_OF_VIEW_GRACE_SEC = float(os.getenv("OUT_OF_VIEW_GRACE_SEC", "15.0"))
+OUT_OF_VIEW_COOLDOWN_SEC = float(os.getenv("OUT_OF_VIEW_COOLDOWN_SEC", "600.0"))
+STRANGER_COOLDOWN_SEC = float(os.getenv("STRANGER_COOLDOWN_SEC", "600.0"))
+STRANGER_MIN_HITS = 6  # ~3 giây liên tục thấy rõ mặt lạ
 
 
 def recent_audio_event(audio_detector, at: float):
@@ -108,6 +115,7 @@ class CameraFallDetector:
         self.mqtt = mqtt
         self.enabled = os.getenv("FALL_DETECTION_ENABLED", "true").lower() in ("1", "true", "yes")
         self.last_fall_time = 0.0
+        self._last_fall_elderly = False
         self.fall_count = 0
         self.latest_clip = None
         self.latest_result = None
@@ -120,6 +128,8 @@ class CameraFallDetector:
         self._last_ptz_track_time = 0.0
         self._tracked_elderly: dict[str, dict[str, Any]] = {}
         self._last_out_of_view_alert: dict[str, float] = {}
+        self._last_stranger_alert = float("-inf")
+        self.house_away = False  # nhà bật chế độ Xa; cập nhật mỗi 60s cùng danh sách người thân
         self.get_active_driver_fn = None
         self.frame_buffer = deque(maxlen=125)  # Lưu tối đa 125 khung hình gần nhất
         self._frame_times = deque(maxlen=125)  # Mốc monotonic từng khung hình để tính FPS thực tế khi xuất clip
@@ -127,7 +137,7 @@ class CameraFallDetector:
         self.inference_interval = 1.0 / self.inference_fps
         self._last_infer_time = 0.0
         self._last_heartbeat_time = 0.0
-        self._sent_floor_updates: set[str] = set()
+        self._open_falls: dict[str, dict[str, Any]] = {}
         self.task = None
         self.sync_task = None
 
@@ -166,6 +176,7 @@ class CameraFallDetector:
             )
             with urllib.request.urlopen(req, timeout=15) as response:
                 people = json.loads(response.read().decode("utf-8"))
+                self.house_away = response.headers.get("X-House-Mode") == "AWAY"
             if isinstance(people, list):
                 self.face_manager.set_relatives(people)
         except Exception as e:
@@ -393,6 +404,7 @@ class CameraFallDetector:
                     self.latest_result = res
                 if self.enabled and res:
                     self.check_elderly_out_of_view(res)
+                    self.check_stranger(res, frame)
                     if res.is_fall_detected:
                         await self._on_fall(res, frame)
                     await self._check_unrecovered_floor(res)
@@ -436,51 +448,97 @@ class CameraFallDetector:
             "audio_state": audio_state,
         }
 
-    async def _check_unrecovered_floor(self, res: Any) -> None:
-        """Gửi bản tin cập nhật cùng event_id khi người ngã vẫn chưa đứng dậy sau >= 15s để nâng cấp SUPPRESSED."""
+    def _person_role(self, track: Any, is_elderly: Optional[bool] = None) -> Optional[str]:
+        """`elderly` / `relative` / `guest`; None khi nhà chưa đăng ký khuôn mặt người cao tuổi nên không phân biệt được."""
+        if getattr(track, "is_elderly", False) if is_elderly is None else is_elderly:
+            return "elderly"
+        if getattr(track, "relative_id", None):
+            return "relative"
+        return "guest" if getattr(self.face_manager, "enrolled_elderly", None) else None
+
+    @staticmethod
+    def _fall_message(role: Optional[str], name: Optional[str]) -> str:
+        """Câu báo ngã; chỉ người cao tuổi mới dùng mẫu "Phát hiện X té ngã" mà app/web đọc thành tên bệnh nhân."""
+        if role == "elderly" and name:
+            return f"🚨 CẢNH BÁO TÉ NGÃ: Phát hiện {name} té ngã!"
+        if role == "relative" and name:
+            return f"🚨 CẢNH BÁO TÉ NGÃ: Camera thấy người thân {name.removeprefix('Người thân: ')} té ngã!"
+        if role == "guest":
+            return "🚨 CẢNH BÁO TÉ NGÃ: Camera thấy khách (chưa nhận diện được khuôn mặt) té ngã!"
+        return "🚨 CẢNH BÁO TÉ NGÃ: Phát hiện người té ngã tại camera an ninh!"
+
+    async def _check_unrecovered_floor(self, res: Any, now: Optional[float] = None) -> None:
+        """Gửi cập nhật cùng event_id khi người ngã chưa đứng dậy: 10s mức HIGH, 15s mức CRITICAL."""
         if not self.mqtt:
             return
+        now = time.time() if now is None else now
         tracks = getattr(res, "tracks", None) or []
         for t in tracks:
             ev_id = getattr(t, "active_fall_event_id", None)
-            if not ev_id or ev_id in self._sent_floor_updates:
+            if not ev_id:
                 continue
-            unrec = float(getattr(t, "unrecovered_floor_sec", 0.0) or 0.0)
-            if unrec < 15.0:
+            fall = self._open_falls.setdefault(ev_id, {
+                "start": getattr(t, "floor_enter_time", None) or now - float(getattr(t, "unrecovered_floor_sec", 0.0) or 0.0),
+                "track_id": t.track_id,
+                "sent": None,
+            })
+            fall.update(
+                role=self._person_role(t),
+                name=getattr(t, "person_name", None),
+                patient_id=getattr(t, "elderly_id", None),
+                posture=getattr(getattr(t, "posture_state", None), "value", "FALLEN"),
+                immobile=float(getattr(t, "immobile_duration_sec", 0.0) or 0.0),
+            )
+        open_ids = {getattr(t, "active_fall_event_id", None) for t in tracks}
+        upright = [
+            t for t in tracks
+            if getattr(getattr(t, "posture_state", None), "value", "") in ("STANDING", "SITTING", "DRINKING")
+        ]
+        for ev_id, fall in list(self._open_falls.items()):
+            elapsed = now - fall["start"]
+            if ev_id not in open_ids:
+                # Đã đứng dậy (cùng track, hoặc camera cấp track mới cho người đang đứng), hoặc mất dấu quá lâu.
+                if elapsed > FLOOR_LOST_SEC or any(t.track_id >= fall["track_id"] for t in upright):
+                    del self._open_falls[ev_id]
+                    continue
+                # Còn lại: camera hay mất dấu người đang nằm, nên vẫn tính tiếp thời gian.
+            elif fall["posture"] == "RECOVERING":
                 continue
-            immobile = float(getattr(t, "immobile_duration_sec", 0.0) or 0.0)
-            state_val = getattr(getattr(t, "posture_state", None), "value", str(getattr(t, "posture_state", "FALLEN")))
-            self._sent_floor_updates.add(ev_id)
-            if len(self._sent_floor_updates) > 50:
-                self._sent_floor_updates = set(list(self._sent_floor_updates)[-25:])
+            level = "CRITICAL" if elapsed >= FLOOR_CRITICAL_SEC else "HIGH" if elapsed >= FLOOR_ALERT_SEC else None
+            if level is None or fall["sent"] in (level, "CRITICAL"):
+                continue
+            fall["sent"] = level
             payload = {
                 "id": ev_id,
                 "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
                 "alert_type": "FALL_DETECTED",
-                "alert_level": "HIGH",
-                "timestamp": time.time(),
+                "alert_level": level,
+                "timestamp": now,
                 "update_floor_duration": True,
-                "unrecovered_floor_sec": round(unrec, 1),
-                "immobile_sec": round(immobile, 1),
+                "unrecovered_floor_sec": round(elapsed, 1),
+                "immobile_sec": round(fall["immobile"], 1),
+                "message": self._fall_message(fall["role"], fall["name"]),
+                "patient_name": fall["name"],
                 "notes": json.dumps({
-                    "patient_id": getattr(t, "elderly_id", None),
-                    "patient_name": getattr(t, "person_name", None),
+                    "patient_id": fall["patient_id"],
+                    "patient_name": fall["name"],
+                    "person_role": fall["role"],
                     "sensor_context": self._sensor_context(),
                     "vision": {
-                        "posture_state": state_val,
-                        "unrecovered_floor_sec": round(unrec, 1),
-                        "immobile_sec": round(immobile, 1),
+                        "posture_state": fall["posture"],
+                        "unrecovered_floor_sec": round(elapsed, 1),
+                        "immobile_sec": round(fall["immobile"], 1),
                     },
                 }, ensure_ascii=False),
             }
             try:
                 self.mqtt.publish_alert(payload)
-                LOG.warning("[CAMERA AI] Chưa đứng dậy %.1fs sau ngã (ID=%s) -> gửi cập nhật nâng cấp.", unrec, ev_id)
+                LOG.warning("[CAMERA AI] Chưa đứng dậy %.1fs sau ngã (ID=%s) -> báo mức %s.", elapsed, ev_id, level)
             except Exception as exc:
-                LOG.debug("Lỗi gửi cập nhật thời gian nằm sàn: %s", exc)
+                LOG.warning("Lỗi gửi cập nhật thời gian nằm sàn: %s", exc)
 
     def check_elderly_out_of_view(self, res: Any, now: Optional[float] = None) -> Optional[dict]:
-        """Phát thông báo khi người cao tuổi đang được tracking khuôn mặt rời khỏi tầm nhìn camera."""
+        """Chế độ Xa: báo khi người cao tuổi đang được nhận diện rời khỏi khung hình camera."""
         if not self.enabled or res is None:
             return None
         current_now = time.monotonic() if now is None else now
@@ -504,7 +562,9 @@ class CameraFallDetector:
             if (current_now - info["last_seen"]) < OUT_OF_VIEW_GRACE_SEC:
                 continue
             del self._tracked_elderly[eid_str]
-            last_alert = self._last_out_of_view_alert.get(eid_str, 0.0)
+            if not self.house_away:
+                continue
+            last_alert = self._last_out_of_view_alert.get(eid_str, float("-inf"))
             if (current_now - last_alert) < OUT_OF_VIEW_COOLDOWN_SEC:
                 continue
             self._last_out_of_view_alert[eid_str] = current_now
@@ -535,6 +595,45 @@ class CameraFallDetector:
                 except Exception as exc:
                     LOG.warning("[FaceReID] Không thể gửi thông báo rời tầm nhìn camera: %s", exc)
         return emitted
+
+    def check_stranger(self, res: Any, frame: Any, now: Optional[float] = None) -> None:
+        """Chế độ Xa: báo khi thấy rõ một khuôn mặt khác hẳn người cao tuổi và người thân đã đăng ký."""
+        current_now = time.monotonic() if now is None else now
+        if (
+            not self.house_away
+            or not self.mqtt
+            or not getattr(self.face_manager, "enrolled_elderly", None)
+            or current_now - self._last_stranger_alert < STRANGER_COOLDOWN_SEC
+            or not any(getattr(t, "stranger_hits", 0) >= STRANGER_MIN_HITS for t in getattr(res, "tracks", None) or [])
+        ):
+            return
+        self._last_stranger_alert = current_now
+        event_id = uuid.uuid4().hex
+        payload = {
+            "id": event_id,
+            "device_id": os.getenv("CAMERA_DEVICE_ID", os.getenv("DEVICE_ID", "camera-main")),
+            "alert_type": "STRANGER_DETECTED",
+            "alert_level": "HIGH",
+            "timestamp": time.time(),
+            "message": "Camera thấy người lạ",
+            "sources": ["camera", "face_reid"],
+            "notes": json.dumps({"event": "stranger"}),
+        }
+        # Thiếu ảnh vẫn phải báo được.
+        try:
+            thumb = self.recorder.directory / f"{event_id}.jpg"
+            if cv2.imwrite(str(thumb), frame, [cv2.IMWRITE_JPEG_QUALITY, 90]):
+                payload["thumbnail_url"], payload["thumbnail_path"] = f"/recordings/{thumb.name}", str(thumb)
+            archive = getattr(self.camera, "archive", None)
+            if archive:
+                archive.incident(event_id, list(self.frame_buffer))
+        except Exception as exc:
+            LOG.warning("Không lưu được ảnh người lạ: %s", exc)
+        try:
+            self.mqtt.publish_alert(payload)
+            LOG.warning("[FaceReID] Chế độ Xa: thấy người lạ (ID=%s).", event_id)
+        except Exception as exc:
+            LOG.warning("[FaceReID] Không gửi được cảnh báo người lạ: %s", exc)
 
     async def _track_person_ptz(self, res, frame):
         """Tính độ lệch tâm người được theo dõi và xoay PTZ camera bám theo."""
@@ -580,22 +679,14 @@ class CameraFallDetector:
 
         # 1. Định danh đối tượng té ngã qua Face Re-ID hồ sơ bệnh án trước khi tính cooldown/gửi cảnh báo
         tracks = getattr(res, "tracks", None) or []
-        fallen_track = None
-        for t in tracks:
-            state_val = getattr(getattr(t, "posture_state", None), "value", str(getattr(t, "posture_state", "")))
-            if getattr(t, "is_elderly", False) and (
-                state_val in ("FALLEN", "FALLING") or getattr(t, "is_fall_alerted", False)
-            ):
-                fallen_track = t
-                break
-        if not fallen_track:
-            for t in tracks:
-                state_val = getattr(getattr(t, "posture_state", None), "value", str(getattr(t, "posture_state", "")))
-                if state_val in ("FALLEN", "FALLING") or getattr(t, "is_fall_alerted", False):
-                    fallen_track = t
-                    break
-        if not fallen_track and tracks:
-            fallen_track = tracks[0]
+        fallen = [
+            t for t in tracks
+            if getattr(t, "is_fall_alerted", False)
+            or getattr(getattr(t, "posture_state", None), "value", str(getattr(t, "posture_state", ""))) in ("FALLEN", "FALLING")
+        ]
+        # Cú ngã chưa báo xếp trước (người nằm sẵn đã có sự kiện riêng), rồi ưu tiên người cao tuổi.
+        fallen.sort(key=lambda t: (bool(getattr(t, "active_fall_event_id", None)), not getattr(t, "is_elderly", False)))
+        fallen_track = fallen[0] if fallen else (tracks[0] if tracks else None)
 
         patient_id = getattr(fallen_track, "elderly_id", None) if fallen_track else None
         patient_name = getattr(fallen_track, "person_name", None) if fallen_track else None
@@ -632,22 +723,19 @@ class CameraFallDetector:
                         patient_name = name
                         face_sim = score
                         is_elderly = True
+                        if fallen_track is not None:  # bản tin nằm sàn sau đó cũng phải đúng người
+                            fallen_track.elderly_id, fallen_track.person_name = e_id, name
+                            fallen_track.is_elderly, fallen_track.face_similarity = True, score
+                            fallen_track.relative_id, fallen_track.relative_similarity = None, 0.0
                         break
             except Exception as e:
                 LOG.debug("[FaceReID] Lỗi trích xuất khuôn mặt trực tiếp: %s", e)
 
-        has_enrolled = bool(self.face_manager and getattr(self.face_manager, "enrolled_elderly", None))
-        if has_enrolled and not is_elderly:
-            LOG.info(
-                "[FaceReID] Bỏ qua cảnh báo té ngã vì đối tượng là '%s' (không khớp hồ sơ người cao tuổi đã đăng ký, sim=%.2f).",
-                patient_name or "Khách / Người nhà",
-                float(face_sim or 0.0),
-            )
-            return
-
-        if now - self.last_fall_time < 10.0:
+        # Chống lặp 10s, nhưng cú ngã của khách/người thân không được che cú ngã của người cao tuổi ngay sau đó.
+        if now - self.last_fall_time < 10.0 and (self._last_fall_elderly or not is_elderly):
             return
         self.last_fall_time = now
+        self._last_fall_elderly = bool(is_elderly)
         self.fall_count += 1
         event_id = uuid.uuid4().hex
         if fallen_track is not None:
@@ -662,12 +750,8 @@ class CameraFallDetector:
         LOG.warning(">>> [CAMERA AI] Phát hiện té ngã! ID: %s <<<", event_id)
 
         # Định dạng thông báo cảnh báo rõ ràng (không đưa % thô gây hiểu nhầm lên thanh thông báo; điểm số vẫn lưu trong notes)
-        if is_elderly and patient_name:
-            fall_msg = f"🚨 CẢNH BÁO TÉ NGÃ: Phát hiện {patient_name} té ngã!"
-        elif patient_name and patient_name not in ("Person", "Khách / Người nhà"):
-            fall_msg = f"🚨 CẢNH BÁO TÉ NGÃ: Phát hiện {patient_name} té ngã tại camera!"
-        else:
-            fall_msg = "🚨 CẢNH BÁO TÉ NGÃ: Phát hiện người té ngã tại camera an ninh!"
+        person_role = self._person_role(fallen_track, is_elderly)
+        fall_msg = self._fall_message(person_role, patient_name)
 
         # 2. Lưu ảnh chụp hiện trường tại khoảnh khắc ngã
         thumb_name = f"{event_id}.jpg"
@@ -714,6 +798,7 @@ class CameraFallDetector:
                 patient_name=patient_name,
                 face_sim=face_sim,
                 is_patient_matched=is_elderly,
+                person_role=person_role,
                 unrecovered_floor_sec=unrec_sec,
                 immobile_sec=immob_sec,
                 posture_state=posture_str,
@@ -771,6 +856,7 @@ class CameraFallDetector:
         patient_name=None,
         face_sim=None,
         is_patient_matched=False,
+        person_role=None,
         unrecovered_floor_sec: float = 0.0,
         immobile_sec: float = 0.0,
         posture_state: str = "FALLEN",
@@ -784,6 +870,7 @@ class CameraFallDetector:
                 "patient_name": patient_name,
                 "face_similarity": round(float(face_sim), 2) if face_sim else None,
                 "is_patient_matched": bool(is_patient_matched),
+                "person_role": person_role,
                 "sensor_context": self._sensor_context(),
                 "vision": {
                     "posture_state": posture_state,

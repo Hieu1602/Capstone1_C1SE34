@@ -61,13 +61,69 @@ export const DEVICE_OP_KEYWORDS = [
   'mất tín hiệu',
 ];
 
+const VITAL_LABELS: Record<string, string> = {
+  HIGH_HEART_RATE: 'Nhịp tim cao',
+  LOW_HEART_RATE: 'Nhịp tim thấp',
+  SUDDEN_HR_SPIKE: 'Nhịp tim tăng đột ngột',
+  SUDDEN_HR_DROP: 'Nhịp tim giảm đột ngột',
+  ARRHYTHMIA_SUSPECT: 'Nhịp tim cao lặp lại',
+  ARRHYTHMIA_RECURRENT: 'Nhịp tim cao lặp lại',
+  CRITICAL_TRIAD: 'Sốt, tim nhanh và oxy máu thấp',
+  EXERTION_HYPOXIA: 'Oxy máu thấp kèm tim nhanh',
+  FEVER_TACHYCARDIA: 'Sốt kèm tim nhanh',
+  CARDIO_COLLAPSE: 'Nhịp tim và oxy máu rất thấp',
+  LOW_SPO2: 'Oxy máu thấp',
+  HIGH_FEVER: 'Thân nhiệt cao',
+  ACOUSTIC_DISTRESS: 'Nghe thấy tiếng kêu cứu',
+  DEVICE_BATTERY_DEAD: 'Vòng đeo đã hết pin',
+  LOW_BATTERY: 'Vòng đeo sắp hết pin',
+  OUT_OF_RANGE_NO_PHONE: 'Vòng đeo ngoài vùng kết nối',
+};
+
+const FAMILY_ONLY_TYPES = ['DEVICE_BATTERY_DEAD', 'LOW_BATTERY', 'OUT_OF_RANGE_NO_PHONE'];
+const CLINICAL_TYPES = new Set([
+  ...Object.keys(VITAL_LABELS).filter((type) => !FAMILY_ONLY_TYPES.includes(type)),
+  'FALL_DETECTED', 'AI_FALL_DETECTED', 'SOS_EMERGENCY', 'EMERGENCY_SOS',
+]);
+
+/** Bác sĩ chỉ được báo việc lâm sàng của bệnh nhân mình phụ trách; việc trong nhà và thiết bị là của gia đình. */
+export function isAlertForDoctor(
+  alert: { alert_type?: string; audience?: string; house_id?: string | null; device_id?: string; elderly_id?: string | null },
+  patients: { id: string; house_id?: string; device_id?: string }[]
+): boolean {
+  if (alert.audience === 'family' || !CLINICAL_TYPES.has(alert.alert_type || '')) return false;
+  return patients.some(
+    (p) =>
+      (!!alert.house_id && p.house_id === alert.house_id) ||
+      (!!alert.device_id && p.device_id === alert.device_id) ||
+      (!!alert.elderly_id && p.id === alert.elderly_id)
+  );
+}
+
+/** Tiêu đề té ngã; bác sĩ chỉ nhận ca của bệnh nhân nên chỉ cần phân biệt đã nhận diện được hay chưa. */
+export function fallTitle(alertLevel?: string, notes?: string | null): string {
+  const label = /"person_role":\s*"elderly"/.test(notes || '') ? 'Người cao tuổi té ngã' : 'Phát hiện té ngã';
+  return !alertLevel || alertLevel === 'CRITICAL' ? `Khẩn cấp: ${label}` : label;
+}
+
+/** Tiêu đề cảnh báo sinh hiệu (khớp `alert_title` ở backend); `undefined` nếu không phải loại sinh hiệu. */
+export function vitalAlertTitle(alertType?: string, alertLevel?: string): string | undefined {
+  const type = alertType || '';
+  const label = VITAL_LABELS[type];
+  if (!label || alertLevel !== 'CRITICAL') return label;
+  if (type === 'HIGH_HEART_RATE') return 'Khẩn cấp: Nhịp tim rất cao';
+  if (type === 'LOW_HEART_RATE') return 'Khẩn cấp: Nhịp tim rất thấp';
+  return `Khẩn cấp: ${label}`;
+}
+
 /** Tách và chuẩn hóa tiêu đề lẫn nội dung chi tiết tiếng Việt cho từng loại thông báo (lời mời, lịch hẹn, cảnh báo đỏ, nhịp tim...). */
 export function parseTitleAndBody(
   raw: string,
   type: UnifiedNotification['type'],
   alertType?: string,
   alertLevel?: string,
-  patientName?: string
+  patientName?: string,
+  notes?: string | null
 ) {
   const text = cleanNotificationText(raw);
   const lower = text.toLowerCase();
@@ -98,26 +154,22 @@ export function parseTitleAndBody(
           : 'Lịch khám định kỳ';
     return { title, desc: text };
   }
+  const vitalTitle = vitalAlertTitle(alertType, alertLevel);
+  if (vitalTitle) return { title: vitalTitle, desc: text };
   if (
     alertLevel === 'CRITICAL' ||
     alertType === 'FALL_DETECTED' ||
     lower.includes('báo động đỏ') ||
     lower.includes('té ngã')
   ) {
-    if (lower.includes('tam chứng')) {
-      return {
-        title: 'BÁO ĐỘNG ĐỎ: Tam chứng nguy kịch',
-        desc: text.replace(/^BÁO ĐỘNG ĐỎ:?\s*(?:Tam chứng nguy kịch:?)?\s*/i, '').trim(),
-      };
-    }
     if (lower.includes('té ngã') || alertType === 'FALL_DETECTED') {
       return {
-        title: 'BÁO ĐỘNG ĐỎ: Phát hiện sự cố té ngã',
+        title: fallTitle(alertLevel, notes),
         desc: text.replace(/^BÁO ĐỘNG ĐỎ:?\s*/i, '').trim(),
       };
     }
     return {
-      title: 'BÁO ĐỘNG ĐỎ: Cảnh báo khẩn cấp',
+      title: 'Khẩn cấp: Cần kiểm tra ngay',
       desc: text.replace(/^BÁO ĐỘNG ĐỎ:?\s*/i, '').trim(),
     };
   }
@@ -298,7 +350,7 @@ export function buildNotificationItems(
     const mrCode = patIdx !== undefined && patIdx >= 0 ? `MR-${String(patIdx + 1).padStart(3, '0')}` : undefined;
     const fallbackFallName = msg.match(/Phát hiện\s+(?:Cụ\s+|Bác\s+|Ông\s+|Bà\s+)?([^()!\n]+?)\s+té ngã/i)?.[1]?.trim();
     const pName = pat?.name || inc.patient_name || fallbackFallName || (type === 'INVITE' ? 'Hộ gia đình mới' : undefined);
-    const parsed = parseTitleAndBody(msg, type, inc.alert_type, inc.alert_level, pName);
+    const parsed = parseTitleAndBody(msg, type, inc.alert_type, inc.alert_level, pName, inc.notes);
     const dg = getDateGroup(inc.created_at);
     const timeOnly = formatNotificationTime(inc.created_at);
     const repeatCount = inc.repeat_count || 1;
@@ -352,7 +404,7 @@ export function buildNotificationItems(
     // Kiểm tra bệnh nhân đang trực tuyến có sinh hiệu DANGER và chưa tồn tại để tạo báo động đỏ.
     if (Boolean(p.is_online) && p.health_status === 'DANGER' && !list.some((i) => i.id === `pat_${p.id}`)) {
       const dg = getDateGroup(new Date().toISOString());
-      const title = `BÁO ĐỘNG ĐỎ: ${p.name} - Sinh hiệu nguy cấp`;
+      const title = `Khẩn cấp: ${p.name} - Chỉ số sức khỏe nguy hiểm`;
       const desc = `Nhịp tim: ${p.heart_rate || '--'} bpm • SpO2: ${p.spo2 || '--'}% • Địa chỉ: ${p.house_address || p.house_name || 'Nhà riêng'}`;
       list.push({
         id: `pat_${p.id}`,

@@ -40,6 +40,8 @@ export interface ActiveEscalation {
   incidentId: string;
   /** Mã loại cảnh báo (ví dụ: `'FALL_DETECTED'`, `'CRITICAL_TRIAD'`, `'LOW_SPO2'`). */
   alertType: string;
+  /** Tên sự cố hiển thị lớn trên Modal, ví dụ `'Khách té ngã'`. */
+  title?: string;
   /** Tên người cao tuổi gặp sự cố để hiển thị nổi bật trên Modal. */
   patientName: string;
   /** Địa điểm xảy ra sự cố (địa chỉ nhà hoặc vị trí camera). */

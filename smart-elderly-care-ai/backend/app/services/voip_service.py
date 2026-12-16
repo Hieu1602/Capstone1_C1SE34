@@ -33,7 +33,7 @@ def format_e164_vietnam(phone: str) -> str:
 
 async def place_cloud_emergency_call(
     target_phone: str = "0898230852",
-    patient_name: str = "Cụ Nguyễn Văn A",
+    patient_name: str = "Người cao tuổi trong nhà",
     reason: str = "Phát hiện sự cố nguy kịch",
     incident_id: Optional[str] = None,
 ) -> dict:
@@ -58,7 +58,7 @@ async def place_cloud_emergency_call(
             # TwiML phát giọng nói tiếng Việt báo động khẩn cấp
             twiml_content = f"""<Response>
     <Pause length="1"/>
-    <Say language="vi-VN" voice="Polly.Chi">Báo động đỏ khẩn cấp từ hệ thống SmartCare AI! {patient_name} đang trong tình trạng nguy cấp: {reason}. Đề nghị người nhà mở ứng dụng hoặc hỗ trợ cấp cứu ngay lập tức!</Say>
+    <Say language="vi-VN" voice="Polly.Chi">Đây là cuộc gọi khẩn cấp từ SmartCare AI. {patient_name} cần được kiểm tra ngay. {reason} Người nhà hãy đến bên cụ hoặc mở ứng dụng để xem chi tiết.</Say>
     <Pause length="2"/>
     <Say language="vi-VN" voice="Polly.Chi">Xin nhắc lại: {patient_name} cần được hỗ trợ khẩn cấp. Xin cảm ơn!</Say>
 </Response>"""

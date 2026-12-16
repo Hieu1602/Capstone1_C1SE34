@@ -25,6 +25,7 @@ from app.models.device import Device
 from app.models.elderly_profile import ElderlyProfile
 from app.models.incident import Incident
 from app.models.prescription import Prescription
+from app.services.vitals.alert_texts import wearer_label
 from app.services.camera_speaker import (
     VN_TZ,
     build_hydration_reminder_text,
@@ -369,7 +370,7 @@ class VoiceReminderSchedulerService:
                             med_names = ", ".join(str(m.get("name") or "Thuốc") for m in meds[:3])
                             if len(meds) > 3:
                                 med_names += f" và {len(meds) - 3} thuốc khác"
-                            who = patient_name or "Người cao tuổi"
+                            who = wearer_label(patient_name) if patient_name else "người cao tuổi"
                             hour_int = int((time_hhmm.split(":")[0] or "8")) if ":" in time_hhmm else 8
                             session_lbl = (
                                 "buổi sáng" if hour_int < 11
@@ -377,7 +378,7 @@ class VoiceReminderSchedulerService:
                             )
                             msg = (
                                 f"Sắp đến giờ uống thuốc {session_lbl} ({time_hhmm}) cho {who}: {med_names}. "
-                                f"Vui lòng thực hiện theo chú ý và chuẩn bị thuốc."
+                                "Hãy chuẩn bị thuốc theo đơn."
                             )
                             await self._dispatch_mobile_reminder(
                                 db=db,
@@ -404,8 +405,8 @@ class VoiceReminderSchedulerService:
                             med_names = ", ".join(str(m.get("name") or "Thuốc") for m in meds[:3])
                             if len(meds) > 3:
                                 med_names += f" và {len(meds) - 3} thuốc khác"
-                            who = patient_name or "Người cao tuổi"
-                            msg = f"Đã đến giờ uống thuốc ({time_hhmm}) cho {who}: {med_names}. Vui lòng kiểm tra và xác nhận đã uống."
+                            who = wearer_label(patient_name) if patient_name else "người cao tuổi"
+                            msg = f"Đã đến giờ uống thuốc ({time_hhmm}) cho {who}: {med_names}. Sau khi cụ uống xong, hãy bấm xác nhận."
                             await self._dispatch_mobile_reminder(
                                 db=db,
                                 house_id=house_id,
@@ -437,8 +438,10 @@ class VoiceReminderSchedulerService:
                                 await self._release_claim(redis, repeat_key)
                         if await self._claim_once(redis, mobile_repeat_key):
                             med_names = ", ".join(str(m.get("name") or "Thuốc") for m in meds[:3])
-                            who = patient_name or "Người cao tuổi"
-                            msg = f"Nhắc lại: {who} chưa xác nhận uống thuốc cữ {time_hhmm} ({med_names})."
+                            if len(meds) > 3:
+                                med_names += f" và {len(meds) - 3} thuốc khác"
+                            who = wearer_label(patient_name) if patient_name else "người cao tuổi"
+                            msg = f"Nhắc lại: chưa có xác nhận {who} đã uống thuốc lúc {time_hhmm} ({med_names}). Hãy kiểm tra giúp cụ."
                             await self._dispatch_mobile_reminder(
                                 db=db,
                                 house_id=house_id,
@@ -492,9 +495,9 @@ class VoiceReminderSchedulerService:
                         else:
                             await self._release_claim(redis, h_key)
                     if await self._claim_once(redis, mobile_h_key):
-                        who = patient_name or "Người cao tuổi"
+                        who = wearer_label(patient_name) if patient_name else "người cao tuổi"
                         amount = str(h.get("amount") or "200ml")
-                        msg = f"Đã đến giờ uống nước ({time_hhmm}) cho {who} ({amount})."
+                        msg = f"Đã đến giờ uống nước ({time_hhmm}) cho {who}: {amount}."
                         await self._dispatch_mobile_reminder(
                             db=db,
                             house_id=house_id,

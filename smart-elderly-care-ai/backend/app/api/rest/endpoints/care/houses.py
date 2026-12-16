@@ -379,7 +379,7 @@ async def add_house_member(
         owner_name = current_user.full_name or "Chủ hộ"
         role_desc = "Bác sĩ gia đình" if new_member.role_in_house == "DOCTOR" else "Thành viên gia đình"
         house_display = house.name or "Nhà của tôi"
-        notif_msg = f"Chủ hộ {owner_name} đã gửi lời mời bạn tham gia căn nhà \"{house_display}\" với vai trò {role_desc}. Hãy nhấn vào đây để xác nhận vào nhà."
+        notif_msg = f"Chủ hộ {owner_name} đã gửi lời mời bạn tham gia nhà \"{house_display}\" với vai trò {role_desc}. Mở ứng dụng để đồng ý hoặc từ chối."
 
         if device_id:
             member_incident = Incident(
@@ -435,7 +435,7 @@ async def add_house_member(
                         fcm.initialize(str(cred_path))
                         fcm.send_alert(
                             fcm_tokens=[target_user.fcm_token],
-                            title="Thành viên mới trong gia đình",
+                            title="🏠 Lời mời tham gia nhà",
                             body=notif_msg,
                             data={"type": "HOUSE_MEMBER_ADDED", "house_id": str(house.id)},
                         )
@@ -745,7 +745,7 @@ async def join_house_by_code(
         requester_name = current_user.full_name or "Thành viên"
         requester_phone = current_user.phone or ""
         owner_id = target_house.owner_id
-        notif_msg = f"{requester_name} ({requester_phone}) đã gửi yêu cầu tham gia vào căn nhà \"{target_house.name}\". Bạn có muốn xác nhận cho vào nhà không?"
+        notif_msg = f"{requester_name}{f' ({requester_phone})' if requester_phone else ''} muốn tham gia nhà \"{target_house.name}\". Mở ứng dụng để đồng ý hoặc từ chối."
 
         if device_id:
             owner_incident = Incident(

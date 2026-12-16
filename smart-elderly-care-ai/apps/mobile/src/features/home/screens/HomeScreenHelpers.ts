@@ -24,13 +24,13 @@ export type ModeToastState = {
 /** Bảng thông điệp chuẩn hiển thị khi người dùng bật chế độ Ra ngoài, Ở nhà hoặc Tắt báo động. */
 export const MODE_TOAST_MESSAGES: Record<'AWAY' | 'HOME' | 'DISARM', { title: string; body: string; tone: 'home' | 'away' }> = {
   AWAY: {
-    title: 'Đã bật chế độ Ra ngoài',
-    body: 'Camera giám sát 24/7 và hệ thống cảnh báo an ninh đã được kích hoạt ở mức cao nhất.',
+    title: 'Đã bật chế độ Xa',
+    body: 'Sau khoảng 1 phút, camera sẽ báo khi cụ ra khỏi khung hình hoặc có người lạ. Té ngã và sức khỏe vẫn được theo dõi.',
     tone: 'away',
   },
   HOME: {
     title: 'Đã bật chế độ Ở nhà',
-    body: 'Hệ thống chuyển sang mức giám sát tiêu chuẩn khi có người thân ở nhà, giảm cảnh báo làm phiền nhưng vẫn duy trì theo dõi té ngã & sinh hiệu.',
+    body: 'Không báo khi cụ ra khỏi khung hình hay nhà có khách. Té ngã và sức khỏe vẫn được theo dõi.',
     tone: 'home',
   },
   DISARM: {

@@ -4,6 +4,7 @@ Bộ kiểm thử đơn vị cho mô-đun nhận dạng khuôn mặt `FaceReIDMa
 Kiểm chứng vector đặc trưng 128 chiều, cắt chân dung, căn chỉnh khuôn mặt nghiêng 35 độ, lưu/lọc cache theo mô hình và từ chối ảnh không có mặt ở SFace.
 """
 # Bộ kiểm thử đơn vị cho FaceReID kiểm tra embedding 128 chiều, căn chỉnh mặt nghiêng và bộ nhớ đệm.
+import asyncio
 import base64
 import io
 import json
@@ -171,6 +172,24 @@ class FaceReIDTests(unittest.TestCase):
         self.assertIn(("[Cu An] [STANDING]", 20), calls)
         self.assertIn(("ID:2 [Khách] [STANDING]", 240), calls)
 
+    def test_draw_pose_colors_skeleton_by_person_even_when_fallen(self):
+        box, kps = (10.0, 10.0, 190.0, 190.0), [(100.0, 60.0, 0.0)] * 17
+        kps[5], kps[6] = (60.0, 100.0, 0.9), (140.0, 100.0, 0.9)  # chỉ vẽ đoạn nối hai vai
+        people = {
+            "Cu An": dict(is_elderly=True, color=(0, 255, 128)),
+            "Người thân: Con B": dict(relative_id="u1", color=(255, 144, 30)),
+            "Khách": dict(color=(210, 210, 210)),
+        }
+        for name, who in people.items():
+            for state, box_color in (("STANDING", who["color"]), ("FALLEN", (0, 0, 255))):
+                track = SimpleNamespace(
+                    track_id=1, bbox=box, posture_state=state, person_name=name,
+                    is_elderly=who.get("is_elderly", False), relative_id=who.get("relative_id"),
+                )
+                drawn = draw_pose(np.zeros((200, 200, 3), dtype=np.uint8), [kps], [box], tracks=[track])
+                self.assertEqual(tuple(int(v) for v in drawn[100, 100]), who["color"])
+                self.assertEqual(tuple(int(v) for v in drawn[189, 100]), box_color)
+
     def test_sync_enrolled_faces_uses_face_image_and_origin_fallback(self):
         from src.services.tapo.detectors import CameraFallDetector
 
@@ -217,10 +236,10 @@ class FaceReIDTests(unittest.TestCase):
             self.assertIn("e2", det.face_manager.enrolled_elderly)
 
 
-class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
-    """Kiểm thử kịch bản chống báo động giả cho Khách / Người nhà không phải người cao tuổi."""
+class GuestFallTests(unittest.IsolatedAsyncioTestCase):
+    """Khách và người thân ngã cũng được báo, nhưng không bị ghi nhầm thành người cao tuổi."""
 
-    def test_guest_fall_suppressed_in_pose_detector_and_draw_pose_when_elderly_enrolled(self):
+    def test_guest_fall_detected_and_drawn_red_when_elderly_enrolled(self):
         from src.ai.vision.kinematics import PostureState
         from src.ai.vision.pose_detector import Keypoint, PoseDetector
         from src.ai.vision.tracker import TrackedPerson
@@ -248,8 +267,7 @@ class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
         frame = np.zeros((300, 300, 3), dtype=np.uint8)
         res = det.detect(frame, now=100.0)
         self.assertEqual(len(res.tracks), 1)
-        self.assertFalse(res.is_fall_detected)
-        self.assertFalse(res.is_immobile_detected)
+        self.assertTrue(res.is_fall_detected)
 
         drawn = draw_pose(
             frame,
@@ -257,10 +275,8 @@ class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
             [guest_box],
             is_fall=True,
             tracks=[guest_track],
-            has_enrolled_elderly=True,
         )
-        # Viền bbox của khách giữ màu tracking bình thường (255, 220, 50), không chuyển đỏ (0, 0, 255)
-        self.assertEqual(tuple(int(v) for v in drawn[120, 130]), (255, 220, 50))
+        self.assertEqual(tuple(int(v) for v in drawn[120, 130]), (0, 0, 255))
 
     async def test_out_of_view_alert_uses_real_mqtt_client_api(self):
         from src.services.mqtt_client import MQTTClient
@@ -269,13 +285,59 @@ class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
         mqtt = create_autospec(MQTTClient, instance=True)  # gọi hàm không tồn tại sẽ lỗi như khi chạy thật
         det = CameraFallDetector(camera_driver=None, recorder=None, mqtt=mqtt)
         det.enabled = True
+        # Ở nhà: không báo, và không làm mất lượt báo sau khi chuyển sang chế độ Xa.
+        home = SimpleNamespace(tracks=[SimpleNamespace(is_elderly=True, elderly_id="e1", person_name="Cu An")])
+        det.check_elderly_out_of_view(home, now=1.0)
+        det.check_elderly_out_of_view(SimpleNamespace(tracks=[]), now=50.0)
+        mqtt.publish_alert.assert_not_called()
+        det.house_away = True
         seen = SimpleNamespace(tracks=[SimpleNamespace(is_elderly=True, elderly_id="e1", person_name="Cu An", face_similarity=0.7)])
         det.check_elderly_out_of_view(seen, now=100.0)
         det.check_elderly_out_of_view(SimpleNamespace(tracks=[]), now=200.0)
         mqtt.publish_alert.assert_called_once()
         self.assertEqual(mqtt.publish_alert.call_args.args[0]["alert_type"], "ELDERLY_OUT_OF_VIEW")
 
-    async def test_on_fall_skips_guest_and_alerts_only_enrolled_elderly(self):
+    async def test_stranger_reported_once_and_only_in_away_mode(self):
+        from src.services.mqtt_client import MQTTClient
+        from src.services.tapo.detectors import STRANGER_MIN_HITS, CameraFallDetector
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mqtt = create_autospec(MQTTClient, instance=True)
+            det = CameraFallDetector(camera_driver=None, recorder=SimpleNamespace(directory=Path(tmp)), mqtt=mqtt)
+            det.face_manager = SimpleNamespace(enrolled_elderly={"e1": {}})
+            frame = np.zeros((40, 40, 3), dtype=np.uint8)
+            res = SimpleNamespace(tracks=[SimpleNamespace(stranger_hits=STRANGER_MIN_HITS)])
+            det.check_stranger(res, frame, now=100.0)
+            mqtt.publish_alert.assert_not_called()
+            det.house_away = True
+            det.check_stranger(SimpleNamespace(tracks=[SimpleNamespace(stranger_hits=1)]), frame, now=100.0)
+            mqtt.publish_alert.assert_not_called()
+            det.check_stranger(res, frame, now=100.0)
+            det.check_stranger(res, frame, now=200.0)
+            mqtt.publish_alert.assert_called_once()
+            self.assertEqual(mqtt.publish_alert.call_args.args[0]["alert_type"], "STRANGER_DETECTED")
+
+    def test_tracker_counts_only_clear_faces_unlike_everyone(self):
+        from src.ai.vision.tracker import PersonTracker, TrackedPerson
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tracker = PersonTracker(face_cache_file=str(Path(tmp) / "f.json"))
+            hits = []
+            # (điểm với người cao tuổi, với người thân, thấy rõ mặt) -> số lần tính là mặt lạ
+            for elderly, relative, clear in ((-0.1, 0.1, True), (0.1, 0.1, True), (0.0, 0.0, True), (0.1, 0.1, False), (0.3, 0.1, True)):
+                tracker.face_manager = SimpleNamespace(
+                    model="sface", similarity_threshold=0.363, enrolled_elderly={"e": 1}, enrolled_relatives={"r": 1},
+                    identify_face=lambda _c, s=elderly: (None, None, s), identify_relative=lambda _c, s=relative: (None, None, s),
+                )
+                track = TrackedPerson(track_id=1, bbox=(0, 0, 50, 50), stranger_hits=2)
+                crop = np.zeros((30, 30, 3), dtype=np.uint8)
+                with patch("src.ai.vision.tracker.extract_face_roi", return_value=crop if clear else None), \
+                     patch("src.ai.vision.tracker.extract_head_bbox_roi", return_value=crop):
+                    tracker._try_identify_face(track, track.bbox, [], 10.0, crop, force=True)
+                hits.append(track.stranger_hits)
+            self.assertEqual(hits, [3, 3, 2, 2, 0])
+
+    async def test_on_fall_reports_guest_and_relative_without_hiding_elderly(self):
         from src.ai.vision.kinematics import PostureState
         from src.ai.vision.pose_detector import PoseResult
         from src.ai.vision.tracker import TrackedPerson
@@ -299,9 +361,10 @@ class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
                 person_name="Khách / Người nhà",
             )
             await det._on_fall(PoseResult(timestamp=10.0, person_count=1, is_fall_detected=True, tracks=[guest_track]), frame)
-            self.assertEqual(det.fall_count, 0)
-            self.assertEqual(det.last_fall_time, 0.0)
-            self.assertEqual(len(published), 0)
+            self.assertEqual(len(published), 1)
+            self.assertIn("Camera thấy khách", published[0]["message"])
+            notes = json.loads(published[0]["notes"])
+            self.assertEqual((notes["person_role"], notes["patient_id"], notes["is_patient_matched"]), ("guest", None, False))
 
             elderly_track = TrackedPerson(
                 track_id=1,
@@ -317,9 +380,52 @@ class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
                 PoseResult(timestamp=11.0, person_count=2, is_fall_detected=True, tracks=[guest_track, elderly_track]),
                 frame,
             )
-            self.assertEqual(det.fall_count, 1)
-            self.assertEqual(len(published), 1)
-            self.assertIn("Cu An", published[0]["message"])
+            # Ngay sau cú ngã của khách (chưa hết 10s) người cao tuổi ngã vẫn phải được báo.
+            self.assertEqual(len(published), 2)
+            self.assertIn("Phát hiện Cu An té ngã", published[1]["message"])
+            self.assertEqual(json.loads(published[1]["notes"])["person_role"], "elderly")
+
+            # Người thân ngã khi người cao tuổi vẫn nằm đó: báo đúng người thân, rồi báo tiếp nếu nằm quá 15s.
+            det.last_fall_time = 0.0
+            relative = TrackedPerson(
+                track_id=3, bbox=(10.0, 20.0, 200.0, 120.0), posture_state=PostureState.FALLEN,
+                relative_id="u1", person_name="Người thân: Con B", unrecovered_floor_sec=16.0,
+            )
+            res = PoseResult(timestamp=30.0, person_count=2, is_fall_detected=True, tracks=[elderly_track, relative])
+            await det._on_fall(res, frame)
+            await det._check_unrecovered_floor(res)
+            self.assertEqual(len(published), 4)
+            for sent in published[2:]:
+                self.assertIn("Camera thấy người thân Con B té ngã", sent["message"])
+                self.assertEqual(json.loads(sent["notes"])["person_role"], "relative")
+            self.assertEqual(published[2]["id"], published[3]["id"])
+
+    def test_floor_time_stages_survive_lost_track_and_stop_when_person_stands(self):
+        """<10s im lặng, 10s HIGH, 15s CRITICAL kể cả khi camera mất dấu người nằm; đứng dậy thì thôi."""
+        from types import SimpleNamespace
+        from src.ai.vision.kinematics import PostureState
+        from src.ai.vision.tracker import TrackedPerson
+        from src.services.tapo.detectors import CameraFallDetector
+
+        def run(steps):
+            sent = []
+            det = CameraFallDetector.__new__(CameraFallDetector)
+            det._open_falls, det.face_manager = {}, SimpleNamespace(enrolled_elderly={"e": 1})
+            det._sensor_context = lambda: {}
+            det.mqtt = SimpleNamespace(publish_alert=lambda p: sent.append((p["alert_level"], p["unrecovered_floor_sec"])))
+            for at, tracks in steps:
+                asyncio.run(det._check_unrecovered_floor(SimpleNamespace(tracks=tracks), now=100.0 + at))
+            return sent
+
+        box = (10.0, 20.0, 200.0, 120.0)
+        lying = TrackedPerson(track_id=5, bbox=box, posture_state=PostureState.FALLEN, active_fall_event_id="ev", floor_enter_time=100.0)
+        up = TrackedPerson(track_id=5, bbox=box)
+        new_up = TrackedPerson(track_id=9, bbox=box)
+        other = TrackedPerson(track_id=2, bbox=box)
+        self.assertEqual(run([(1, [lying]), (9.9, [lying]), (10, [lying]), (14, [lying]), (15, [lying]), (40, [lying])]), [("HIGH", 10.0), ("CRITICAL", 15.0)])
+        self.assertEqual(run([(1, [lying]), (4, []), (10, []), (15, [other])]), [("HIGH", 10.0), ("CRITICAL", 15.0)])
+        self.assertEqual(run([(1, [lying]), (10, [lying]), (12, [up]), (16, [])]), [("HIGH", 10.0)])
+        self.assertEqual(run([(1, [lying]), (5, [new_up]), (16, [])]), [])
 
     def test_no_enrolled_elderly_preserves_fallback_fall_detection(self):
         from src.ai.vision.kinematics import PostureState
@@ -342,8 +448,8 @@ class GuestFalseAlarmGatingTests(unittest.IsolatedAsyncioTestCase):
         res = det.detect(np.zeros((300, 300, 3), dtype=np.uint8), now=100.0)
         self.assertTrue(res.is_fall_detected)
 
-    # Người thân được hiện tên nhưng không thành người cao tuổi (không báo động); gỡ ảnh thì về lại khách.
-    def test_relative_avatar_labels_track_without_enabling_alerts(self):
+    # Người thân được hiện tên nhưng không thành người cao tuổi (té ngã báo riêng theo tên họ); gỡ ảnh thì về lại khách.
+    def test_relative_avatar_labels_track_without_becoming_elderly(self):
         from src.ai.vision.tracker import PersonTracker
 
         def uri(image):

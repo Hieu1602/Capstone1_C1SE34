@@ -19,6 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.device import Device, DeviceType
 from app.models.vital_sign import VitalSign
 from app.schemas.vital import VitalStats
+from app.services.vitals.alert_texts import (
+    alert_audience,
+    alert_recipients,
+    alert_title,
+    finding_only,
+    heart_rate_message,
+    wearer_label,
+)
 from app.services.vitals.vital_thresholds import critical_hr_limits
 
 logger = logging.getLogger(__name__)
@@ -277,6 +285,13 @@ class VitalIngestionMixin:
                             pass
 
                 dev_name = dev.name if dev else str(raw_dev)
+                wearer_full_name = None
+                if dev and dev.elderly_id:
+                    from app.models.elderly_profile import ElderlyProfile
+                    wearer_full_name = (await db.execute(
+                        select(ElderlyProfile.full_name).where(ElderlyProfile.id == dev.elderly_id)
+                    )).scalar_one_or_none()
+                who = wearer_label(wearer_full_name, dev_name)
                 alerts_to_create = []
 
                 # 1. Cảnh báo pin vòng đeo tay
@@ -287,14 +302,14 @@ class VitalIngestionMixin:
                         alerts_to_create.append((
                             "DEVICE_BATTERY_DEAD",
                             "HIGH",
-                            f"Vòng đeo tay ({dev_name}) đã cạn pin (0%) và ngắt kết nối! Hãy cắm sạc cho cụ.",
+                            f"{who}: vòng đeo đã hết pin nên tạm ngừng theo dõi sức khỏe. Hãy sạc pin giúp cụ.",
                             15  # chống spam lặp lại trong 15 phút
                         ))
                     elif battery <= 20:
                         alerts_to_create.append((
                             "LOW_BATTERY",
                             "HIGH",
-                            f"Pin đồng hồ thông minh ({dev_name}) sắp hết (còn {battery}%). Hãy sạc pin cho cụ sớm!",
+                            f"{who}: vòng đeo còn {battery}% pin. Hãy sạc sớm để không gián đoạn theo dõi.",
                             15
                         ))
                     elif battery >= 25:
@@ -373,7 +388,7 @@ class VitalIngestionMixin:
                         alerts_to_create.append((
                             "CRITICAL_TRIAD",
                             "CRITICAL",
-                            f"BÁO ĐỘNG ĐỎ: Phát hiện tam chứng nguy kịch ở {dev_name}! Sốt cao ({temp}°C) + Nhịp tim nhanh ({hr} bpm) + Oxy tụt sâu ({spo2}%). Nguy cơ suy hô hấp / nhiễm trùng huyết!",
+                            f"{who}: thân nhiệt {temp:.1f}°C, nhịp tim {hr} bpm và oxy máu SpO2 {spo2}%, cả ba đều bất thường. Hãy đến bên cụ ngay; gọi 115 nếu cụ khó thở hoặc lơ mơ.",
                             5
                         ))
                     # B. Suy tim / Suy hô hấp gắng sức: Tim nhanh + Oxy tụt
@@ -381,7 +396,7 @@ class VitalIngestionMixin:
                         alerts_to_create.append((
                             "EXERTION_HYPOXIA",
                             "CRITICAL",
-                            f"Cảnh báo nguy cấp: Nhịp tim tăng cao ({hr} bpm) nhưng oxy máu SpO₂ tụt sâu ({spo2}%) từ {dev_name}! Nguy cơ quá tải tim phổi / suy hô hấp gắng sức.",
+                            f"{who}: oxy máu SpO2 {spo2}% trong khi nhịp tim {hr} bpm. Hãy cho cụ ngồi nghỉ và kiểm tra ngay; gọi 115 nếu cụ khó thở.",
                             5
                         ))
                     # C. Sốt nhiễm khuẩn: Sốt cao + Tim đập nhanh
@@ -389,7 +404,7 @@ class VitalIngestionMixin:
                         alerts_to_create.append((
                             "FEVER_TACHYCARDIA",
                             "HIGH",
-                            f"Cảnh báo: Thân nhiệt cao ({temp}°C) kèm nhịp tim nhanh ({hr} bpm) từ {dev_name}. Dấu hiệu nhiễm trùng tiến triển.",
+                            f"{who}: thân nhiệt {temp:.1f}°C kèm nhịp tim {hr} bpm. Hãy cho cụ nghỉ, uống nước và đo lại bằng nhiệt kế.",
                             10
                         ))
                     # D. Trụy tim mạch kiệt sức: Tim chậm + Oxy tụt
@@ -397,7 +412,7 @@ class VitalIngestionMixin:
                         alerts_to_create.append((
                             "CARDIO_COLLAPSE",
                             "CRITICAL",
-                            f"BÁO ĐỘNG SINH TỬ: Nhịp tim tụt nguy kịch ({hr} bpm) kèm thiếu oxy nặng ({spo2}%) từ {dev_name}! Nguy cơ ngưng tim ngưng thở.",
+                            f"{who}: nhịp tim {hr} bpm và oxy máu SpO2 {spo2}%, đều rất thấp. Hãy đến bên cụ ngay; gọi 115 nếu cụ không tỉnh táo hoặc khó thở.",
                             3
                         ))
                     else:
@@ -447,7 +462,7 @@ class VitalIngestionMixin:
                                 alerts_to_create.append((
                                     "HIGH_HEART_RATE",
                                     "CRITICAL",
-                                    f"Cảnh báo khẩn cấp: Nhịp tim đo được từ {dev_name} tăng rất cao ({hr} bpm)! Vượt ngưỡng nguy hiểm ({hr_critical_high} bpm).",
+                                    heart_rate_message(who, hr, high=True, critical=True, limit=hr_critical_high),
                                     5
                                 ))
                             elif hr > hr_high_limit:
@@ -486,7 +501,7 @@ class VitalIngestionMixin:
                                         alerts_to_create.append((
                                             "HIGH_HEART_RATE",
                                             "HIGH",
-                                            f"Cảnh báo: Nhịp tim đo được từ {dev_name} tăng cao liên tục ({hr} bpm)! Vượt ngưỡng an toàn ({hr_high_limit} bpm).",
+                                            heart_rate_message(who, hr, high=True, critical=False, limit=hr_high_limit),
                                             15
                                         ))
                                     else:
@@ -495,14 +510,14 @@ class VitalIngestionMixin:
                                 alerts_to_create.append((
                                     "LOW_HEART_RATE",
                                     "CRITICAL",
-                                    f"Cảnh báo khẩn cấp: Nhịp tim đo được từ {dev_name} quá thấp ({hr} bpm)! Dưới ngưỡng nguy hiểm ({hr_critical_low} bpm).",
+                                    heart_rate_message(who, hr, high=False, critical=True, limit=hr_critical_low),
                                     5
                                 ))
                             elif hr < hr_low_limit:
                                 alerts_to_create.append((
                                     "LOW_HEART_RATE",
                                     "HIGH",
-                                    f"Cảnh báo: Nhịp tim đo được từ {dev_name} thấp ({hr} bpm)! Dưới ngưỡng an toàn ({hr_low_limit} bpm).",
+                                    heart_rate_message(who, hr, high=False, critical=False, limit=hr_low_limit),
                                     15
                                 ))
 
@@ -522,14 +537,14 @@ class VitalIngestionMixin:
                                             alerts_to_create.append((
                                                 "SUDDEN_HR_SPIKE",
                                                 "HIGH",
-                                                f"Cảnh báo loạn nhịp: Nhịp tim từ {dev_name} tăng vọt bất thường ({prev_hr} ➔ {hr} bpm) trong {int(t_diff)}s! Nghi ngờ cơn nhịp nhanh kịch phát.",
+                                                f"{who}: nhịp tim tăng nhanh ({prev_hr} ➔ {hr} bpm) trong {int(t_diff)} giây. Hãy cho cụ ngồi nghỉ và theo dõi thêm.",
                                                 5
                                             ))
                                         elif delta_hr <= -35 and hr <= hr_high_limit:
                                             alerts_to_create.append((
                                                 "SUDDEN_HR_DROP",
                                                 "HIGH",
-                                                f"Cảnh báo loạn nhịp: Nhịp tim từ {dev_name} tụt đột ngột ({prev_hr} ➔ {hr} bpm) trong {int(t_diff)}s! Nguy cơ tụt huyết áp tư thế hoặc suy nút xoang.",
+                                                f"{who}: nhịp tim giảm nhanh ({prev_hr} ➔ {hr} bpm) trong {int(t_diff)} giây. Hãy hỏi xem cụ có chóng mặt không và đo lại.",
                                                 5
                                             ))
                             except Exception as e_delta:
@@ -542,7 +557,7 @@ class VitalIngestionMixin:
                                 alerts_to_create.append((
                                     "LOW_SPO2",
                                     "CRITICAL",
-                                    f"Nguy cấp: Nồng độ oxy trong máu (SpO₂) đo được từ {dev_name} tụt xuống {spo2}% (Dưới ngưỡng {spo2_low_limit}%)! Cần kiểm tra ngay.",
+                                    f"{who}: oxy máu SpO2 {spo2}%, dưới ngưỡng {spo2_low_limit}%. Hãy đến kiểm tra ngay, chỉnh lại vòng đeo và đo lại; gọi 115 nếu cụ khó thở hoặc tím môi.",
                                     5
                                 ))
                             else:
@@ -553,7 +568,7 @@ class VitalIngestionMixin:
                             alerts_to_create.append((
                                 "HIGH_FEVER",
                                 "HIGH",
-                                f"Cảnh báo: Thân nhiệt của cụ đo được từ {dev_name} tăng cao ({temp}°C)! Dấu hiệu sốt cao ở người lớn tuổi.",
+                                f"{who}: thân nhiệt đo ở cổ tay {temp:.1f}°C. Hãy đo lại bằng nhiệt kế; nếu đúng là sốt, hãy liên hệ bác sĩ.",
                                 15
                             ))
 
@@ -582,7 +597,7 @@ class VitalIngestionMixin:
                                 alerts_to_create.append((
                                     "ARRHYTHMIA_RECURRENT" if st_alert["level"] >= 2 else "ARRHYTHMIA_SUSPECT",
                                     "CRITICAL" if st_alert["level"] >= 2 else "HIGH",
-                                    st_alert["reason"],
+                                    f"{who}: {st_alert['reason']}",
                                     15  # Cooldown 15 phút
                                 ))
                         except Exception as e_sm:
@@ -594,7 +609,7 @@ class VitalIngestionMixin:
                     alerts_to_create.append((
                         "FALL_DETECTED",
                         "CRITICAL" if has_vital_abn else "HIGH",
-                        f"Khẩn cấp: Phát hiện sự cố té ngã từ thiết bị {dev_name}!" if has_vital_abn else f"Nghi ngờ té ngã từ thiết bị {dev_name}! Đang đối chiếu thêm sinh hiệu.",
+                        f"{who}: vòng đeo ghi nhận té ngã kèm chỉ số sức khỏe bất thường. Hãy đến kiểm tra ngay." if has_vital_abn else f"{who}: vòng đeo ghi nhận có thể vừa té ngã. Hãy hỏi thăm cụ; hệ thống đang đối chiếu thêm chỉ số.",
                         2
                     ))
 
@@ -604,21 +619,23 @@ class VitalIngestionMixin:
                     # Nếu vừa có nhịp tim cao vừa có nhảy vọt đột ngột -> Gộp lại thành 1 thông báo duy nhất
                     hr_val = hr or 0
                     if "HIGH_HEART_RATE" in types_in_alerts and "SUDDEN_HR_SPIKE" in types_in_alerts:
-                        spike_alert = next((a for a in alerts_to_create if a[0] == "SUDDEN_HR_SPIKE"), None)
-                        merged_msg = f"Cảnh báo: Nhịp tim đo được từ {dev_name} tăng cao ({hr_val} bpm)! Vượt ngưỡng an toàn ({hr_high_limit} bpm)."
-                        if spike_alert and "➔" in spike_alert[2]:
-                            merged_msg = spike_alert[2].replace("Cảnh báo loạn nhịp:", "Cảnh báo khẩn cấp:") + f" Vượt ngưỡng an toàn ({hr_high_limit} bpm)."
                         alerts_to_create = [a for a in alerts_to_create if a[0] not in ("HIGH_HEART_RATE", "SUDDEN_HR_SPIKE")]
                         is_crit_high = hr_val >= 140 or hr_val > hr_critical_high
+                        merged_msg = heart_rate_message(
+                            who, hr_val, high=True, critical=is_crit_high,
+                            limit=hr_critical_high if is_crit_high else hr_high_limit,
+                            prev_hr=prev_hr, seconds=int(t_diff),
+                        )
                         alerts_to_create.insert(0, ("HIGH_HEART_RATE", "CRITICAL" if is_crit_high else "HIGH", merged_msg, 5 if is_crit_high else 15))
 
                     if "LOW_HEART_RATE" in types_in_alerts and "SUDDEN_HR_DROP" in types_in_alerts:
-                        drop_alert = next((a for a in alerts_to_create if a[0] == "SUDDEN_HR_DROP"), None)
-                        merged_msg = f"Cảnh báo: Nhịp tim đo được từ {dev_name} quá thấp ({hr_val} bpm)! Dưới ngưỡng an toàn ({hr_low_limit} bpm)."
-                        if drop_alert and "➔" in drop_alert[2]:
-                            merged_msg = drop_alert[2].replace("Cảnh báo loạn nhịp:", "Cảnh báo khẩn cấp:") + f" Dưới ngưỡng an toàn ({hr_low_limit} bpm)."
                         alerts_to_create = [a for a in alerts_to_create if a[0] not in ("LOW_HEART_RATE", "SUDDEN_HR_DROP")]
                         is_crit_low = hr_val < hr_critical_low
+                        merged_msg = heart_rate_message(
+                            who, hr_val, high=False, critical=is_crit_low,
+                            limit=hr_critical_low if is_crit_low else hr_low_limit,
+                            prev_hr=prev_hr, seconds=int(t_diff),
+                        )
                         alerts_to_create.insert(0, ("LOW_HEART_RATE", "CRITICAL" if is_crit_low else "HIGH", merged_msg, 5 if is_crit_low else 15))
 
                     # Ưu tiên sự cố khẩn cấp (té ngã và hội chứng đa chỉ số luôn được ưu tiên cao nhất)
@@ -645,8 +662,10 @@ class VitalIngestionMixin:
 
                 # Tránh tạo cảnh báo sinh hiệu trùng lặp khi camera cùng nhà vừa báo té ngã trong 60s gần nhất
                 if alerts_to_create and dev and dev.house_id:
-                    recent_fall = (await db.execute(
-                        select(Incident.id)
+                    from app.services.vitals.fall_watch_fusion import is_non_elderly_fall
+
+                    recent_fall_notes = (await db.execute(
+                        select(Incident.notes)
                         .join(Device, Incident.device_id == Device.id)
                         .where(
                             Device.house_id == dev.house_id,
@@ -654,13 +673,14 @@ class VitalIngestionMixin:
                             Incident.is_acknowledged.is_(False),
                             Incident.created_at >= datetime.now(timezone.utc) - timedelta(seconds=60),
                         )
-                        .limit(1)
-                    )).scalar_one_or_none()
-                    if recent_fall:
+                    )).scalars().all()
+                    # Khách/người thân ngã thì cảnh báo sinh hiệu của cụ vẫn phải phát riêng.
+                    if any(not is_non_elderly_fall(n) for n in recent_fall_notes):
                         alerts_to_create = [
                             a for a in alerts_to_create if a[0] in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")
                         ]
 
+                mic_and_band_fall = False
                 # Hợp nhất 2 chiều ngược (Watch đến muộn trong 15s -> nâng SUPPRESSED fall; hoặc Watch -> ACOUSTIC_IMPACT 20s)
                 if alerts_to_create and dev and dev.house_id:
                     abnormal_vitals_now = [a for a in alerts_to_create if a[0] not in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")]
@@ -673,7 +693,7 @@ class VitalIngestionMixin:
 
                             house_key = str(dev.house_id)
                             pending = await redis_service.get_json_key(f"secai:pending_fall:{house_key}")
-                            if pending and (_t_fuse.time() - float(pending.get("server_ts", 0))) <= 15.0:
+                            if pending and not pending.get("non_elderly") and (_t_fuse.time() - float(pending.get("server_ts", 0))) <= 15.0:
                                 lock_key = f"secai:fusion:lock:{house_key}:{pending['incident_id']}"
                                 if await redis_service.acquire_fusion_lock(lock_key, ttl=15):
                                     p_inc = await db.get(Incident, UUID(str(pending["incident_id"])))
@@ -690,7 +710,7 @@ class VitalIngestionMixin:
                                             "spo2": obj.spo2,
                                             "abnormal": True,
                                             "fall_detected": bool(obj.fall_detected),
-                                            "reasons": [abnormal_vitals_now[0][2]],
+                                            "reasons": [finding_only(abnormal_vitals_now[0][2])],
                                         }
                                         evaluate_fall_matrix(promo_payload, watch_eval, watch_device_id=str(uuid_val))
                                         p_inc.alert_level = promo_payload["alert_level"]
@@ -710,12 +730,13 @@ class VitalIngestionMixin:
                                     if await redis_service.acquire_fusion_lock(lock_key, ttl=15):
                                         await redis_service.delete_key(f"secai:recent_impact:{house_key}")
                                         imp_label = (recent_imp.get("audio") or {}).get("vi_label") or "Tiếng va đập mạnh"
+                                        mic_and_band_fall = True
                                         alerts_to_create = [
                                             a for a in alerts_to_create if a[0] in ("LOW_BATTERY", "DEVICE_BATTERY_DEAD")
                                         ] + [(
                                             "FALL_DETECTED",
                                             "CRITICAL",
-                                            f"🚨 CẢNH BÁO TÉ NGÃ: {imp_label} | Đồng hồ {dev_name} xác nhận bất thường ({abnormal_vitals_now[0][2]})",
+                                            f"{who}: có thể vừa té ngã. Camera nghe thấy {imp_label[:1].lower()}{imp_label[1:]}, vòng đeo ghi nhận {finding_only(abnormal_vitals_now[0][2])}. Hãy đến kiểm tra ngay.",
                                             2,
                                         )]
                         except Exception as rev_err:
@@ -810,6 +831,8 @@ class VitalIngestionMixin:
                         "device_id": str(uuid_val),
                         "device_name": dev_name,
                         "location": dev.location if dev and dev.location else "Trong nhà",
+                        "house_id": str(dev.house_id) if dev and dev.house_id else None,
+                        "audience": alert_audience(alert_type),
                         "alert_type": alert_type,
                         "alert_level": alert_level,
                         "message": alert_msg,
@@ -820,10 +843,12 @@ class VitalIngestionMixin:
                     if alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE") or alert_level == "CRITICAL":
                         # Kích hoạt bộ đếm leo thang gọi khẩn cấp tự động cho sự cố nguy kịch, gọi ngay nếu tái phát trong 5 phút.
                         try:
-                            from app.services.escalation_service import schedule_auto_escalation, check_recent_stood_down, DEFAULT_ESCALATION_DELAY_SECONDS
+                            from app.services.escalation_service import schedule_auto_escalation, check_recent_stood_down, DEFAULT_ESCALATION_DELAY_SECONDS, FALL_ESCALATION_DELAYS
                             is_relapse = check_recent_stood_down(uuid_val)
                             # Nếu tái phát trong 5 phút sau STOOD_DOWN -> Kích hoạt gọi ngay lập tức (delay = 0)
-                            delay_sec = 0 if is_relapse else DEFAULT_ESCALATION_DELAY_SECONDS
+                            # Té ngã do âm thanh + vòng đeo cùng xác nhận (2 nguồn) thì chờ ngắn hơn.
+                            normal_delay = FALL_ESCALATION_DELAYS[2] if mic_and_band_fall else DEFAULT_ESCALATION_DELAY_SECONDS
+                            delay_sec = 0 if is_relapse else normal_delay
                             schedule_auto_escalation(inc.id, delay_seconds=delay_sec)
                             alert_payload_dict["escalation_seconds"] = delay_sec
                         except Exception as e_esc:
@@ -898,7 +923,7 @@ class VitalIngestionMixin:
                             u_res = await db.execute(
                                 select(User).where(User.id.in_(target_user_ids), User.is_active.is_(True))
                             )
-                            house_users = u_res.scalars().all()
+                            house_users = alert_recipients(u_res.scalars().all(), alert_type)
                             has_tokens = any(u.fcm_token for u in house_users)
 
                             # Kiểm tra có FCM token hợp lệ mới ánh xạ tiêu đề tiếng Việt theo loại cảnh báo và bắn push khẩn cấp (chỉ báo động ở gia đình, bác sĩ dùng kênh thường).
@@ -906,26 +931,11 @@ class VitalIngestionMixin:
                                 fcm = FCMService()
                                 fcm.initialize()
 
-                                alert_titles = {
-                                    "HIGH_HEART_RATE": "💓 CẢNH BÁO NHỊP TIM CAO BẤT THƯỜNG",
-                                    "LOW_HEART_RATE": "💓 CẢNH BÁO NHỊP TIM QUÁ THẤP",
-                                    "SUDDEN_HR_SPIKE": "💓 CẢNH BÁO LOẠN NHỊP: TIM TĂNG VỌT",
-                                    "SUDDEN_HR_DROP": "💓 CẢNH BÁO LOẠN NHỊP: TIM TỤT ĐỘT NGỘT",
-                                    "CRITICAL_TRIAD": "🚨 BÁO ĐỘNG ĐỎ: TAM CHỨNG NGUY KỊCH",
-                                    "EXERTION_HYPOXIA": "🚨 CẢNH BÁO NGUY CẤP: QUÁ TẢI TIM PHỔI",
-                                    "FEVER_TACHYCARDIA": "⚠️ CẢNH BÁO: SỐT CAO KÈM TIM NHANH",
-                                    "CARDIO_COLLAPSE": "🚨 BÁO ĐỘNG ĐỎ: NGUY CƠ TRỤY TIM MẠCH",
-                                    "LOW_SPO2": "⚠️ CẢNH BÁO NGUY CẤP: OXY MÁU (SPO2) TỤT SÂU",
-                                    "HIGH_FEVER": "⚠️ CẢNH BÁO: THÂN NHIỆT SỐT CAO",
-                                    "FALL_DETECTED": "🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP",
-                                    "DEVICE_BATTERY_DEAD": "🪫 VÒNG TAY ĐÃ CẠN PIN (0%)",
-                                    "LOW_BATTERY": "🔋 CẢNH BÁO PIN ĐỒNG HỒ YẾU",
-                                }
-                                alert_title = alert_titles.get(alert_type, f"⚠️ CẢNH BÁO SỨC KHỎE ({alert_type})")
+                                push_title = alert_title(alert_type, alert_level)
 
                                 fcm_res = fcm.send_alert_split_by_role(
                                     users=house_users,
-                                    title=alert_title,
+                                    title=push_title,
                                     body=alert_msg,
                                     data={
                                         "type": "VITAL_ALERT",
@@ -1126,8 +1136,8 @@ class VitalIngestionMixin:
             if recent_alert.scalar_one_or_none():
                 continue
 
-            wearer = band.wearer_name or band.name
-            msg = f"Cụ {wearer} ({band.name}) đã ở ngoài vùng phủ sóng BLE hơn {timeout_minutes} phút mà không mang theo điện thoại! Vui lòng liên hệ kiểm tra an toàn."
+            wearer = wearer_label(band.wearer_name, band.name)
+            msg = f"{wearer}: vòng đeo đã ngoài vùng kết nối hơn {timeout_minutes} phút nên tạm ngừng theo dõi. Hãy gọi hỏi xem cụ có ổn không."
 
             inc = await crud_incident.create(
                 db=db,
@@ -1145,6 +1155,8 @@ class VitalIngestionMixin:
                 "device_id": str(band.id),
                 "device_name": band.name,
                 "location": band.location or "Ngoài nhà",
+                "house_id": str(band.house_id) if band.house_id else None,
+                "audience": alert_audience("OUT_OF_RANGE_NO_PHONE"),
                 "alert_type": "OUT_OF_RANGE_NO_PHONE",
                 "alert_level": "HIGH",
                 "message": msg,
@@ -1194,14 +1206,14 @@ class VitalIngestionMixin:
                             User.fcm_token.isnot(None),
                         )
                     )
-                    users_with_tokens = [u for u in u_res.scalars().all() if u.fcm_token]
+                    users_with_tokens = [u for u in alert_recipients(u_res.scalars().all(), "OUT_OF_RANGE_NO_PHONE") if u.fcm_token]
                     # Chỉ khởi tạo dịch vụ Firebase và bắn thông báo đẩy mức cao khi tìm thấy ít nhất một FCM token.
                     if users_with_tokens:
                         fcm = FCMService()
                         fcm.initialize()
                         fcm.send_alert_split_by_role(
                             users=users_with_tokens,
-                            title=f"⚠️ Cảnh báo an toàn - Cụ {wearer}",
+                            title=alert_title("OUT_OF_RANGE_NO_PHONE", "HIGH"),
                             body=msg,
                             data=alert_dict,
                             priority="high",

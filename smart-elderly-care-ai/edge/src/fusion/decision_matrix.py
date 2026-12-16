@@ -183,7 +183,7 @@ class DecisionMatrix:
                 level=AlertLevel.CRITICAL,
                 confidence=0.92,
                 sources=["camera_ai"],
-                message="CẢNH BÁO KHẨN CẤP: Phát hiện người cao tuổi nằm bất động kéo dài (nguy cơ đột quỵ/hôn mê)! Cần kiểm tra ngay!",
+                message="Người cao tuổi nằm bất động kéo dài. Hãy đến kiểm tra ngay.",
             )
 
         # ---- Kiểm tra HR bất thường ----

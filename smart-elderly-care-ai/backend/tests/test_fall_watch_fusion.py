@@ -12,7 +12,7 @@ TỔNG QUAN FILE: Bộ kiểm thử hợp nhất đa phương thức cho cảnh 
   1. `AssessWatchTests`: Đánh giá đồng hồ không hoạt động, ngưỡng HR/SpO2 tĩnh và biến động so với baseline.
   2. `ApplyTests`: Cập nhật mức độ cảnh báo (`CRITICAL` vs `HIGH`), độ tin cậy và cấu trúc `notes`.
   3. `FuseTests`: Truy vấn DB/Redis để ghép đúng đồng hồ theo bệnh nhân hoặc đa đồng hồ chưa rõ danh tính.
-  4. `AudioFusionTests`: Hợp nhất thêm tín hiệu âm thanh kêu cứu / va đập và thời gian trễ leo thang (45s/60s/90s).
+  4. `AudioFusionTests`: Hợp nhất thêm tín hiệu âm thanh kêu cứu / va đập và thời gian trễ leo thang.
   5. `EscalationRecheckTests`: Đánh giá lại sinh hiệu trước khi leo thang sự cố mức `HIGH` hoặc `CRITICAL`.
 """
 import json
@@ -242,7 +242,22 @@ class AudioFusionTests(unittest.TestCase):
         self.assertTrue(fusion.apply_to_alert(p2, fusion.assess_watch(vitals(), NOW), watch_device_id="w-1"))
         self.assertFalse(p2["suppressed"])
         self.assertEqual(p2["alert_level"], "HIGH")
-        self.assertEqual(json.loads(p2["notes"])["fusion"]["recheck_delay_sec"], fusion.HIGH_IMPACT_FALL_DELAY_SEC)
+
+    def test_more_agreeing_sources_shorten_the_wait(self):
+        """1/2/3 nguồn đồng thuận -> chờ 15/10/5 giây; va đập + đồng hồ ổn thì giây 10 đã lên CRITICAL."""
+        audio = {"category": "IMPACT", "vi_label": "Tiếng va đập"}
+        for notes, watch, delay in (
+            ({"vision": {"unrecovered_floor_sec": 15}}, None, 15),
+            ({}, vitals(hr=150), 10),
+            ({"audio": audio}, None, 10),
+            ({"audio": audio, "vision": {"unrecovered_floor_sec": 10}}, vitals(), 10),
+            ({"audio": audio}, vitals(hr=150), 5),
+        ):
+            payload = {"sources": ["camera"], "message": "Ngã", "notes": json.dumps(notes)}
+            self.assertTrue(fusion.apply_to_alert(payload, fusion.assess_watch(watch, NOW), watch_device_id="w-1"))
+            self.assertEqual(payload["alert_level"], "CRITICAL")
+            incident = SimpleNamespace(alert_type="FALL_DETECTED", alert_level="CRITICAL", notes=payload["notes"])
+            self.assertEqual(escalation_service.get_fall_escalation_delay(incident), delay)
 
     def test_no_watch_and_no_audio_is_suppressed(self):
         """Camera đơn lẻ (thiếu cả nhịp tim đồng hồ và âm thanh xác nhận) -> bị lọc bỏ."""
@@ -263,7 +278,7 @@ class AudioFusionTests(unittest.TestCase):
 class MqttFallSuppressionTests(unittest.IsolatedAsyncioTestCase):
     """Kiểm tra `mqtt_handlers` chặn lưu DB/WS/FCM với té ngã chưa đủ xác nhận và cho qua khi đủ điều kiện."""
 
-    async def _dispatch_mqtt_alert(self, payload: dict):
+    async def _dispatch_mqtt_alert(self, payload: dict, session_get=None):
         import asyncio
         from unittest.mock import MagicMock
         from app.services.mqtt.mqtt_handlers import create_mqtt_handlers
@@ -272,7 +287,7 @@ class MqttFallSuppressionTests(unittest.IsolatedAsyncioTestCase):
         _, handle_alert = create_mqtt_handlers(loop)
 
         fake_session = SimpleNamespace(
-            get=AsyncMock(return_value=None),
+            get=AsyncMock(return_value=session_get),
             execute=AsyncMock(),
             commit=AsyncMock(),
         )
@@ -320,6 +335,18 @@ class MqttFallSuppressionTests(unittest.IsolatedAsyncioTestCase):
         mock_esc.assert_not_called()
         mock_fcm.assert_not_called()
 
+    async def test_out_of_view_and_stranger_only_kept_in_away_mode(self):
+        for alert_type in ("ELDERLY_OUT_OF_VIEW", "STRANGER_DETECTED"):
+            for mode, saved in (("HOME", 0), ("DISARM", 0), ("AWAY", 1)):
+                row = SimpleNamespace(id=uuid4(), house_id=uuid4(), current_mode=mode)
+                payload = {"id": str(uuid4()), "device_id": "cam-1", "alert_type": alert_type, "alert_level": "MEDIUM",
+                           "message": "x", "notes": json.dumps({"patient_name": "Lan"})}
+                with patch("app.services.mqtt.mqtt_handlers.dispatch_incident_notifications", AsyncMock()) as notify:
+                    create_mock, _ = await self._dispatch_mqtt_alert(payload, session_get=row)
+                self.assertEqual((create_mock.await_count, notify.await_count), (saved, saved), (alert_type, mode))
+                if saved:
+                    self.assertIn("chế độ Xa", create_mock.call_args.args[1]["message"])
+
     async def test_camera_plus_audio_fall_creates_incident(self):
         notes = json.dumps({"audio": {"category": "DISTRESS", "class_name": "Từ khóa: cứu tôi", "transcript": "cứu tôi", "audio_url": "/recordings/a.wav"}})
         payload = {"id": str(uuid4()), "device_id": "cam-1", "alert_type": "FALL_DETECTED", "sources": ["camera", "audio_ai"], "message": "Ngã", "notes": notes}
@@ -330,6 +357,40 @@ class MqttFallSuppressionTests(unittest.IsolatedAsyncioTestCase):
             create_mock, fake_session = await self._dispatch_mqtt_alert(payload)
         create_mock.assert_awaited_once()
         fake_session.commit.assert_awaited_once()
+
+
+class NonElderlyFallTests(unittest.IsolatedAsyncioTestCase):
+    """Khách/người thân ngã: vẫn báo khi đã xác nhận, nhưng không dùng đồng hồ của người cao tuổi để xét."""
+
+    def _payload(self, role, floor=0.0, immobile=0.0, **notes):
+        vision = {"unrecovered_floor_sec": floor, "immobile_sec": immobile}
+        return {"alert_level": "CRITICAL", "sources": ["camera"], "message": "Camera thấy người thân Con B té ngã!",
+                "notes": json.dumps({"person_role": role, "vision": vision, **notes}, ensure_ascii=False)}
+
+    def test_elderly_watch_neither_confirms_nor_lowers_their_fall(self):
+        abnormal = fusion.assess_watch(vitals(hr=150), NOW)
+        normal = fusion.assess_watch(vitals(), NOW)
+        for role in ("guest", "relative"):
+            self.assertFalse(fusion.evaluate_fall_matrix(self._payload(role), abnormal, "w-1"))
+            for args, level in (((10.0, 0.0), "HIGH"), ((15.0, 0.0), "CRITICAL"), ((31.0, 16.0), "CRITICAL")):
+                payload = self._payload(role, *args)
+                self.assertTrue(fusion.evaluate_fall_matrix(payload, normal, "w-1"))
+                self.assertEqual(payload["alert_level"], level)
+                self.assertNotIn("đồng hồ", payload["message"].lower())
+                self.assertIsNone(json.loads(payload["notes"])["fusion"]["watch_device_id"])
+            payload = self._payload(role, audio={"category": "DISTRESS", "vi_label": "Tiếng kêu cứu"})
+            self.assertTrue(fusion.evaluate_fall_matrix(payload, normal, "w-1"))
+            self.assertEqual(payload["alert_level"], "CRITICAL")
+
+    async def test_recheck_never_stands_down_from_elderly_vitals(self):
+        session = SimpleNamespace(execute=AsyncMock())
+        notes = self._payload("guest")["notes"] + "\nTAG|x"
+        inc = SimpleNamespace(alert_type="FALL_DETECTED", alert_level="HIGH", device_id=uuid4(), notes=notes)
+        recovered, _ = await escalation_service.recheck_vitals_recovery(session, inc)
+        self.assertFalse(recovered)
+        session.execute.assert_not_called()
+        self.assertFalse(fusion.is_non_elderly_fall(json.dumps({"person_role": "elderly"})))
+        self.assertFalse(fusion.is_non_elderly_fall(None))
 
 
 class EscalationRecheckTests(unittest.IsolatedAsyncioTestCase):
@@ -402,7 +463,12 @@ class SensorMatrix8StatesTests(unittest.IsolatedAsyncioTestCase):
                 ok = fusion.evaluate_fall_matrix(payload, watch_res, sensor_state=s_ctx)
                 self.assertTrue(ok, f"{label} should NOT be suppressed when unrecovered >= 15s")
                 self.assertFalse(payload["suppressed"])
-                self.assertIn(payload["alert_level"], ("HIGH", "CRITICAL"))
+                self.assertEqual(payload["alert_level"], "CRITICAL")
+                for floor, level in ((9.9, None), (10.0, "HIGH"), (14.9, "HIGH"), (15.0, "CRITICAL")):
+                    staged = {"sources": ["camera"], "message": "Ngã", "notes": json.dumps({"vision": {"unrecovered_floor_sec": floor}})}
+                    self.assertEqual(fusion.evaluate_fall_matrix(staged, watch_res, sensor_state=s_ctx), level is not None)
+                    if level:
+                        self.assertEqual(staged["alert_level"], level)
 
     def test_short_unconfirmed_fall_under_15s_is_suppressed_uniformly(self):
         """Ngã thoáng qua < 15s không có audio & không có sinh hiệu bất thường -> lọc đồng nhất."""
@@ -490,7 +556,7 @@ class SensorMatrix8StatesTests(unittest.IsolatedAsyncioTestCase):
     def test_extra_settings_sensor_matrix_defaults_and_override(self):
         """Đọc cấu hình sensor_matrix từ DeviceConfig.extra_settings với fallback sạch."""
         defaults = fusion.get_sensor_matrix_config(None)
-        self.assertEqual(defaults["unrecovered_floor_sec"], 15.0)
+        self.assertEqual((defaults["unrecovered_floor_sec"], defaults["floor_critical_sec"]), (10.0, 15.0))
         custom = fusion.get_sensor_matrix_config(SimpleNamespace(extra_settings={"sensor_matrix": {"unrecovered_floor_sec": 20}}))
         self.assertEqual(custom["unrecovered_floor_sec"], 20.0)
 

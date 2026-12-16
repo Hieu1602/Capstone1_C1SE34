@@ -365,7 +365,7 @@ class FaceReIDManager:
 
         Returns:
             (elderly_id, name, confidence) nếu trùng khớp,
-            hoặc (None, "Khách / Người nhà", 0.0) nếu không khớp.
+            (None, "Khách / Người nhà", điểm) nếu có mặt nhưng không khớp, điểm 0.0 nếu không thấy mặt.
         """
         if not self.enrolled_elderly or face_crop is None or face_crop.size == 0:
             return None, "Khách / Người nhà", 0.0
@@ -377,8 +377,8 @@ class FaceReIDManager:
             return None, "Khách / Người nhà", 0.0
         best_id: Optional[str] = None
         best_name = "Khách / Người nhà"
-        best_sim = 0.0
-        second_sim = 0.0
+        best_sim = -1.0  # điểm có thể âm; đúng 0.0 chỉ dành cho "không thấy khuôn mặt"
+        second_sim = -1.0
 
         for e_id, info in list(self.enrolled_elderly.items()):  # sync chạy ở thread khác có thể sửa dict
             sim = cosine_similarity(target_emb, info["embedding"])

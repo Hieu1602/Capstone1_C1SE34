@@ -36,8 +36,19 @@ import { useHealthStore } from '../store/useHealthStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useEscalationStore } from '../store/useEscalationStore';
 import { notificationService } from './notificationService';
+import { getFallCallDelay, getFallLabel, getVitalAlertTitle } from '../features/alerts/utils/vitalAlertTitle';
 import { dialEmergencyNumber, EMERGENCY_TEST_PHONE, isDoctorSession } from './emergency';
 import { handleReadsWsMessage } from '../features/doctor/components/notifications/notificationReadSync';
+
+const HOUSE_TITLES: Record<string, string> = {
+  HOUSE_INVITE_PENDING: '🏠 Lời mời tham gia nhà',
+  HOUSE_JOIN_REQUEST: '🏠 Yêu cầu vào nhà',
+  HOUSE_MEMBER_ADDED: '🏠 Thành viên mới',
+  HOUSE_MEMBER_REMOVED: '🏠 Thành viên đã rời nhà',
+  HOUSE_JOIN_APPROVED: '🏠 Đã được duyệt vào nhà',
+  HOUSE_JOIN_REJECTED: '🏠 Yêu cầu vào nhà bị từ chối',
+  HOUSE_INVITE_REJECTED: '🏠 Lời mời bị từ chối',
+};
 
 /** Tập ID sự cố đã tự động quay số gọi cấp cứu trong phiên hiện tại để tránh gọi lặp nhiều lần. */
 const _autoDialedIncidentIds = new Set<string>();
@@ -297,8 +308,8 @@ class AlertsWebSocket {
         message:
           incData.message ||
           (isRequestedByFamily
-            ? '🗓️ Người nhà vừa yêu cầu lịch khám mới.'
-            : '🗓️ Bác sĩ vừa lên lịch khám mới. Vui lòng kiểm tra và xác nhận.'),
+            ? 'Người nhà vừa yêu cầu lịch khám mới.'
+            : 'Bác sĩ vừa hẹn lịch khám mới. Vui lòng mở ứng dụng để xác nhận.'),
         video_clip_url: null,
         thumbnail_url: null,
         is_acknowledged: false,
@@ -313,7 +324,7 @@ class AlertsWebSocket {
       notificationService.triggerEmergencyNotification({
         title:
           incData.title ||
-          (isRequestedByFamily ? '🗓️ YÊU CẦU LỊCH KHÁM TỪ GIA ĐÌNH' : '🗓️ LỊCH KHÁM MỚI TỪ BÁC SĨ'),
+          (isRequestedByFamily ? '🗓️ Gia đình yêu cầu lịch khám' : '🗓️ Lịch khám mới'),
         body: newIncident.message,
         data: {
           incident_id: newIncident.id,
@@ -357,7 +368,7 @@ class AlertsWebSocket {
             device_id: incData.device_id || targetHouseId || 'system',
             alert_type: 'APPOINTMENT_CONFIRMED',
             alert_level: 'LOW',
-            message: incData.message || '✅ Bác sĩ đã xác nhận lịch khám của gia đình.',
+            message: incData.message || 'Bác sĩ đã xác nhận lịch khám của gia đình.',
             video_clip_url: null,
             thumbnail_url: null,
             is_acknowledged: false,
@@ -367,7 +378,7 @@ class AlertsWebSocket {
           };
           store.addIncident(newFamilyInc);
           notificationService.triggerEmergencyNotification({
-            title: '✅ BÁC SĨ ĐÃ XÁC NHẬN LỊCH KHÁM',
+            title: '✅ Bác sĩ đã xác nhận lịch khám',
             body: newFamilyInc.message,
             data: {
               incident_id: newFamilyInc.id,
@@ -382,7 +393,7 @@ class AlertsWebSocket {
           device_id: incData.device_id || 'system',
           alert_type: 'APPOINTMENT_CONFIRMED',
           alert_level: 'LOW',
-          message: incData.message || '🗓️ Gia đình đã xác nhận lịch khám. Sẵn sàng đón tiếp Bác sĩ!',
+          message: incData.message || 'Gia đình đã xác nhận lịch khám.',
           video_clip_url: null,
           thumbnail_url: null,
           is_acknowledged: false,
@@ -393,7 +404,7 @@ class AlertsWebSocket {
         store.addIncident(newDocIncident);
 
         notificationService.triggerEmergencyNotification({
-          title: '🗓️ GIA ĐÌNH ĐÃ XÁC NHẬN LỊCH KHÁM',
+          title: '🗓️ Gia đình đã xác nhận lịch khám',
           body: newDocIncident.message,
           data: {
             incident_id: newDocIncident.id,
@@ -409,7 +420,7 @@ class AlertsWebSocket {
     // Đóng thông báo lịch khám cũ tương ứng (nếu tìm thấy) và phát thông báo nhẹ kèm lý do hủy.
     if (event.alert_type === 'APPOINTMENT_CANCELLED' || event.type === 'APPOINTMENT_CANCELLED') {
       const aptId = event.appointment_id || event.data?.appointment_id;
-      const reason = event.cancellation_reason || event.data?.cancellation_reason || 'Bác sĩ bận việc đột xuất';
+      const reason = event.cancellation_reason || event.data?.cancellation_reason || '';
       const targetInc = store.incidents.find((i) => {
         const noteStr = String((i as any).notes ?? (i as any).note ?? '');
         return (
@@ -420,13 +431,13 @@ class AlertsWebSocket {
         );
       });
       if (targetInc) {
-        store.acknowledgeIncident(targetInc.id, `Lịch khám đã bị hủy: ${reason}`);
+        store.acknowledgeIncident(targetInc.id, reason ? `Lịch khám đã hủy: ${reason}` : 'Lịch khám đã hủy');
       }
 
       // Thông báo nhẹ nhàng cho người nhà/gia đình biết lịch đã hủy
       notificationService.triggerEmergencyNotification({
-        title: '🗓️ LỊCH KHÁM ĐÃ BỊ HỦY',
-        body: event.data?.message || `Bác sĩ đã hủy lịch khám. Lý do: ${reason}`,
+        title: '🗓️ Lịch khám đã hủy',
+        body: event.data?.message || (reason ? `Lịch khám đã hủy. Lý do: ${reason}` : 'Lịch khám đã hủy.'),
         data: {
           alert_type: 'APPOINTMENT_CANCELLED',
           appointment_id: aptId,
@@ -444,7 +455,7 @@ class AlertsWebSocket {
         device_id: incData.device_id || 'system',
         alert_type: 'MEDICAL_RECORD_UPDATED',
         alert_level: 'LOW',
-        message: incData.message || '📋 Hồ sơ bệnh án người cao tuổi vừa được cập nhật.',
+        message: incData.message || 'Hồ sơ bệnh án người cao tuổi vừa được cập nhật.',
         video_clip_url: null,
         thumbnail_url: null,
         is_acknowledged: false,
@@ -455,7 +466,7 @@ class AlertsWebSocket {
       store.addIncident(newIncident);
 
       notificationService.triggerEmergencyNotification({
-        title: '📋 HỒ SƠ BỆNH ÁN ĐƯỢC CẬP NHẬT',
+        title: '📋 Hồ sơ bệnh án được cập nhật',
         body: newIncident.message,
         data: {
           incident_id: newIncident.id,
@@ -503,7 +514,7 @@ class AlertsWebSocket {
       useVitalStore.getState().syncAllWithBackend?.().catch(() => { });
 
       notificationService.triggerEmergencyNotification({
-        title: alertType === 'HOUSE_INVITE_PENDING' ? '🏠 LỜI MỜI THAM GIA NHÀ' : '🏠 THÀNH VIÊN GIA ĐÌNH',
+        title: HOUSE_TITLES[alertType] || '🏠 Thành viên gia đình',
         body: newIncident.message,
         data: {
           incident_id: newIncident.id,
@@ -530,21 +541,21 @@ class AlertsWebSocket {
       const msg =
         incData.message ||
         (aType === 'APPOINTMENT_RESCHEDULED'
-          ? '🗓️ Lịch khám của người cao tuổi vừa được Bác sĩ dời sang khung giờ mới.'
+          ? 'Lịch khám vừa được dời sang giờ mới.'
           : aType === 'APPOINTMENT_COMPLETED'
-            ? '✅ Buổi khám bệnh cho người cao tuổi đã hoàn tất.'
+            ? 'Buổi khám đã hoàn tất.'
             : aType === 'APPOINTMENT_REMINDER'
-              ? '⏰ Sắp đến giờ khám bệnh theo lịch hẹn. Gia đình vui lòng chuẩn bị sẵn sàng.'
-              : '🗓️ Một lịch khám đã được xóa khỏi hệ thống.');
+              ? 'Sắp đến giờ khám theo lịch hẹn. Gia đình vui lòng chuẩn bị.'
+              : 'Một lịch khám đã được xóa.');
       const title =
         incData.title ||
         (aType === 'APPOINTMENT_RESCHEDULED'
-          ? '🗓️ LỊCH KHÁM ĐÃ ĐƯỢC DỜI'
+          ? '🗓️ Lịch khám đã đổi giờ'
           : aType === 'APPOINTMENT_COMPLETED'
-            ? '✅ ĐÃ HOÀN TẤT BUỔI KHÁM'
+            ? '✅ Buổi khám đã hoàn tất'
             : aType === 'APPOINTMENT_REMINDER'
-              ? '⏰ NHẮC NHỞ LỊCH KHÁM SẮP TỚI'
-              : '🗓️ LỊCH KHÁM ĐÃ ĐƯỢC XÓA');
+              ? '⏰ Sắp đến lịch khám'
+              : '🗓️ Lịch khám đã xóa');
 
       if (aType === 'APPOINTMENT_RESCHEDULED' || aType === 'APPOINTMENT_REMINDER') {
         const reschedIncident: Incident = {
@@ -583,12 +594,19 @@ class AlertsWebSocket {
     ) {
       const aType = String(event.alert_type || event.type || '');
       const incData = event.data || {};
+      // Gói đồng bộ đơn thuốc không có nội dung: thông báo thật đi kèm gói riêng, báo ở đây sẽ bị hai lần.
+      if (!incData.message && (aType === 'PRESCRIPTION_CREATED' || aType === 'PRESCRIPTION_UPDATED')) {
+        store.fetchReminders?.(incData.patient_id).catch(() => { });
+        return;
+      }
       const newIncident: Incident = {
         id: incData.id || `inc-rx-${Date.now()}`,
         device_id: incData.device_id || 'system',
         alert_type: aType,
         alert_level: 'LOW',
-        message: incData.message || '💊 Bác sĩ vừa cập nhật đơn thuốc và lịch nhắc uống thuốc mới.',
+        message: incData.message || (aType === 'PRESCRIPTION_DELETED'
+          ? 'Bác sĩ đã ngừng một loại thuốc. Ứng dụng sẽ không nhắc uống thuốc này nữa.'
+          : 'Bác sĩ vừa cập nhật đơn thuốc và lịch uống thuốc.'),
         video_clip_url: null,
         thumbnail_url: null,
         is_acknowledged: false,
@@ -604,14 +622,18 @@ class AlertsWebSocket {
           (aType === 'MEDICATION_REMINDER'
             ? String(newIncident.notes || '').includes('PRE15') ||
               String(newIncident.message || '').startsWith('Sắp đến giờ uống thuốc')
-              ? '⏰ SẮP ĐẾN GIỜ UỐNG THUỐC'
+              ? '⏰ Sắp đến giờ uống thuốc'
               : String(newIncident.notes || '').includes('REPEAT') ||
                   String(newIncident.message || '').startsWith('Nhắc lại')
-                ? '💊 NHẮC LẠI GIỜ UỐNG THUỐC'
-                : '💊 ĐẾN GIỜ UỐNG THUỐC'
+                ? '💊 Nhắc lại giờ uống thuốc'
+                : '💊 Đến giờ uống thuốc'
             : aType === 'HYDRATION_REMINDER'
-              ? '💧 ĐẾN GIỜ UỐNG NƯỚC'
-              : '💊 ĐƠN THUỐC & LỊCH UỐNG THUỐC MỚI'),
+              ? '💧 Đến giờ uống nước'
+              : aType === 'PRESCRIPTION_DELETED'
+                ? '💊 Đơn thuốc đã ngừng'
+                : aType === 'PRESCRIPTION_UPDATED'
+                  ? '💊 Đơn thuốc đã được sửa'
+                  : '💊 Đơn thuốc mới'),
         body: newIncident.message,
         data: {
           incident_id: newIncident.id,
@@ -631,7 +653,7 @@ class AlertsWebSocket {
         device_id: incData.device_id || 'system',
         alert_type: 'DEVICE_CONFIG_UPDATED',
         alert_level: 'LOW',
-        message: incData.message || '⚙️ Ngưỡng cảnh báo sinh hiệu của người cao tuổi vừa được cập nhật.',
+        message: incData.message || 'Ngưỡng cảnh báo sinh hiệu của người cao tuổi vừa được cập nhật.',
         video_clip_url: null,
         thumbnail_url: null,
         is_acknowledged: false,
@@ -644,7 +666,7 @@ class AlertsWebSocket {
       useHealthStore.getState().fetchThresholds().catch(() => {});
 
       notificationService.triggerEmergencyNotification({
-        title: '⚙️ CẬP NHẬT NGƯỠNG SINH HIỆU',
+        title: '⚙️ Ngưỡng cảnh báo đã thay đổi',
         body: newIncident.message,
         data: {
           incident_id: newIncident.id,
@@ -665,7 +687,7 @@ class AlertsWebSocket {
       const isEmergencyBroadcast = notifData.type === 'emergency';
       notificationService.triggerEmergencyNotification({
         title: isEmergencyBroadcast
-          ? `🚨 [KHẨN CẤP] ${notifData.title || 'Thông báo từ Quản trị viên'}`
+          ? `🚨 Khẩn cấp: ${notifData.title || 'Thông báo từ Quản trị viên'}`
           : `📢 ${notifData.title || 'Thông báo từ Ban Quản trị'}`,
         body: notifData.body || notifData.message || 'Bạn có thông báo hệ thống mới.',
         data: {
@@ -688,6 +710,8 @@ class AlertsWebSocket {
         event.alert_type === 'FALL_DETECTED')
     ) {
       const incData = event.data || {};
+      // Việc trong nhà và thiết bị chỉ dành cho gia đình
+      if (incData.audience === 'family' && isDoctorSession()) return;
       const incDevId = String(incData.device_id || event.device_id || '').toLowerCase();
       const incHouseId = String(incData.house_id || event.house_id || '').toLowerCase();
       const vitalState = useVitalStore.getState();
@@ -722,38 +746,40 @@ class AlertsWebSocket {
       const getDefaultAlertMessage = (type: string) => {
         switch (type) {
           case 'DEVICE_BATTERY_DEAD':
-            return '🪫 Vòng đeo tay thông minh đã cạn pin (0%) và ngắt kết nối!';
+            return 'Vòng đeo đã hết pin nên tạm ngừng theo dõi sức khỏe. Hãy sạc pin giúp cụ.';
           case 'LOW_BATTERY':
-            return '🔋 Cảnh báo: Pin đồng hồ thông minh sắp hết (< 20%)!';
+            return 'Vòng đeo sắp hết pin. Hãy sạc sớm để không gián đoạn theo dõi.';
           case 'DEVICE_OFFLINE':
-            return 'Camera AI giám sát (hình ảnh và âm thanh) mất kết nối ngoài ý muốn (> 5 phút). Hệ thống tự chuyển sang chế độ các cảm biến còn lại.';
+            return 'Camera AI giám sát đã mất kết nối hơn 5 phút nên tạm ngừng theo dõi hình ảnh và âm thanh. Hãy kiểm tra nguồn điện và Wi-Fi của camera.';
           case 'DEVICE_DISCONNECTED':
             return 'Thiết bị giám sát tạm thời mất kết nối.';
           case 'DEVICE_ONLINE':
             return 'Camera AI giám sát đã kết nối trực tuyến trở lại.';
           case 'HIGH_HEART_RATE':
-            return '💓 Cảnh báo: Nhịp tim đo được từ vòng đeo tay tăng cao bất thường!';
+            return 'Nhịp tim đang cao hơn ngưỡng. Hãy cho cụ ngồi nghỉ và đo lại.';
           case 'LOW_HEART_RATE':
-            return '💓 Cảnh báo: Nhịp tim đo được từ vòng đeo tay quá thấp!';
+            return 'Nhịp tim đang thấp hơn ngưỡng. Hãy hỏi xem cụ có chóng mặt, mệt không.';
           case 'SUDDEN_HR_SPIKE':
-            return '💓 Cảnh báo loạn nhịp: Nhịp tim tăng vọt đột ngột!';
+            return 'Nhịp tim vừa tăng nhanh. Hãy cho cụ ngồi nghỉ và theo dõi thêm.';
           case 'SUDDEN_HR_DROP':
-            return '💓 Cảnh báo loạn nhịp: Nhịp tim tụt đột ngột!';
+            return 'Nhịp tim vừa giảm nhanh. Hãy hỏi xem cụ có chóng mặt không và đo lại.';
           case 'LOW_SPO2':
-            return '⚠️ Cảnh báo: Nồng độ oxy trong máu (SpO₂) tụt sâu dưới ngưỡng an toàn!';
+            return 'Oxy máu đang dưới ngưỡng. Hãy đến kiểm tra ngay và đo lại.';
           case 'CRITICAL_TRIAD':
-            return '🚨 BÁO ĐỘNG ĐỎ: Tam chứng nguy kịch (Sốt cao + Tim nhanh + SpO₂ tụt)!';
+            return 'Thân nhiệt, nhịp tim và oxy máu cùng bất thường. Hãy đến bên cụ ngay.';
           case 'EXERTION_HYPOXIA':
-            return '🚨 Cảnh báo: Quá tải tim phổi khi gắng sức!';
+            return 'Oxy máu thấp trong khi nhịp tim nhanh. Hãy cho cụ ngồi nghỉ và kiểm tra ngay.';
           case 'FEVER_TACHYCARDIA':
-            return '⚠️ Cảnh báo: Thân nhiệt cao kèm nhịp tim nhanh!';
+            return 'Thân nhiệt cao kèm nhịp tim nhanh. Hãy cho cụ nghỉ và đo lại bằng nhiệt kế.';
           case 'CARDIO_COLLAPSE':
-            return '🚨 BÁO ĐỘNG SINH TỬ: Nhịp tim tụt nguy kịch kèm thiếu oxy!';
+            return 'Nhịp tim và oxy máu đều rất thấp. Hãy đến bên cụ ngay.';
           case 'HIGH_FEVER':
-            return '🌡️ Cảnh báo: Thân nhiệt của cụ tăng cao (dấu hiệu sốt cao)!';
+            return 'Thân nhiệt đang cao. Hãy đo lại bằng nhiệt kế.';
           case 'FALL_DETECTED':
+          case 'AI_FALL_DETECTED':
+            return 'Có thể cụ vừa té ngã. Hãy đến kiểm tra ngay.';
           default:
-            return '🚨 Cảnh báo té ngã khẩn cấp (Phát hiện bởi Edge AI)';
+            return 'Có chỉ số hoặc sự kiện bất thường. Hãy kiểm tra cụ.';
         }
       };
 
@@ -780,7 +806,7 @@ class AlertsWebSocket {
 
       if (isBatteryAlert) {
         notificationService.triggerEmergencyNotification({
-          title: alertType === 'DEVICE_BATTERY_DEAD' ? '🪫 ĐỒNG HỒ ĐÃ HẾT PIN' : '🔋 CẢNH BÁO PIN ĐỒNG HỒ YẾU',
+          title: alertType === 'DEVICE_BATTERY_DEAD' ? '🪫 Vòng đeo đã hết pin' : '🔋 Vòng đeo sắp hết pin',
           body: newIncident.message,
           data: { incident_id: newIncident.id, alert_type: newIncident.alert_type },
         });
@@ -788,10 +814,10 @@ class AlertsWebSocket {
         notificationService.triggerEmergencyNotification({
           title:
             alertType === 'DEVICE_ONLINE'
-              ? '✅ CAMERA GIÁM SÁT ĐÃ TRỰC TUYẾN'
+              ? '✅ Camera đã kết nối lại'
               : alertType === 'DEVICE_DISCONNECTED'
-                ? '🔌 THIẾT BỊ GIÁM SÁT MẤT KẾT NỐI'
-                : '📷 CAMERA GIÁM SÁT MẤT KẾT NỐI',
+                ? '🔌 Thiết bị mất kết nối'
+                : '📷 Camera mất kết nối',
           body: newIncident.message,
           data: { incident_id: newIncident.id, alert_type: newIncident.alert_type },
         });
@@ -800,35 +826,37 @@ class AlertsWebSocket {
           fall_detected: true,
           acoustic_status: 'Phát hiện sự cố té ngã!',
         });
-        if (!isDoctorSession()) {
+        // Mức HIGH (nằm sàn 10-14s) chỉ báo; mức CRITICAL hoặc khi server đã hẹn giờ gọi thì hú còi và đếm ngược.
+        const willAutoCall = newIncident.alert_level === 'CRITICAL' || Boolean(incData.escalation_seconds);
+        if (willAutoCall && !isDoctorSession()) {
           store.setSirenActive(true);
         }
-
-        // Kích hoạt Modal Đếm ngược Khẩn cấp Tự động (45s)
-        useEscalationStore.getState().triggerEscalation({
+        if (willAutoCall) useEscalationStore.getState().triggerEscalation({
           incidentId: newIncident.id,
           alertType,
+          title: getFallLabel(newIncident.notes),
           patientName: incData.patient_name || incData.elderly_name || '',
           location: incData.location || incData.house_address || 'Nhà riêng đang giám sát',
           message: newIncident.message,
           thumbnailUrl: newIncident.thumbnail_url,
-          delaySeconds: incData.escalation_seconds || 45,
+          delaySeconds: incData.escalation_seconds || getFallCallDelay(newIncident.notes),
           createdAt: newIncident.created_at,
         });
 
         // Bắn thông báo khẩn cấp cục bộ té ngã
         notificationService.triggerEmergencyNotification({
-          title: '🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP',
+          title: getVitalAlertTitle(alertType, newIncident.alert_level, newIncident.notes),
           body: newIncident.message,
           data: {
             incident_id: newIncident.id,
             alert_type: newIncident.alert_type,
             alert_level: newIncident.alert_level,
+            escalation_seconds: incData.escalation_seconds,
           },
         });
       } else {
         // Cảnh báo sinh hiệu: Nhịp tim, SpO2, Sốt cao, Loạn nhịp
-        let alertTitle = '⚠️ CẢNH BÁO SINH TỒN BẤT THƯỜNG';
+        const alertTitle = getVitalAlertTitle(alertType, newIncident.alert_level);
         const isCriticalVital =
           alertType === 'HIGH_HEART_RATE' ||
           alertType === 'LOW_HEART_RATE' ||
@@ -845,22 +873,8 @@ class AlertsWebSocket {
           }
         };
 
-        if (alertType === 'HIGH_HEART_RATE') {
-          alertTitle = '💓 CẢNH BÁO NHỊP TIM CAO BẤT THƯỜNG';
+        if (['HIGH_HEART_RATE', 'LOW_HEART_RATE', 'LOW_SPO2', 'CRITICAL_TRIAD', 'CARDIO_COLLAPSE'].includes(alertType)) {
           activateSirenIfFamily();
-        } else if (alertType === 'LOW_HEART_RATE') {
-          alertTitle = '💓 CẢNH BÁO NHỊP TIM QUÁ THẤP';
-          activateSirenIfFamily();
-        } else if (alertType === 'SUDDEN_HR_SPIKE' || alertType === 'SUDDEN_HR_DROP') {
-          alertTitle = '💓 CẢNH BÁO LOẠN NHỊP TIM ĐỘT NGỘT';
-        } else if (alertType === 'LOW_SPO2') {
-          alertTitle = '⚠️ CẢNH BÁO OXY MÁU (SPO2) TỤT SÂU';
-          activateSirenIfFamily();
-        } else if (alertType === 'CRITICAL_TRIAD' || alertType === 'CARDIO_COLLAPSE') {
-          alertTitle = '🚨 BÁO ĐỘNG ĐỎ: TÌNH TRẠNG NGUY KỊCH';
-          activateSirenIfFamily();
-        } else if (alertType === 'HIGH_FEVER' || alertType === 'FEVER_TACHYCARDIA') {
-          alertTitle = '🌡️ CẢNH BÁO THÂN NHIỆT SỐT CAO';
         }
 
         if (isCriticalVital) {
@@ -921,12 +935,18 @@ class AlertsWebSocket {
       const incId = event.incident_id || event.data?.id;
       if (incId) {
         const incKey = String(incId);
+        // Server phát cho mọi ứng dụng đang mở: chỉ quay số khi đúng sự cố nhà mình và chủ máy còn bật tự gọi.
+        // Modal đang mở thì chính Modal quay số, ở đây không gọi lần hai.
+        const { activeEscalation, autoCallEnabled } = useEscalationStore.getState();
+        const modalWillCall = activeEscalation?.incidentId === incId;
+        const isOurs = modalWillCall || useVitalStore.getState().incidents.some((i: any) => i.id === incId && !i.is_acknowledged);
+        if (!isOurs) return;
         useEscalationStore.getState().markEscalated(incId);
         if ((event.data as any)?.alert_level === 'CRITICAL' && !isDoctorSession()) {
           store.setSirenActive(true);
         }
         // Chống tự động quay số nhiều lần cho cùng 1 sự cố trong phiên nhờ Set _autoDialedIncidentIds
-        if (Platform.OS !== 'web' && !_autoDialedIncidentIds.has(incKey)) {
+        if (Platform.OS !== 'web' && autoCallEnabled && !modalWillCall && !_autoDialedIncidentIds.has(incKey)) {
           _autoDialedIncidentIds.add(incKey);
           const targetPhone = (event.data as any)?.target_phone || EMERGENCY_TEST_PHONE;
           void dialEmergencyNumber(targetPhone).catch((err) => {

@@ -20,7 +20,6 @@ import { useDeviceStore } from '../../../store/useDeviceStore';
 import { usePatientStore } from '../../../store/usePatientStore';
 import { devicesApi } from '../../../services/deviceService';
 import { LocalizedAlert, LocalizedText, LocalizedTextInput } from '../../../i18n/LocalizedComponents';
-import { formatCriticalHr } from '../../../utils/criticalHr';
 import { handleHeaderBack } from '../../../navigation/navigationHelpers';
 import { KeyboardSafeView } from '../../../components/KeyboardSafeView';
 
@@ -388,10 +387,6 @@ export default function AlgoConfigScreen({ navigation, route }: any) {
               </View>
             </View>
           ))}
-          <View style={styles.inputRow}>
-            <LocalizedText style={[styles.inputLabel, { fontWeight: '700', color: '#DC2626' }]}>Mức nhịp tim báo khẩn cấp:</LocalizedText>
-            <LocalizedText style={{ fontWeight: '700', color: '#DC2626' }}>{formatCriticalHr(minHR, maxHR, marginLow, marginHigh)}</LocalizedText>
-          </View>
           <View style={styles.inputRow}>
             <LocalizedText style={[styles.inputLabel, isDarkMode && { color: '#F8FAFC' }]}>Nồng độ oxy SpO₂ tối thiểu:</LocalizedText>
             <View style={[styles.inputBoxWrap, !canEditNow && styles.inputBoxDisabled, isDarkMode && { backgroundColor: '#0F172A', borderColor: '#334155' }]}>

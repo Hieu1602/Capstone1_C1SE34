@@ -37,6 +37,7 @@ from app.schemas.doctor import (
     ThresholdsUpdate,
 )
 from app.schemas.patient import MedicalCondition, PatientMedicalRecordUpdate
+from app.services.vitals.alert_texts import doctor_label, wearer_label
 
 from app.crud.doctor.helpers import (
     SMARTBAND_STALE_SECONDS,
@@ -134,7 +135,7 @@ class DoctorPrescriptionsMixin:
         med_summary: str,
         diagnosis: Optional[str] = None,
         alert_type: str = "PRESCRIPTION_CREATED",
-        notif_title: str = "💊 Đơn thuốc & Lịch uống thuốc mới",
+        notif_title: str = "💊 Đơn thuốc mới",
         custom_message: Optional[str] = None,
         extra_notes: Optional[str] = None,
     ) -> None:
@@ -163,9 +164,9 @@ class DoctorPrescriptionsMixin:
                 await db.execute(select(Device.id).limit(1))
             ).scalar_one_or_none()
 
-            diag_str = f" điều trị '{diagnosis}'" if diagnosis else ""
+            diag_str = f" ({diagnosis})" if diagnosis and diagnosis != "Đơn thuốc điều trị" else ""
             notif_msg = custom_message or (
-                f"💊 {doctor_name} đã kê đơn thuốc mới{diag_str} cho cụ {patient_name}: {med_summary}. Lịch nhắc uống thuốc đã được đồng bộ."
+                f"{doctor_label(doctor_name)} đã kê đơn thuốc mới{diag_str} cho {wearer_label(patient_name)}: {med_summary}. Ứng dụng sẽ nhắc khi đến giờ uống."
             )
             notes_str = f"PATIENT:{patient_uuid}|{alert_type}"
             if extra_notes:
@@ -482,8 +483,8 @@ class DoctorPrescriptionsMixin:
                     doc_name = rx.doctor_name or "Bác sĩ"
                     scope_label = f" ({rx.medication_name})" if not is_order_only else ""
                     summary_msg = (
-                        f"💊 {doc_name} đã cập nhật đơn thuốc điều trị '{diag_label}'{scope_label} "
-                        f"cho cụ {p_name}: {'; '.join(changes)}."
+                        f"{doctor_label(rx.doctor_name)} đã sửa đơn thuốc '{diag_label}'{scope_label} "
+                        f"của {wearer_label(p_name)}: {'; '.join(changes)}."
                     )
                     await self._notify_family_prescription(
                         db=db,
@@ -492,7 +493,7 @@ class DoctorPrescriptionsMixin:
                         med_summary=rx.medication_name or "",
                         diagnosis=diag_label,
                         alert_type="PRESCRIPTION_UPDATED",
-                        notif_title="💊 Đơn thuốc vừa được cập nhật",
+                        notif_title="💊 Đơn thuốc đã được sửa",
                         custom_message=summary_msg,
                         extra_notes=f"RX_ID:{rx.id}|FIELDS:{','.join(changed_fields)}",
                     )
