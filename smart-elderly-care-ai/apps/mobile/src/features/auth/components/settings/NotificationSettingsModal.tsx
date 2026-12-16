@@ -268,7 +268,7 @@ export const NotificationSettingsModal: React.FC<
                                             isDarkMode && { color: "#F8FAFC" },
                                         ]}
                                     >
-                                        Tự động gọi cấp cứu nếu không có phản hồi sau [{autoCallDelaySec} giây]
+                                        Tự động gọi cấp cứu nếu không có phản hồi sau [5-15 giây với té ngã, {autoCallDelaySec} giây với chỉ số nguy kịch]
                                     </Text>
                                     <Text
                                         style={[

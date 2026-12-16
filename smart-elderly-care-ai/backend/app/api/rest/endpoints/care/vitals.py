@@ -339,7 +339,7 @@ async def sync_smartwatch_vitals(
         await crud_incident.create(db, data={
             "alert_type": "FALL",
             "alert_level": "CRITICAL",
-            "message": f"Phát hiện té ngã từ đồng hồ thông minh ({payload.device_name or device_id})",
+            "message": "Vòng đeo ghi nhận có thể vừa té ngã. Hãy đến kiểm tra ngay.",
             "is_acknowledged": False,
         })
         alerts.append("Cảnh báo té ngã khẩn cấp")
@@ -350,7 +350,7 @@ async def sync_smartwatch_vitals(
         await crud_incident.create(db, data={
             "alert_type": "HEART_RATE",
             "alert_level": lvl,
-            "message": f"Nhịp tim bất thường đo được từ đồng hồ: {hr} BPM",
+            "message": f"Nhịp tim {hr} bpm, {'vượt ngưỡng 130' if hr > 130 else 'dưới ngưỡng 45'} bpm. Hãy kiểm tra và đo lại cho cụ.",
             "is_acknowledged": False,
         })
         alerts.append(f"Nhịp tim nguy hiểm ({hr} BPM)")
@@ -360,7 +360,7 @@ async def sync_smartwatch_vitals(
         await crud_incident.create(db, data={
             "alert_type": "SPO2",
             "alert_level": "CRITICAL",
-            "message": f"Nồng độ oxy SpO₂ tụt nguy hiểm: {spo2}%",
+            "message": f"Oxy máu SpO2 {spo2}%, dưới ngưỡng 90%. Hãy đến kiểm tra ngay và đo lại.",
             "is_acknowledged": False,
         })
         alerts.append(f"SpO₂ tụt sâu ({spo2}%)")

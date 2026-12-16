@@ -206,7 +206,7 @@ class PoseDetector:
         bboxes = [all_bboxes[i] for i in high]
         keypoints_list = [all_keypoints[i] for i in high]
 
-        # Đánh giá sự kiện ngã & bất động kéo dài từ các track (lọc khách nếu đã có hồ sơ người cao tuổi)
+        # Ai ngã cũng cần giúp: khách và người thân được báo như người cao tuổi, backend lo phần xác nhận.
         has_enrolled_elderly = bool(
             getattr(self.tracker, "face_manager", None) and self.tracker.face_manager.enrolled_elderly
         )
@@ -216,18 +216,15 @@ class PoseDetector:
 
         for track in active_tracks:
             track_confidences.append(track.confidence)
-            can_alert_track = track.is_elderly or not has_enrolled_elderly
             # Chỉ báo khi kinematics đã xác nhận FALLEN (giữ tư thế thấp đủ min_fallen_duration);
             # FALLING chỉ là nghi ngờ, cúi người nhanh cũng vào trạng thái này.
             if track.is_fall_alerted:
                 track.is_fall_alerted = False  # Reset cờ kích hoạt sau khi đọc
-                if can_alert_track:
-                    is_fall_detected = True
+                is_fall_detected = True
 
             if track.is_stroke_alerted or track.posture_state == PostureState.IMMOBILE:
                 track.is_stroke_alerted = False
-                if can_alert_track:
-                    is_immobile_detected = True
+                is_immobile_detected = True
 
         # Fallback kiểm tra tĩnh chỉ chạy khi chưa đăng ký hồ sơ người cao tuổi
         if not active_tracks and bboxes and not has_enrolled_elderly:

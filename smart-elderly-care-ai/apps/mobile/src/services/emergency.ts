@@ -38,7 +38,7 @@ export async function requestEmergencyCallPermission(): Promise<boolean> {
     if (already) return true;
     const status = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CALL_PHONE, {
       title: 'Quyền gọi khẩn cấp tự động',
-      message: 'SmartCare AI cần quyền gọi điện để tự động liên hệ cấp cứu khi hết thời gian chờ 45s.',
+      message: 'SmartCare AI cần quyền gọi điện để tự động liên hệ cấp cứu khi không có ai xác nhận sự cố.',
       buttonPositive: 'Cho phép',
       buttonNegative: 'Từ chối',
     });

@@ -23,6 +23,7 @@ from app.models.elderly_profile import ElderlyProfile
 from app.models.house import HouseMember
 from app.models.user import User
 from app.schemas.appointment import ReminderStatusEnum, ReminderTypeEnum
+from app.services.vitals.alert_texts import doctor_label, wearer_label
 from app.services.notification.appointment_notify import (
     broadcast_alert_ws,
     format_vn_dt,
@@ -163,11 +164,11 @@ class AppointmentSchedulerService:
         scheduled_str = format_vn_dt(apt.scheduled_at, "thời gian đã hẹn")
 
         if reminder.reminder_type == ReminderTypeEnum.BEFORE_24H.value:
-            title = f"🗓️ Nhắc lịch khám ngày mai: {patient_name}"
-            body = f"{doctor_name} sẽ đến khám lúc {scheduled_str} tại {apt.location}."
+            title = "🗓️ Nhắc lịch khám ngày mai"
+            body = f"{doctor_label(doctor_name)} hẹn khám cho {wearer_label(patient_name)} lúc {scheduled_str}. Địa điểm: {apt.location}."
         else:
-            title = f"⏰ Nhắc lịch khám sắp diễn ra (2 giờ nữa): {patient_name}"
-            body = f"Buổi khám lúc {scheduled_str} tại {apt.location}. Gia đình vui lòng chuẩn bị sẵn sàng."
+            title = "⏰ Còn khoảng 2 giờ đến lịch khám"
+            body = f"{wearer_label(patient_name)} có lịch khám lúc {scheduled_str}. Địa điểm: {apt.location}. Gia đình vui lòng chuẩn bị."
 
         logger.info(
             f"[NOTIFICATION DISPATCH] Reminder {reminder.id} | Type: {reminder.reminder_type} | "

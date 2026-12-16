@@ -73,6 +73,7 @@ class CRUDIncident:
             if not dev_ids:
                 return
             from app.models.device import Device
+            from app.services.vitals.fall_watch_fusion import is_non_elderly_fall
 
             dev_rows = await db.execute(
                 select(Device.id, Device.elderly_id, Device.house_id).where(Device.id.in_(list(dev_ids)))
@@ -80,6 +81,8 @@ class CRUDIncident:
             dev_map = {row[0]: (row[1], row[2]) for row in dev_rows.fetchall()}
             for inc in incidents:
                 elderly_id, house_id = dev_map.get(inc.device_id, (None, None))
+                if is_non_elderly_fall(inc.notes):
+                    elderly_id = None
                 if not getattr(inc, "elderly_id", None):
                     setattr(inc, "elderly_id", elderly_id)
                 setattr(inc, "house_id", house_id)
@@ -208,12 +211,20 @@ class CRUDIncident:
 
         # Lọc chống Alert Fatigue cho Bác sĩ (Doctor Portal) & biểu đồ lâm sàng
         if is_doctor or is_doctor_chart:
-            # 1. Ẩn toàn bộ sự kiện vận hành thiết bị & kết nối
+            # 1. Ẩn toàn bộ sự kiện vận hành thiết bị, kết nối và việc trong nhà
+            from app.services.vitals.alert_texts import FAMILY_ONLY_TYPES
+
             excluded_device_alerts = [
                 "BATTERY_LOW", "BATTERY_CRITICAL", "BATTERY_DRAIN",
                 "DEVICE_OFFLINE", "DEVICE_DISCONNECTED", "DEVICE_ONLINE",
-                "DEVICE_CHARGING", "CHARGER_CONNECTED", "BLE_DISCONNECTED", "SENSOR_OFFLINE"
+                "DEVICE_CHARGING", "CHARGER_CONNECTED", "BLE_DISCONNECTED", "SENSOR_OFFLINE",
+                *FAMILY_ONLY_TYPES,
             ]
+            # Khách/người thân té ngã không phải bệnh nhân của bác sĩ.
+            query = query.where(or_(
+                Incident.notes.is_(None),
+                and_(~Incident.notes.contains('"person_role": "guest"'), ~Incident.notes.contains('"person_role": "relative"')),
+            ))
             query = query.where(Incident.alert_type.not_in(excluded_device_alerts))
             query = query.where(
                 and_(
@@ -353,6 +364,7 @@ class CRUDIncident:
             from app.models.elderly_profile import ElderlyProfile
             from app.models.vital_sign import VitalSign
             from app.services.redis import redis_service
+            from app.services.vitals.fall_watch_fusion import is_non_elderly_fall
 
             dev_ids = {inc.device_id for inc in incidents if getattr(inc, "device_id", None)}
             if not dev_ids:
@@ -407,6 +419,8 @@ class CRUDIncident:
             max_ts: Optional[datetime] = None
 
             for inc in incidents:
+                if is_non_elderly_fall(inc.notes):
+                    continue  # khách/người thân ngã: không gắn tên và nhịp tim của bệnh nhân
                 info = dev_info.get(inc.device_id, {})
                 h_id = info.get("house_id")
                 ep_id = getattr(inc, "elderly_id", None) or info.get("elderly_id")

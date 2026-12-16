@@ -7,6 +7,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../../theme/colors';
+import { getFallLabel } from './vitalAlertTitle';
 
 /** Cấu hình hiển thị trực quan (tiêu đề, huy hiệu, biểu tượng và cờ nguy kịch) cho một loại cảnh báo. */
 export interface AlertConfig {
@@ -50,7 +51,7 @@ export function extractAudioEvidence(item: any): AudioEvidence | null {
 
   const msg = String(item.message || '');
   const sourcesStr = Array.isArray(item.sources) ? item.sources.join(',') : String(item.sources || '');
-  const audioMatch = msg.match(/Âm thanh xác nhận:\s*([^|(]+)/i);
+  const audioMatch = msg.match(/Âm thanh xác nhận:\s*([^|(.]+)/i);
   const phraseMatch = msg.match(/Từ (?:ngữ thu được|khóa):\s*"([^"]+)"/i);
 
   const hasEvidence =
@@ -83,7 +84,7 @@ export function extractAudioEvidence(item: any): AudioEvidence | null {
 
 export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
   LOW_BATTERY: {
-    title: 'Pin vòng đeo tay yếu (≤ 20%)',
+    title: 'Vòng đeo sắp hết pin',
     badgeText: 'Pin yếu',
     badgeBg: '#FEF3C7',
     badgeColor: '#D97706',
@@ -93,7 +94,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: false,
   },
   DEVICE_BATTERY_DEAD: {
-    title: 'Vòng đeo tay đã hết pin (0%)',
+    title: 'Vòng đeo đã hết pin',
     badgeText: 'Hết pin',
     badgeBg: '#FEE2E2',
     badgeColor: '#DC2626',
@@ -133,7 +134,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: false,
   },
   FALL_DETECTED: {
-    title: 'CẢNH BÁO TÉ NGÃ KHẨN CẤP',
+    title: 'Phát hiện té ngã',
     badgeText: 'CỰC KỲ NGUY HIỂM',
     badgeBg: '#EF4444',
     badgeColor: '#FFFFFF',
@@ -143,7 +144,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: true,
   },
   HIGH_HEART_RATE: {
-    title: 'Nhịp tim tăng cao bất thường',
+    title: 'Nhịp tim cao',
     badgeText: 'Cảnh báo tim',
     badgeBg: '#FFF7ED',
     badgeColor: '#EA580C',
@@ -153,7 +154,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: false,
   },
   LOW_HEART_RATE: {
-    title: 'Nhịp tim quá thấp bất thường',
+    title: 'Nhịp tim thấp',
     badgeText: 'Nhịp tim chậm',
     badgeBg: '#FEE2E2',
     badgeColor: '#DC2626',
@@ -163,7 +164,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: true,
   },
   SUDDEN_HR_DROP: {
-    title: 'Cảnh báo nhịp tim tụt đột ngột',
+    title: 'Nhịp tim giảm đột ngột',
     badgeText: 'Loạn nhịp tim',
     badgeBg: '#FFF7ED',
     badgeColor: '#EA580C',
@@ -173,7 +174,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: false,
   },
   SUDDEN_HR_SPIKE: {
-    title: 'Cảnh báo nhịp tim tăng vọt đột ngột',
+    title: 'Nhịp tim tăng đột ngột',
     badgeText: 'Loạn nhịp tim',
     badgeBg: '#FFF7ED',
     badgeColor: '#EA580C',
@@ -182,8 +183,38 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     iconBg: '#FFEDD5',
     isCritical: false,
   },
+  ARRHYTHMIA_SUSPECT: {
+    title: 'Nhịp tim cao lặp lại',
+    badgeText: 'Cảnh báo tim',
+    badgeBg: '#FEE2E2',
+    badgeColor: '#DC2626',
+    iconName: 'heart',
+    iconColor: '#DC2626',
+    iconBg: '#FEE2E2',
+    isCritical: true,
+  },
+  ARRHYTHMIA_RECURRENT: {
+    title: 'Nhịp tim cao lặp lại',
+    badgeText: 'Cảnh báo tim',
+    badgeBg: '#FEE2E2',
+    badgeColor: '#DC2626',
+    iconName: 'heart',
+    iconColor: '#DC2626',
+    iconBg: '#FEE2E2',
+    isCritical: true,
+  },
+  OUT_OF_RANGE_NO_PHONE: {
+    title: 'Vòng đeo ngoài vùng kết nối',
+    badgeText: 'Mất kết nối',
+    badgeBg: '#FEF3C7',
+    badgeColor: '#D97706',
+    iconName: 'wifi-outline',
+    iconColor: '#D97706',
+    iconBg: '#FEF3C7',
+    isCritical: false,
+  },
   ACOUSTIC_DISTRESS: {
-    title: 'Phát hiện âm thanh kêu cứu',
+    title: 'Nghe thấy tiếng kêu cứu',
     badgeText: 'Âm thanh AI',
     badgeBg: '#F3E8FF',
     badgeColor: '#7C3AED',
@@ -203,11 +234,21 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: false,
   },
   ELDERLY_OUT_OF_VIEW: {
-    title: 'Rời khỏi tầm nhìn camera',
+    title: 'Cụ ra khỏi khung hình camera',
     badgeText: 'NGOÀI VÙNG CAMERA',
     badgeBg: '#FEF3C7',
     badgeColor: '#D97706',
     iconName: 'eye-off-outline',
+    iconColor: '#D97706',
+    iconBg: '#FEF3C7',
+    isCritical: false,
+  },
+  STRANGER_DETECTED: {
+    title: 'Có người lạ trước camera',
+    badgeText: 'NGƯỜI LẠ',
+    badgeBg: '#FEF3C7',
+    badgeColor: '#D97706',
+    iconName: 'person-remove-outline',
     iconColor: '#D97706',
     iconBg: '#FEF3C7',
     isCritical: false,
@@ -403,7 +444,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: false,
   },
   CRITICAL_TRIAD: {
-    title: 'BÁO ĐỘNG ĐỎ: Tam chứng nguy kịch',
+    title: 'Sốt, tim nhanh và oxy máu thấp',
     badgeText: 'CỰC KỲ NGUY CẤP',
     badgeBg: '#EF4444',
     badgeColor: '#FFFFFF',
@@ -413,7 +454,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: true,
   },
   EXERTION_HYPOXIA: {
-    title: 'Thiếu oxy gắng sức (Quá tải tim phổi)',
+    title: 'Oxy máu thấp kèm tim nhanh',
     badgeText: 'Cảnh báo hô hấp',
     badgeBg: '#FEF3C7',
     badgeColor: '#D97706',
@@ -423,7 +464,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: false,
   },
   FEVER_TACHYCARDIA: {
-    title: 'Sốt cao kèm nhịp tim nhanh',
+    title: 'Sốt kèm tim nhanh',
     badgeText: 'Cảnh báo sốt tim',
     badgeBg: '#FEF3C7',
     badgeColor: '#D97706',
@@ -433,7 +474,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: false,
   },
   CARDIO_COLLAPSE: {
-    title: 'Nguy cơ trụy tim mạch cấp',
+    title: 'Nhịp tim và oxy máu rất thấp',
     badgeText: 'CỰC KỲ NGUY HIỂM',
     badgeBg: '#EF4444',
     badgeColor: '#FFFFFF',
@@ -443,7 +484,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: true,
   },
   LOW_SPO2: {
-    title: 'Nồng độ Oxy trong máu giảm thấp',
+    title: 'Oxy máu thấp',
     badgeText: 'Tụt SpO2',
     badgeBg: '#FEE2E2',
     badgeColor: '#DC2626',
@@ -453,7 +494,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: true,
   },
   BRADYCARDIA: {
-    title: 'Nhịp tim quá thấp bất thường',
+    title: 'Nhịp tim thấp',
     badgeText: 'Nhịp tim chậm',
     badgeBg: '#FEE2E2',
     badgeColor: '#DC2626',
@@ -463,7 +504,7 @@ export const ALERT_CONFIG_MAP: Record<string, AlertConfig> = {
     isCritical: true,
   },
   HIGH_FEVER: {
-    title: 'Thân nhiệt sốt cao bất thường',
+    title: 'Thân nhiệt cao',
     badgeText: 'Sốt cao',
     badgeBg: '#FEE2E2',
     badgeColor: '#DC2626',
@@ -516,11 +557,11 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   let severityBg = '#EFF6FF';
 
   if (level === 'CRITICAL' || (!item.alert_level && type === 'FALL_DETECTED') || type === 'CRITICAL_TRIAD' || type === 'CARDIO_COLLAPSE') {
-    severityLabel = 'Khẩn cấp - Cực kỳ nguy hiểm';
+    severityLabel = 'Khẩn cấp';
     severityColor = '#DC2626';
     severityBg = '#FEE2E2';
   } else if (level === 'HIGH' || type === 'FALL_DETECTED' || type === 'HIGH_HEART_RATE' || type === 'LOW_SPO2' || type === 'ACOUSTIC_DISTRESS') {
-    severityLabel = 'Cảnh báo mức độ cao';
+    severityLabel = 'Cần chú ý';
     severityColor = '#EA580C';
     severityBg = '#FFF7ED';
   } else if (level === 'MEDIUM' || type === 'LOW_BATTERY') {
@@ -567,7 +608,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
       value: `${hrVal} bpm`,
       icon: 'heart',
       status:
-        hrVal >= 120 || hrVal < 50 || (level === 'CRITICAL' && (type === 'LOW_HEART_RATE' || type === 'BRADYCARDIA'))
+        hrVal >= 120 || hrVal < 50 || (level === 'CRITICAL' && ['HIGH_HEART_RATE', 'LOW_HEART_RATE', 'BRADYCARDIA'].includes(type))
           ? 'danger'
           : hrVal > 100 || type === 'LOW_HEART_RATE' || type === 'BRADYCARDIA' || type === 'HIGH_HEART_RATE'
           ? 'warning'
@@ -615,7 +656,7 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   if (isFall) {
     metrics.push({
       label: 'Camera AI',
-      value: 'Phát hiện té ngã',
+      value: getFallLabel(item.notes || item.note),
       icon: 'videocam',
       status: 'danger',
     });
@@ -662,57 +703,63 @@ export function analyzeAlertDetails(item: any, currentVitals?: CurrentVitalsSnap
   let doctorAdvice = 'Liên hệ với người cao tuổi hoặc đến kiểm tra trực tiếp để đảm bảo an toàn.';
 
   if (type === 'CRITICAL_TRIAD') {
-    rootCause = 'Hội chứng tam chứng nguy kịch: Thân nhiệt sốt cao kết hợp nhịp tim nhanh và độ bão hòa oxy máu SpO2 tụt thấp dưới 90%. Đây là dấu hiệu nghi ngờ nhiễm trùng cấp hoặc suy hô hấp tuần hoàn cấp.';
-    doctorAdvice = 'GỌI CẤP CỨU 115 NGAY LẬP TỨC. Cho cụ nằm đầu cao 30-45 độ, nới rộng khuy áo, cho thở oxy nếu có sẵn tại nhà và chườm khăn ấm vào trán/nách/bẹn.';
+    rootCause = 'Thân nhiệt cao, nhịp tim nhanh và oxy máu dưới 90% xuất hiện cùng lúc. Đây là dấu hiệu cần được nhân viên y tế đánh giá sớm.';
+    doctorAdvice = 'Đến bên cụ ngay và gọi 115 nếu cụ khó thở, tím môi hoặc lơ mơ. Trong lúc chờ, cho cụ nằm đầu cao và nới rộng quần áo.';
   } else if (type === 'HIGH_HEART_RATE' || type === 'TACHYCARDIA') {
     const hrMeasuredText = hrVal !== null ? ` (${hrVal} bpm)` : '';
-    const hrLimitText = hrThreshold !== null ? ` (> ${hrThreshold} bpm)` : '';
+    const hrLimitText = hrThreshold !== null ? ` ${hrThreshold} bpm` : '';
     const isMild = hrVal !== null && hrVal < 125 && level !== 'CRITICAL';
     rootCause = isMild
-      ? `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng an toàn${hrLimitText}. Có thể do yếu tố sinh lý tạm thời (vừa ăn uống đồ nóng, vận động nhẹ, thay đổi tư thế đột ngột, lo âu) hoặc sốt, mất nước.`
-      : `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng an toàn${hrLimitText} trong lúc người cao tuổi không vận động thể lực. Nguyên nhân có thể do sốt, lo âu căng thẳng, mất nước hoặc rối loạn dẫn truyền tim.`;
-    doctorAdvice = 'Cho cụ ngồi nghỉ tĩnh tại nơi thoáng khí, uống một ly nước ấm từng ngụm nhỏ, hướng dẫn hít thở sâu chậm. Nếu nhịp tim không giảm sau 15 phút, liên hệ bác sĩ tim mạch.';
+      ? `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng${hrLimitText}. Có thể chỉ là tạm thời do vừa vận động, ăn uống đồ nóng, đổi tư thế, lo lắng; cũng có thể do sốt hoặc thiếu nước.`
+      : `Nhịp tim đo được${hrMeasuredText} vượt ngưỡng${hrLimitText}. Có thể do vận động, sốt, căng thẳng, thiếu nước hoặc vấn đề tim mạch; vòng đeo không xác định được nguyên nhân.`;
+    doctorAdvice = 'Cho cụ ngồi nghỉ nơi thoáng, uống từng ngụm nước nhỏ và thở chậm. Nếu nhịp tim không giảm sau 15 phút, hãy liên hệ bác sĩ. Gọi 115 nếu cụ đau ngực, khó thở hoặc lơ mơ.';
   } else if (type === 'BRADYCARDIA' || type === 'LOW_HEART_RATE') {
     const hrMeasuredText = hrVal !== null ? ` (${hrVal} bpm)` : '';
     const hrLimitText = hrThreshold ?? 50;
-    rootCause = `Nhịp tim đo được${hrMeasuredText} giảm xuống dưới ngưỡng an toàn (< ${hrLimitText} bpm), làm giảm cung lượng tim và lưu lượng máu lên não. Nguy cơ choáng váng, ngất xỉu hoặc ngừng tim.`;
-    doctorAdvice = 'Đỡ cụ nằm nghỉ trên giường, kê cao chân nhẹ nhàng. Hỏi thăm tri giác, nếu cụ lơ mơ, khó thở hoặc tái nhợt thì cần gọi hỗ trợ y tế khẩn cấp.';
+    rootCause = `Nhịp tim đo được${hrMeasuredText} dưới ngưỡng ${hrLimitText} bpm. Có thể do đang ngủ sâu hoặc tác dụng của thuốc; nếu kèm choáng, mệt thì cần đi khám.`;
+    doctorAdvice = 'Cho cụ nằm nghỉ và hỏi xem cụ có chóng mặt không, rồi đo lại. Gọi 115 nếu cụ ngất, lơ mơ, khó thở hoặc tái nhợt.';
   } else if (type === 'LOW_SPO2' || type === 'HYPOXIA') {
     const spo2MeasuredText = spo2Val !== null ? ` (${spo2Val}%)` : '';
     const spo2LimitText = spo2Threshold ?? 90;
-    rootCause = `Nồng độ oxy trong máu SpO2${spo2MeasuredText} dưới ngưỡng an toàn (< ${spo2LimitText}%). Thường do tắc nghẽn đường thở, co thắt phế quản, viêm phổi hoặc suy giảm thông khí.`;
-    doctorAdvice = 'Đỡ cụ ngồi thẳng lưng, kiểm tra đường thở xem có đờm nhớt hoặc dị vật không. Mở cửa sổ đón không khí sạch, cho thở oxy lưu lượng 2-3 lít/phút nếu có chỉ định.';
+    rootCause = `Oxy máu SpO2${spo2MeasuredText} dưới ngưỡng ${spo2LimitText}%. Có thể do vòng đeo lỏng, tay lạnh hoặc cử động; cũng có thể cụ đang thiếu oxy thật nên cần kiểm tra ngay.`;
+    doctorAdvice = 'Cho cụ ngồi thẳng lưng ở nơi thoáng, chỉnh lại vòng đeo và đo lại. Gọi 115 nếu cụ khó thở, tím môi hoặc lơ mơ. Chỉ cho thở oxy khi bác sĩ đã chỉ định.';
   } else if (type === 'EXERTION_HYPOXIA') {
-    rootCause = 'Hiện tượng thiếu oxy khi gắng sức: Tim đập nhanh gắng sức (>100 bpm) kèm SpO2 giảm nhanh (<92%), chứng tỏ tim phổi không đáp ứng kịp nhu cầu oxy.';
-    doctorAdvice = 'Yêu cầu cụ dừng ngay mọi hoạt động vận động, ngồi nghỉ ngơi có điểm tựa vững chắc, hít thở đều qua mũi và thở ra từ từ qua miệng.';
+    rootCause = 'Nhịp tim trên 100 bpm trong khi oxy máu dưới 92%. Cơ thể có thể đang thiếu oxy, nhất là khi vừa gắng sức.';
+    doctorAdvice = 'Cho cụ dừng vận động, ngồi tựa lưng và thở chậm. Gọi 115 nếu cụ vẫn khó thở, tím môi hoặc lơ mơ.';
   } else if (type === 'FEVER_TACHYCARDIA') {
-    rootCause = 'Thân nhiệt sốt kích ứng làm tăng tần số nhịp tim sinh lý. Cứ mỗi độ C tăng thêm, tim thường đập nhanh hơn 8-10 nhịp/phút.';
-    doctorAdvice = 'Cho cụ uống nhiều nước (nước lọc, oresol hoặc nước cam), chườm ấm các vị trí mạch lớn, dùng thuốc hạ sốt theo chỉ định của bác sĩ gia đình.';
+    rootCause = 'Khi sốt, tim thường đập nhanh hơn bình thường. Vòng đeo chỉ đo nhiệt độ ở cổ tay nên cần đo lại bằng nhiệt kế.';
+    doctorAdvice = 'Cho cụ nghỉ, uống nước và đo lại bằng nhiệt kế. Chỉ dùng thuốc hạ sốt theo chỉ định của bác sĩ.';
+  } else if (type === 'HIGH_FEVER') {
+    rootCause = 'Nhiệt độ đo ở cổ tay cao hơn bình thường. Trời nóng, đắp chăn hoặc vừa vận động cũng có thể làm số đo tăng.';
+    doctorAdvice = 'Đo lại bằng nhiệt kế. Nếu đúng là sốt, cho cụ nghỉ, uống nước và liên hệ bác sĩ.';
   } else if (type === 'CARDIO_COLLAPSE') {
-    rootCause = 'Tụt nhịp tim kết hợp tụt oxy máu: Cảnh báo suy tuần hoàn hoặc trụy tim mạch nghiêm trọng.';
-    doctorAdvice = 'CỰC KỲ KHẨN CẤP: Gọi xe cấp cứu 115 ngay. Kiểm tra mạch cảnh và nhịp thở của cụ. Sẵn sàng ép tim ngoài lồng ngực nếu cụ bất tỉnh mất mạch.';
+    rootCause = 'Nhịp tim và oxy máu cùng xuống rất thấp. Đây là dấu hiệu nguy hiểm, cần có người bên cạnh cụ ngay.';
+    doctorAdvice = 'Đến bên cụ ngay. Nếu cụ không tỉnh táo hoặc khó thở, gọi 115 và làm theo hướng dẫn của nhân viên cấp cứu, kể cả ép tim khi cụ ngừng thở.';
   } else if (isFall) {
     const audioEvidence = extractAudioEvidence(item);
     if (audioEvidence) {
       const spoken = audioEvidence.transcript || audioEvidence.keyword;
       const audioDesc = spoken ? `${audioEvidence.viLabel} ("${spoken}")` : audioEvidence.viLabel;
-      rootCause = `Camera AI phát hiện té ngã thực tế kết hợp xác nhận âm thanh (${audioDesc}).`;
+      rootCause = `Camera ghi nhận dấu hiệu té ngã, kèm âm thanh: ${audioDesc}.`;
     } else {
-      rootCause = 'Camera AI phát hiện té ngã thực tế kết hợp sinh hiệu bất thường từ đồng hồ theo dõi.';
+      rootCause = 'Camera hoặc vòng đeo ghi nhận dấu hiệu té ngã. Xem nội dung cảnh báo để biết chi tiết.';
     }
-    doctorAdvice = 'Đến kiểm tra ngay tại vị trí cụ ngã! Không vội vàng xốc nách đỡ cụ đứng dậy ngay nếu nghi ngờ gãy xương đùi hoặc chấn thương cổ/lưng.';
+    doctorAdvice = 'Đến kiểm tra ngay tại vị trí người ngã! Không vội vàng xốc nách đỡ họ đứng dậy ngay nếu nghi ngờ gãy xương đùi hoặc chấn thương cổ/lưng.';
+  } else if (type === 'STRANGER_DETECTED') {
+    rootCause = 'Camera thấy rõ một khuôn mặt không khớp người cao tuổi hay người thân nào đã đăng ký, trong lúc nhà ở chế độ Xa.';
+    doctorAdvice = 'Xem camera ngay. Nếu là người quen, hãy thêm ảnh đại diện rõ mặt cho tài khoản của họ để lần sau camera nhận ra.';
   } else if (type === 'ELDERLY_OUT_OF_VIEW') {
     rootCause = 'Người cao tuổi đang được nhận diện khuôn mặt và theo dõi đã di chuyển ra ngoài vùng quan sát của camera.';
     doctorAdvice = 'Kiểm tra lại góc xoay camera hoặc quan sát các khu vực lân cận để đảm bảo người cao tuổi vẫn an toàn.';
   } else if (type === 'ACOUSTIC_DISTRESS') {
-    rootCause = 'Hệ thống AI phân tích và nhận diện tín hiệu âm thanh có tần số tương ứng tiếng kêu cứu, la hét hoặc rên rỉ đau đớn.';
+    rootCause = 'Micro của camera nghe thấy âm thanh giống tiếng kêu cứu, la hét hoặc rên đau.';
     doctorAdvice = 'Bật camera giám sát ngay lập tức hoặc gọi điện thoại trực tiếp cho cụ hoặc người nhà ở gần để xác minh tình huống khẩn cấp.';
   } else if (type === 'LOW_BATTERY' || type === 'DEVICE_BATTERY_DEAD') {
-    rootCause = 'Vòng đeo tay BLE thông minh sắp hoặc đã cạn kiệt dung lượng pin, có nguy cơ làm gián đoạn theo dõi sinh tồn liên tục.';
-    doctorAdvice = 'Cắm sạc ngay cho vòng đeo tay để không bỏ sót các biến cố sức khỏe của cụ già.';
+    rootCause = 'Vòng đeo sắp hết hoặc đã hết pin nên việc theo dõi sức khỏe có thể bị gián đoạn.';
+    doctorAdvice = 'Sạc pin cho vòng đeo rồi đeo lại cho cụ.';
   } else if (type === 'DEVICE_OFFLINE' || type === 'DEVICE_DISCONNECTED') {
-    rootCause = 'Camera AI giám sát (tích hợp hình ảnh và âm thanh) bị mất kết nối mạng hoặc nguồn điện quá 5 phút. Hệ thống tự chuyển sang chế độ theo dõi bằng các cảm biến còn lại.';
-    doctorAdvice = 'Kiểm tra lại nguồn điện, Wi-Fi hoặc dây mạng tại khu vực đặt camera để khôi phục giám sát hình ảnh và âm thanh.';
+    rootCause = 'Camera mất kết nối mạng hoặc mất điện quá 5 phút nên tạm ngừng theo dõi hình ảnh và âm thanh.';
+    doctorAdvice = 'Kiểm tra nguồn điện, Wi-Fi hoặc dây mạng của camera.';
   }
 
   return {
@@ -758,6 +805,13 @@ export function getAlertConfig(alertType: string, notes?: string, message?: stri
       (notes?.includes('APPOINTMENT_REQUESTED') || message?.includes('đã đặt lịch khám')))
   ) {
     return ALERT_CONFIG_MAP.APPOINTMENT_REQUESTED;
+  }
+
+  if (alertType === 'AI_FALL_DETECTED' || alertType === 'FALL_DETECTED') {
+    const config = { ...ALERT_CONFIG_MAP.FALL_DETECTED, title: getFallLabel(notes) };
+    return alertLevel && alertLevel !== 'CRITICAL'
+      ? { ...config, badgeText: 'MỨC CAO', badgeBg: '#EA580C', isCritical: false }
+      : config;
   }
 
   if (alertType === 'MEDICATION_REMINDER') {

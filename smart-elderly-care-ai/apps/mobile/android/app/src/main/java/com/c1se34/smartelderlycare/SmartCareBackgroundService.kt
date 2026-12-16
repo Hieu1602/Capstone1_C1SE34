@@ -273,7 +273,7 @@ class SmartCareBackgroundService : Service() {
         return NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
             .setSmallIcon(iconRes)
             .setContentTitle("SmartCare AI đang bảo vệ người cao tuổi")
-            .setContentText("Hệ thống giám sát sinh tồn & sự cố té ngã 24/7 đang hoạt động trong nền")
+            .setContentText("Đang theo dõi sức khỏe và té ngã")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(false) // Cho phép người dùng vuốt xóa thông báo trên thanh trạng thái
             .setAutoCancel(true)
@@ -369,25 +369,25 @@ class SmartCareBackgroundService : Service() {
                         val alertType = item.optString("alert_type", "")
                         val alertLevel = item.optString("alert_level", "LOW")
                         val message = item.optString("message", "Thông báo mới từ SmartCare AI")
-                        val isEmergency = (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
+                        val isEmergency = !isHighFall(alertType, alertLevel) && (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
                             alertType != "LOW_BATTERY" && alertType != "DEVICE_BATTERY_DEAD"
 
                         if (id.isNotBlank()) {
                             // Lần đầu tiên khởi chạy chỉ bắn thông báo cho sự kiện mới nhất chưa xử lý (i == 0) nếu chưa bị JS/FCM claim
                             if (i == 0 && !isAck) {
-                                if (tryClaimIncidentNotification(this, id)) {
+                                if (tryClaimIncidentNotification(this, claimKey(id, alertType, alertLevel))) {
                                     val contactPhone = item.optString("emergency_contact_phone", "").takeIf { it.isNotBlank() }
                                         ?: NativeNotificationModule.DEFAULT_EMERGENCY_PHONE
                                     // Chỉ báo động khẩn cấp (hú còi + rung liên tục + tự gọi) cho thành viên/chủ nhà, bác sĩ chỉ nhận thông báo thường
                                     if (isEmergency && !isDoctor) {
                                         hasActiveEmergency = true
-                                        triggerHighPriorityAlarm(id, alertType, alertLevel, message, contactPhone)
+                                        triggerHighPriorityAlarm(id, alertType, alertLevel, message, contactPhone, item.optString("notes", ""))
                                     } else {
-                                        triggerRoutineNotification(id, alertType, message)
+                                        triggerRoutineNotification(id, alertType, alertLevel, message, item.optString("notes", ""))
                                     }
                                 }
                             } else {
-                                seenIds.add(id)
+                                seenIds.add(claimKey(id, alertType, alertLevel))
                             }
                         }
                     }
@@ -406,7 +406,7 @@ class SmartCareBackgroundService : Service() {
                     val alertLevel = item.optString("alert_level", "LOW")
                     val message = item.optString("message", "Thông báo mới từ SmartCare AI")
 
-                    val isEmergency = (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
+                    val isEmergency = !isHighFall(alertType, alertLevel) && (alertType in emergencyTypes || alertLevel == "CRITICAL") &&
                         alertType != "LOW_BATTERY" && alertType != "DEVICE_BATTERY_DEAD"
 
                     if (!isAck && isEmergency && !isDoctor) {
@@ -415,18 +415,18 @@ class SmartCareBackgroundService : Service() {
 
                     if (id.isNotBlank()) {
                         if (!isAck) {
-                            if (tryClaimIncidentNotification(this, id)) {
+                            if (tryClaimIncidentNotification(this, claimKey(id, alertType, alertLevel))) {
                                 val contactPhone = item.optString("emergency_contact_phone", "").takeIf { it.isNotBlank() }
                                     ?: NativeNotificationModule.DEFAULT_EMERGENCY_PHONE
                                 // Chỉ báo động khẩn cấp ở máy thành viên/chủ nhà; máy bác sĩ chỉ thông báo thường
                                 if (isEmergency && !isDoctor) {
-                                    triggerHighPriorityAlarm(id, alertType, alertLevel, message, contactPhone)
+                                    triggerHighPriorityAlarm(id, alertType, alertLevel, message, contactPhone, item.optString("notes", ""))
                                 } else {
-                                    triggerRoutineNotification(id, alertType, message)
+                                    triggerRoutineNotification(id, alertType, alertLevel, message, item.optString("notes", ""))
                                 }
                             }
                         } else {
-                            ackedIds.add(id)
+                            ackedIds.add(claimKey(id, alertType, alertLevel))
                         }
                     }
                 }
@@ -445,23 +445,66 @@ class SmartCareBackgroundService : Service() {
         }
     }
 
+    /** Té ngã mức HIGH (nằm sàn 10-14 giây): chỉ thông báo, chưa hú còi và chưa hẹn giờ gọi. */
+    private fun isHighFall(alertType: String, alertLevel: String) =
+        alertType.contains("FALL_DETECTED") && alertLevel != "CRITICAL"
+
+    /** Mức HIGH dùng khóa riêng để khi lên CRITICAL vẫn báo được lần nữa (khớp `claimKey` ở notificationService.ts). */
+    private fun claimKey(id: String, alertType: String, alertLevel: String) =
+        if (isHighFall(alertType, alertLevel)) "$id:HIGH" else id
+
+    private fun fallLabel(notes: String): String =
+        when (Regex("\"person_role\":\\s*\"(\\w+)\"").find(notes)?.groupValues?.get(1)) {
+            "elderly" -> "Người cao tuổi té ngã"
+            "relative" -> "Người thân té ngã"
+            "guest" -> "Khách té ngã"
+            else -> "Phát hiện té ngã"
+        }
+
+    /** Chờ 15/10/5 giây theo 1/2/3 nguồn đồng thuận như backend; cộng 2 giây để ứng dụng đang mở gọi trước và hủy hẹn giờ này. */
+    private fun autoCallDelayMs(alertType: String, notes: String): Long {
+        if (!alertType.contains("FALL_DETECTED")) return NativeNotificationModule.DEFAULT_AUTO_CALL_DELAY_MS
+        return when (Regex("\"sources_agreed\":\\s*([123])").find(notes)?.groupValues?.get(1)) {
+            "3" -> 7000L
+            "2" -> 12000L
+            else -> 17000L
+        }
+    }
+
+    /** Tiêu đề cảnh báo sinh hiệu, khớp `alert_title` ở backend. */
+    private fun vitalAlertTitle(alertType: String, alertLevel: String, notes: String = ""): String {
+        val critical = alertLevel == "CRITICAL"
+        val label = when (alertType) {
+            "HIGH_HEART_RATE" -> if (critical) "Nhịp tim rất cao" else "Nhịp tim cao"
+            "LOW_HEART_RATE" -> if (critical) "Nhịp tim rất thấp" else "Nhịp tim thấp"
+            "FALL_DETECTED", "AI_FALL_DETECTED" -> fallLabel(notes)
+            "SUDDEN_HR_SPIKE" -> "Nhịp tim tăng đột ngột"
+            "SUDDEN_HR_DROP" -> "Nhịp tim giảm đột ngột"
+            "ARRHYTHMIA_SUSPECT", "ARRHYTHMIA_RECURRENT" -> "Nhịp tim cao lặp lại"
+            "CRITICAL_TRIAD" -> "Sốt, tim nhanh và oxy máu thấp"
+            "EXERTION_HYPOXIA" -> "Oxy máu thấp kèm tim nhanh"
+            "FEVER_TACHYCARDIA" -> "Sốt kèm tim nhanh"
+            "CARDIO_COLLAPSE" -> "Nhịp tim và oxy máu rất thấp"
+            "LOW_SPO2" -> "Oxy máu thấp"
+            "HIGH_FEVER" -> "Thân nhiệt cao"
+            "ACOUSTIC_DISTRESS" -> "Nghe thấy tiếng kêu cứu"
+            "OUT_OF_RANGE_NO_PHONE" -> "Vòng đeo ngoài vùng kết nối"
+            else -> "Cần kiểm tra cụ"
+        }
+        return if (critical) "🚨 Khẩn cấp: $label" else "⚠️ $label"
+    }
+
     private fun triggerHighPriorityAlarm(
         incidentId: String,
         alertType: String,
         alertLevel: String,
         message: String,
-        emergencyPhone: String = NativeNotificationModule.DEFAULT_EMERGENCY_PHONE
+        emergencyPhone: String = NativeNotificationModule.DEFAULT_EMERGENCY_PHONE,
+        notes: String = ""
     ) {
         val title = when {
-            alertType == "FALL_DETECTED" -> "🚨 PHÁT HIỆN SỰ CỐ TÉ NGÃ KHẨN CẤP!"
-            alertType == "CRITICAL_TRIAD" -> "🔥 BÁO ĐỘNG ĐỎ: TAM CHỨNG NGUY KỊCH!"
-            alertType == "EXERTION_HYPOXIA" -> "🚨 CẢNH BÁO QUÁ TẢI TIM PHỔI & TỤT OXY!"
-            alertType == "FEVER_TACHYCARDIA" -> "🌡️ CẢNH BÁO: SỐT CAO KÈM TIM NHANH!"
-            alertType == "HIGH_HEART_RATE" -> "💓 CẢNH BÁO: NHỊP TIM TĂNG CAO BẤT THƯỜNG!"
-            alertType == "LOW_HEART_RATE" -> "⚠️ CẢNH BÁO: NHỊP TIM TỤT QUÁ THẤP!"
-            alertType == "LOW_SPO2" -> "🫁 NGUY CẤP: NỒNG ĐỘ OXY MÁU (SpO₂) TỤT SÂU!"
-            alertType == "LOW_BATTERY" -> "🪫 PIN ĐỒNG HỒ SẮP HẾT (DƯỚI 20%)!"
-            else -> "🚨 CẢNH BÁO SỨC KHỎE NGƯỜI CAO TUỔI!"
+            alertType == "LOW_BATTERY" -> "🔋 Vòng đeo sắp hết pin"
+            else -> vitalAlertTitle(alertType, alertLevel, notes)
         }
 
         val iconRes = try {
@@ -551,46 +594,50 @@ class SmartCareBackgroundService : Service() {
             context = this,
             isCritical = true,
             emergencyPhone = emergencyPhone,
-            autoCallDelayMs = NativeNotificationModule.DEFAULT_AUTO_CALL_DELAY_MS
+            autoCallDelayMs = autoCallDelayMs(alertType, notes)
         )
     }
 
     private fun triggerRoutineNotification(
         incidentId: String,
         alertType: String,
-        message: String
+        alertLevel: String,
+        message: String,
+        notes: String = ""
     ) {
         val title = when {
-            alertType == "APPOINTMENT_SCHEDULED" -> "🗓️ LỊCH KHÁM MỚI TỪ BÁC SĨ"
-            alertType == "APPOINTMENT_REQUESTED" -> "🗓️ YÊU CẦU LỊCH KHÁM TỪ GIA ĐÌNH"
-            alertType == "APPOINTMENT_CONFIRMED" -> "🗓️ GIA ĐÌNH ĐÃ XÁC NHẬN LỊCH KHÁM"
-            alertType == "APPOINTMENT_CANCELLED" -> "🗓️ LỊCH KHÁM ĐÃ BỊ HỦY"
-            alertType == "APPOINTMENT_RESCHEDULED" -> "🗓️ LỊCH KHÁM ĐÃ ĐƯỢC DỜI"
-            alertType == "APPOINTMENT_COMPLETED" -> "✅ ĐÃ HOÀN TẤT BUỔI KHÁM"
-            alertType == "APPOINTMENT_DELETED" -> "🗓️ LỊCH KHÁM ĐÃ BỊ XÓA"
-            alertType == "APPOINTMENT_REMINDER" -> "⏰ NHẮC NHỞ LỊCH KHÁM SẮP TỚI"
-            alertType == "PRESCRIPTION_CREATED" || alertType == "PRESCRIPTION_UPDATED" -> "💊 ĐƠN THUỐC & LỊCH UỐNG THUỐC MỚI"
-            alertType == "MEDICATION_REMINDER" -> "💊 NHẮC NHỞ ĐẾN GIỜ UỐNG THUỐC"
-            alertType == "HYDRATION_REMINDER" -> "💧 NHẮC NHỞ ĐẾN GIỜ UỐNG NƯỚC"
-            alertType == "MEDICAL_RECORD_UPDATED" -> "📋 HỒ SƠ BỆNH ÁN ĐƯỢC CẬP NHẬT"
-            alertType == "DEVICE_CONFIG_UPDATED" -> "⚙️ NGƯỠNG SINH HIỆU ĐƯỢC CẬP NHẬT"
-            alertType == "DEVICE_BATTERY_DEAD" -> "🪫 VÒNG ĐEO TAY ĐÃ CẠN PIN (0%)"
-            alertType == "LOW_BATTERY" -> "🔋 CẢNH BÁO PIN ĐỒNG HỒ YẾU"
-            alertType == "DEVICE_OFFLINE" -> "📷 CAMERA GIÁM SÁT MẤT KẾT NỐI"
-            alertType == "DEVICE_DISCONNECTED" -> "🔌 THIẾT BỊ GIÁM SÁT MẤT KẾT NỐI"
-            alertType == "DEVICE_ONLINE" -> "✅ CAMERA GIÁM SÁT ĐÃ TRỰC TUYẾN"
-            alertType == "HOUSE_INVITE_PENDING" -> "🏠 LỜI MỜI THAM GIA CĂN NHÀ"
-            alertType == "HOUSE_JOIN_REQUEST" -> "🏠 YÊU CẦU THAM GIA CĂN NHÀ"
-            alertType == "HOUSE_JOIN_APPROVED" -> "🏠 ĐÃ ĐƯỢC DUYỆT VÀO CĂN NHÀ"
-            alertType == "HOUSE_JOIN_REJECTED" || alertType == "HOUSE_INVITE_REJECTED" -> "🏠 PHẢN HỒI LỜI MỜI CĂN NHÀ"
-            alertType.startsWith("HOUSE_") || alertType == "MEMBER_ADDED" -> "🏠 THÔNG BÁO THÀNH VIÊN GIA ĐÌNH"
-            alertType == "SYSTEM_NOTIFICATION" -> "📢 THÔNG BÁO TỪ BAN QUẢN TRỊ"
-            alertType == "FALL_DETECTED" || alertType == "AI_FALL_DETECTED" -> "⚠️ CẢNH BÁO TÉ NGÃ BỆNH NHÂN"
-            alertType == "CRITICAL_TRIAD" || alertType == "CARDIO_COLLAPSE" -> "⚠️ CẢNH BÁO SINH HIỆU NGUY KỊCH"
-            alertType == "HIGH_HEART_RATE" || alertType == "LOW_HEART_RATE" -> "💓 CẢNH BÁO NHỊP TIM BẤT THƯỜNG"
-            alertType == "LOW_SPO2" || alertType == "EXERTION_HYPOXIA" -> "🫁 CẢNH BÁO OXY MÁU (SpO₂) THẤP"
-            alertType == "SOS_EMERGENCY" || alertType == "EMERGENCY_SOS" -> "🆘 TÍN HIỆU SOS TỪ GIA ĐÌNH"
-            else -> "🔔 THÔNG BÁO TỪ SMARTCARE AI"
+            alertType == "APPOINTMENT_SCHEDULED" -> "🗓️ Lịch khám mới"
+            alertType == "APPOINTMENT_REQUESTED" -> "🗓️ Gia đình yêu cầu lịch khám"
+            alertType == "APPOINTMENT_CONFIRMED" -> "🗓️ Lịch khám đã được xác nhận"
+            alertType == "APPOINTMENT_CANCELLED" -> "🗓️ Lịch khám đã hủy"
+            alertType == "APPOINTMENT_RESCHEDULED" -> "🗓️ Lịch khám đã đổi giờ"
+            alertType == "APPOINTMENT_COMPLETED" -> "✅ Buổi khám đã hoàn tất"
+            alertType == "APPOINTMENT_DELETED" -> "🗓️ Lịch khám đã xóa"
+            alertType == "APPOINTMENT_REMINDER" -> "⏰ Sắp đến lịch khám"
+            alertType == "PRESCRIPTION_CREATED" -> "💊 Đơn thuốc mới"
+            alertType == "PRESCRIPTION_UPDATED" -> "💊 Đơn thuốc đã được sửa"
+            alertType == "MEDICATION_REMINDER" -> "💊 Nhắc uống thuốc"
+            alertType == "HYDRATION_REMINDER" -> "💧 Nhắc uống nước"
+            alertType == "MEDICAL_RECORD_UPDATED" -> "📋 Hồ sơ bệnh án được cập nhật"
+            alertType == "DEVICE_CONFIG_UPDATED" -> "⚙️ Ngưỡng cảnh báo đã thay đổi"
+            alertType == "DEVICE_BATTERY_DEAD" -> "🪫 Vòng đeo đã hết pin"
+            alertType == "LOW_BATTERY" -> "🔋 Vòng đeo sắp hết pin"
+            alertType == "DEVICE_OFFLINE" -> "📷 Camera mất kết nối"
+            alertType == "DEVICE_DISCONNECTED" -> "🔌 Thiết bị mất kết nối"
+            alertType == "ELDERLY_OUT_OF_VIEW" -> "⚠️ Cụ ra khỏi khung hình camera"
+            alertType == "STRANGER_DETECTED" -> "⚠️ Có người lạ trước camera"
+            alertType == "DEVICE_ONLINE" -> "✅ Camera đã kết nối lại"
+            alertType == "HOUSE_INVITE_PENDING" -> "🏠 Lời mời tham gia nhà"
+            alertType == "HOUSE_JOIN_REQUEST" -> "🏠 Yêu cầu vào nhà"
+            alertType == "HOUSE_JOIN_APPROVED" -> "🏠 Đã được duyệt vào nhà"
+            alertType == "HOUSE_JOIN_REJECTED" || alertType == "HOUSE_INVITE_REJECTED" -> "🏠 Phản hồi tham gia nhà"
+            alertType.startsWith("HOUSE_") || alertType == "MEMBER_ADDED" -> "🏠 Thành viên gia đình"
+            alertType == "SYSTEM_NOTIFICATION" -> "📢 Thông báo từ ban quản trị"
+            alertType in setOf(
+                "FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE", "HIGH_HEART_RATE", "LOW_HEART_RATE", "LOW_SPO2", "EXERTION_HYPOXIA"
+            ) -> vitalAlertTitle(alertType, alertLevel, notes)
+            alertType == "SOS_EMERGENCY" || alertType == "EMERGENCY_SOS" -> "🆘 Có người cần hỗ trợ khẩn cấp"
+            else -> "🔔 Thông báo từ SmartCare AI"
         }
 
         val iconRes = try {

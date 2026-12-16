@@ -37,6 +37,7 @@ from app.schemas.doctor import (
     ThresholdsUpdate,
 )
 from app.schemas.patient import MedicalCondition, PatientMedicalRecordUpdate
+from app.services.vitals.alert_texts import doctor_label, wearer_label
 
 from app.crud.doctor.helpers import (
     SMARTBAND_STALE_SECONDS,
@@ -385,7 +386,7 @@ class DoctorAnalyticsMixin:
             _CLINICAL_STORE[key].update(current_thresholds)
 
         notif_msg = (
-            f"🩺 {doctor_name} đã điều chỉnh ngưỡng cảnh báo sinh hiệu cho cụ {elderly.full_name} "
+            f"{doctor_label(doctor_name)} đã điều chỉnh ngưỡng cảnh báo sinh hiệu cho {wearer_label(elderly.full_name)} "
             f"({format_thresholds_summary(current_thresholds)})."
         )
 

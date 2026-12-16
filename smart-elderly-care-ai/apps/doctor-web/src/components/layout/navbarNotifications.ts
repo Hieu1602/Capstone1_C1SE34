@@ -194,7 +194,7 @@ export async function fetchDoctorNavbarNotifications(doctorUserId?: string): Pro
       const matchedPat = patIdx >= 0 ? patList[patIdx] : undefined;
       const mrCode = patIdx >= 0 ? `MR-${String(patIdx + 1).padStart(3, '0')}` : undefined;
       const pName = matchedPat?.name || (isHouseInvite ? 'Hộ gia đình mới' : undefined);
-      const parsed = parseTitleAndBody(inc.message || '', type, inc.alert_type, inc.alert_level, pName);
+      const parsed = parseTitleAndBody(inc.message || '', type, inc.alert_type, inc.alert_level, pName, inc.notes);
       if (parsed.title) title = parsed.title;
       const repeatCount = inc.repeat_count || 1;
       const repeatBadge = inc.repeat_badge || (repeatCount > 1 ? `Lặp lại ${repeatCount} lần trong 15 phút qua` : undefined);

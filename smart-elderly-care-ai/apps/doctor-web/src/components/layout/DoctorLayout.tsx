@@ -17,6 +17,7 @@ import { useDoctorDataStore } from '../../store/useDoctorDataStore';
 import { useDoctorAuthStore } from '../../store/useDoctorAuthStore';
 import { appointmentDeepLink, formatAppointmentWsNotification } from '../../utils/appointmentHelpers';
 import { handleReadsWsMessage, syncReadsFromServer } from '../../utils/notificationSync';
+import { fallTitle, isAlertForDoctor, vitalAlertTitle } from '../../utils/notificationBuilder';
 import {
   isBrowserNotificationSupported,
   getBrowserNotificationPermission,
@@ -25,6 +26,8 @@ import {
   playEmergencyAlarmSound,
 } from '../../utils/browserNotification';
 import { AlertCircle, X, Bell, Calendar } from 'lucide-react';
+
+const notifiedAlerts = new Set<string>();
 
 /**
  * Component khung bố cục gốc của Cổng Bác sĩ, duy trì WebSocket thời gian thực và hiển thị toast/cảnh báo toàn cục.
@@ -76,7 +79,7 @@ export const DoctorLayout: React.FC = () => {
       useDoctorDataStore.getState().fetchPatients(true);
     }, 15000);
 
-    const unsubscribe = doctorWebSocket.subscribe((event) => {
+    const unsubscribe = doctorWebSocket.subscribe(async (event) => {
       if (!event) return;
       const alertType = event.alert_type || event.type || '';
       const isAppointmentEvent = alertType.startsWith('APPOINTMENT_') || alertType === 'MEDICAL_RECORD_UPDATED';
@@ -176,30 +179,28 @@ export const DoctorLayout: React.FC = () => {
 
       if (event.type === 'ALERT_NEW' || event.message || event.heart_rate || event.spo2) {
         // Revalidate background data khi nhận sự kiện mới
-        useDoctorDataStore.getState().fetchAllData(true);
+        const refresh = useDoctorDataStore.getState().fetchAllData(true);
 
         const aType = String(event.alert_type || event.data?.alert_type || '').toUpperCase();
         const aLevel = String(event.alert_level || event.data?.alert_level || '').toUpperCase();
-        const isNonClinicalEvent =
-          aType.startsWith('PRESCRIPTION_') ||
-          aType.startsWith('APPOINTMENT_') ||
-          aType.startsWith('HOUSE_') ||
-          aType === 'MEDICATION_REMINDER' ||
-          aType === 'MEDICAL_RECORD_UPDATED' ||
-          aType === 'DEVICE_CONFIG_UPDATED' ||
-          aType === 'MEMBER_ADDED';
-
-        if (isNonClinicalEvent) {
+        const alertData = { ...event, ...(event.data || {}), alert_type: aType };
+        // Vừa mở trang, danh sách bệnh nhân còn rỗng: chờ tải xong rồi mới lọc để không bỏ sót cảnh báo thật.
+        if (!useDoctorDataStore.getState().patients.length) await refresh;
+        if (event.type !== 'ALERT_NEW' || !isAlertForDoctor(alertData, useDoctorDataStore.getState().patients)) {
           return;
         }
 
         const isFallType = aType === 'FALL_DETECTED' || aType === 'AI_FALL_DETECTED';
         const isSoftFall = isFallType && aLevel !== '' && aLevel !== 'CRITICAL';
-        const alertTitle = isSoftFall
-          ? '⚠️ NGHI NGỜ TÉ NGÃ (CẦN KIỂM TRA)'
-          : isFallType
-            ? '🚨 BÁO ĐỘNG ĐỎ: PHÁT HIỆN TÉ NGÃ!'
-            : '⚠️ CẢNH BÁO LÂM SÀNG KHẨN CẤP';
+        // Server có thể phát lại cùng một sự cố; mỗi mức chỉ báo và hú còi một lần.
+        const alertKey = `${event.incident_id || alertData.id || ''}:${aLevel}`;
+        if (alertKey.length > aLevel.length + 1) {
+          if (notifiedAlerts.has(alertKey)) return;
+          notifiedAlerts.add(alertKey);
+        }
+        const alertTitle = isFallType
+          ? `${isSoftFall ? '⚠️' : '🚨'} ${fallTitle(aLevel, alertData.notes)}`
+          : `⚠️ ${vitalAlertTitle(aType, aLevel) || 'Có cảnh báo cần kiểm tra'}`;
         const alertBody = event.message || event.data?.message || 'Phát hiện bất thường sinh hiệu hoặc sự cố nguy kịch!';
 
         // 1. Chỉ phát âm thanh còi y tế báo động khi thực sự khẩn cấp (bỏ qua còi gắt với té ngã mức HIGH)
@@ -211,7 +212,7 @@ export const DoctorLayout: React.FC = () => {
         showBrowserNotification({
           title: alertTitle,
           body: alertBody,
-          tag: event.incident_id || 'seca-alert',
+          tag: alertKey,
           url: '/notifications',
         });
 

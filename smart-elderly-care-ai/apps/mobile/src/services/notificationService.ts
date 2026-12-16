@@ -369,7 +369,7 @@ class NotificationService {
     const alertType = String(data?.alert_type || data?.type || '').toUpperCase();
     const alertLevel = String(data?.alert_level || data?.level || '').toUpperCase();
 
-    // Té ngã mức HIGH (đồng hồ bình thường, không có tiếng kêu cứu): chỉ kêu ting ting, không hú còi gắt
+    // Té ngã mức HIGH (nằm sàn 10-14 giây): chỉ kêu ting ting, không hú còi gắt
     if ((alertType === 'FALL_DETECTED' || alertType === 'AI_FALL_DETECTED') && alertLevel && alertLevel !== 'CRITICAL') {
       return false;
     }
@@ -408,6 +408,8 @@ class NotificationService {
       'DEVICE_OFFLINE',
       'DEVICE_DISCONNECTED',
       'DEVICE_ONLINE',
+      'ELDERLY_OUT_OF_VIEW',
+      'STRANGER_DETECTED',
     ];
 
     if (normalTypes.includes(alertType) || alertType.startsWith('APPOINTMENT_') || alertType.startsWith('HOUSE_') || alertType.startsWith('PRESCRIPTION_')) {
@@ -505,8 +507,12 @@ class NotificationService {
   async triggerEmergencyNotification(payload: NotificationPayload): Promise<void> {
     const { title, body, data } = payload;
     const incidentId = String(data?.incident_id || data?.id || '').trim();
-    if (incidentId) {
-      const canNotify = await this._tryClaimIncident(incidentId);
+    // Té ngã báo hai lần có chủ ý (HIGH ở giây 10, CRITICAL ở giây 15) nên mức HIGH dùng khóa riêng (khớp `claimKey` ở Kotlin).
+    const level = String(data?.alert_level || '').toUpperCase();
+    const isHighFall = String(data?.alert_type || '').includes('FALL_DETECTED') && level !== '' && level !== 'CRITICAL';
+    const claimKey = incidentId && isHighFall ? `${incidentId}:HIGH` : incidentId;
+    if (claimKey) {
+      const canNotify = await this._tryClaimIncident(claimKey);
       if (!canNotify) {
         console.log('[NotificationService] Bỏ qua thông báo trùng lặp cho incident:', incidentId);
         return;
@@ -532,10 +538,12 @@ class NotificationService {
         // Phát còi báo động khẩn cấp kèm tự động gọi sau 30 giây hoặc hiện thông báo thường qua native Android
         try {
           if (isCritical) {
-            // Báo động nguy hiểm: Hú chuông báo động, rung liên tục, tự động gọi số khẩn cấp sau 45s reo chuông nếu không ai tắt chuông
+            // Báo động nguy hiểm: Hú chuông báo động, rung liên tục, tự động gọi nếu không ai tắt chuông.
+            // Té ngã: trễ hơn Modal 2s để khi app đang mở thì Modal gọi trước và hủy bộ hẹn giờ này.
+            const callAfter = String(data?.alert_type || '').includes('FALL_DETECTED') ? Number(data?.escalation_seconds || 15) + 2 : 45;
             const phone = '0898230852';
             if (NativeNotificationModule.triggerEmergencyAlarmWithConfig) {
-              NativeNotificationModule.triggerEmergencyAlarmWithConfig(title, body, true, phone, 45);
+              NativeNotificationModule.triggerEmergencyAlarmWithConfig(title, body, true, phone, callAfter);
             } else {
               NativeNotificationModule.triggerEmergencyAlarm(title, body, true);
             }
@@ -580,12 +588,14 @@ class NotificationService {
     // 4. Web hoặc fallback: Hiển thị browser notification & kích hoạt chuông/rung Web
     if (typeof window !== 'undefined') {
       if ('Notification' in window) {
+        // Cùng `tag` thì trình duyệt chỉ giữ một thông báo dù đang mở nhiều tab.
+        const options = { body, icon: '/favicon.png', ...(claimKey ? { tag: claimKey } : {}) };
         if (Notification.permission === 'granted') {
-          new Notification(title, { body, icon: '/favicon.png' });
+          new Notification(title, options);
         } else if (Notification.permission !== 'denied') {
           Notification.requestPermission().then((permission) => {
             if (permission === 'granted') {
-              new Notification(title, { body, icon: '/favicon.png' });
+              new Notification(title, options);
             }
           });
         }

@@ -15,6 +15,17 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+_LEVEL_RANK = {"SUPPRESSED": 0, "HIGH": 1, "CRITICAL": 2}
+
+
+def _carry_evidence(payload: dict, old_notes: object, old_sources: object) -> None:
+    """Bản cập nhật thời gian nằm sàn mang theo bằng chứng đã lưu (âm thanh, khuôn mặt) để xét mức và không bị mất."""
+    try:
+        payload["notes"] = json.dumps({**json.loads(old_notes or "{}"), **json.loads(payload.get("notes") or "{}")}, ensure_ascii=False)
+        payload["sources"] = list(dict.fromkeys([*json.loads(old_sources or "[]"), *(payload.get("sources") or ["camera"])]))
+    except (ValueError, TypeError):
+        pass
+
 
 async def dispatch_incident_notifications(
     session,
@@ -58,9 +69,9 @@ async def dispatch_incident_notifications(
             except Exception as siren_err:
                 logger.debug("[Lifespan] Camera siren trigger skipped: %s", siren_err)
 
+    # Té ngã mức HIGH (10-14s) mới chỉ báo; camera sẽ nâng lên CRITICAL ở giây 15 nếu người đó chưa đứng dậy.
     is_escalatable = (
-        incident.alert_type
-        in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL_TRIAD", "CARDIO_COLLAPSE")
+        incident.alert_type in ("CRITICAL_TRIAD", "CARDIO_COLLAPSE")
         or incident.alert_level == "CRITICAL"
     )
     escalation_delay = 45
@@ -75,8 +86,12 @@ async def dispatch_incident_notifications(
         if trigger_side_effects and is_escalatable:
             schedule_auto_escalation(incident.id, escalation_delay)
 
+        from app.services.vitals.alert_texts import alert_audience
+
+        audience = alert_audience(incident.alert_type, incident.notes)
         ws_data = {
             "type": "incident_alert",
+            "audience": audience,
             "alert_type": incident.alert_type,
             "alert_level": incident.alert_level,
             "message": incident.message,
@@ -110,6 +125,7 @@ async def dispatch_incident_notifications(
                     "id": str(incident.id),
                     "device_id": str(incident.device_id),
                     "house_id": inc_house_id,
+                    "audience": audience,
                     "type": incident.alert_type,
                     "alert_type": incident.alert_type,
                     "alert_level": incident.alert_level,
@@ -134,7 +150,7 @@ async def dispatch_incident_notifications(
         logger.warning("[Lifespan] WS broadcast warning: %s", ws_err)
 
     if trigger_side_effects and (
-        incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL", "ACOUSTIC_DISTRESS")
+        incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED", "CRITICAL", "ACOUSTIC_DISTRESS", "ELDERLY_OUT_OF_VIEW")
         or incident.alert_level in ("HIGH", "CRITICAL")
     ):
         try:
@@ -146,19 +162,9 @@ async def dispatch_incident_notifications(
             from app.models.user import User
             from app.services.notification.fcm_service import FCMService
             from app.services.storage import video_storage
+            from app.services.vitals.alert_texts import alert_recipients, alert_title
 
-            if (
-                incident.alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED")
-                and incident.alert_level == "CRITICAL"
-            ):
-                for _ in range(40):
-                    has_clip = bool(incident.video_clip_url) and not incident.video_clip_url.startswith("/recordings/")
-                    has_thumb = bool(incident.thumbnail_url) and not incident.thumbnail_url.startswith("/recordings/")
-                    if has_clip and has_thumb:
-                        break
-                    await asyncio.sleep(0.5)
-                    await session.refresh(incident)
-
+            # Không chờ ảnh/clip tải lên: người nhà chỉ có 5-15 giây để xác nhận trước khi hệ thống tự gọi.
             fcm_image_url = None
             if (
                 incident.thumbnail_url
@@ -194,7 +200,7 @@ async def dispatch_incident_notifications(
                     ),
                 )
                 users_res = await session.execute(user_query)
-                house_users = users_res.scalars().all()
+                house_users = alert_recipients(users_res.scalars().all(), incident.alert_type, incident.notes)
                 has_eligible = any(
                     u.fcm_token
                     and getattr(u, "notifications_enabled", True)
@@ -208,21 +214,18 @@ async def dispatch_incident_notifications(
                         cred_path = Path(__file__).resolve().parents[3] / cred_path
                     if cred_path.is_file():
                         fcm.initialize(str(cred_path))
-                    fcm_title = (
-                        f"🚨 CẢNH BÁO TÉ NGÃ: {payload.get('patient_name')}!"
-                        if payload.get("patient_name")
-                        else "🚨 CẢNH BÁO TÉ NGÃ KHẨN CẤP"
-                    )
+                    fcm_title = alert_title(incident.alert_type, incident.alert_level, incident.notes)
                     fcm_res = fcm.send_alert_split_by_role(
                         users=house_users,
                         title=fcm_title,
-                        body=incident.message or "Phát hiện sự cố té ngã tại camera!",
+                        body=incident.message or "Có sự cố cần kiểm tra. Hãy xem camera hoặc gọi cho cụ ngay.",
                         data={
-                            "type": "FALL_ALERT",
+                            "type": "FALL_ALERT" if "FALL" in incident.alert_type else "INCIDENT_ALERT",
                             "incident_id": str(incident.id),
                             "device_id": str(incident.device_id),
                             "alert_type": incident.alert_type,
                             "alert_level": incident.alert_level,
+                            "escalation_seconds": str(escalation_delay) if is_escalatable else "",
                             "video_clip_url": incident.video_clip_url or "",
                             "thumbnail_url": incident.thumbnail_url or "",
                         },
@@ -329,7 +332,7 @@ async def check_camera_offline_and_cleanup() -> None:
                     "device_id": cam_uuid,
                     "alert_type": "DEVICE_OFFLINE",
                     "alert_level": "LOW",
-                    "message": "Camera AI giám sát (hình ảnh và âm thanh) mất kết nối ngoài ý muốn (> 5 phút). Hệ thống tự chuyển sang chế độ các cảm biến còn lại.",
+                    "message": "Camera AI giám sát đã mất kết nối hơn 5 phút nên tạm ngừng theo dõi hình ảnh và âm thanh. Hãy kiểm tra nguồn điện và Wi-Fi của camera.",
                     "notes": json.dumps({"health_state": "UNKNOWN_OFFLINE"}, ensure_ascii=False),
                     "is_acknowledged": False,
                 })
@@ -438,6 +441,23 @@ def create_mqtt_handlers(
                         if dev_uuid:
                             payload["device_id"] = dev_uuid
 
+                    from app.services.vitals.alert_texts import AWAY_ONLY_TYPES, away_message
+
+                    if payload.get("alert_type") in AWAY_ONLY_TYPES:
+                        from app.models.device import Device
+                        from app.models.house import House
+
+                        camera = await session.get(Device, payload["device_id"]) if isinstance(payload.get("device_id"), UUID) else None
+                        house = await session.get(House, camera.house_id) if camera and camera.house_id else None
+                        if not house or house.current_mode != "AWAY":
+                            return
+                        try:
+                            person = json.loads(payload.get("notes") or "{}").get("patient_name")
+                        except (ValueError, TypeError, AttributeError):
+                            person = None
+                        payload["message"] = away_message(payload["alert_type"], person)
+                        payload["_house_id"] = str(house.id)
+
                     if settings.AWS_S3_BUCKET_INCIDENTS and (settings.AWS_ACCESS_KEY_ID or settings.AWS_S3_ENDPOINT):
                         clip_path = payload.get("clip_path")
                         if clip_path and Path(clip_path).is_file():
@@ -496,7 +516,16 @@ def create_mqtt_handlers(
                     fusion_watch_cleanup_id: str | None = None
                     alert_type = str(payload.get("alert_type") or "")
                     if alert_type in ("FALL_DETECTED", "AI_FALL_DETECTED"):
-                        from app.services.vitals.fall_watch_fusion import apply_to_alert, fuse_fall_with_watch
+                        from app.services.vitals.fall_watch_fusion import (
+                            apply_to_alert,
+                            fuse_fall_with_watch,
+                            is_non_elderly_fall,
+                        )
+
+                        if payload.get("update_floor_duration") and payload.get("id"):
+                            first_report = await crud_incident.get(session, UUID(str(payload["id"])))
+                            if first_report:
+                                _carry_evidence(payload, first_report.notes, first_report.sources)
 
                         confirmed = False
                         try:
@@ -568,10 +597,14 @@ def create_mqtt_handlers(
                     created_by_this_worker = False
                     promoted_by_this_worker = False
 
-                    # Nếu là nâng cấp tại chỗ cho bản ghi SUPPRESSED đã lưu trước đó (unrecovered >= 15s)
-                    if incident is not None and incident.alert_level == "SUPPRESSED" and payload.get("alert_level") != "SUPPRESSED":
+                    # Nâng mức tại chỗ khi người ngã vẫn nằm đó: SUPPRESSED -> HIGH (10s) -> CRITICAL (15s)
+                    new_rank = _LEVEL_RANK.get(str(payload.get("alert_level")), 0)
+                    if incident is not None and _LEVEL_RANK.get(incident.alert_level, 2) < new_rank:
+                        if incident.alert_level == "HIGH" and incident.is_acknowledged:
+                            return  # người nhà đã xác nhận từ mức HIGH thì không báo động và không gọi nữa
                         house_key = payload.get("_house_id") or str(incident.device_id or "default")
-                        lock_key = f"secai:fusion:lock:{house_key}:{incident.id}"
+                        # Khóa riêng cho mức CRITICAL vì khóa của mức HIGH cách đó 5s vẫn còn hiệu lực.
+                        lock_key = f"secai:fusion:lock:{house_key}:{incident.id}" + (":CRITICAL" if new_rank == 2 else "")
                         if await redis_service.acquire_fusion_lock(lock_key, ttl=15):
                             incident.alert_level = payload["alert_level"]
                             incident.message = payload.get("message") or incident.message
@@ -583,7 +616,12 @@ def create_mqtt_handlers(
                             await redis_service.delete_key(f"secai:pending_fall:{house_key}")
                             promoted_by_this_worker = True
                         else:
-                            await session.refresh(incident)
+                            # Worker khác đang lưu: chờ bản đã nâng mức để client của worker này cũng nhận đúng mức mới.
+                            for _ in range(10):
+                                await session.refresh(incident)
+                                if _LEVEL_RANK.get(incident.alert_level, 2) >= new_rank:
+                                    break
+                                await asyncio.sleep(0.3)
                     elif incident is None:
                         try:
                             incident = await crud_incident.create_from_edge(session, payload)
@@ -617,7 +655,11 @@ def create_mqtt_handlers(
                         if created_by_this_worker and payload.get("_house_id"):
                             await redis_service.set_json_key(
                                 f"secai:pending_fall:{payload['_house_id']}",
-                                {"incident_id": str(incident.id), "server_ts": _time.time()},
+                                {
+                                    "incident_id": str(incident.id),
+                                    "server_ts": _time.time(),
+                                    "non_elderly": is_non_elderly_fall(payload.get("notes")),
+                                },
                                 ttl=15,
                             )
                         return
