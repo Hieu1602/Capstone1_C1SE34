@@ -6,6 +6,7 @@ Kiểm thử mã hóa thông tin RTSP, khung hình quá hạn (stale frame), thr
 Kiểm thử không cần camera thật: auth, API, stale frames và ghi lỗi.
 """
 import asyncio
+import aiohttp
 import os
 from pathlib import Path
 import tempfile
@@ -136,6 +137,70 @@ class APITests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.post('/speaker/transcribe', data=buf.getvalue(), headers=audio, auth=self.auth)).status, 503)
         finally:
             await client.close()
+
+    async def test_same_reminder_from_two_servers_plays_once(self):
+        """Hai máy chủ gửi cùng câu nhắc: chỉ phát một lần; người thân chủ động nói (force) luôn được phát; phát hỏng thì gửi lại được."""
+        import base64
+        calls = []
+        fail = [True]
+
+        class Resp:
+            status = 200
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+            def __await__(self):
+                async def me(): return self
+                return me().__await__()
+            async def json(self, **k): return {}
+            async def text(self): return ''
+
+        class Session(Resp):
+            def get(self, *a, **k): return Resp()
+            def put(self, *a, **k): return Resp()
+            def delete(self, *a, **k): return Resp()
+            def post(self, *a, **k):
+                if fail[0]: raise OSError('loa hong')
+                calls.append(k['params'])
+                return Resp()
+
+        body = {'audio_b64': base64.b64encode(b'mp3').decode(), 'dst': 'x'}
+        real_session = aiohttp.ClientSession
+        async def send(**extra):
+            return await self.client.post('/speaker/play', json={**body, **extra}, auth=self.auth)
+        with patch.object(aiohttp, 'ClientSession', lambda *a, **k: Session()), \
+                patch('src.drivers.tapo.discover_tapo_host', return_value=None):
+            self.assertGreaterEqual((await send()).status, 500)
+            fail[0] = False
+            self.assertEqual((await send()).status, 200)
+            again = base64.b64encode(b'MP3').decode()  # cùng câu, TTS trả nội dung khác nhưng cùng độ dài
+            self.assertTrue((await (await send(audio_b64=again)).json()).get('duplicate'))
+            self.assertEqual(len(calls), 1)
+            await send(force=True)
+            self.assertEqual(len(calls), 2)
+        self.assertIs(aiohttp.ClientSession, real_session)
+
+    async def test_two_readers_of_one_camera_collapse_to_one(self):
+        """Camera mặc định đổi IP trùng với driver trong pool: chỉ giữ 1 luồng đọc (Tapo chỉ cho 2 phiên RTSP)."""
+        from src.services.tapo import app as tapo_app
+        detector = Mock(close=AsyncMock(), get_active_driver_fn=None)
+        self.camera.source = "rtsp://u:p@10.0.0.9:554/stream1"
+        pooled = Mock(source="rtsp://u:p@10.0.0.6:554/stream1")
+        pooled.is_connected.return_value = True
+        pooled.get_latest_frame.return_value = np.zeros((32, 32, 3), dtype=np.uint8)
+        with patch.object(tapo_app, 'CameraDriver', return_value=pooled), \
+                patch.dict(os.environ, {'CAMERA_HTTP_USERNAME': 'viewer', 'CAMERA_HTTP_PASSWORD': 'secret'}):
+            app = create_app(self.camera, self.control, self.recorder, detector)
+            client = TestClient(TestServer(app))
+            await client.start_server()
+            try:
+                await client.get('/snapshot.jpg', params={'src': pooled.source}, auth=self.auth)
+                self.assertIs(detector.get_active_driver_fn(), pooled)
+                self.camera.source = pooled.source
+                self.assertIs(detector.get_active_driver_fn(), self.camera)
+                await asyncio.sleep(0.1)
+                pooled.stop.assert_called_once()
+            finally:
+                await client.close()
 
     # Kiểm tra thay đổi kích thước luồng MJPEG theo chất lượng mà không phóng to.
     async def test_quality_resizes_real_jpeg_without_upscaling(self):

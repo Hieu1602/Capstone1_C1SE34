@@ -49,6 +49,18 @@ export interface NotificationPayload {
 }
 
 /**
+ * Khóa của một cữ thuốc (`med:bệnh nhân:ngày:HH:MM:giai đoạn`), giống nhau dù báo đến từ WebSocket, FCM hay app tự nhắc,
+ * để mỗi cữ chỉ hiện một thông báo. Trả `''` nếu không phải nhắc thuốc.
+ */
+export function medicationSlotKey({ title, body, data }: NotificationPayload, now = new Date()): string {
+  if (String(data?.alert_type || data?.type || '') !== 'MEDICATION_REMINDER') return '';
+  const time = `${title} ${body}`.match(/\b\d{1,2}:\d{2}\b/)?.[0];
+  if (!time) return '';
+  const stage = /Sắp đến giờ/.test(title) ? 'PRE' : /Nhắc lại/.test(title) ? 'REPEAT' : 'DUE';
+  return `med:${data?.patient_id || ''}:${now.toDateString()}:${time.padStart(5, '0')}:${stage}`;
+}
+
+/**
  * Lớp dịch vụ đơn (Singleton) phụ trách toàn bộ thông báo cục bộ, quyền hệ thống,
  * chuông/còi báo động và dịch vụ chạy nền theo dõi cảnh báo.
  */
@@ -518,6 +530,8 @@ class NotificationService {
         return;
       }
     }
+    const slotKey = medicationSlotKey(payload);
+    if (slotKey && !(await this._tryClaimIncident(slotKey))) return;
     const isCritical = this.isCriticalAlert(payload);
 
     if (Platform.OS !== 'web') {
@@ -589,7 +603,7 @@ class NotificationService {
     if (typeof window !== 'undefined') {
       if ('Notification' in window) {
         // Cùng `tag` thì trình duyệt chỉ giữ một thông báo dù đang mở nhiều tab.
-        const options = { body, icon: '/favicon.png', ...(claimKey ? { tag: claimKey } : {}) };
+        const options = { body, icon: '/favicon.png', ...(slotKey || claimKey ? { tag: slotKey || claimKey } : {}) };
         if (Notification.permission === 'granted') {
           new Notification(title, options);
         } else if (Notification.permission !== 'denied') {

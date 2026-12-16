@@ -292,7 +292,7 @@ class VoiceReminderSchedulerService:
                     # Thuốc tạo thủ công (không phải rx-med-)
                     if mid and not str(mid).startswith("rx-med-") and not m.get("taken", False):
                         norm_time = _normalize_hhmm(m.get("time"))
-                        if m.get("enable_speaker_reminder", True) and norm_time:
+                        if norm_time:  # tắt loa vẫn phải nhắc trên điện thoại; loa được lọc riêng ở `speaker_meds`
                             dedup_k = (pid_str, norm_time, str(mid))
                             if dedup_k not in seen_dose_keys:
                                 seen_dose_keys.add(dedup_k)

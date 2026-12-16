@@ -935,12 +935,10 @@ class AlertsWebSocket {
       const incId = event.incident_id || event.data?.id;
       if (incId) {
         const incKey = String(incId);
-        // Server phát cho mọi ứng dụng đang mở: chỉ quay số khi đúng sự cố nhà mình và chủ máy còn bật tự gọi.
-        // Modal đang mở thì chính Modal quay số, ở đây không gọi lần hai.
+        // Server phát cho mọi ứng dụng đang mở và app nào nhận cũng gọi (chủ ý: hiện chỉ cần gọi tới số thử 0898230852).
+        // Khi gọi 115 thật phải lọc theo nhà. Modal đang mở thì chính Modal quay số, ở đây không gọi lần hai.
         const { activeEscalation, autoCallEnabled } = useEscalationStore.getState();
         const modalWillCall = activeEscalation?.incidentId === incId;
-        const isOurs = modalWillCall || useVitalStore.getState().incidents.some((i: any) => i.id === incId && !i.is_acknowledged);
-        if (!isOurs) return;
         useEscalationStore.getState().markEscalated(incId);
         if ((event.data as any)?.alert_level === 'CRITICAL' && !isDoctorSession()) {
           store.setSirenActive(true);
